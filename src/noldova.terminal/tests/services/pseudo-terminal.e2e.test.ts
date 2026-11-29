@@ -10,13 +10,14 @@ import "@noldova/context.core";
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import timers from "node:timers/promises";
 
 import { type PseudoTerminal, type PseudoTerminalExit, PseudoTerminalRequest, type Registration, WindowsProcessApi } from "@noldova/desktop.runtime";
 import * as nodePty from "node-pty";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { ConsoleHosts } from "../fixtures/console-hosts.fixture.ts";
 import { ProcessState } from "../fixtures/process-state.fixture.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
 
@@ -29,8 +30,6 @@ const COMMAND: string = IS_WINDOWS
   ? "$child = Start-Process -PassThru -NoNewWindow -FilePath ping.exe -ArgumentList '-n', '600', '127.0.0.1'; Write-Output \"child=$($child.Id) sum=$(20 + 22)\"\r"
   : "true | sleep 600 & disown -h; echo \"child=$! sum=$((20 + 22))\"\r";
 const ECHOED: RegExp = IS_WINDOWS ? /child=(\d+) sum=42/ : /child=(\d+) sum=42[^$]*\$ /;
-const CONSOLE_HOSTS: readonly string[] = ["openconsole.exe", "conhost.exe"];
-const QUERY_LIMITED_INFORMATION: number = 0x1000;
 
 function waitForOutputAsync(terminal: PseudoTerminal, pattern: RegExp, output: () => string): Promise<RegExpMatchArray> {
   return new Promise<RegExpMatchArray>((resolve, reject) => {
@@ -62,33 +61,11 @@ function waitForOutputAsync(terminal: PseudoTerminal, pattern: RegExp, output: (
   });
 }
 
-function childPids(api: WindowsProcessApi): readonly number[] {
-  return api.listProcesses().filter(([, parent]) => parent === process.pid).map(([pid]) => pid);
-}
-
-function isConsoleHost(api: WindowsProcessApi, pid: number): boolean {
-  const handle: bigint | number = api.openProcess(pid, QUERY_LIMITED_INFORMATION);
-  if (typeof handle === "number") {
-    if (childPids(api).includes(pid))
-      throw new Error(`Opening child process ${pid} to read its image failed with Windows error ${handle}.`);
-    return false;
-  }
-  try {
-    const image: string | null = api.readImagePath(handle);
-    if (Object.isNull(image))
-      throw new Error(`Reading child process ${pid}'s image failed.`);
-    return CONSOLE_HOSTS.includes(basename(image).toLowerCase());
-  }
-  finally {
-    api.closeHandle(handle);
-  }
-}
-
 function consoleHostPids(): readonly number[] {
   if (!IS_WINDOWS)
     return [];
-  const api: WindowsProcessApi = WindowsProcessApi.create();
-  return childPids(api).filter(t => isConsoleHost(api, t));
+
+  return ConsoleHosts.list(WindowsProcessApi.create(), process.pid);
 }
 
 async function waitForExitAsync(exited: Promise<PseudoTerminalExit>): Promise<PseudoTerminalExit> {
