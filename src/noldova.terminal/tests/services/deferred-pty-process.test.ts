@@ -90,11 +90,12 @@ describe("DeferredPtyProcess", () => {
 
     deferred.resize(120, 30);
     deferred.resize(66, 10);
-    const startedBefore: readonly [boolean, readonly string[]] = [deferred.hasStarted, [...starter.sizes]];
+    const startedBefore: boolean = deferred.hasStarted;
+    const sizesBefore: readonly string[] = [...starter.sizes];
     deferred.start();
     await starter.startedAsync();
 
-    assert.deepEqual([startedBefore, starter.sizes, starter.process.sizes], [[false, []], ["66x10"], []]);
+    assert.deepEqual([startedBefore, sizesBefore, starter.sizes, starter.process.sizes], [false, [], ["66x10"], []]);
     assert.equal(await deferred.endAsync(), true);
   });
 
