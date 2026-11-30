@@ -2396,6 +2396,23 @@ export declare class ProtocolReader {
   public readNullableNonBlankString(name: string, maximumLength: number): string | null;
 
   /**
+   * Reads a required field that is `null` or a string, which may be empty.
+   *
+   * @param name The field's name.
+   * @param maximumLength The longest string allowed, in UTF-16 code units.
+   * @returns The field's string, or `null` when the field holds `null`.
+   * @throws {@link JsonException} Synchronously, when the field is missing, or isn't `null` and isn't a string within the limit.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(ProtocolReader.fromValue({ command: "" }).readNullableString("command", Resources.maximumInputLength));
+   * ```
+   */
+  public readNullableString(name: string, maximumLength: number): string | null;
+
+  /**
    * Reads a required boolean field.
    *
    * @param name The field's name.

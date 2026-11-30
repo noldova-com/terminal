@@ -20,7 +20,7 @@ describe("TerminalEvents", () => {
     const channels: readonly FakeEventChannel[] = [
       new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
       new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
-      new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel()];
+      new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel()];
     const [output, exited, restarted, titleChanged, cwdChanged, detached, closed, opened, launchCommandEnded, runOpened, runEnded, renamed, commandAdded,
       commandStarted, outputStarted, commandEnded, promptStarted, screenChanged] = channels;
     assert.ok(!Object.isUndefined(output) && !Object.isUndefined(exited) && !Object.isUndefined(restarted) && !Object.isUndefined(titleChanged) && !Object.isUndefined(cwdChanged)

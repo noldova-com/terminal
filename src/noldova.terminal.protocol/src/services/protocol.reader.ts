@@ -76,11 +76,13 @@ export class ProtocolReader {
     return this.reader.hasField(name) ? this.readString(name, maximumLength) : undefined;
   }
 
-  public readOptionalNullableString(name: string, maximumLength: number): string | null {
-    if (!this.reader.hasField(name))
-      return null;
+  public readNullableString(name: string, maximumLength: number): string | null {
     const value: string | null = this.reader.readNullableString(name);
     return Object.isNull(value) ? null : this.requireMaximumLength(name, value, maximumLength);
+  }
+
+  public readOptionalNullableString(name: string, maximumLength: number): string | null {
+    return this.reader.hasField(name) ? this.readNullableString(name, maximumLength) : null;
   }
 
   public readOptionalInteger(name: string, minimum: number, maximum: number): number | undefined {

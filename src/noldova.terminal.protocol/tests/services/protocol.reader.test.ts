@@ -236,6 +236,14 @@ export class ProtocolReaderTests {
   }
 
   @TestMethod
+  public readNullableStringReadsNullAndAnyStringWithinTheLimitButNotAMissingField(): void {
+    Expect.same([null, "", " "], [ProtocolReader.fromValue({ a: null }).readNullableString("a", 5), ProtocolReader.fromValue({ a: "" }).readNullableString("a", 5),
+      ProtocolReader.fromValue({ a: " " }).readNullableString("a", 5)]);
+    Assert.throws(() => ProtocolReader.fromValue({}).readNullableString("a", 5), JsonException);
+    assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readNullableString("a", 5), "$.a", "Expected at most 5 characters.");
+  }
+
+  @TestMethod
   public readOptionalNullableStringReadsAnAbsentFieldAndAJSONNullAsNullAndAPresentStringAsItself(): void {
     Expect.same([null, null, "abc"], [ProtocolReader.fromValue({}).readOptionalNullableString("a", 5), ProtocolReader.fromValue({ a: null }).readOptionalNullableString("a", 5),
       ProtocolReader.fromValue({ a: "abc" }).readOptionalNullableString("a", 5)]);
