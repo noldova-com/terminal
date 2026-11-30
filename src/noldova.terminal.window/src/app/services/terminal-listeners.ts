@@ -6,13 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ITerminalListener } from "../interfaces/i-terminal-listener.ts";
-
 export class TerminalListeners {
-  private static readonly listening: Map<(() => void)[], ITerminalListener> = new Map<(() => void)[], ITerminalListener>();
+  private static readonly listening: Map<(() => void)[], () => void> = new Map<(() => void)[], () => void>();
 
-  public static add(stops: (() => void)[], events: ITerminalListener): void {
-    TerminalListeners.listening.set(stops, events);
+  public static add(stops: (() => void)[], detach: () => void): void {
+    TerminalListeners.listening.set(stops, detach);
   }
 
   public static stop(stops: (() => void)[]): void {
@@ -22,9 +20,9 @@ export class TerminalListeners {
   }
 
   public static detachAll(): void {
-    for (const [stops, events] of [...TerminalListeners.listening]) {
+    for (const [stops, detach] of [...TerminalListeners.listening]) {
       TerminalListeners.stop(stops);
-      events.onDetached?.();
+      detach();
     }
   }
 }

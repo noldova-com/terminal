@@ -371,7 +371,7 @@ await launched.writeAsync("npm test", { enter: true });
 - No event tells that a program waits for an answer, such as an `ssh` password prompt or a `y/n` question: a program reading from the terminal looks the same as one that works.
   Over `ssh`, the remote shell marks no commands unless it has Terminal's integration, so only the local `ssh` command's start and its end arrive.
 - Only events after `listen` arrive: nothing is replayed, so a page that attaches again after a reload hears nothing of what happened meanwhile.
-- When Terminal's window part goes inactive or the runtime starts again, the listener's `onDetached` is called once and the listener stops, as a launched terminal's `ended` resolves as `Detach` then; listen again once the part is active.
+- When Terminal's window part goes inactive or the runtime starts again, the listener's `onDetached` is called once and the listener stops, as a launched terminal's `ended` resolves as `Detach` then. The part may still be inactive then, so listen again only once it is active: `listen` throws `TerminalNotActiveException` before that. A listener that throws from `onDetached` is logged, and the others are still told.
 - `listen` throws `TerminalNotActiveException` while Terminal's window part isn't active in the window; an event the window can't read is logged and skipped.
 
 ## Agent permissions

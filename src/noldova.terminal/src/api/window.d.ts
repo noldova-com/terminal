@@ -376,7 +376,7 @@ export { TerminalListener } from "@noldova/terminal.window";
  * ```ts
  * import type { ITerminalListener } from "@noldova/terminal/window";
  *
- * const listener: ITerminalListener = { onCommandEnded: t => console.log(t.exitCode), onDetached: () => console.log("listen again") };
+ * const listener: ITerminalListener = { onCommandEnded: t => console.log(t.exitCode), onDetached: () => console.log("stopped hearing the terminal") };
  * console.log(Object.keys(listener));
  * ```
  */

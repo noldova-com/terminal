@@ -8,12 +8,13 @@
 
 import { EndedBy, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalNames, TerminalReference, TerminalScreen, type TerminalCwd,
   type TerminalExited } from "@noldova/terminal.protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { TerminalNotActiveException } from "../../../src/app/exceptions/terminal-not-active.exception.ts";
 import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
 import { TerminalListeners } from "../../../src/app/services/terminal-listeners.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
+import { Resources } from "../../../src/resources.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 
 class HeardEvents {
@@ -80,6 +81,24 @@ describe("TerminalListener", () => {
     expect(events.heard).toEqual(["prompt s1", "started vim notes", "output 12 vim notes", "screen true", "screen false", "ended 0", "cwd /work/src", "exited 3"]);
   });
 
+  it("tells a listener none of another terminal's events, and skips each event a listener doesn't have", () => {
+    const events: HeardEvents = new HeardEvents();
+    const stops: (() => void)[] = [TerminalListener.listen("s1", events), TerminalListener.listen("s2", {})];
+
+    const sessionId: string = "s2";
+    runtime.context.emit(TerminalNames.commandStartedEvent, new TerminalCommandStarted(sessionId, "ls").toJson());
+    runtime.context.emit(TerminalNames.outputStartedEvent, new TerminalCommandStart(sessionId, 4, 1_767_225_600_000, "ls").toJson());
+    runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded(sessionId, 0).toJson());
+    runtime.context.emit(TerminalNames.promptStartedEvent, new TerminalReference(sessionId).toJson());
+    runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen(sessionId, true).toJson());
+    runtime.changeCwd(sessionId, "/work");
+    runtime.exitSession(sessionId, 0, EndedBy.Exit);
+    for (const stop of stops)
+      stop();
+
+    expect(events.heard).toEqual([]);
+  });
+
   it("calls only the events a listener has, and nothing once disposed, letting go of every event", () => {
     const ends: (number | null)[] = [];
     const before: number = runtime.context.listenerCount(TerminalNames.commandEndedEvent);
@@ -109,6 +128,23 @@ describe("TerminalListener", () => {
     expect(runtime.context.logs.some(t => t.includes(TerminalNames.screenChangedEvent))).toBe(true);
   });
 
+  it("passes on a failure to read an event that isn't the payload's, and logs none", () => {
+    const failure: Error = new Error("The reader broke.");
+    const screen: MockInstance<typeof TerminalScreen.fromJson> = vi.spyOn(TerminalScreen, "fromJson").mockImplementation(() => {
+      throw failure;
+    });
+    const stop: () => void = TerminalListener.listen("s1", new HeardEvents());
+    try {
+      expect(() => runtime.context.emit(TerminalNames.screenChangedEvent, {})).toThrow(failure);
+    }
+    finally {
+      screen.mockRestore();
+      stop();
+    }
+
+    expect(runtime.context.logs).toEqual([]);
+  });
+
   it("tells each listener still listening that it was detached, once, and then tells it nothing and lets go of every event", () => {
     const events: HeardEvents = new HeardEvents();
     const detached: string[] = [];
@@ -126,6 +162,22 @@ describe("TerminalListener", () => {
 
     expect([detached, events.heard]).toEqual([["first", "second"], []]);
     expect([TerminalNames.commandStartedEvent, TerminalNames.commandEndedEvent, TerminalNames.exitedEvent].map(t => runtime.context.listenerCount(t))).toEqual([0, before, 0]);
+  });
+
+  it("logs a listener that throws when it is detached, and still tells every other listener", () => {
+    const told: string[] = [];
+    const failure: Error = new Error("The listener broke.");
+    TerminalListener.listen("s1", { onDetached: () => void told.push("first") });
+    TerminalListener.listen("s1", {
+      onDetached: () => {
+        throw failure;
+      }
+    });
+    TerminalListener.listen("s2", { onDetached: () => void told.push("third") });
+
+    TerminalListeners.detachAll();
+
+    expect([told, runtime.context.logs.filter(t => t.includes("detached"))]).toEqual([["first", "third"], [Resources.formatDetachedFailed(failure)]]);
   });
 
   it("refuses to listen while Terminal isn't active in the window", () => {

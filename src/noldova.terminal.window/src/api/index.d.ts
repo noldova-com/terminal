@@ -1198,7 +1198,7 @@ export declare class TerminalEnd {
  * ```ts
  * import type { ITerminalListener } from "@noldova/terminal/window";
  *
- * const listener: ITerminalListener = { onExited: t => console.log(t.exit.exitCode), onDetached: () => console.log("listen again") };
+ * const listener: ITerminalListener = { onExited: t => console.log(t.exit.exitCode), onDetached: () => console.log("stopped hearing the terminal") };
  * console.log(Object.keys(listener));
  * ```
  */
@@ -1206,6 +1206,8 @@ export declare interface ITerminalListener extends ITerminalSessionEvents {
   /**
    * Called once when the listener stops because Terminal's window part went inactive or the runtime started again, so the events after it
    * would be missed; a launched terminal's `ended` resolves as `Detach` at the same time. Not called when the app stops the listener itself.
+   * Terminal's window part may still be inactive when it is called, so listening again from it can throw
+   * {@link TerminalNotActiveException}; a throw is logged and the other listeners are still told.
    */
   onDetached?(): void;
 }

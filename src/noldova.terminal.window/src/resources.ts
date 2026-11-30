@@ -415,6 +415,10 @@ export class Resources {
     return `The terminals could not be listed after a run that ended, so its terminal got no tab: ${Resources.describe(error)}`;
   }
 
+  public static formatDetachedFailed(error: unknown): string {
+    return `An app's terminal listener failed when it was detached: ${Resources.describe(error)}`;
+  }
+
   public static formatEventUnread(event: string, error: unknown): string {
     return `The window dropped a ${event} event it could not read: ${Resources.describe(error)}`;
   }

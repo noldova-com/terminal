@@ -54,7 +54,14 @@ export class TerminalListener {
           events.onExited?.(t);
       })
     ];
-    TerminalListeners.add(stops, events);
+    TerminalListeners.add(stops, () => {
+      try {
+        events.onDetached?.();
+      }
+      catch (error) {
+        context.log(Resources.formatDetachedFailed(error));
+      }
+    });
     return () => TerminalListeners.stop(stops);
   }
 
