@@ -20,6 +20,7 @@ import { TerminalTabKey } from "../models/terminal-tab-key.ts";
 import { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalLaunchEnds } from "./terminal-launch-ends.ts";
+import { TerminalListeners } from "./terminal-listeners.ts";
 import { TerminalOwners } from "./terminal-owners.ts";
 import { TerminalPart } from "./terminal-part.ts";
 import { TerminalRestartTargets } from "./terminal-restart-targets.ts";
@@ -99,6 +100,7 @@ export class TerminalWindowPart implements IWindowPart {
 
   public async reconnectAsync(): Promise<boolean> {
     TerminalLaunchEnds.detachAll();
+    TerminalListeners.detachAll();
     TerminalRunEnds.detachAll();
     await this.rejoinAsync?.();
     TerminalConnection.reattachAll();
@@ -109,6 +111,7 @@ export class TerminalWindowPart implements IWindowPart {
     this.activation++;
     this.stopServing();
     TerminalLaunchEnds.detachAll();
+    TerminalListeners.detachAll();
     TerminalRunEnds.detachAll();
   }
 

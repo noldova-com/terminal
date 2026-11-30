@@ -424,6 +424,19 @@ describe("TerminalLauncher", () => {
     expect(await attached.ended).toEqual(new TerminalEnd("Exit", 3));
   });
 
+  it("ends every handle of one terminal as Detach when the runtime starts again, the launch's and each attach's", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false, null, [], true));
+    const first: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, launched.sessionId);
+    const second: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, launched.sessionId);
+
+    TerminalLaunchEnds.detachAll();
+
+    expect(await Promise.all([launched.ended, first.ended, second.ended])).toEqual([new TerminalEnd("Detach", null), new TerminalEnd("Detach", null),
+      new TerminalEnd("Detach", null)]);
+    expect(await launched.commandEnded).toBeNull();
+    expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
+  });
+
   it("hears an attached terminal's end that comes before the runtime lists it", async () => {
     app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
     const listing: HeldAnswer = app.holdListings();

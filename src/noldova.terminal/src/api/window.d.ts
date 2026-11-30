@@ -370,6 +370,19 @@ export { TerminalEndedException } from "@noldova/terminal.window";
 export { TerminalListener } from "@noldova/terminal.window";
 
 /**
+ * A listener for `TerminalListener.listen`: the events of one terminal session, and its detaching, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalListener } from "@noldova/terminal/window";
+ *
+ * const listener: ITerminalListener = { onCommandEnded: t => console.log(t.exitCode), onDetached: () => console.log("listen again") };
+ * console.log(Object.keys(listener));
+ * ```
+ */
+export type { ITerminalListener } from "@noldova/terminal.window";
+
+/**
  * The events of one terminal session, and the events' types, from `@noldova/terminal.window`.
  *
  * @example

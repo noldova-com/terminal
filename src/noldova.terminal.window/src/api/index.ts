@@ -33,6 +33,7 @@ export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";
 export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refused.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
+export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
 export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";
 export { LaunchedTerminal } from "../app/models/launched-terminal.ts";
 export { TerminalEnd } from "../app/models/terminal-end.ts";

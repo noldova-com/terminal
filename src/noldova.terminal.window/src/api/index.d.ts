@@ -1192,6 +1192,25 @@ export declare class TerminalEnd {
 }
 
 /**
+ * A listener for {@link TerminalListener.listen}: the events of one terminal session, and its detaching.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalListener } from "@noldova/terminal/window";
+ *
+ * const listener: ITerminalListener = { onExited: t => console.log(t.exit.exitCode), onDetached: () => console.log("listen again") };
+ * console.log(Object.keys(listener));
+ * ```
+ */
+export declare interface ITerminalListener extends ITerminalSessionEvents {
+  /**
+   * Called once when the listener stops because Terminal's window part went inactive or the runtime started again, so the events after it
+   * would be missed; a launched terminal's `ended` resolves as `Detach` at the same time. Not called when the app stops the listener itself.
+   */
+  onDetached?(): void;
+}
+
+/**
  * How {@link LaunchedTerminal.writeAsync} writes its text.
  *
  * @example
@@ -1394,10 +1413,13 @@ export declare class TerminalEndedException extends TerminalWindowException {
  */
 export declare class TerminalListener {
   /**
-   * Starts telling the listener the events of the terminal, in the order the runtime sends them, until the returned function is called.
+   * Starts telling the listener the events of the terminal, in the order the runtime sends them, until the returned function is called or
+   * the listener is detached. Only events after the call arrive; none are replayed.
    *
    * @param sessionId The terminal's session.
-   * @param events The listener: only the events it implements are called, and only for this terminal.
+   * @param events The listener: only the events it implements are called, and only for this terminal. Its
+   * {@link ITerminalListener.onDetached} is called once when Terminal's window part goes inactive or the runtime starts again, and then
+   * the listener stops.
    * @returns A function that stops the listening; calling it again does nothing. An event the window can't read is logged and skipped.
    * @throws {@link TerminalNotActiveException} Synchronously, while Terminal's window part isn't active in the window.
    *
@@ -1409,7 +1431,7 @@ export declare class TerminalListener {
    * stop();
    * ```
    */
-  public static listen(sessionId: string, events: ITerminalSessionEvents): () => void;
+  public static listen(sessionId: string, events: ITerminalListener): () => void;
 }
 
 /**

@@ -27,6 +27,7 @@ import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
 import { TerminalConnection } from "../../../src/app/services/terminal-connection.ts";
 import { TerminalFocus } from "../../../src/app/services/terminal-focus.ts";
 import { TerminalLauncher } from "../../../src/app/services/terminal-launcher.ts";
+import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
 import { TerminalOwners } from "../../../src/app/services/terminal-owners.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
 import { TerminalRestartTargets } from "../../../src/app/services/terminal-restart-targets.ts";
@@ -1010,5 +1011,31 @@ describe("TerminalWindowPart", () => {
     await part.deactivateAsync();
 
     expect(await launched.ended).toEqual(new TerminalEnd("Detach", null));
+  });
+
+  it("ends a launch and an attach to the same terminal as Detach when it deactivates, each handle on its own", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const part: TerminalWindowPart = createPart();
+    await part.activateAsync(runtime.context);
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(runtime.context, new TerminalLaunch("/work", {}, null, null, null, false, null, [], true));
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(runtime.context, launched.sessionId);
+
+    await part.deactivateAsync();
+
+    expect(await Promise.all([launched.ended, attached.ended])).toEqual([new TerminalEnd("Detach", null), new TerminalEnd("Detach", null)]);
+  });
+
+  it("tells an app's listeners they were detached when the runtime starts again and when it deactivates, so none waits on events that won't come", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const part: TerminalWindowPart = createPart();
+    await part.activateAsync(runtime.context);
+    const detached: string[] = [];
+    TerminalListener.listen("s1", { onDetached: () => void detached.push("reconnect") });
+
+    expect(await part.reconnectAsync()).toBe(true);
+    TerminalListener.listen("s1", { onDetached: () => void detached.push("deactivate") });
+    await part.deactivateAsync();
+
+    expect(detached).toEqual(["reconnect", "deactivate"]);
   });
 });

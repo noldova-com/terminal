@@ -10,18 +10,18 @@ import { TerminalEndedBy } from "../enums/terminal-ended-by.ts";
 import { TerminalEnd } from "../models/terminal-end.ts";
 
 export class TerminalLaunchEnds {
-  private static readonly pending: Map<string, (end: TerminalEnd) => void> = new Map<string, (end: TerminalEnd) => void>();
+  private static readonly pending: Set<(end: TerminalEnd) => void> = new Set<(end: TerminalEnd) => void>();
 
-  public static add(sessionId: string, finish: (end: TerminalEnd) => void): void {
-    TerminalLaunchEnds.pending.set(sessionId, finish);
+  public static add(finish: (end: TerminalEnd) => void): void {
+    TerminalLaunchEnds.pending.add(finish);
   }
 
-  public static remove(sessionId: string): void {
-    TerminalLaunchEnds.pending.delete(sessionId);
+  public static remove(finish: (end: TerminalEnd) => void): void {
+    TerminalLaunchEnds.pending.delete(finish);
   }
 
   public static detachAll(): void {
-    for (const finish of [...TerminalLaunchEnds.pending.values()])
+    for (const finish of [...TerminalLaunchEnds.pending])
       finish(new TerminalEnd(TerminalEndedBy.Detach, null));
   }
 }

@@ -73,10 +73,10 @@ export class TerminalLauncher {
     const ended: Promise<TerminalEnd> = new Promise<TerminalEnd>(resolve => {
       const finish: (end: TerminalEnd) => void = end => {
         stopListening();
-        TerminalLaunchEnds.remove(sessionId);
+        TerminalLaunchEnds.remove(finish);
         resolve(end);
       };
-      TerminalLaunchEnds.add(sessionId, finish);
+      TerminalLaunchEnds.add(finish);
       onEnd = (id, end) => {
         if (id === sessionId)
           finish(end);
@@ -135,10 +135,10 @@ export class TerminalLauncher {
     const ended: Promise<TerminalEnd> = new Promise<TerminalEnd>(resolve => {
       const finish: (end: TerminalEnd) => void = end => {
         stopListening();
-        TerminalLaunchEnds.remove(sessionId);
+        TerminalLaunchEnds.remove(finish);
         resolve(end);
       };
-      TerminalLaunchEnds.add(sessionId, finish);
+      TerminalLaunchEnds.add(finish);
       onEnd = finish;
       const end: TerminalEnd | undefined = early.at(0);
       if (!Object.isUndefined(end))

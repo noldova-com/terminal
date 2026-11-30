@@ -10,15 +10,17 @@ import "@noldova/context.core";
 
 import { JsonException } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { type ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalNames, TerminalReference,
+import { TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalNames, TerminalReference,
   TerminalScreen } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import { TerminalNotActiveException } from "../exceptions/terminal-not-active.exception.ts";
+import type { ITerminalListener } from "../interfaces/i-terminal-listener.ts";
+import { TerminalListeners } from "./terminal-listeners.ts";
 import { TerminalPart } from "./terminal-part.ts";
 
 export class TerminalListener {
-  public static listen(sessionId: string, events: ITerminalSessionEvents): () => void {
+  public static listen(sessionId: string, events: ITerminalListener): () => void {
     const context: IWindowPartContext | null = TerminalPart.context;
     if (Object.isNull(context))
       throw new TerminalNotActiveException();
@@ -52,10 +54,8 @@ export class TerminalListener {
           events.onExited?.(t);
       })
     ];
-    return () => {
-      for (const stop of stops.splice(0))
-        stop();
-    };
+    TerminalListeners.add(stops, events);
+    return () => TerminalListeners.stop(stops);
   }
 
   private static on<T>(context: IWindowPartContext, event: string, read: (value: unknown) => T, handle: (value: T) => void): () => void {

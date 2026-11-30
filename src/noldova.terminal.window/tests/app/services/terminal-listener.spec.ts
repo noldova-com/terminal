@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { TerminalNotActiveException } from "../../../src/app/exceptions/terminal-not-active.exception.ts";
 import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
+import { TerminalListeners } from "../../../src/app/services/terminal-listeners.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 
@@ -106,6 +107,25 @@ describe("TerminalListener", () => {
 
     expect(events.heard).toEqual(["screen true"]);
     expect(runtime.context.logs.some(t => t.includes(TerminalNames.screenChangedEvent))).toBe(true);
+  });
+
+  it("tells each listener still listening that it was detached, once, and then tells it nothing and lets go of every event", () => {
+    const events: HeardEvents = new HeardEvents();
+    const detached: string[] = [];
+    const before: number = runtime.context.listenerCount(TerminalNames.commandEndedEvent);
+    TerminalListener.listen("s1", { onDetached: () => void detached.push("first") });
+    const stopped: () => void = TerminalListener.listen("s1", { onDetached: () => void detached.push("stopped") });
+    const stop: () => void = TerminalListener.listen("s1", { onCommandEnded: t => events.onCommandEnded(t), onDetached: () => void detached.push("second") });
+    TerminalListener.listen("s2", {});
+    stopped();
+
+    TerminalListeners.detachAll();
+    TerminalListeners.detachAll();
+    stop();
+    runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 0).toJson());
+
+    expect([detached, events.heard]).toEqual([["first", "second"], []]);
+    expect([TerminalNames.commandStartedEvent, TerminalNames.commandEndedEvent, TerminalNames.exitedEvent].map(t => runtime.context.listenerCount(t))).toEqual([0, before, 0]);
   });
 
   it("refuses to listen while Terminal isn't active in the window", () => {

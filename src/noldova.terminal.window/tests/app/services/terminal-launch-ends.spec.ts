@@ -23,16 +23,18 @@ class SessionEnd {
 }
 
 describe("TerminalLaunchEnds", () => {
-  const added: string[] = [];
+  const added: ((end: TerminalEnd) => void)[] = [];
 
   afterEach(() => {
-    for (const sessionId of added.splice(0))
-      TerminalLaunchEnds.remove(sessionId);
+    for (const finish of added.splice(0))
+      TerminalLaunchEnds.remove(finish);
   });
 
-  function add(sessionId: string, ends: SessionEnd[]): void {
-    added.push(sessionId);
-    TerminalLaunchEnds.add(sessionId, t => ends.push(new SessionEnd(sessionId, t)));
+  function add(sessionId: string, ends: SessionEnd[]): (end: TerminalEnd) => void {
+    const finish: (end: TerminalEnd) => void = t => void ends.push(new SessionEnd(sessionId, t));
+    added.push(finish);
+    TerminalLaunchEnds.add(finish);
+    return finish;
   }
 
   it("ends every launched terminal still waiting as detached, each once its finish runs", () => {
@@ -45,15 +47,15 @@ describe("TerminalLaunchEnds", () => {
     expect(ends).toEqual([new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null)), new SessionEnd("ends-2", new TerminalEnd(TerminalEndedBy.Detach, null))]);
   });
 
-  it("leaves out a launched terminal removed before, and one added again keeps only its latest finish", () => {
+  it("ends every handle of one terminal, and leaves out only the finish removed before", () => {
     const ends: SessionEnd[] = [];
+    const first: (end: TerminalEnd) => void = add("ends-1", ends);
     add("ends-1", ends);
-    add("ends-2", []);
-    add("ends-2", ends);
-    TerminalLaunchEnds.remove("ends-1");
+    add("ends-1", ends);
+    TerminalLaunchEnds.remove(first);
 
     TerminalLaunchEnds.detachAll();
 
-    expect(ends).toEqual([new SessionEnd("ends-2", new TerminalEnd(TerminalEndedBy.Detach, null))]);
+    expect(ends).toEqual([new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null)), new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null))]);
   });
 });
