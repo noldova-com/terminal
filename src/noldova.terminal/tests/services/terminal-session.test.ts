@@ -14,7 +14,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Resources as ProtocolResources, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalLinePage } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalCommandStarted, type TerminalLinePage } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { StoredLinesUnwritableException } from "../../src/exceptions/stored-lines-unwritable.exception.ts";
@@ -32,8 +32,8 @@ const MEBIBYTE: number = 1_048_576;
 class RefusingRecorder extends SessionRecorder {
   public readonly refused: string[] = [];
 
-  public override onCommandStarted(command: string): void {
-    this.refused.push(command);
+  public override onCommandStarted(started: TerminalCommandStarted): void {
+    this.refused.push(started.command);
     throw new Error("The commands are full.");
   }
 }
@@ -105,6 +105,29 @@ describe("TerminalSession", () => {
 
     assert.deepEqual(recorder.commandEnds.map(t => [t.sessionId, t.exitCode]), [["s1", 0], ["s1", -1], ["s1", null], ["s1", null]]);
     assert.deepEqual(recorder.promptStarts.map(t => t.sessionId), ["s1", "s1"]);
+    await session.disposeAsync();
+  });
+
+  it("reports each command's start with its place in the output and when its Enter was written, or when the start was seen without one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    session.writeNote("note");
+    vi.setSystemTime(1_000);
+    session.write("ls\r");
+    vi.setSystemTime(2_000);
+
+    process.emitData("ls\r\n\u001b]6973;C;n1;Cmd=ls\u0007out\r\n\u001b]6973;D;n1;0\u0007");
+    vi.setSystemTime(3_000);
+    process.emitData("\u001b]6973;C;n1\u0007");
+
+    const first: string = "ls\r\n\u001b]6973;C;n1;Cmd=ls\u0007";
+    const second: string = "out\r\n\u001b]6973;D;n1;0\u0007\u001b]6973;C;n1\u0007";
+    const start: number = TerminalSession.toNote("note").length + first.length;
+    assert.deepEqual(recorder.starts.map(t => [t.sessionId, t.offset, t.enteredAt, t.command]), [
+      ["s1", start, 1_000, "ls"], ["s1", start + second.length, 3_000, null]
+    ]);
     await session.disposeAsync();
   });
 

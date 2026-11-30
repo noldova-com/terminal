@@ -59,7 +59,8 @@ describe("RuntimePart", () => {
     assert.deepEqual([...context.events.keys()], [
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached", "terminal.closed",
       "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded", "terminal.renamed",
-      "terminal.commandAdded"
+      "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.commandEnded",
+      "terminal.promptStarted", "terminal.screenChanged"
     ]);
     await part.deactivateAsync();
   });

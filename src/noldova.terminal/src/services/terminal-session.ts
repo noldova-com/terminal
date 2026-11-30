@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import type { ForegroundProcess } from "@noldova/desktop.runtime";
-import { EndedBy, Resources as ProtocolResources, TerminalAttachment, TerminalCommandEnded, TerminalCwd, TerminalExit, TerminalExited, TerminalInputEdge, TerminalInputMark, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalShellKind, TerminalSize, TerminalSummary, TerminalTitle, type TerminalLinePage, type TerminalRunOutput, type WindowsPty } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalAttachment, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExit, TerminalExited, TerminalInputEdge, TerminalInputMark, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalScreen, TerminalShellKind, TerminalSize, TerminalSummary, TerminalTitle, type TerminalLinePage, type TerminalRunOutput, type WindowsPty } from "@noldova/terminal.protocol";
 
 import { MarkKind } from "../enums/mark-kind.ts";
 import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
@@ -56,6 +56,8 @@ export class TerminalSession {
   private readonly restartOffsets: number[] = [];
   private readonly options: ShellOptionsQueue = new ShellOptionsQueue();
   private isPromptNew: boolean = false;
+  private enteredAt: number | null = null;
+  private idleAt: number = 0;
   private hasAnsweredOptions: boolean = false;
   private readonly disposal: AbortController = new AbortController();
 
@@ -98,7 +100,8 @@ export class TerminalSession {
     this.mirror = new TerminalMirror(size, this.history, {
       onReply: t => this.terminal.answer(t),
       onParsed: t => this.flow.acknowledgeMirror(t, this.history.backlog),
-      onTitleChanged: t => this.listener.onTitleChanged(new TerminalTitle(this.sessionId, t))
+      onTitleChanged: t => this.listener.onTitleChanged(new TerminalTitle(this.sessionId, t)),
+      onScreenChanged: t => this.listener.onScreenChanged(new TerminalScreen(this.sessionId, t))
     });
     this.batcher = new OutputBatcher({
       onBatch: (offset, data, inputs) => this.listener.onOutput(new TerminalOutput(this.sessionId, offset, data, this.history.stored, inputs))
@@ -180,8 +183,10 @@ export class TerminalSession {
     if (isKey)
       this.options.cancel();
     this.beforeInput();
-    for (let lines = data.replace(Resources.bracketedPastes, "").split(Resources.lineBreaks).length - 1; lines > 0; lines--)
+    for (let lines = data.replace(Resources.bracketedPastes, "").split(Resources.lineBreaks).length - 1; lines > 0; lines--) {
       this.commands.enterLine();
+      this.enteredAt = Date.now();
+    }
     this.terminal.write(data);
   }
 
@@ -324,6 +329,7 @@ export class TerminalSession {
 
   private receive(data: string): void {
     const marks: readonly ShellMark[] = this.scanner?.scan(data, this.receivedOffset) ?? [];
+    const outputStart: number = this.batcher.end;
     this.batcher.append(data, marks.flatMap(t => {
       const edge: TerminalInputEdge | null = this.readInputEdge(t);
       return Object.isNull(edge) ? [] : [new TerminalInputMark(t.offset - this.receivedOffset, edge)];
@@ -349,12 +355,22 @@ export class TerminalSession {
       else if (edge === TerminalInputEdge.End)
         this.endInput(mark.kind === MarkKind.OutputStart, mark.value);
       this.applyMark(new ShellMark(mark.kind, mark.value, this.text.endOffset, mark.values));
+      if (mark.kind === MarkKind.CommandEnd || mark.kind === MarkKind.PromptStart)
+        this.idleAt = Date.now();
+      if (mark.kind === MarkKind.OutputStart)
+        this.startOutput(mark, outputStart + end);
     }
     this.mirror.write(data.slice(mirrored));
     this.text.append(data.slice(position));
     this.wakeup?.receive(data);
     this.receivedOffset += data.length;
     this.changes.notify();
+  }
+
+  private startOutput(mark: ShellMark, offset: number): void {
+    const enteredAt: number = Math.max(this.enteredAt ?? Date.now(), this.idleAt);
+    this.enteredAt = null;
+    this.listener.onOutputStarted(new TerminalCommandStart(this.sessionId, offset, enteredAt, TerminalSession.toCommand(mark.value)));
   }
 
   private replacePromptLine(line: Promise<MirrorLine> | null): void {
@@ -468,7 +484,7 @@ export class TerminalSession {
   private endInput(startsCommand: boolean, command: string | null): void {
     void this.mirror.endInput().then(t => {
       if (startsCommand && !Object.isNull(t))
-        this.listener.onCommandStarted(TerminalSession.toCommand(command) ?? t);
+        this.listener.onCommandStarted(new TerminalCommandStarted(this.sessionId, TerminalSession.toCommand(command) ?? t));
     }).catch((error: unknown) => this.listener.onFailed(this.sessionId, FailureText.read(error)));
   }
 

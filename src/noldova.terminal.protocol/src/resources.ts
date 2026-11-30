@@ -94,6 +94,8 @@ export class Resources {
   public static readonly storedLimitField: string = "storedLimit";
   public static readonly textField: string = "text";
   public static readonly enterField: string = "enter";
+  public static readonly enteredAtField: string = "enteredAt";
+  public static readonly alternateField: string = "alternate";
   public static readonly titleField: string = "title";
   public static readonly unknownField: string = "The field is not known.";
   public static readonly blankItem: string = "The item must not be blank.";
@@ -158,6 +160,11 @@ export class Resources {
   public static readonly runEndedEvent: string = "terminal.runEnded";
   public static readonly renamedEvent: string = "terminal.renamed";
   public static readonly commandAddedEvent: string = "terminal.commandAdded";
+  public static readonly commandStartedEvent: string = "terminal.commandStarted";
+  public static readonly outputStartedEvent: string = "terminal.outputStarted";
+  public static readonly commandEndedEvent: string = "terminal.commandEnded";
+  public static readonly promptStartedEvent: string = "terminal.promptStarted";
+  public static readonly screenChangedEvent: string = "terminal.screenChanged";
   public static readonly inputsField: string = "inputs";
   public static readonly maximumLinesField: string = "maximumLines";
   public static readonly cutLinesField: string = "cutLines";

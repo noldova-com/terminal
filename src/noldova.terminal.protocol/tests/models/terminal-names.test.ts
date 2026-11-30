@@ -36,12 +36,14 @@ export class TerminalNamesTests {
       TerminalNames.outputEvent, TerminalNames.exitedEvent, TerminalNames.restartedEvent, TerminalNames.titleChangedEvent,
       TerminalNames.cwdChangedEvent, TerminalNames.detachedEvent, TerminalNames.closedEvent, TerminalNames.openedEvent,
       TerminalNames.launchCommandEndedEvent, TerminalNames.runOpenedEvent, TerminalNames.runEndedEvent, TerminalNames.renamedEvent,
-      TerminalNames.commandAddedEvent
+      TerminalNames.commandAddedEvent, TerminalNames.commandStartedEvent, TerminalNames.outputStartedEvent,
+      TerminalNames.commandEndedEvent, TerminalNames.promptStartedEvent, TerminalNames.screenChangedEvent
     ]);
     Expect.same([
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached",
       "terminal.closed", "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded", "terminal.renamed",
-      "terminal.commandAdded"
+      "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.commandEnded",
+      "terminal.promptStarted", "terminal.screenChanged"
     ], TerminalNames.events);
   }
 

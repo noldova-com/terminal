@@ -358,14 +358,21 @@ export class TerminalHost {
       onCommandEnded: t => {
         this.endLaunchCommand(terminal, t.exitCode);
         this.countRunEnd(terminal, t.exitCode, true);
+        publish(this.events.commandEnded, t.toJson());
       },
-      onPromptStarted: () => {
+      onPromptStarted: t => {
         const offset: number | null = terminal.launchCommandOffset;
         if (!Object.isNull(offset) && terminal.session.text.readRange(offset, terminal.session.text.endOffset).includes(Resources.lineFeed))
           this.endLaunchCommand(terminal, null);
         this.countRunEnd(terminal, null, false);
+        publish(this.events.promptStarted, t.toJson());
       },
-      onCommandStarted: t => this.addCommand(shell.id, t),
+      onCommandStarted: t => {
+        publish(this.events.commandStarted, t.toJson());
+        this.addCommand(shell.id, t.command);
+      },
+      onOutputStarted: t => publish(this.events.outputStarted, t.toJson()),
+      onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t))

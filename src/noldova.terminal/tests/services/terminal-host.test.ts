@@ -17,7 +17,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, type ForegroundProcess } from "@noldova/desktop.runtime";
-import { TerminalAttachment, TerminalCompletion, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
+import { TerminalAttachment, TerminalCommandStart, TerminalCompletion, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
@@ -174,6 +174,11 @@ class HostFixture {
   public readonly runEnded: FakeEventChannel = new FakeEventChannel();
   public readonly renamed: FakeEventChannel = new FakeEventChannel();
   public readonly commandAdded: FakeEventChannel = new FakeEventChannel();
+  public readonly commandStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly outputStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly commandEnded: FakeEventChannel = new FakeEventChannel();
+  public readonly promptStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
   public readonly host: TerminalHost;
@@ -198,7 +203,8 @@ class HostFixture {
       "/home/a",
       this.log,
       new TerminalEvents(this.output, this.exited, this.restarted, this.titleChanged, this.cwdChanged, this.detached, this.closed, this.opened,
-        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded),
+        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
+        this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log));
   }
@@ -533,6 +539,38 @@ describe("TerminalHost", () => {
     await vi.waitFor(() => assert.equal(fixture.output.published.length, 1));
     assert.equal(fixture.outputData()[0],
       "\u001b[2;3mThe folder /gone?[2J does not exist, so this terminal opened in the home folder.\u001b[0m\r\n");
+  });
+
+  it("publishes each command line, its output's start, its end, each prompt and each switch of screen to the windows that reach the terminal", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007vim notes`);
+    fixture.process.emitData(`\r\n\u001b]6973;C;${nonce}\u0007\u001b[?1049hediting`);
+    await vi.waitFor(() => assert.equal(fixture.screenChanged.published.length, 1));
+    fixture.process.emitData(`\u001b[?1049l\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.deepEqual([fixture.promptStarted.published.length, fixture.screenChanged.published.length], [2, 2]));
+
+    assert.deepEqual(fixture.commandStarted.published, [{ sessionId, command: "vim notes" }]);
+    assert.deepEqual(fixture.outputStarted.published.map(t => TerminalCommandStart.fromJson(t)).map(t => [t.sessionId, t.command]), [[sessionId, null]]);
+    assert.deepEqual(fixture.screenChanged.published, [{ sessionId, alternate: true }, { sessionId, alternate: false }]);
+    assert.deepEqual(fixture.commandEnded.published, [{ sessionId, exitCode: 0 }]);
+    assert.deepEqual(fixture.promptStarted.published, [{ sessionId }, { sessionId }]);
+    await fixture.endAllAsync();
+  });
+
+  it("publishes no command events for a terminal whose shell has no integration, and still each switch of screen", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    fixture.process.emitData("$ top \r\n\u001b[?1049hup\u001b[?1049l$ ");
+    await vi.waitFor(() => assert.equal(fixture.screenChanged.published.length, 2));
+
+    assert.deepEqual([fixture.commandStarted.published, fixture.outputStarted.published, fixture.commandEnded.published, fixture.promptStarted.published],
+      [[], [], [], []]);
+    assert.deepEqual(fixture.screenChanged.published, [{ sessionId, alternate: true }, { sessionId, alternate: false }]);
+    await fixture.endAllAsync();
   });
 
   it("logs, naming the terminal and the reason, a started command it could not keep", async () => {

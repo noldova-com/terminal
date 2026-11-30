@@ -10,6 +10,7 @@ import type { IWindowPart } from "@noldova/desktop.window";
 
 import { TerminalWindowPart } from "../app/services/terminal-window-part.ts";
 
+export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.protocol";
 export { TerminalLine, TerminalRunBusy, TerminalRunOutcome, TerminalRunOutput, TerminalShellKind, TerminalTextRun, TerminalTextStyle } from "@noldova/terminal.protocol";
 
 export { EmbeddedRowsRefusedException } from "../app/exceptions/embedded-rows-refused.exception.ts";
@@ -41,6 +42,7 @@ export { TerminalRunEnd } from "../app/models/terminal-run-end.ts";
 export { TerminalRunTarget } from "../app/models/terminal-run-target.ts";
 export { EmbeddedTerminal } from "../app/services/embedded-terminal.ts";
 export { TerminalLauncher } from "../app/services/terminal-launcher.ts";
+export { TerminalListener } from "../app/services/terminal-listener.ts";
 export { TerminalOwners } from "../app/services/terminal-owners.ts";
 export { TerminalStartFolder } from "../app/services/terminal-start-folder.ts";
 

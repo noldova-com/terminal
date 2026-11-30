@@ -1,0 +1,117 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { EndedBy, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalNames, TerminalReference, TerminalScreen, type TerminalCwd,
+  type TerminalExited } from "@noldova/terminal.protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { TerminalNotActiveException } from "../../../src/app/exceptions/terminal-not-active.exception.ts";
+import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
+import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
+import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
+
+class HeardEvents {
+  public readonly heard: string[] = [];
+
+  public onCommandStarted(started: TerminalCommandStarted): void {
+    this.heard.push(`started ${started.command}`);
+  }
+
+  public onOutputStarted(start: TerminalCommandStart): void {
+    this.heard.push(`output ${start.offset} ${start.command}`);
+  }
+
+  public onCommandEnded(ended: TerminalCommandEnded): void {
+    this.heard.push(`ended ${ended.exitCode}`);
+  }
+
+  public onPromptStarted(reference: TerminalReference): void {
+    this.heard.push(`prompt ${reference.sessionId}`);
+  }
+
+  public onCwdChanged(cwd: TerminalCwd): void {
+    this.heard.push(`cwd ${cwd.cwd}`);
+  }
+
+  public onScreenChanged(screen: TerminalScreen): void {
+    this.heard.push(`screen ${screen.isAlternate}`);
+  }
+
+  public onExited(exited: TerminalExited): void {
+    this.heard.push(`exited ${exited.exit.exitCode}`);
+  }
+}
+
+describe("TerminalListener", () => {
+  let runtime: FakeRuntime;
+  let stopServing: () => void;
+
+  beforeEach(() => {
+    runtime = new FakeRuntime();
+    stopServing = TerminalPart.serve(runtime.context);
+  });
+
+  afterEach(() => {
+    stopServing();
+  });
+
+  it("tells a listener each event of its own terminal, in order, and none of another terminal's", () => {
+    const events: HeardEvents = new HeardEvents();
+    const stop: () => void = TerminalListener.listen("s1", events);
+
+    runtime.context.emit(TerminalNames.promptStartedEvent, new TerminalReference("s1").toJson());
+    runtime.context.emit(TerminalNames.commandStartedEvent, new TerminalCommandStarted("s1", "vim notes").toJson());
+    runtime.context.emit(TerminalNames.commandStartedEvent, new TerminalCommandStarted("s2", "ls").toJson());
+    runtime.context.emit(TerminalNames.outputStartedEvent, new TerminalCommandStart("s1", 12, 1_767_225_600_000, "vim notes").toJson());
+    runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen("s1", true).toJson());
+    runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen("s1", false).toJson());
+    runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 0).toJson());
+    runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s2", 1).toJson());
+    runtime.changeCwd("s1", "/work/src");
+    runtime.exitSession("s1", 3, EndedBy.Exit);
+    stop();
+
+    expect(events.heard).toEqual(["prompt s1", "started vim notes", "output 12 vim notes", "screen true", "screen false", "ended 0", "cwd /work/src", "exited 3"]);
+  });
+
+  it("calls only the events a listener has, and nothing once disposed, letting go of every event", () => {
+    const ends: (number | null)[] = [];
+    const before: number = runtime.context.listenerCount(TerminalNames.commandEndedEvent);
+    const stop: () => void = TerminalListener.listen("s1", { onCommandEnded: t => void ends.push(t.exitCode) });
+
+    runtime.context.emit(TerminalNames.commandStartedEvent, new TerminalCommandStarted("s1", "ls").toJson());
+    runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", null).toJson());
+    stop();
+    stop();
+    runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 2).toJson());
+
+    expect(ends).toEqual([null]);
+    expect([TerminalNames.commandStartedEvent, TerminalNames.outputStartedEvent, TerminalNames.commandEndedEvent, TerminalNames.promptStartedEvent,
+      TerminalNames.cwdChangedEvent, TerminalNames.screenChangedEvent, TerminalNames.exitedEvent].map(t => runtime.context.listenerCount(t)))
+      .toEqual([0, 0, before, 0, 0, 0, 0]);
+  });
+
+  it("logs an event it can't read, naming it, and goes on with the next", () => {
+    const events: HeardEvents = new HeardEvents();
+    const stop: () => void = TerminalListener.listen("s1", events);
+
+    runtime.context.emit(TerminalNames.screenChangedEvent, { sessionId: "s1" });
+    runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen("s1", true).toJson());
+    stop();
+
+    expect(events.heard).toEqual(["screen true"]);
+    expect(runtime.context.logs.some(t => t.includes(TerminalNames.screenChangedEvent))).toBe(true);
+  });
+
+  it("refuses to listen while Terminal isn't active in the window", () => {
+    stopServing();
+    stopServing = () => undefined;
+
+    expect(() => TerminalListener.listen("s1", {})).toThrow(TerminalNotActiveException);
+  });
+});

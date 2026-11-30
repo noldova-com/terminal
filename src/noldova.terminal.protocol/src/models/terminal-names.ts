@@ -45,6 +45,11 @@ export class TerminalNames {
   public static readonly runEndedEvent: string = Resources.runEndedEvent;
   public static readonly renamedEvent: string = Resources.renamedEvent;
   public static readonly commandAddedEvent: string = Resources.commandAddedEvent;
+  public static readonly commandStartedEvent: string = Resources.commandStartedEvent;
+  public static readonly outputStartedEvent: string = Resources.outputStartedEvent;
+  public static readonly commandEndedEvent: string = Resources.commandEndedEvent;
+  public static readonly promptStartedEvent: string = Resources.promptStartedEvent;
+  public static readonly screenChangedEvent: string = Resources.screenChangedEvent;
   public static readonly methods: readonly string[] = [
     TerminalNames.shellsMethod,
     TerminalNames.openMethod,
@@ -83,6 +88,11 @@ export class TerminalNames {
     TerminalNames.runOpenedEvent,
     TerminalNames.runEndedEvent,
     TerminalNames.renamedEvent,
-    TerminalNames.commandAddedEvent
+    TerminalNames.commandAddedEvent,
+    TerminalNames.commandStartedEvent,
+    TerminalNames.outputStartedEvent,
+    TerminalNames.commandEndedEvent,
+    TerminalNames.promptStartedEvent,
+    TerminalNames.screenChangedEvent
   ];
 }

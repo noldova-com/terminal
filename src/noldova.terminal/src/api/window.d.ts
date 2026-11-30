@@ -357,6 +357,32 @@ export type { ITerminalWriteOptions } from "@noldova/terminal.window";
 export { TerminalEndedException } from "@noldova/terminal.window";
 
 /**
+ * Tells an app the events of a terminal session it reaches, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalListener } from "@noldova/terminal/window";
+ *
+ * const stop = TerminalListener.listen("session-1", { onCommandEnded: t => console.log(t.exitCode) });
+ * stop();
+ * ```
+ */
+export { TerminalListener } from "@noldova/terminal.window";
+
+/**
+ * The events of one terminal session, and the events' types, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalSessionEvents } from "@noldova/terminal/window";
+ *
+ * const events: ITerminalSessionEvents = { onExited: t => console.log(t.exit.endedBy) };
+ * console.log(Object.keys(events));
+ * ```
+ */
+export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.window";
+
+/**
  * How a launched terminal's shell ended, from `@noldova/terminal.window`.
  *
  * @example

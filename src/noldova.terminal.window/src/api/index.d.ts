@@ -9,7 +9,21 @@
 import type { EnvironmentInjector, Signal } from "@angular/core";
 import type { IWindowPart, IWindowPartContext } from "@noldova/desktop.window";
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
-import type { TerminalRunBusy, TerminalRunOutcome, TerminalRunOutput, TerminalShellKind } from "@noldova/terminal.protocol";
+import type { ITerminalSessionEvents, TerminalRunBusy, TerminalRunOutcome, TerminalRunOutput, TerminalShellKind } from "@noldova/terminal.protocol";
+
+/**
+ * The events of one terminal session {@link TerminalListener.listen} tells, and the events' types, re-exported from
+ * `@noldova/terminal.protocol`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalSessionEvents, TerminalCommandEnded } from "@noldova/terminal/window";
+ *
+ * const events: ITerminalSessionEvents = { onCommandEnded: (t: TerminalCommandEnded) => console.log(t.exitCode) };
+ * console.log(Object.keys(events));
+ * ```
+ */
+export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.protocol";
 
 /**
  * The kinds of shell, re-exported from `@noldova/terminal.protocol`: `PowerShell`, `CommandPrompt`, `Bash`, `Zsh`, `Fish`, `Wsl` and
@@ -1345,6 +1359,49 @@ export declare class TerminalEndedException extends TerminalWindowException {
    * ```
    */
   public constructor(sessionId: string);
+}
+
+/**
+ * Tells an app the events of a terminal session it reaches, such as one {@link TerminalLauncher.openAsync} opened: each command line entered,
+ * its output starting, its end with its exit code, each new prompt, each new working folder, each switch to the alternate screen and back,
+ * and the shell's exit. The command events come from the shell integration, so a shell without it (Command Prompt, WSL) reports none of
+ * them; the screen and exit events come from every shell.
+ *
+ * Whether a program waits for an answer, as an `ssh` password prompt or a `y/n` question does, isn't among the events: a program reading
+ * from the terminal looks the same as one working, so nothing tells it. Over `ssh`, the remote shell marks no commands unless it has
+ * Terminal's integration, so only the local `ssh` command's start and end arrive.
+ *
+ * @example
+ * ```ts
+ * import { TerminalListener } from "@noldova/terminal/window";
+ *
+ * export function watchCommands(sessionId: string): () => void {
+ *   return TerminalListener.listen(sessionId, {
+ *     onCommandStarted: t => console.log("started", t.command),
+ *     onCommandEnded: t => console.log("ended", t.exitCode),
+ *     onScreenChanged: t => console.log(t.isAlternate ? "full screen" : "back")
+ *   });
+ * }
+ * ```
+ */
+export declare class TerminalListener {
+  /**
+   * Starts telling the listener the events of the terminal, in the order the runtime sends them, until the returned function is called.
+   *
+   * @param sessionId The terminal's session.
+   * @param events The listener: only the events it implements are called, and only for this terminal.
+   * @returns A function that stops the listening; calling it again does nothing. An event the window can't read is logged and skipped.
+   * @throws {@link TerminalNotActiveException} Synchronously, while Terminal's window part isn't active in the window.
+   *
+   * @example
+   * ```ts
+   * import { TerminalListener } from "@noldova/terminal/window";
+   *
+   * const stop = TerminalListener.listen("session-1", { onExited: t => console.log(t.exit.exitCode) });
+   * stop();
+   * ```
+   */
+  public static listen(sessionId: string, events: ITerminalSessionEvents): () => void;
 }
 
 /**
