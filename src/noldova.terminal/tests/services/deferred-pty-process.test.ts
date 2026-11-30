@@ -60,7 +60,7 @@ describe("DeferredPtyProcess", () => {
     vi.useRealTimers();
   });
 
-  it("starts its shell at its first resize's size, then passes on its output, exit, writes and sizes, and drops what was written before", async () => {
+  it("starts its shell at the size a resize recorded, then passes on its output, exit, writes and sizes, and drops what was written before", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();
     const data: string[] = starter.data;
@@ -72,6 +72,7 @@ describe("DeferredPtyProcess", () => {
     deferred.write("early");
     const pidBefore: number | null = deferred.pid;
     deferred.resize(120, 30);
+    deferred.start();
     await starter.startedAsync();
     deferred.write("ls\r");
     deferred.resize(100, 30);
@@ -83,6 +84,21 @@ describe("DeferredPtyProcess", () => {
     assert.equal(await deferred.endAsync(), true);
   });
 
+  it("only records a resize while its shell waits, and starts it at the last size recorded", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+
+    deferred.resize(120, 30);
+    deferred.resize(66, 10);
+    const startedBefore: boolean = deferred.hasStarted;
+    const sizesBefore: readonly string[] = [...starter.sizes];
+    deferred.start();
+    await starter.startedAsync();
+
+    assert.deepEqual([startedBefore, sizesBefore, starter.sizes, starter.process.sizes], [false, [], ["66x10"], []]);
+    assert.equal(await deferred.endAsync(), true);
+  });
+
   it("has no foreground process until its shell starts, then its shell's", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();
@@ -90,6 +106,7 @@ describe("DeferredPtyProcess", () => {
 
     const before: ForegroundProcess | null = await deferred.readForegroundProcessAsync();
     deferred.resize(120, 30);
+    deferred.start();
     await starter.startedAsync();
 
     assert.deepEqual([before, deferred.pid, (await deferred.readForegroundProcessAsync())?.group], [null, 7, 42]);
@@ -120,8 +137,8 @@ describe("DeferredPtyProcess", () => {
     pausedProcess.pause();
     resumedProcess.pause();
     resumedProcess.resume();
-    pausedProcess.resize(120, 30);
-    resumedProcess.resize(120, 30);
+    pausedProcess.start();
+    resumedProcess.start();
     await Promise.all([paused.startedAsync(), resumed.startedAsync()]);
     pausedProcess.resume();
 
@@ -135,6 +152,7 @@ describe("DeferredPtyProcess", () => {
       const deferred: DeferredPtyProcess = starter.create();
 
       deferred.resize(120, 30);
+      deferred.start();
       deferred.resize(lastColumns, 30);
       deferred.start();
       starter.held.resolve(starter.process);
@@ -161,7 +179,7 @@ describe("DeferredPtyProcess", () => {
     const deferred: DeferredPtyProcess = starter.create();
     const exits: IPtyExitEvent[] = starter.exits;
 
-    deferred.resize(120, 30);
+    deferred.start();
     const ending: Promise<boolean> = deferred.endAsync();
     starter.held.resolve(starter.process);
 
@@ -175,7 +193,7 @@ describe("DeferredPtyProcess", () => {
     const exits: IPtyExitEvent[] = starter.exits;
     const exited: Promise<void> = new Promise<void>(resolve => deferred.onExit(() => resolve()));
 
-    deferred.resize(120, 30);
+    deferred.start();
     await exited;
 
     assert.deepEqual([await deferred.endAsync(), deferred.pid, exits], [true, null, [{ exitCode: undefined }]]);

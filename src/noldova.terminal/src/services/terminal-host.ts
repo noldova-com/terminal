@@ -1104,8 +1104,8 @@ export class TerminalHost {
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
-    if (!terminal.session.resize(params.size))
-      terminal.deferredShell?.start();
+    terminal.session.resize(params.size);
+    terminal.deferredShell?.start();
     terminal.isSized = true;
     terminal.session.changes.notify();
   }

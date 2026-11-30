@@ -714,7 +714,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     const session: TerminalSession = createWindowsBash(process);
     process.emitData(PROMPT);
 
-    assert.equal(session.resize(new TerminalSize(100, 24)), true);
+    session.resize(new TerminalSize(100, 24));
     process.emitData(STALL);
     await vi.advanceTimersByTimeAsync(60_000);
 

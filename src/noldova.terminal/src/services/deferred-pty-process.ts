@@ -59,10 +59,7 @@ export class DeferredPtyProcess implements IPtyProcess {
   public resize(columns: number, rows: number): void {
     this.columns = columns;
     this.rows = rows;
-    if (Object.isUndefined(this.process))
-      this.start();
-    else
-      this.process.resize(columns, rows);
+    this.process?.resize(columns, rows);
   }
 
   public pause(): void {

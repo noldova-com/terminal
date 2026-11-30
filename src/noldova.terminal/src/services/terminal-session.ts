@@ -227,14 +227,13 @@ export class TerminalSession {
     return this.text.readSince(promptEnd).text.trim();
   }
 
-  public resize(size: TerminalSize): boolean {
+  public resize(size: TerminalSize): void {
     if (size.equals(this.size))
-      return false;
+      return;
     this.size = size;
     this.terminal.resize(size);
     this.watchResize();
     this.mirror.resize(size);
-    return true;
   }
 
   public async attachAsync(paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
@@ -447,7 +446,7 @@ export class TerminalSession {
   }
 
   private redraw(): void {
-    if (this.size.rows < 2)
+    if (this.size.rows < 2 || Object.isNull(this.terminal.pid))
       return;
     this.terminal.resize(new TerminalSize(this.size.columns, this.size.rows - 1));
     this.terminal.resize(this.size);
