@@ -276,6 +276,7 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
     const terminal: PseudoTerminal = new PseudoTerminal(deferred, { onData: () => undefined, onExit: () => undefined, onResizeUnasked: () => recorder.unaskedResizes++ }, true);
 
     terminal.resize(new TerminalSize(100, 30));
+    deferred.start();
     await vi.advanceTimersByTimeAsync(0);
     shell.emitData(PROMPT);
     terminal.write("e");
