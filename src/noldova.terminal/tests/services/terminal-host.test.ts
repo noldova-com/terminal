@@ -2970,6 +2970,15 @@ describe("TerminalHost", () => {
       return new OpeningRun(result, opened.sessionId, spawning);
     }
 
+    async function settleAsync<T>(promise: Promise<T>): Promise<T> {
+      let isSettled: boolean = false;
+      void promise.then(() => isSettled = true, () => isSettled = true);
+      for (let step: number = 0; step < 50 && !isSettled; step++)
+        await vi.advanceTimersByTimeAsync(100);
+      assert.ok(isSettled, "It didn't settle within 5 seconds.");
+      return await promise;
+    }
+
     async function advanceToAsync(time: number): Promise<void> {
       await vi.advanceTimersByTimeAsync(time - Date.now());
     }
@@ -3448,40 +3457,48 @@ describe("TerminalHost", () => {
     });
 
     it("tells only the asking window of a new terminal a run without a tab opens, before starting its shell, marks it so for the owner's windows and in the list, and types once the attached pane's first fit starts the shell", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const fixture: HostFixture = await HostFixture.createAsync();
-      const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
-      await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
-      const spawnedWhenTold: number = fixture.spawner.spawned.length;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
+        await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
+        const spawnedWhenTold: number = fixture.spawner.spawned.length;
 
-      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
-      vi.useRealTimers();
-      const process: FakePtyProcess = await readAsync(spawning);
-      showPrompt(fixture, process);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        const process: FakePtyProcess = await readAsync(spawning);
+        showPrompt(fixture, process);
 
-      assert.deepEqual([(await result).outcome, spawnedWhenTold, fixture.spawner.calls.at(-1)?.endsWith(" at 120x30"), process.writes],
-        ["Typed", 0, true, ["\u001b[200~npm test\u001b[201~\r"]]);
-      assert.deepEqual([fixture.runOpened.published, fixture.runOpened.targets], [[{ sessionId }], ["1/1"]]);
-      assert.deepEqual([fixture.opened.published.map(t => TerminalSummary.fromJson(t).opensTab), (await fixture.listAsync()).map(t => t.opensTab)],
-        [[false], [false]]);
+        assert.deepEqual([(await settleAsync(result)).outcome, spawnedWhenTold, fixture.spawner.calls.at(-1)?.endsWith(" at 120x30"), process.writes],
+          ["Typed", 0, true, ["\u001b[200~npm test\u001b[201~\r"]]);
+        assert.deepEqual([fixture.runOpened.published, fixture.runOpened.targets], [[{ sessionId }], ["1/1"]]);
+        assert.deepEqual([fixture.opened.published.map(t => TerminalSummary.fromJson(t).opensTab), (await fixture.listAsync()).map(t => t.opensTab)],
+          [[false], [false]]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
       await fixture.endAllAsync();
     });
 
     it("starts no shell for a new terminal a run without a tab opens when its pane attaches, and starts it at the pane's first fit, sent after the attach", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const fixture: HostFixture = await HostFixture.createAsync();
-      const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
-      await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
+        await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
 
-      await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP);
-      const spawnedAfterAttach: number = fixture.spawner.spawned.length;
-      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
-      vi.useRealTimers();
-      const process: FakePtyProcess = await readAsync(spawning);
-      showPrompt(fixture, process);
+        await settleAsync(fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+        const spawnedAfterAttach: number = fixture.spawner.spawned.length;
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        const process: FakePtyProcess = await readAsync(spawning);
+        showPrompt(fixture, process);
 
-      assert.deepEqual([(await result).outcome, spawnedAfterAttach, fixture.spawner.calls.at(-1)?.endsWith(" at 120x30"), process.sizes],
-        ["Typed", 0, true, []]);
+        assert.deepEqual([(await settleAsync(result)).outcome, spawnedAfterAttach, fixture.spawner.calls.at(-1)?.endsWith(" at 120x30"), process.sizes],
+          ["Typed", 0, true, []]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
       await fixture.endAllAsync();
     });
 
