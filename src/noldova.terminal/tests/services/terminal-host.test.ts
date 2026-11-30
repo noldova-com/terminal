@@ -3448,7 +3448,7 @@ describe("TerminalHost", () => {
     });
 
     it("tells only the asking window of a new terminal a run without a tab opens, before starting its shell, marks it so for the owner's windows and in the list, and types once the attached pane's first fit starts the shell", async () => {
-      vi.useFakeTimers();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const fixture: HostFixture = await HostFixture.createAsync();
       const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
       await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
@@ -3468,7 +3468,7 @@ describe("TerminalHost", () => {
     });
 
     it("starts no shell for a new terminal a run without a tab opens when its pane attaches, and starts it at the pane's first fit, sent after the attach", async () => {
-      vi.useFakeTimers();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const fixture: HostFixture = await HostFixture.createAsync();
       const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
       await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
