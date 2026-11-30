@@ -4,6 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.10
+
+- An app can write to a terminal it launched: `LaunchedTerminal.writeAsync(text, { enter })` sends the text to the shell as one paste, through the new `terminal.write` method (`TerminalWriteParams`), and Enter after it when asked; it throws `TerminalEndedException` once the terminal has ended (#130).
+- An app can listen to one terminal: `TerminalListener.listen(sessionId, listener)` takes an `ITerminalListener` with only the events the app wants, and returns a function that stops listening (#130):
+  - a command's start, the start of its output, its end and the next prompt, from the shell integration; a change of the working folder; an exit; and a switch to or from the alternate screen;
+  - the runtime publishes the new events `terminal.commandStarted`, `terminal.outputStarted`, `terminal.commandEnded`, `terminal.promptStarted` and `terminal.screenChanged`;
+  - `onDetached` is called once when Terminal's window part goes inactive or the runtime starts again, and the listener stops; a throw from it is logged, and the other listeners are still told;
+  - `listen` throws `TerminalNotActiveException` while Terminal's window part isn't active.
+- A launched terminal's `ended` resolves with the new `"Detach"` when the window stops hearing of it, as when the runtime starts again (#130).
+- An app's terminal without a tab can outlive a reload of its window: `TerminalLaunch`'s new `keepsAlive` argument keeps its shell running, and `TerminalLauncher.attachAsync(context, sessionId)` gets it back; it still ends when the window closes (#130).
+- `ProtocolReader.readNullableString` reads a required field that is `null` or a string within its limit (#130).
+- Terminal needs Noldova Desktop 0.0.21 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.21 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.21 <0.1.0` (#124).
+
 ## 0.0.9
 
 - A run that waits for its pane's fit starts its shell at the pane's size even when the pane attaches before it sends that size: the attach no longer starts the shell at the 80 columns and 24 rows it opened with, so the run's command no longer wraps at 80 columns in a narrower pane (#120).
