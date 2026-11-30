@@ -3466,6 +3466,7 @@ describe("TerminalHost", () => {
     });
 
     it("starts no shell for a new terminal a run without a tab opens when its pane attaches, and starts it at the pane's first fit, sent after the attach", async () => {
+      vi.useFakeTimers();
       const fixture: HostFixture = await HostFixture.createAsync();
       const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
       await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
@@ -3473,6 +3474,7 @@ describe("TerminalHost", () => {
       await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP);
       const spawnedAfterAttach: number = fixture.spawner.spawned.length;
       await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+      vi.useRealTimers();
       const process: FakePtyProcess = await readAsync(spawning);
       showPrompt(fixture, process);
 
