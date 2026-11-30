@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.9
+
+- A run that waits for its pane's fit starts its shell at the pane's size even when the pane attaches before it sends that size: the attach no longer starts the shell at the 80 columns and 24 rows it opened with, so the run's command no longer wraps at 80 columns in a narrower pane (#120).
+- Terminal needs Noldova Desktop 0.0.20 or later, `@noldova/ui.components.angular` 0.0.47 or later and context's packages 0.0.18 or later:
+  - the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.20 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.20 <0.1.0` (#118);
+  - the window package takes the kit at `>=0.0.47 <0.1.0` (#111);
+  - all three packages take `@noldova/context.core`, `@noldova/context.exceptions` and `@noldova/context.json` at `>=0.0.18 <0.1.0` (#99).
+
 ## 0.0.8
 
 - A `terminal_read` after a `terminal_run` that answered before its command's output began no longer skips the start of the output: a read's cursor is a position in the session's text, not an offset from the output's start, which moved past the echo (#32).
