@@ -3448,12 +3448,14 @@ describe("TerminalHost", () => {
     });
 
     it("tells only the asking window of a new terminal a run without a tab opens, before starting its shell, marks it so for the owner's windows and in the list, and types once the attached pane's first fit starts the shell", async () => {
+      vi.useFakeTimers();
       const fixture: HostFixture = await HostFixture.createAsync();
       const { result, sessionId, spawning } = await openNewAsync(fixture, { opensTab: false });
       await vi.waitFor(() => assert.equal(fixture.runOpened.published.length, 1));
       const spawnedWhenTold: number = fixture.spawner.spawned.length;
 
       await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+      vi.useRealTimers();
       const process: FakePtyProcess = await readAsync(spawning);
       showPrompt(fixture, process);
 
