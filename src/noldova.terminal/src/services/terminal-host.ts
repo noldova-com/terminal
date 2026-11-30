@@ -396,7 +396,7 @@ export class TerminalHost {
   private async endLaunchesWithoutTabAsync(connection: number, window: number, page: number | null): Promise<void> {
     await Promise.allSettled([...this.launches].filter(([, t]) => t.connection === connection && t.window === window).map(([t]) => t));
     await Promise.all(this.terminals
-      .filter(t => t.connection === connection && t.launcher?.window === window && (Object.isNull(page) || t.launcher.page !== page))
+      .filter(t => t.connection === connection && t.launcher?.window === window && (Object.isNull(page) || (t.launcher.page !== page && !t.keepsAlive)))
       .map(t => this.closeTerminalAsync(t.session.sessionId)));
   }
 
@@ -478,8 +478,10 @@ export class TerminalHost {
     }
     const terminal: HostedTerminal = await this.startTerminalAsync(shellId, folder, params.size, null, params.storedLimit, params.notice, false,
       null, client, randomUUID(), params.environment, false, params.opensTab, null);
-    if (!params.opensTab)
+    if (!params.opensTab) {
       terminal.launcher = client;
+      terminal.keepsAlive = params.keepsAlive;
+    }
     if (!Object.isNull(params.command))
       void this.typeCommandAsync(terminal, params.command).then(t => {
         terminal.launchCommandOffset = terminal.session.text.endOffset;

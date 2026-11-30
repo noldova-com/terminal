@@ -2447,6 +2447,24 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    it("keeps a launch without a tab that asks to outlive a reload when its window's next page starts, and ends it when that window closes", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const kept: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, opensTab: false, keepsAlive: true },
+        new RequestClient(1, 1, true, 1)));
+      const ended: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, opensTab: false },
+        new RequestClient(1, 1, true, 1)));
+
+      await fixture.host.handleAsync("terminal.windowStarted", null, new RequestClient(1, 1, true, 2));
+      assert.deepEqual((await fixture.listAsync()).map(t => t.sessionId), [kept.sessionId]);
+      assert.equal(fixture.spawner.spawned[1]?.ends, 1);
+
+      await fixture.host.closeConnectionAsync(1, 1);
+      assert.deepEqual((await fixture.listAsync()).map(t => t.sessionId), []);
+      assert.equal(fixture.spawner.spawned[0]?.ends, 1);
+      assert.notEqual(ended.sessionId, null);
+      await fixture.endAllAsync();
+    });
+
     it("detaches a pane an earlier page of the window attached when its next page starts, as on a reload, so 1 MiB of output pauses its shell only while the mirror parses it", async () => {
       const flowDetach = vi.spyOn(FlowController.prototype, "detach");
       const fixture: HostFixture = await HostFixture.createAsync();

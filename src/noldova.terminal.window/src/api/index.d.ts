@@ -1110,6 +1110,13 @@ export declare class TerminalLaunch {
   public readonly shellKinds: readonly TerminalShellKind[];
 
   /**
+   * Whether a terminal launched without a tab outlives a reload of the window that launched it, so the app's next page attaches to it again with
+   * {@link TerminalLauncher.attachAsync}; it still ends when that window closes, so nothing outlives the window. A terminal with a tab outlives
+   * a reload anyway.
+   */
+  public readonly keepsAlive: boolean;
+
+  /**
    * Creates the launch, which {@link TerminalLauncher.openAsync} checks rather than the constructor.
    *
    * @param folder The starting folder: an absolute path of at most 4,096 UTF-16 code units, or `null` for the start folder.
@@ -1131,6 +1138,7 @@ export declare class TerminalLaunch {
    * @param shellKinds The kinds of shell the terminal may run, each one of {@link TerminalShellKind}'s, or none for any; none when left out. With
    * none of them installed, {@link TerminalLauncher.openAsync} opens nothing and rejects with Noldova Desktop's request error, as for any
    * failure of the launch in the runtime, not with a {@link TerminalLaunchRefusedException}, since the runtime finds that out.
+   * @param keepsAlive Whether a terminal launched without a tab outlives a reload of its window; `false` when left out.
    *
    * @example
    * ```ts
@@ -1140,7 +1148,7 @@ export declare class TerminalLaunch {
    * ```
    */
   public constructor(folder: string | null, environment?: Readonly<Record<string, string>>, notice?: string | null, title?: string | null,
-    command?: string | null, opensTab?: boolean, minimumRows?: number | null, shellKinds?: readonly TerminalShellKind[]);
+    command?: string | null, opensTab?: boolean, minimumRows?: number | null, shellKinds?: readonly TerminalShellKind[], keepsAlive?: boolean);
 }
 
 /**
@@ -1202,7 +1210,7 @@ export declare interface ITerminalWriteOptions {
 }
 
 /**
- * A terminal {@link TerminalLauncher.openAsync} opened.
+ * A terminal {@link TerminalLauncher.openAsync} opened or {@link TerminalLauncher.attachAsync} attached to.
  *
  * @example
  * ```ts
@@ -1740,8 +1748,8 @@ export declare class LaunchArgumentRefusedException extends TerminalLaunchRefuse
  * own; on Windows a variable replaces the one whose name matches in any case. Their values are never logged, saved or restored: the runtime
  * holds them in memory only while the terminal is open, so that a Restart from its tab starts the shell with them again. The title is the
  * tab's, and isn't stored either, so after a reload the tab shows the shell's name. A terminal launched without a tab has none in any window,
- * even after a reload, and ends when the window that launched it closes or reloads, or when the app's connection closes; the app closes it with
- * {@link LaunchedTerminal.closeAsync} once it no longer shows it.
+ * even after a reload, and ends when the window that launched it closes or reloads, unless its launch keeps it alive, when only the window's
+ * close ends it, or when the app's connection closes; the app closes it with {@link LaunchedTerminal.closeAsync} once it no longer shows it.
  */
 export declare class TerminalLauncher {
   /**
@@ -1769,6 +1777,36 @@ export declare class TerminalLauncher {
    * ```
    */
   public static openAsync(context: IWindowPartContext, request: TerminalLaunch): Promise<LaunchedTerminal>;
+
+  /**
+   * Attaches to a terminal that is still open, such as one launched with {@link TerminalLaunch.keepsAlive} before the window reloaded, so the app
+   * hears when it ends, writes to it and closes it again; nothing new opens.
+   *
+   * @param context The calling app part's context, which makes the request; the app's module depends on the terminal module.
+   * @param sessionId The terminal's session, which the app kept, for example in its page's state.
+   * @returns A promise of the terminal, whose {@link LaunchedTerminal.commandEnded} resolves with `null` when it ends, since the launch's
+   * command belongs to the page that launched it.
+   * @throws {@link LaunchPartInactiveException} When the terminal's window part isn't active.
+   * @throws {@link TerminalEndedException} When no open terminal the app may reach has the session, such as one that ended while the window
+   * reloaded.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { TerminalEndedException, TerminalLauncher } from "@noldova/terminal/window";
+   *
+   * export async function resumeAsync(context: IWindowPartContext, sessionId: string): Promise<void> {
+   *   try {
+   *     const launched = await TerminalLauncher.attachAsync(context, sessionId);
+   *     await launched.writeAsync("status", { enter: true });
+   *   }
+   *   catch (error) {
+   *     console.log(error instanceof TerminalEndedException);
+   *   }
+   * }
+   * ```
+   */
+  public static attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal>;
 }
 
 /**

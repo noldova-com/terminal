@@ -1357,6 +1357,11 @@ export declare class Resources {
   public static readonly findCommandsMethod: string;
 
   /**
+   * The name of a message's `keepsAlive` field.
+   */
+  public static readonly keepsAliveField: string;
+
+  /**
    * The name of the `terminal.write` method.
    */
   public static readonly writeMethod: string;
@@ -4454,6 +4459,12 @@ export declare class TerminalLaunchParams {
   public readonly shellKinds: readonly TerminalShellKind[];
 
   /**
+   * Whether the terminal outlives a reload of the window that launched it, for a terminal launched without a tab, so the window can
+   * attach to it again; it still ends when that window closes. A terminal with a tab outlives a reload anyway.
+   */
+  public readonly keepsAlive: boolean;
+
+  /**
    * Creates the request.
    *
    * @param shellId The shell's ID: `null`, or not blank and at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -4467,6 +4478,7 @@ export declare class TerminalLaunchParams {
    * @param command The command: `null`, or as {@link ArgumentValidator.requireCommand} checks it; `null` when left out.
    * @param opensTab Whether a window opens the terminal's tab; `true` when left out.
    * @param shellKinds The kinds of shell the terminal may run, each one of {@link TerminalShellKind}'s; none, any shell, when left out.
+   * @param keepsAlive Whether the terminal outlives a reload of the window that launched it; `false` when left out.
    * @throws {@link ArgumentException} Synchronously, when the shell ID is blank or too long, the folder is blank, too long or relative, the
    * limit isn't an integer in its range, a variable is refused, the notice is blank or too long, the command is refused, or a kind isn't one; a refusal never
    * carries a variable's value.
@@ -4486,14 +4498,14 @@ export declare class TerminalLaunchParams {
    */
   public constructor(shellId: string | null, folder: string | null, size: TerminalSize, storedLimit?: number,
     environment?: Readonly<Record<string, string>>, notice?: string | null, command?: string | null, opensTab?: boolean,
-    shellKinds?: readonly TerminalShellKind[]);
+    shellKinds?: readonly TerminalShellKind[], keepsAlive?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
    * @param value The wire form, untrusted: an object with the fields `shellId`, `folder`, `notice` and `command`, which may be `null`, and
-   * `size`, `storedLimit`, `environment`, an object of strings, and `opensTab`, a boolean, each required, and `shellKinds`, an array of
-   * {@link TerminalShellKind}'s values, none when left out; no others.
+   * `size`, `storedLimit`, `environment`, an object of strings, and `opensTab`, a boolean, each required, `shellKinds`, an array of
+   * {@link TerminalShellKind}'s values, none when left out, and `keepsAlive`, a boolean, `false` when left out; no others.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size` or `environment`, is
    * missing, unknown, of the wrong type or too long; the exception's path names the field, never a variable's value.
@@ -4515,7 +4527,8 @@ export declare class TerminalLaunchParams {
    * Gives the request's wire form.
    *
    * @returns A new plain object that {@link TerminalLaunchParams.fromJson} reads back to an equal request; it holds `shellKinds` only when
-   * the request has kinds, so a launch without them keeps the wire form a runtime from before kinds reads.
+   * the request has kinds, and `keepsAlive` only when it is `true`, so a launch without them keeps the wire form a runtime from before them
+   * reads.
    *
    * @example
    * ```ts

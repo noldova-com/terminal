@@ -59,16 +59,16 @@ export class TerminalRuntimeClient {
   }
 
   public async launchAsync(folder: string | null, environment: Readonly<Record<string, string>>, notice: string | null,
-    command: string | null = null, opensTab: boolean = true, shellKinds: readonly TerminalShellKind[] = []): Promise<TerminalLaunched> {
+    command: string | null = null, opensTab: boolean = true, shellKinds: readonly TerminalShellKind[] = [], keepsAlive: boolean = false): Promise<TerminalLaunched> {
     const chosen: string | null = this.readDefaultShell();
     try {
-      return await this.launchWithAsync(chosen, folder, environment, notice, command, opensTab, shellKinds);
+      return await this.launchWithAsync(chosen, folder, environment, notice, command, opensTab, shellKinds, keepsAlive);
     }
     catch (error) {
       if (Object.isNull(chosen) || shellKinds.length > 0 || !TerminalRuntimeClient.isNotFound(error))
         throw error;
       this.context.log(Resources.formatDefaultShellFailed(chosen, error));
-      return this.launchWithAsync(null, folder, environment, notice, command, opensTab, shellKinds);
+      return this.launchWithAsync(null, folder, environment, notice, command, opensTab, shellKinds, keepsAlive);
     }
   }
 
@@ -243,9 +243,9 @@ export class TerminalRuntimeClient {
   }
 
   private async launchWithAsync(shellId: string | null, folder: string | null, environment: Readonly<Record<string, string>>,
-    notice: string | null, command: string | null, opensTab: boolean, shellKinds: readonly TerminalShellKind[]): Promise<TerminalLaunched> {
+    notice: string | null, command: string | null, opensTab: boolean, shellKinds: readonly TerminalShellKind[], keepsAlive: boolean): Promise<TerminalLaunched> {
     const params: TerminalLaunchParams = new TerminalLaunchParams(shellId, folder ?? TerminalStartFolder.read(),
-      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), environment, notice, command, opensTab, shellKinds);
+      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), environment, notice, command, opensTab, shellKinds, keepsAlive);
     return TerminalLaunched.fromJson(await this.context.requestAsync(TerminalNames.launchMethod, params.toJson()));
   }
 

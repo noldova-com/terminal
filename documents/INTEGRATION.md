@@ -319,6 +319,15 @@ const end = await launched.ended;
 - The launch's sixth argument, `opensTab`, is `false` for a terminal the app shows only in its own page, such as a sign-in under a provider's row: no tab opens, the app passes the launched terminal's `sessionId` to `EmbeddedTerminal.open`, and the terminal runs and ends as a tabbed one does, so `closeAsync` ends it.
   The runtime lists it without a tab, so a window that opens again doesn't give it one either.
   The runtime ends it when the window that launched it closes or reloads, as the app's connection closing ends every launched terminal, and the app closes it with `closeAsync` once it no longer shows it.
+- The launch's ninth argument, `keepsAlive`, is `true` for a terminal without a tab that should outlive a reload of the window that launched it, such as a long sign-in the person shouldn't lose to a reload: the runtime keeps it then, and still ends it when that window closes, so nothing outlives the window.
+  The app keeps the `sessionId`, for example in its page's state, and its next page calls `TerminalLauncher.attachAsync(context, sessionId)`, which gives a `LaunchedTerminal` for the same terminal: its `ended`, `writeAsync` and `closeAsync` work as the launch's did, and its `commandEnded` resolves with `null` at the end, since the launch's command belonged to the page before.
+  `attachAsync` rejects with `TerminalEndedException` when no open terminal the app may reach has the session, such as one that ended during the reload, and with `LaunchPartInactiveException` while Terminal's window part isn't active.
+
+  ```ts
+  const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(null, {}, null, null, "agent login", false, null, [], true));
+  // After a reload, with the kept sessionId:
+  const again = await TerminalLauncher.attachAsync(context, launched.sessionId);
+  ```
 - The minimum rows, the launch's seventh argument, is a whole number from 1 to 100: the tab shows at least that many rows while the terminal is open, for a program that draws more than a short dock shows, such as a sign-in's list.
   As the tab first shows in the bottom dock, which the window part learns from Noldova Desktop's `viewDockOf`, also when the person moves the tab there later, the dock grows by what the terminal lacks, as far as the window allows, through Noldova Desktop's `growViewDock`; when the terminal ends or closes, the dock goes back to its size, unless the person resized it meanwhile.
   A tab in a side dock grows nothing, since Noldova Desktop grows a side dock's width, which gives the terminal no rows, and a tab in the middle area grows nothing either.

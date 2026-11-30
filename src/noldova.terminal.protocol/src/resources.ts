@@ -82,6 +82,7 @@ export class Resources {
   public static readonly namesField: string = "names";
   public static readonly offsetField: string = "offset";
   public static readonly opensTabField: string = "opensTab";
+  public static readonly keepsAliveField: string = "keepsAlive";
   public static readonly ownerField: string = "owner";
   public static readonly paneIdField: string = "paneId";
   public static readonly runIdField: string = "runId";

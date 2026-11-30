@@ -386,6 +386,72 @@ describe("TerminalLauncher", () => {
     expect([part.context.closed, app.context.sent(TerminalNames.closeMethod)]).toEqual([[], []]);
   });
 
+  it("asks the runtime to keep a launch without a tab alive over a reload only when the launch asks", async () => {
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false, null, [], true));
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+
+    expect(app.context.sent(TerminalNames.launchMethod).map(t => TerminalLaunchParams.fromJson(t).keepsAlive)).toEqual([true, false]);
+    expect(new TerminalLaunch(null).keepsAlive).toBe(false);
+  });
+
+  it("attaches to an open terminal without a tab, writes to it, closes it through the runtime alone and hears its end, with no command's code", async () => {
+    app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
+    app.context.handlers.set(TerminalNames.closeMethod, async t => {
+      app.exitSession(TerminalReference.fromJson(t).sessionId, null, EndedBy.Close);
+      return null;
+    });
+
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, "kept-1");
+    await attached.writeAsync("status", { enter: true });
+    await attached.closeAsync();
+
+    expect([attached.sessionId, await attached.ended, await attached.commandEnded]).toEqual(["kept-1", new TerminalEnd("Close", null), null]);
+    expect(app.context.sent(TerminalNames.writeMethod)).toEqual([{ sessionId: "kept-1", text: "status", enter: true }]);
+    expect(app.context.sent(TerminalNames.closeMethod)).toEqual([{ sessionId: "kept-1" }]);
+    expect([part.context.closed, part.context.opened, app.context.sent(TerminalNames.launchMethod)]).toEqual([[], [], []]);
+    expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
+  });
+
+  it("closes an attached terminal with a tab through its tab, and ignores other terminals' ends", async () => {
+    app.addSession("tabbed-1", "bash", "/work");
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, "tabbed-1");
+    app.exitSession("other", 1, EndedBy.Exit);
+
+    await attached.closeAsync();
+    app.exitSession("tabbed-1", 3, EndedBy.Exit);
+
+    expect(part.context.closed).toEqual(["tabbed-1"]);
+    expect(await attached.ended).toEqual(new TerminalEnd("Exit", 3));
+  });
+
+  it("hears an attached terminal's end that comes before the runtime lists it", async () => {
+    app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
+    const listing: HeldAnswer = app.holdListings();
+    const attaching: Promise<LaunchedTerminal> = TerminalLauncher.attachAsync(app.context, "kept-1");
+    await vi.waitFor(() => expect(app.context.sent(TerminalNames.sessionsMethod).length).toBe(1), { timeout: SpecWait.milliseconds });
+    app.exitSession("kept-1", 4, EndedBy.Exit);
+    listing.resolve(null);
+
+    expect(await (await attaching).ended).toEqual(new TerminalEnd("Exit", 4));
+  });
+
+  it("refuses to attach to a session no open terminal the app may reach has, passes on a failed listing, and stops listening either way", async () => {
+    const missing: TerminalEndedException = await rejectionAsync(TerminalLauncher.attachAsync(app.context, "gone-1"), TerminalEndedException);
+    expect(missing.sessionId).toBe("gone-1");
+    const failure: Error = FakeRuntime.refusal("The runtime failed.");
+    app.sessionsFailure = failure;
+
+    await expect(TerminalLauncher.attachAsync(app.context, "gone-1")).rejects.toBe(failure);
+    expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
+  });
+
+  it("refuses to attach while the terminal part isn't active, asking the runtime nothing", async () => {
+    stopServing();
+
+    await rejectionAsync(TerminalLauncher.attachAsync(app.context, "kept-1"), LaunchPartInactiveException);
+    expect(app.context.sent(TerminalNames.sessionsMethod)).toEqual([]);
+  });
+
   it("refuses a folder that no longer exists, naming it, and opens no tab", async () => {
     app.missingFolders.add("/gone");
 
