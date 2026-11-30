@@ -76,7 +76,7 @@ export class FakeRuntime {
     context.handlers.set(TerminalNames.windowStartedMethod, async () => null);
     context.handlers.set(TerminalNames.showOwnerMethod, async () => null);
     context.handlers.set(TerminalNames.renameMethod, async t => this.rename(TerminalName.fromJson(t)));
-    for (const method of [TerminalNames.closeMethod, TerminalNames.inputMethod, TerminalNames.resizeMethod, TerminalNames.ackMethod, TerminalNames.visibilityMethod,
+    for (const method of [TerminalNames.closeMethod, TerminalNames.inputMethod, TerminalNames.writeMethod, TerminalNames.resizeMethod, TerminalNames.ackMethod, TerminalNames.visibilityMethod,
       TerminalNames.detachMethod])
       context.handlers.set(method, async () => null);
   }

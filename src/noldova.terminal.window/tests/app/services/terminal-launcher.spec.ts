@@ -16,6 +16,7 @@ import { LaunchPartInactiveException } from "../../../src/app/exceptions/launch-
 import { LaunchRowsRefusedException } from "../../../src/app/exceptions/launch-rows-refused.exception.ts";
 import { LaunchRowsWithoutTabException } from "../../../src/app/exceptions/launch-rows-without-tab.exception.ts";
 import { LaunchTitleRefusedException } from "../../../src/app/exceptions/launch-title-refused.exception.ts";
+import { TerminalEndedException } from "../../../src/app/exceptions/terminal-ended.exception.ts";
 import { TerminalLaunchRefusedException } from "../../../src/app/exceptions/terminal-launch-refused.exception.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
@@ -118,6 +119,32 @@ describe("TerminalLauncher", () => {
     expect(part.context.closed).toEqual([]);
     expect(app.context.sent(TerminalNames.closeMethod)).toEqual([{ sessionId: "launched-1" }]);
     expect(await launched.ended).toEqual(new TerminalEnd("Close", null));
+  });
+
+  it("writes text to its terminal through the runtime with no owners provided, pressing Enter after it only when asked", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+
+    await launched.writeAsync("git status", { enter: true });
+    await launched.writeAsync("draft");
+    await launched.writeAsync("more", {});
+
+    expect(app.context.sent(TerminalNames.writeMethod)).toEqual([{ sessionId: "launched-1", text: "git status", enter: true },
+      { sessionId: "launched-1", text: "draft", enter: false }, { sessionId: "launched-1", text: "more", enter: false }]);
+  });
+
+  it("refuses to write once its terminal ended, or when the runtime no longer has it, and passes on any other failure", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    app.context.handlers.set(TerminalNames.writeMethod, () => Promise.reject(FakeRuntime.gone("Terminal launched-1 was not found.")));
+    await expect(launched.writeAsync("ls", { enter: true })).rejects.toThrow(new TerminalEndedException("launched-1"));
+    const failure: Error = FakeRuntime.refusal("The runtime failed.");
+    app.context.handlers.set(TerminalNames.writeMethod, () => Promise.reject(failure));
+    await expect(launched.writeAsync("ls")).rejects.toBe(failure);
+    app.exitSession("launched-1", 0, EndedBy.Exit);
+    await launched.ended;
+    const sent: number = app.context.sent(TerminalNames.writeMethod).length;
+
+    await expect(launched.writeAsync("ls")).rejects.toBeInstanceOf(TerminalEndedException);
+    expect(app.context.sent(TerminalNames.writeMethod).length).toBe(sent);
   });
 
   it("launches in the app's start folder, with no variables or notice, titled with its shell, when the launch gives none", async () => {

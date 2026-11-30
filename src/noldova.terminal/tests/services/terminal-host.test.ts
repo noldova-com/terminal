@@ -637,6 +637,51 @@ describe("TerminalHost", () => {
     assert.equal(attachment.windowsPty, null);
   });
 
+  it("writes an app's text to a shell with bracketed paste on as one paste, each line break as Enter, and Enter after it when asked", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    fixture.process.emitData("\u001b[?2004h");
+
+    assert.equal(await fixture.host.handleAsync("terminal.write", { sessionId, text: "git add .\ngit commit", enter: true }, APP), null);
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "draft", enter: false }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["\u001b[200~git add .\rgit commit\u001b[201~\r", "\u001b[200~draft\u001b[201~"]);
+  });
+
+  it("writes an app's text as typed lines to a shell without bracketed paste, and only Enter for empty text", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "ls\r\npwd", enter: true }, APP);
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "", enter: true }, APP);
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "", enter: false }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["ls\rpwd\r", "\r"]);
+  });
+
+  it("drops paste markers from an app's text, so the text can't end the paste early and run what follows", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    fixture.process.emitData("\u001b[?2004h");
+
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "echo a\u001b[201~rm -rf x \u001b[200~", enter: false }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["\u001b[200~echo arm -rf x \u001b[201~"]);
+  });
+
+  it("refuses to write to a terminal the asking connection doesn't reach, one that ended, or one it doesn't have, writing nothing", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, COMMAND_LINE), SessionNotFoundException);
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId: "s9", text: "ls", enter: true }, APP), SessionNotFoundException);
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId, text: "ls" }, APP), JsonException);
+    fixture.process.exit(0);
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, APP), SessionNotFoundException);
+
+    assert.deepEqual(fixture.process.writes, []);
+  });
+
   it("publishes output, titles and the exit", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     const sessionId: string = await fixture.openAsync();

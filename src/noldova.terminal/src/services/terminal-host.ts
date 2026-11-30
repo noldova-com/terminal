@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import type { EventChannel, ForegroundProcess, IModuleLog } from "@noldova/desktop.runtime";
-import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
 import { SystemRequirement } from "../enums/system-requirement.ts";
@@ -141,6 +141,9 @@ export class TerminalHost {
         return (await this.attachAsync(TerminalPaneReference.fromJson(payload), client)).toJson();
       case TerminalNames.inputMethod:
         this.input(TerminalInputParams.fromJson(payload), client);
+        return null;
+      case TerminalNames.writeMethod:
+        await this.writeAsync(TerminalWriteParams.fromJson(payload), client);
         return null;
       case TerminalNames.resizeMethod:
         this.resize(TerminalResizeParams.fromJson(payload), client);
@@ -1100,6 +1103,20 @@ export class TerminalHost {
     if (!isReply)
       terminal.keyCount++;
     terminal.session.write(params.data, !isReply);
+  }
+
+  private async writeAsync(params: TerminalWriteParams, client: RequestClient): Promise<void> {
+    const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    const session: TerminalSession = terminal.session;
+    const text: string = params.text.replace(Resources.pasteMarkers, "").replace(Resources.pasteLineBreaks, Resources.enterKey);
+    const isBracketed: boolean = text.length > 0 && !session.hasExited && await session.isBracketedPasteAsync();
+    if (session.hasExited || this.sessions.get(params.sessionId) !== terminal)
+      throw new SessionNotFoundException(params.sessionId);
+    const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : ""}`;
+    if (written.length === 0)
+      return;
+    terminal.recordInput(false, written, true);
+    session.write(written);
   }
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {

@@ -1170,6 +1170,24 @@ export declare class TerminalEnd {
 }
 
 /**
+ * How {@link LaunchedTerminal.writeAsync} writes its text.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalWriteOptions } from "@noldova/terminal/window";
+ *
+ * const options: ITerminalWriteOptions = { enter: true };
+ * console.log(options.enter);
+ * ```
+ */
+export declare interface ITerminalWriteOptions {
+  /**
+   * Whether Enter follows the text, so the shell runs it; without it the text waits at the prompt. `false` when left out.
+   */
+  readonly enter?: boolean;
+}
+
+/**
  * A terminal {@link TerminalLauncher.openAsync} opened.
  *
  * @example
@@ -1225,6 +1243,8 @@ export declare class LaunchedTerminal {
    * it, and a terminal made without one closes nothing.
    * @param commandEnded The launch's command's exit code, for {@link LaunchedTerminal.commandEnded}; {@link TerminalLauncher.openAsync} gives it,
    * and a terminal made without one resolves `null` at its end.
+   * @param writeTextAsync Writes text to the terminal, and Enter after it when asked, for {@link LaunchedTerminal.writeAsync};
+   * {@link TerminalLauncher.openAsync} gives it, and a terminal made without one writes nothing.
    *
    * @example
    * ```ts
@@ -1233,7 +1253,8 @@ export declare class LaunchedTerminal {
    * console.log(new LaunchedTerminal("session-1", Promise.resolve(new TerminalEnd("Exit", 0))).sessionId);
    * ```
    */
-  public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>);
+  public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>,
+    writeTextAsync?: (text: string, isEnter: boolean) => Promise<void>);
 
   /**
    * Ends the terminal as closing its tab does: its tab, when it has one, closes and its shell ends, so {@link LaunchedTerminal.ended} resolves
@@ -1256,6 +1277,74 @@ export declare class LaunchedTerminal {
    * ```
    */
   public closeAsync(): Promise<void>;
+
+  /**
+   * Writes text to the terminal's shell as one paste, as a person pasting it would, with no {@link TerminalOwners} provided. When the shell
+   * has bracketed paste on, as bash, zsh, fish and PowerShell's PSReadLine do at their prompt, the text goes inside the paste markers, so
+   * several lines arrive as one edit that runs only at Enter; otherwise each line break goes as Enter, and each line runs as it arrives. A
+   * paste marker in the text is dropped, so the text can't end the paste early.
+   *
+   * @param text The text to write, at most 1048576 UTF-16 code units; may hold several lines, and may be empty to press only Enter.
+   * @param options Whether Enter follows the text; none follows when left out.
+   * @returns A promise that resolves once the runtime has written the text. It rejects with {@link TerminalEndedException} when the terminal
+   * ended or the runtime no longer has it, writing nothing, with an `ArgumentException` when the text is too long, and with what the runtime
+   * rejects with on any other failure.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { TerminalLaunch, TerminalLauncher } from "@noldova/terminal/window";
+   *
+   * export async function runTestsAsync(context: IWindowPartContext): Promise<void> {
+   *   const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch("/work/project"));
+   *   await launched.writeAsync("npm test", { enter: true });
+   * }
+   * ```
+   */
+  public writeAsync(text: string, options?: ITerminalWriteOptions): Promise<void>;
+}
+
+/**
+ * Thrown by {@link LaunchedTerminal.writeAsync} when its terminal ended, or the runtime no longer has it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalEndedException, type LaunchedTerminal } from "@noldova/terminal/window";
+ *
+ * export async function sayAsync(launched: LaunchedTerminal): Promise<void> {
+ *   try {
+ *     await launched.writeAsync("echo hi", { enter: true });
+ *   }
+ *   catch (error) {
+ *     console.log(error instanceof TerminalEndedException);
+ *   }
+ * }
+ * ```
+ */
+export declare class TerminalEndedException extends TerminalWindowException {
+  /**
+   * `"TerminalEndedException"`.
+   */
+  public override readonly name: string;
+
+  /**
+   * The ended terminal's session.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * Creates the exception, whose message names the terminal and says nothing can be written to it.
+   *
+   * @param sessionId The ended terminal's session.
+   *
+   * @example
+   * ```ts
+   * import { TerminalEndedException } from "@noldova/terminal/window";
+   *
+   * console.log(new TerminalEndedException("session-1").message);
+   * ```
+   */
+  public constructor(sessionId: string);
 }
 
 /**

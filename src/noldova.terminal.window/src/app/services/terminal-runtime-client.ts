@@ -12,7 +12,7 @@ import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { Resources as ProtocolResources, TerminalLaunched, TerminalLaunchParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalReference, TerminalRestartParams, TerminalRestoreParams, TerminalRunOutput, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShowOwnerParams,
-  type TerminalShellKind, TerminalSize, type TerminalSummary } from "@noldova/terminal.protocol";
+  type TerminalShellKind, TerminalSize, type TerminalSummary, TerminalWriteParams } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import type { TerminalRunTarget } from "../models/terminal-run-target.ts";
@@ -90,6 +90,10 @@ export class TerminalRuntimeClient {
       return this.openAsync(null, null, isPanelTerminal);
     await this.context.requestAsync(TerminalNames.restartMethod, new TerminalRestartParams(sessionId, size).toJson());
     return sessionId;
+  }
+
+  public async writeAsync(sessionId: string, text: string, isEnter: boolean): Promise<void> {
+    await this.context.requestAsync(TerminalNames.writeMethod, new TerminalWriteParams(sessionId, text, isEnter).toJson());
   }
 
   public async closeAsync(sessionId: string): Promise<void> {

@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { TerminalEndedBy } from "../../../src/app/enums/terminal-ended-by.ts";
+import { TerminalEndedException } from "../../../src/app/exceptions/terminal-ended.exception.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
 
@@ -67,6 +68,24 @@ describe("LaunchedTerminal", () => {
     await launched.closeAsync();
 
     expect(closes).toBe(0);
+  });
+
+  it("writes through its writer, Enter only when asked, writes nothing when given no writer, and refuses once the terminal ended", async () => {
+    const end: HeldEnd = new HeldEnd();
+    const writes: string[] = [];
+    const launched: LaunchedTerminal = new LaunchedTerminal("s1", end.promise, () => Promise.resolve(), Promise.resolve(null),
+      async (text, isEnter) => {
+        writes.push(`${text}|${isEnter}`);
+      });
+
+    await launched.writeAsync("ls", { enter: true });
+    await launched.writeAsync("draft");
+    await new LaunchedTerminal("s2", new HeldEnd().promise).writeAsync("ls", { enter: true });
+    end.resolve(new TerminalEnd(TerminalEndedBy.Exit, 0));
+    await launched.ended;
+
+    await expect(launched.writeAsync("late")).rejects.toThrow(TerminalEndedException);
+    expect(writes).toEqual(["ls|true", "draft|false"]);
   });
 
   it("closes without a tab to close when given none", async () => {

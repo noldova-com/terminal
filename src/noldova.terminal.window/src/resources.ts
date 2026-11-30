@@ -367,6 +367,10 @@ export class Resources {
     return `title must not be blank and must have at most ${maximum} characters.`;
   }
 
+  public static formatTerminalEnded(sessionId: string): string {
+    return `Terminal ${sessionId} ended, so nothing can be written to it.`;
+  }
+
   public static formatLaunchFolderMissing(folder: string): string {
     return `folder ${folder} doesn't exist.`;
   }

@@ -19,6 +19,7 @@ import { LaunchPartInactiveException } from "../exceptions/launch-part-inactive.
 import { LaunchRowsRefusedException } from "../exceptions/launch-rows-refused.exception.ts";
 import { LaunchRowsWithoutTabException } from "../exceptions/launch-rows-without-tab.exception.ts";
 import { LaunchTitleRefusedException } from "../exceptions/launch-title-refused.exception.ts";
+import { TerminalEndedException } from "../exceptions/terminal-ended.exception.ts";
 import { LaunchedTerminal } from "../models/launched-terminal.ts";
 import { TerminalEnd } from "../models/terminal-end.ts";
 import type { TerminalLaunch } from "../models/terminal-launch.ts";
@@ -113,7 +114,19 @@ export class TerminalLauncher {
       void ended.then(TerminalDockGrowths.ask(sessionId, request.minimumRows));
     if (request.opensTab)
       await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
-    return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded);
+    return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
+      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter));
+  }
+
+  private static async writeAsync(client: TerminalRuntimeClient, sessionId: string, text: string, isEnter: boolean): Promise<void> {
+    try {
+      await client.writeAsync(sessionId, text, isEnter);
+    }
+    catch (error) {
+      if (TerminalRuntimeClient.isNotFound(error))
+        throw new TerminalEndedException(sessionId);
+      throw error;
+    }
   }
 
   private static async closeAsync(client: TerminalRuntimeClient, sessionId: string, hasTab: boolean): Promise<void> {

@@ -332,6 +332,31 @@ export { TerminalLaunch } from "@noldova/terminal.window";
 export { LaunchedTerminal } from "@noldova/terminal.window";
 
 /**
+ * How a launched terminal's text is written, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalWriteOptions } from "@noldova/terminal/window";
+ *
+ * const options: ITerminalWriteOptions = { enter: true };
+ * console.log(options.enter);
+ * ```
+ */
+export type { ITerminalWriteOptions } from "@noldova/terminal.window";
+
+/**
+ * Thrown when a launched terminal's text can't be written because it ended, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalEndedException } from "@noldova/terminal/window";
+ *
+ * console.log(new TerminalEndedException("session-1").sessionId);
+ * ```
+ */
+export { TerminalEndedException } from "@noldova/terminal.window";
+
+/**
  * How a launched terminal's shell ended, from `@noldova/terminal.window`.
  *
  * @example

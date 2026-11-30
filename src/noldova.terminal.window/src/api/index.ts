@@ -26,11 +26,13 @@ export { RunPartInactiveException } from "../app/exceptions/run-part-inactive.ex
 export { RunShellKindsMissingException } from "../app/exceptions/run-shell-kinds-missing.exception.ts";
 export { StartFolderProvidedException } from "../app/exceptions/start-folder-provided.exception.ts";
 export { TerminalLaunchRefusedException } from "../app/exceptions/terminal-launch-refused.exception.ts";
+export { TerminalEndedException } from "../app/exceptions/terminal-ended.exception.ts";
 export { TerminalNotActiveException } from "../app/exceptions/terminal-not-active.exception.ts";
 export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not-found.exception.ts";
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";
 export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refused.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
+export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";
 export { LaunchedTerminal } from "../app/models/launched-terminal.ts";
 export { TerminalEnd } from "../app/models/terminal-end.ts";
 export { TerminalLaunch } from "../app/models/terminal-launch.ts";

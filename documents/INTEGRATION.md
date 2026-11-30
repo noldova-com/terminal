@@ -329,6 +329,16 @@ const end = await launched.ended;
 - `openAsync` throws a `TerminalLaunchRefusedException` before anything opens when it refuses the folder, a variable, the notice, the title, the command, the minimum rows or a shell kind; its `parameter` names the field, such as `environment.TERM`, and neither it nor the message ever holds a variable's value.
   Each refusal is its own subclass: `LaunchArgumentRefusedException` for a field the validator refuses, with its `reason`; `LaunchTitleRefusedException`, `LaunchRowsRefusedException` and `LaunchRowsWithoutTabException` for the title and the minimum rows; `LaunchFolderMissingException`, with the `folder`, for a folder that no longer exists; and `LaunchPartInactiveException` while Terminal's window part isn't active.
   A launch the runtime fails rejects with the runtime's failure.
+- `launched.writeAsync(text, { enter: true })` writes text to the terminal's shell as one paste, as a person pasting it would, with no `TerminalOwners` provided; without `enter`, the text waits at the prompt.
+  When the shell has bracketed paste on, as bash, zsh, fish and PowerShell's PSReadLine do at their prompt, several lines arrive as one edit that runs only at Enter; otherwise each line break goes as Enter, and each line runs as it arrives.
+  A paste marker in the text is dropped, so the text can't end the paste early; the text is at most 1,048,576 characters, and empty text with `enter` presses only Enter.
+  It rejects with `TerminalEndedException` once the terminal ended or the runtime no longer has it, writing nothing, and with the runtime's failure otherwise.
+  The shell runs what the app writes as the person's own command, so write only what the app means the person to run.
+
+  ```ts
+  const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(project.folder));
+  await launched.writeAsync("npm test", { enter: true });
+  ```
 - The terminal has a tab like the person's own, without an owner, and isn't the panel's; it isn't kept for the next run, so a new start of the app doesn't open it again.
 - `ended` resolves once, at the terminal's end, and never rejects: `Exit` when the shell exited by itself, with its exit code; `Close` when the person closed the tab, whether or not its shell ended; `Detach`, with no exit code, when the runtime started again, which opens no launched terminal again.
   A Restart of a running shell doesn't end it: the tab stays, and the new shell takes the same variables. Only a Restart whose new shell fails to start ends it, with `Close`. A Restart after the shell exited starts it again, but `ended` has already resolved.

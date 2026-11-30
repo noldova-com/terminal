@@ -62,6 +62,7 @@ export { TerminalSummary } from "../models/terminal-summary.ts";
 export { TerminalTextRun } from "../models/terminal-text-run.ts";
 export { TerminalTitle } from "../models/terminal-title.ts";
 export { TerminalVisibilityParams } from "../models/terminal-visibility-params.ts";
+export { TerminalWriteParams } from "../models/terminal-write-params.ts";
 export { WindowsPty } from "../models/windows-pty.ts";
 export { Resources } from "../resources.ts";
 export { ArgumentValidator } from "../services/argument.validator.ts";

@@ -1332,6 +1332,11 @@ export declare class Resources {
   public static readonly findCommandsMethod: string;
 
   /**
+   * The name of the `terminal.write` method.
+   */
+  public static readonly writeMethod: string;
+
+  /**
    * The name of a message's `folder` field.
    */
   public static readonly folderField: string;
@@ -1680,6 +1685,11 @@ export declare class Resources {
    * The name of a message's `text` field.
    */
   public static readonly textField: string;
+
+  /**
+   * The name of a message's `enter` field.
+   */
+  public static readonly enterField: string;
 
   /**
    * The name of the `terminal.titleChanged` event.
@@ -4868,6 +4878,12 @@ export declare class TerminalNames {
   public static readonly findCommandsMethod: string;
 
   /**
+   * `"terminal.write"`, which takes a {@link TerminalWriteParams}, writes its text to the terminal's shell as one paste, and answers once
+   * written. A terminal the asking connection doesn't reach, or one that ended, is refused as missing.
+   */
+  public static readonly writeMethod: string;
+
+  /**
    * `"terminal.closed"`, which carries the {@link TerminalReference} of a terminal with an owner that closed, by
    * {@link TerminalNames.closeOwnerMethod}, a tab's close or an agent's, so every window closes its tab.
    */
@@ -6992,6 +7008,91 @@ export declare class TerminalVisibilityParams {
    * import { TerminalVisibilityParams } from "@noldova/terminal.protocol";
    *
    * console.log(new TerminalVisibilityParams("session-1", "pane-1", true).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The window part's request that the runtime write text to a terminal's shell as one paste: inside the bracketed paste markers when the shell
+ * has turned bracketed paste on, so a shell takes several lines as one edit rather than running each; as typed lines when it hasn't. Either
+ * way each line break goes as Enter, a paste end marker in the text is dropped so the text can't end the paste early, and Enter follows the
+ * text when asked.
+ *
+ * @example
+ * ```ts
+ * import { TerminalNames, TerminalWriteParams } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.writeMethod, new TerminalWriteParams("session-1", "git status", true).toJson());
+ * ```
+ */
+export declare class TerminalWriteParams {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The text to write; may hold several lines.
+   */
+  public readonly text: string;
+
+  /**
+   * Whether Enter follows the text; `enter` on the wire.
+   */
+  public readonly isEnter: boolean;
+
+  /**
+   * Creates the request.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param text The text to write: at most {@link Resources.maximumInputLength} UTF-16 code units, and may be empty.
+   * @param isEnter Whether Enter follows the text.
+   * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, or the text is too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalWriteParams } from "@noldova/terminal.protocol";
+   *
+   * const write = new TerminalWriteParams("session-1", "", true);
+   * try {
+   *   new TerminalWriteParams(" ", "ls", true);
+   * }
+   * catch (error) {
+   *   console.log(write.isEnter, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, text: string, isEnter: boolean);
+
+  /**
+   * Reads the request from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `text` and `enter`.
+   * @returns The request.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalWriteParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalWriteParams.fromJson({ sessionId: "session-1", text: "npm test", enter: true }).text);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalWriteParams;
+
+  /**
+   * Gives the request's wire form.
+   *
+   * @returns A new plain object that {@link TerminalWriteParams.fromJson} reads back to an equal request.
+   *
+   * @example
+   * ```ts
+   * import { TerminalWriteParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalWriteParams("session-1", "exit", true).toJson());
    * ```
    */
   public toJson(): JsonObject;
