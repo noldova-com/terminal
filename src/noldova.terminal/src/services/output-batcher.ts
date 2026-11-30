@@ -25,6 +25,10 @@ export class OutputBatcher {
     this.listener = listener;
   }
 
+  public get end(): number {
+    return this.offset + this.length;
+  }
+
   public append(data: string, inputs: readonly TerminalInputMark[] = []): void {
     const start: number = this.offset + this.length;
     for (const input of inputs)

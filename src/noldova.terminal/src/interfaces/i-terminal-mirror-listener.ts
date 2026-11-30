@@ -12,4 +12,6 @@ export interface ITerminalMirrorListener {
   onParsed(offset: number): void;
 
   onTitleChanged(title: string): void;
+
+  onScreenChanged(isAlternate: boolean): void;
 }

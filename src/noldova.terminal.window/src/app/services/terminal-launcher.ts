@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { JsonException } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalShellKind, type TerminalLaunched } from "@noldova/terminal.protocol";
+import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalShellKind, type TerminalLaunched, type TerminalSummary } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import { LaunchArgumentRefusedException } from "../exceptions/launch-argument-refused.exception.ts";
@@ -19,6 +19,7 @@ import { LaunchPartInactiveException } from "../exceptions/launch-part-inactive.
 import { LaunchRowsRefusedException } from "../exceptions/launch-rows-refused.exception.ts";
 import { LaunchRowsWithoutTabException } from "../exceptions/launch-rows-without-tab.exception.ts";
 import { LaunchTitleRefusedException } from "../exceptions/launch-title-refused.exception.ts";
+import { TerminalEndedException } from "../exceptions/terminal-ended.exception.ts";
 import { LaunchedTerminal } from "../models/launched-terminal.ts";
 import { TerminalEnd } from "../models/terminal-end.ts";
 import type { TerminalLaunch } from "../models/terminal-launch.ts";
@@ -35,19 +36,7 @@ export class TerminalLauncher {
     let onEnd: (sessionId: string, end: TerminalEnd) => void = (sessionId, end) => {
       early.set(sessionId, end);
     };
-    const stopListening: () => void = context.onEvent(TerminalNames.exitedEvent, t => {
-      let exited: TerminalExited;
-      try {
-        exited = TerminalExited.fromJson(t);
-      }
-      catch (error) {
-        if (!(error instanceof JsonException))
-          throw error;
-        context.log(Resources.formatEventUnread(TerminalNames.exitedEvent, error));
-        return;
-      }
-      onEnd(exited.sessionId, new TerminalEnd(exited.exit.endedBy, exited.exit.exitCode));
-    });
+    const stopListening: () => void = TerminalLauncher.onExited(context, (sessionId, end) => onEnd(sessionId, end));
     const earlyCommands: Map<string, number | null> = new Map<string, number | null>();
     let onCommandEnd: (sessionId: string, exitCode: number | null) => void = (sessionId, exitCode) => {
       earlyCommands.set(sessionId, exitCode);
@@ -67,7 +56,8 @@ export class TerminalLauncher {
     });
     let launched: TerminalLaunched;
     try {
-      launched = await client.launchAsync(request.folder, request.environment, request.notice, request.command, request.opensTab, request.shellKinds);
+      launched = await client.launchAsync(request.folder, request.environment, request.notice, request.command, request.opensTab, request.shellKinds,
+        request.keepsAlive);
     }
     catch (error) {
       stopListening();
@@ -83,10 +73,10 @@ export class TerminalLauncher {
     const ended: Promise<TerminalEnd> = new Promise<TerminalEnd>(resolve => {
       const finish: (end: TerminalEnd) => void = end => {
         stopListening();
-        TerminalLaunchEnds.remove(sessionId);
+        TerminalLaunchEnds.remove(finish);
         resolve(end);
       };
-      TerminalLaunchEnds.add(sessionId, finish);
+      TerminalLaunchEnds.add(finish);
       onEnd = (id, end) => {
         if (id === sessionId)
           finish(end);
@@ -113,7 +103,76 @@ export class TerminalLauncher {
       void ended.then(TerminalDockGrowths.ask(sessionId, request.minimumRows));
     if (request.opensTab)
       await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
-    return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded);
+    return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
+      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter));
+  }
+
+  public static async attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal> {
+    if (Object.isNull(TerminalPart.context))
+      throw new LaunchPartInactiveException();
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(context);
+    const early: TerminalEnd[] = [];
+    let onEnd: (end: TerminalEnd) => void = end => {
+      early.push(end);
+    };
+    const stopListening: () => void = TerminalLauncher.onExited(context, (id, end) => {
+      if (id === sessionId)
+        onEnd(end);
+    });
+    let terminal: TerminalSummary | undefined;
+    try {
+      terminal = (await client.listAsync()).find(t => t.sessionId === sessionId);
+    }
+    catch (error) {
+      stopListening();
+      throw error;
+    }
+    if (Object.isUndefined(terminal)) {
+      stopListening();
+      throw new TerminalEndedException(sessionId);
+    }
+    const hasTab: boolean = terminal.opensTab;
+    const ended: Promise<TerminalEnd> = new Promise<TerminalEnd>(resolve => {
+      const finish: (end: TerminalEnd) => void = end => {
+        stopListening();
+        TerminalLaunchEnds.remove(finish);
+        resolve(end);
+      };
+      TerminalLaunchEnds.add(finish);
+      onEnd = finish;
+      const end: TerminalEnd | undefined = early.at(0);
+      if (!Object.isUndefined(end))
+        finish(end);
+    });
+    return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, hasTab), ended.then(() => null),
+      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter));
+  }
+
+  private static onExited(context: IWindowPartContext, handle: (sessionId: string, end: TerminalEnd) => void): () => void {
+    return context.onEvent(TerminalNames.exitedEvent, t => {
+      let exited: TerminalExited;
+      try {
+        exited = TerminalExited.fromJson(t);
+      }
+      catch (error) {
+        if (!(error instanceof JsonException))
+          throw error;
+        context.log(Resources.formatEventUnread(TerminalNames.exitedEvent, error));
+        return;
+      }
+      handle(exited.sessionId, new TerminalEnd(exited.exit.endedBy, exited.exit.exitCode));
+    });
+  }
+
+  private static async writeAsync(client: TerminalRuntimeClient, sessionId: string, text: string, isEnter: boolean): Promise<void> {
+    try {
+      await client.writeAsync(sessionId, text, isEnter);
+    }
+    catch (error) {
+      if (TerminalRuntimeClient.isNotFound(error))
+        throw new TerminalEndedException(sessionId);
+      throw error;
+    }
   }
 
   private static async closeAsync(client: TerminalRuntimeClient, sessionId: string, hasTab: boolean): Promise<void> {

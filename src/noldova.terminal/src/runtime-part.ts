@@ -77,7 +77,12 @@ export class RuntimePart implements IRuntimePart {
         context.declareEvent(TerminalNames.runOpenedEvent),
         context.declareEvent(TerminalNames.runEndedEvent),
         context.declareEvent(TerminalNames.renamedEvent),
-        context.declareEvent(TerminalNames.commandAddedEvent));
+        context.declareEvent(TerminalNames.commandAddedEvent),
+        context.declareEvent(TerminalNames.commandStartedEvent),
+        context.declareEvent(TerminalNames.outputStartedEvent),
+        context.declareEvent(TerminalNames.commandEndedEvent),
+        context.declareEvent(TerminalNames.promptStartedEvent),
+        context.declareEvent(TerminalNames.screenChangedEvent));
       const host: TerminalHost = new TerminalHost(
         new ContextPtySpawner(context),
         reader,

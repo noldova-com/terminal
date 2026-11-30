@@ -20,17 +20,21 @@ describe("TerminalEvents", () => {
     const channels: readonly FakeEventChannel[] = [
       new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
       new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
-      new FakeEventChannel()];
-    const [output, exited, restarted, titleChanged, cwdChanged, detached, closed, opened, launchCommandEnded, runOpened, runEnded, renamed, commandAdded] = channels;
+      new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel()];
+    const [output, exited, restarted, titleChanged, cwdChanged, detached, closed, opened, launchCommandEnded, runOpened, runEnded, renamed, commandAdded,
+      commandStarted, outputStarted, commandEnded, promptStarted, screenChanged] = channels;
     assert.ok(!Object.isUndefined(output) && !Object.isUndefined(exited) && !Object.isUndefined(restarted) && !Object.isUndefined(titleChanged) && !Object.isUndefined(cwdChanged)
       && !Object.isUndefined(detached) && !Object.isUndefined(closed) && !Object.isUndefined(opened) && !Object.isUndefined(launchCommandEnded) && !Object.isUndefined(runOpened)
-      && !Object.isUndefined(runEnded) && !Object.isUndefined(renamed) && !Object.isUndefined(commandAdded));
+      && !Object.isUndefined(runEnded) && !Object.isUndefined(renamed) && !Object.isUndefined(commandAdded)
+      && !Object.isUndefined(commandStarted) && !Object.isUndefined(outputStarted) && !Object.isUndefined(commandEnded) && !Object.isUndefined(promptStarted)
+      && !Object.isUndefined(screenChanged));
 
     const events: TerminalEvents = new TerminalEvents(output, exited, restarted, titleChanged, cwdChanged, detached, closed, opened, launchCommandEnded,
-      runOpened, runEnded, renamed, commandAdded);
+      runOpened, runEnded, renamed, commandAdded, commandStarted, outputStarted, commandEnded, promptStarted, screenChanged);
 
     assert.deepEqual(
       [events.output, events.exited, events.restarted, events.titleChanged, events.cwdChanged, events.detached, events.closed, events.opened,
-        events.launchCommandEnded, events.runOpened, events.runEnded, events.renamed, events.commandAdded], channels);
+        events.launchCommandEnded, events.runOpened, events.runEnded, events.renamed, events.commandAdded, events.commandStarted,
+        events.outputStarted, events.commandEnded, events.promptStarted, events.screenChanged], channels);
   });
 });

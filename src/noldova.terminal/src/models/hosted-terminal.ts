@@ -49,6 +49,7 @@ export class HostedTerminal {
   public isSized: boolean = false;
   public opensTab: boolean = true;
   public launcher: RequestClient | null = null;
+  public keepsAlive: boolean = false;
   public fitWindow: RequestClient | null = null;
   public deferredShell: DeferredPtyProcess | null = null;
   public startTemporaryFolder: string | null = null;

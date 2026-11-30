@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import type { EventChannel, ForegroundProcess, IModuleLog } from "@noldova/desktop.runtime";
-import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
 import { SystemRequirement } from "../enums/system-requirement.ts";
@@ -141,6 +141,9 @@ export class TerminalHost {
         return (await this.attachAsync(TerminalPaneReference.fromJson(payload), client)).toJson();
       case TerminalNames.inputMethod:
         this.input(TerminalInputParams.fromJson(payload), client);
+        return null;
+      case TerminalNames.writeMethod:
+        await this.writeAsync(TerminalWriteParams.fromJson(payload), client);
         return null;
       case TerminalNames.resizeMethod:
         this.resize(TerminalResizeParams.fromJson(payload), client);
@@ -355,14 +358,21 @@ export class TerminalHost {
       onCommandEnded: t => {
         this.endLaunchCommand(terminal, t.exitCode);
         this.countRunEnd(terminal, t.exitCode, true);
+        publish(this.events.commandEnded, t.toJson());
       },
-      onPromptStarted: () => {
+      onPromptStarted: t => {
         const offset: number | null = terminal.launchCommandOffset;
         if (!Object.isNull(offset) && terminal.session.text.readRange(offset, terminal.session.text.endOffset).includes(Resources.lineFeed))
           this.endLaunchCommand(terminal, null);
         this.countRunEnd(terminal, null, false);
+        publish(this.events.promptStarted, t.toJson());
       },
-      onCommandStarted: t => this.addCommand(shell.id, t),
+      onCommandStarted: t => {
+        publish(this.events.commandStarted, t.toJson());
+        this.addCommand(shell.id, t.command);
+      },
+      onOutputStarted: t => publish(this.events.outputStarted, t.toJson()),
+      onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t))
@@ -386,7 +396,7 @@ export class TerminalHost {
   private async endLaunchesWithoutTabAsync(connection: number, window: number, page: number | null): Promise<void> {
     await Promise.allSettled([...this.launches].filter(([, t]) => t.connection === connection && t.window === window).map(([t]) => t));
     await Promise.all(this.terminals
-      .filter(t => t.connection === connection && t.launcher?.window === window && (Object.isNull(page) || t.launcher.page !== page))
+      .filter(t => t.connection === connection && t.launcher?.window === window && (Object.isNull(page) || (t.launcher.page !== page && !t.keepsAlive)))
       .map(t => this.closeTerminalAsync(t.session.sessionId)));
   }
 
@@ -468,8 +478,10 @@ export class TerminalHost {
     }
     const terminal: HostedTerminal = await this.startTerminalAsync(shellId, folder, params.size, null, params.storedLimit, params.notice, false,
       null, client, randomUUID(), params.environment, false, params.opensTab, null);
-    if (!params.opensTab)
+    if (!params.opensTab) {
       terminal.launcher = client;
+      terminal.keepsAlive = params.keepsAlive;
+    }
     if (!Object.isNull(params.command))
       void this.typeCommandAsync(terminal, params.command).then(t => {
         terminal.launchCommandOffset = terminal.session.text.endOffset;
@@ -1100,6 +1112,20 @@ export class TerminalHost {
     if (!isReply)
       terminal.keyCount++;
     terminal.session.write(params.data, !isReply);
+  }
+
+  private async writeAsync(params: TerminalWriteParams, client: RequestClient): Promise<void> {
+    const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    const session: TerminalSession = terminal.session;
+    const text: string = params.text.replace(Resources.pasteMarkers, "").replace(Resources.pasteLineBreaks, Resources.enterKey);
+    const isBracketed: boolean = text.length > 0 && !session.hasExited && await session.isBracketedPasteAsync();
+    if (session.hasExited || this.sessions.get(params.sessionId) !== terminal)
+      throw new SessionNotFoundException(params.sessionId);
+    const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : ""}`;
+    if (written.length === 0)
+      return;
+    terminal.recordInput(false, written, true);
+    session.write(written);
   }
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {

@@ -59,6 +59,17 @@ export class TerminalLaunchParamsTests {
   }
 
   @TestMethod
+  public readsAndWritesWhetherTheLaunchOutlivesAReloadWhichItDoesntWhenTheFieldIsLeftOut(): void {
+    const kept: TerminalLaunchParams = new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, null, null, false, [], true);
+    const plain: TerminalLaunchParams = new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, null, null, false);
+
+    Expect.same([true, true, false, false], [kept.keepsAlive, kept.toJson()["keepsAlive"], plain.keepsAlive, "keepsAlive" in plain.toJson()]);
+    Expect.same(kept, TerminalLaunchParams.fromJson(kept.toJson()));
+    Expect.same(false, TerminalLaunchParams.fromJson(plain.toJson()).keepsAlive);
+    Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...plain.toJson(), keepsAlive: "yes" }), { name: "JsonException", path: "$.keepsAlive" });
+  }
+
+  @TestMethod
   public refusesAShellKindThatIsntOneNamingItsIndex(): void {
     const wire: Record<string, unknown> = { ...new TerminalLaunchParams(null, null, new TerminalSize(80, 24)).toJson() };
 

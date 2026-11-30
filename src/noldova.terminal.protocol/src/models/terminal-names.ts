@@ -31,6 +31,7 @@ export class TerminalNames {
   public static readonly renameMethod: string = Resources.renameMethod;
   public static readonly completeMethod: string = Resources.completeMethod;
   public static readonly findCommandsMethod: string = Resources.findCommandsMethod;
+  public static readonly writeMethod: string = Resources.writeMethod;
   public static readonly outputEvent: string = Resources.outputEvent;
   public static readonly exitedEvent: string = Resources.exitedEvent;
   public static readonly restartedEvent: string = Resources.restartedEvent;
@@ -44,6 +45,11 @@ export class TerminalNames {
   public static readonly runEndedEvent: string = Resources.runEndedEvent;
   public static readonly renamedEvent: string = Resources.renamedEvent;
   public static readonly commandAddedEvent: string = Resources.commandAddedEvent;
+  public static readonly commandStartedEvent: string = Resources.commandStartedEvent;
+  public static readonly outputStartedEvent: string = Resources.outputStartedEvent;
+  public static readonly commandEndedEvent: string = Resources.commandEndedEvent;
+  public static readonly promptStartedEvent: string = Resources.promptStartedEvent;
+  public static readonly screenChangedEvent: string = Resources.screenChangedEvent;
   public static readonly methods: readonly string[] = [
     TerminalNames.shellsMethod,
     TerminalNames.openMethod,
@@ -66,7 +72,8 @@ export class TerminalNames {
     TerminalNames.showOwnerMethod,
     TerminalNames.renameMethod,
     TerminalNames.completeMethod,
-    TerminalNames.findCommandsMethod
+    TerminalNames.findCommandsMethod,
+    TerminalNames.writeMethod
   ];
   public static readonly events: readonly string[] = [
     TerminalNames.outputEvent,
@@ -81,6 +88,11 @@ export class TerminalNames {
     TerminalNames.runOpenedEvent,
     TerminalNames.runEndedEvent,
     TerminalNames.renamedEvent,
-    TerminalNames.commandAddedEvent
+    TerminalNames.commandAddedEvent,
+    TerminalNames.commandStartedEvent,
+    TerminalNames.outputStartedEvent,
+    TerminalNames.commandEndedEvent,
+    TerminalNames.promptStartedEvent,
+    TerminalNames.screenChangedEvent
   ];
 }

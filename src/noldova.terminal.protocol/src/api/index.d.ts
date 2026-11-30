@@ -1237,6 +1237,31 @@ export declare class Resources {
   public static readonly commandField: string;
 
   /**
+   * The name of the `terminal.commandStarted` event.
+   */
+  public static readonly commandStartedEvent: string;
+
+  /**
+   * The name of the `terminal.outputStarted` event.
+   */
+  public static readonly outputStartedEvent: string;
+
+  /**
+   * The name of the `terminal.commandEnded` event.
+   */
+  public static readonly commandEndedEvent: string;
+
+  /**
+   * The name of the `terminal.promptStarted` event.
+   */
+  public static readonly promptStartedEvent: string;
+
+  /**
+   * The name of the `terminal.screenChanged` event.
+   */
+  public static readonly screenChangedEvent: string;
+
+  /**
    * The name of a message's `commands` field.
    */
   public static readonly commandsField: string;
@@ -1330,6 +1355,16 @@ export declare class Resources {
    * The name of the `terminal.findCommands` method.
    */
   public static readonly findCommandsMethod: string;
+
+  /**
+   * The name of a message's `keepsAlive` field.
+   */
+  public static readonly keepsAliveField: string;
+
+  /**
+   * The name of the `terminal.write` method.
+   */
+  public static readonly writeMethod: string;
 
   /**
    * The name of a message's `folder` field.
@@ -1680,6 +1715,21 @@ export declare class Resources {
    * The name of a message's `text` field.
    */
   public static readonly textField: string;
+
+  /**
+   * The name of a message's `enter` field.
+   */
+  public static readonly enterField: string;
+
+  /**
+   * The name of a message's `enteredAt` field.
+   */
+  public static readonly enteredAtField: string;
+
+  /**
+   * The name of a message's `alternate` field.
+   */
+  public static readonly alternateField: string;
 
   /**
    * The name of the `terminal.titleChanged` event.
@@ -2344,6 +2394,23 @@ export declare class ProtocolReader {
    * ```
    */
   public readNullableNonBlankString(name: string, maximumLength: number): string | null;
+
+  /**
+   * Reads a required field that is `null` or a string, which may be empty.
+   *
+   * @param name The field's name.
+   * @param maximumLength The longest string allowed, in UTF-16 code units.
+   * @returns The field's string, or `null` when the field holds `null`.
+   * @throws {@link JsonException} Synchronously, when the field is missing, or isn't `null` and isn't a string within the limit.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(ProtocolReader.fromValue({ command: "" }).readNullableString("command", Resources.maximumInputLength));
+   * ```
+   */
+  public readNullableString(name: string, maximumLength: number): string | null;
 
   /**
    * Reads a required boolean field.
@@ -3555,6 +3622,313 @@ export declare class TerminalCompletion {
 }
 
 /**
+ * The runtime's event that a command line was entered at a terminal's prompt, as the shell integration reports it: the command line as the
+ * shell took it, whoever typed it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandStarted, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.commandStartedEvent, new TerminalCommandStarted("session-1", "npm test").toJson());
+ * ```
+ */
+export declare class TerminalCommandStarted {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The command line as the shell took it; empty for an empty line.
+   */
+  public readonly command: string;
+
+  /**
+   * Creates the event.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param command The command line: at most {@link Resources.maximumInputLength} UTF-16 code units.
+   * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, or the command line is too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandStarted } from "@noldova/terminal.protocol";
+   *
+   * const started = new TerminalCommandStarted("session-1", "ls");
+   * try {
+   *   new TerminalCommandStarted(" ", "ls");
+   * }
+   * catch (error) {
+   *   console.log(started.command, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, command: string);
+
+  /**
+   * Reads the event from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId` and `command`.
+   * @returns The event.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandStarted } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalCommandStarted.fromJson({ sessionId: "session-1", command: "git status" }).command);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalCommandStarted;
+
+  /**
+   * Gives the event's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandStarted.fromJson} reads back to an equal event.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandStarted } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandStarted("session-1", "make").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's event that an entered command started and its output begins, as the shell integration marks it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandStart, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.outputStartedEvent, new TerminalCommandStart("session-1", 120, 1767225600000, "npm test").toJson());
+ * ```
+ */
+export declare class TerminalCommandStart {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * Where the command's output starts in the terminal's output, in UTF-16 code units from its start.
+   */
+  public readonly offset: number;
+
+  /**
+   * When the command was entered, in milliseconds since the Unix epoch.
+   */
+  public readonly enteredAt: number;
+
+  /**
+   * The command line, or `null` when the shell didn't report it.
+   */
+  public readonly command: string | null;
+
+  /**
+   * Creates the event.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param offset Where the output starts: an integer from 0 to {@link Resources.maximumOffset}.
+   * @param enteredAt When the command was entered: an integer from 0 to {@link Resources.maximumOffset}.
+   * @param command The command line, or `null`: at most {@link Resources.maximumInputLength} UTF-16 code units.
+   * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, the offset or the time isn't such an integer, or the command line is
+   * too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandStart } from "@noldova/terminal.protocol";
+   *
+   * const start = new TerminalCommandStart("session-1", 0, 1767225600000, null);
+   * try {
+   *   new TerminalCommandStart("session-1", -1, 0, null);
+   * }
+   * catch (error) {
+   *   console.log(start.offset, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, offset: number, enteredAt: number, command: string | null);
+
+  /**
+   * Reads the event from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `offset`, `enteredAt` and `command`.
+   * @returns The event.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandStart } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalCommandStart.fromJson({ sessionId: "session-1", offset: 5, enteredAt: 1767225600000, command: "ls" }).offset);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalCommandStart;
+
+  /**
+   * Gives the event's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandStart.fromJson} reads back to an equal event.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandStart } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandStart("session-1", 5, 1767225600000, "ls").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's event that a program in a terminal switched to the alternate screen, as full-screen programs such as `vim`, `less` and `top` do,
+ * or back to the normal one.
+ *
+ * @example
+ * ```ts
+ * import { TerminalScreen, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.screenChangedEvent, new TerminalScreen("session-1", true).toJson());
+ * ```
+ */
+export declare class TerminalScreen {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * Whether the terminal now shows the alternate screen; `alternate` on the wire.
+   */
+  public readonly isAlternate: boolean;
+
+  /**
+   * Creates the event.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param isAlternate Whether the terminal now shows the alternate screen.
+   * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalScreen } from "@noldova/terminal.protocol";
+   *
+   * const screen = new TerminalScreen("session-1", true);
+   * try {
+   *   new TerminalScreen("", false);
+   * }
+   * catch (error) {
+   *   console.log(screen.isAlternate, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, isAlternate: boolean);
+
+  /**
+   * Reads the event from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId` and `alternate`.
+   * @returns The event.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalScreen } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalScreen.fromJson({ sessionId: "session-1", alternate: false }).isAlternate);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalScreen;
+
+  /**
+   * Gives the event's wire form.
+   *
+   * @returns A new plain object that {@link TerminalScreen.fromJson} reads back to an equal event.
+   *
+   * @example
+   * ```ts
+   * import { TerminalScreen } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalScreen("session-1", true).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The events of one terminal session an app can listen to, each optional, so a listener implements only those it wants: a command line
+ * entered, its output starting, its end, a new prompt, a new working folder, a switch of screen, and the shell's exit. The command events
+ * come from the shell integration, so a shell without it (Command Prompt, WSL) reports none of them.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalSessionEvents } from "@noldova/terminal.protocol";
+ *
+ * const events: ITerminalSessionEvents = { onCommandEnded: t => console.log(t.exitCode) };
+ * console.log(Object.keys(events));
+ * ```
+ */
+export declare interface ITerminalSessionEvents {
+  /**
+   * A command line was entered at the prompt.
+   *
+   * @param started The session and the command line.
+   */
+  onCommandStarted?(started: TerminalCommandStarted): void;
+
+  /**
+   * An entered command started, and its output begins.
+   *
+   * @param start The session, where the output starts, when the command was entered, and the command line.
+   */
+  onOutputStarted?(start: TerminalCommandStart): void;
+
+  /**
+   * A command ended, with its exit code, or `null` when the shell gave none.
+   *
+   * @param ended The session and the exit code.
+   */
+  onCommandEnded?(ended: TerminalCommandEnded): void;
+
+  /**
+   * The shell showed a new prompt.
+   *
+   * @param reference The session.
+   */
+  onPromptStarted?(reference: TerminalReference): void;
+
+  /**
+   * The shell reported a new working folder.
+   *
+   * @param cwd The session and the folder.
+   */
+  onCwdChanged?(cwd: TerminalCwd): void;
+
+  /**
+   * A program switched to the alternate screen, or back to the normal one.
+   *
+   * @param screen The session and which screen it now shows.
+   */
+  onScreenChanged?(screen: TerminalScreen): void;
+
+  /**
+   * The shell exited, or the terminal ended.
+   *
+   * @param exited The session and how it ended.
+   */
+  onExited?(exited: TerminalExited): void;
+}
+
+/**
  * The runtime's event that a terminal's shell reported a new working folder.
  *
  * @example
@@ -4102,6 +4476,12 @@ export declare class TerminalLaunchParams {
   public readonly shellKinds: readonly TerminalShellKind[];
 
   /**
+   * Whether the terminal outlives a reload of the window that launched it, for a terminal launched without a tab, so the window can
+   * attach to it again; it still ends when that window closes. A terminal with a tab outlives a reload anyway.
+   */
+  public readonly keepsAlive: boolean;
+
+  /**
    * Creates the request.
    *
    * @param shellId The shell's ID: `null`, or not blank and at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -4115,6 +4495,7 @@ export declare class TerminalLaunchParams {
    * @param command The command: `null`, or as {@link ArgumentValidator.requireCommand} checks it; `null` when left out.
    * @param opensTab Whether a window opens the terminal's tab; `true` when left out.
    * @param shellKinds The kinds of shell the terminal may run, each one of {@link TerminalShellKind}'s; none, any shell, when left out.
+   * @param keepsAlive Whether the terminal outlives a reload of the window that launched it; `false` when left out.
    * @throws {@link ArgumentException} Synchronously, when the shell ID is blank or too long, the folder is blank, too long or relative, the
    * limit isn't an integer in its range, a variable is refused, the notice is blank or too long, the command is refused, or a kind isn't one; a refusal never
    * carries a variable's value.
@@ -4134,14 +4515,14 @@ export declare class TerminalLaunchParams {
    */
   public constructor(shellId: string | null, folder: string | null, size: TerminalSize, storedLimit?: number,
     environment?: Readonly<Record<string, string>>, notice?: string | null, command?: string | null, opensTab?: boolean,
-    shellKinds?: readonly TerminalShellKind[]);
+    shellKinds?: readonly TerminalShellKind[], keepsAlive?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
    * @param value The wire form, untrusted: an object with the fields `shellId`, `folder`, `notice` and `command`, which may be `null`, and
-   * `size`, `storedLimit`, `environment`, an object of strings, and `opensTab`, a boolean, each required, and `shellKinds`, an array of
-   * {@link TerminalShellKind}'s values, none when left out; no others.
+   * `size`, `storedLimit`, `environment`, an object of strings, and `opensTab`, a boolean, each required, `shellKinds`, an array of
+   * {@link TerminalShellKind}'s values, none when left out, and `keepsAlive`, a boolean, `false` when left out; no others.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size` or `environment`, is
    * missing, unknown, of the wrong type or too long; the exception's path names the field, never a variable's value.
@@ -4163,7 +4544,8 @@ export declare class TerminalLaunchParams {
    * Gives the request's wire form.
    *
    * @returns A new plain object that {@link TerminalLaunchParams.fromJson} reads back to an equal request; it holds `shellKinds` only when
-   * the request has kinds, so a launch without them keeps the wire form a runtime from before kinds reads.
+   * the request has kinds, and `keepsAlive` only when it is `true`, so a launch without them keeps the wire form a runtime from before them
+   * reads.
    *
    * @example
    * ```ts
@@ -4868,6 +5250,12 @@ export declare class TerminalNames {
   public static readonly findCommandsMethod: string;
 
   /**
+   * `"terminal.write"`, which takes a {@link TerminalWriteParams}, writes its text to the terminal's shell as one paste, and answers once
+   * written. A terminal the asking connection doesn't reach, or one that ended, is refused as missing.
+   */
+  public static readonly writeMethod: string;
+
+  /**
    * `"terminal.closed"`, which carries the {@link TerminalReference} of a terminal with an owner that closed, by
    * {@link TerminalNames.closeOwnerMethod}, a tab's close or an agent's, so every window closes its tab.
    */
@@ -4908,6 +5296,36 @@ export declare class TerminalNames {
    * one where the person started the command, for each such terminal a person types in.
    */
   public static readonly commandAddedEvent: string;
+
+  /**
+   * `"terminal.commandStarted"`, which carries a {@link TerminalCommandStarted} to every window that reaches a terminal, when the person or an
+   * app enters a command line at the shell's prompt; only a shell with the integration reports it.
+   */
+  public static readonly commandStartedEvent: string;
+
+  /**
+   * `"terminal.outputStarted"`, which carries a {@link TerminalCommandStart} to every window that reaches a terminal, when an entered
+   * command starts and its output begins; only a shell with the integration reports it.
+   */
+  public static readonly outputStartedEvent: string;
+
+  /**
+   * `"terminal.commandEnded"`, which carries a {@link TerminalCommandEnded} to every window that reaches a terminal, for each command
+   * end the shell integration marks, whoever entered the command.
+   */
+  public static readonly commandEndedEvent: string;
+
+  /**
+   * `"terminal.promptStarted"`, which carries a {@link TerminalReference} to every window that reaches a terminal, each time the shell
+   * integration marks a new prompt.
+   */
+  public static readonly promptStartedEvent: string;
+
+  /**
+   * `"terminal.screenChanged"`, which carries a {@link TerminalScreen} to every window that reaches a terminal, when a program in it
+   * switches to the alternate screen, as full-screen programs such as `vim`, `less` and `top` do, or back to the normal one.
+   */
+  public static readonly screenChangedEvent: string;
 
   /**
    * Every method's name, in the order above.
@@ -6992,6 +7410,91 @@ export declare class TerminalVisibilityParams {
    * import { TerminalVisibilityParams } from "@noldova/terminal.protocol";
    *
    * console.log(new TerminalVisibilityParams("session-1", "pane-1", true).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The window part's request that the runtime write text to a terminal's shell as one paste: inside the bracketed paste markers when the shell
+ * has turned bracketed paste on, so a shell takes several lines as one edit rather than running each; as typed lines when it hasn't. Either
+ * way each line break goes as Enter, a paste end marker in the text is dropped so the text can't end the paste early, and Enter follows the
+ * text when asked.
+ *
+ * @example
+ * ```ts
+ * import { TerminalNames, TerminalWriteParams } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.writeMethod, new TerminalWriteParams("session-1", "git status", true).toJson());
+ * ```
+ */
+export declare class TerminalWriteParams {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The text to write; may hold several lines.
+   */
+  public readonly text: string;
+
+  /**
+   * Whether Enter follows the text; `enter` on the wire.
+   */
+  public readonly isEnter: boolean;
+
+  /**
+   * Creates the request.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param text The text to write: at most {@link Resources.maximumInputLength} UTF-16 code units, and may be empty.
+   * @param isEnter Whether Enter follows the text.
+   * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, or the text is too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalWriteParams } from "@noldova/terminal.protocol";
+   *
+   * const write = new TerminalWriteParams("session-1", "", true);
+   * try {
+   *   new TerminalWriteParams(" ", "ls", true);
+   * }
+   * catch (error) {
+   *   console.log(write.isEnter, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, text: string, isEnter: boolean);
+
+  /**
+   * Reads the request from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `text` and `enter`.
+   * @returns The request.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalWriteParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalWriteParams.fromJson({ sessionId: "session-1", text: "npm test", enter: true }).text);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalWriteParams;
+
+  /**
+   * Gives the request's wire form.
+   *
+   * @returns A new plain object that {@link TerminalWriteParams.fromJson} reads back to an equal request.
+   *
+   * @example
+   * ```ts
+   * import { TerminalWriteParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalWriteParams("session-1", "exit", true).toJson());
    * ```
    */
   public toJson(): JsonObject;

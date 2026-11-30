@@ -118,6 +118,7 @@ export class Resources {
   public static readonly pasteEnd: string = "\u001b[201~";
   public static readonly pasteLineBreaks: RegExp = /\r?\n/gu;
   public static readonly bracketedPastes: RegExp = /\u001b\[200~[\s\S]*?(?:\u001b\[201~|$)/gu;
+  public static readonly pasteMarkers: RegExp = /\u001b\[20[01]~/gu;
   public static readonly leadingBlankLines: RegExp = /^(?:[ \t]*\r?\n)+/u;
   public static readonly trailingLineBreaks: RegExp = /(?:\r?\n)+$/u;
   public static readonly whitespace: RegExp = /\s/gu;

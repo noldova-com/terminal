@@ -16,6 +16,7 @@ import { LaunchPartInactiveException } from "../../../src/app/exceptions/launch-
 import { LaunchRowsRefusedException } from "../../../src/app/exceptions/launch-rows-refused.exception.ts";
 import { LaunchRowsWithoutTabException } from "../../../src/app/exceptions/launch-rows-without-tab.exception.ts";
 import { LaunchTitleRefusedException } from "../../../src/app/exceptions/launch-title-refused.exception.ts";
+import { TerminalEndedException } from "../../../src/app/exceptions/terminal-ended.exception.ts";
 import { TerminalLaunchRefusedException } from "../../../src/app/exceptions/terminal-launch-refused.exception.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
@@ -118,6 +119,32 @@ describe("TerminalLauncher", () => {
     expect(part.context.closed).toEqual([]);
     expect(app.context.sent(TerminalNames.closeMethod)).toEqual([{ sessionId: "launched-1" }]);
     expect(await launched.ended).toEqual(new TerminalEnd("Close", null));
+  });
+
+  it("writes text to its terminal through the runtime with no owners provided, pressing Enter after it only when asked", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+
+    await launched.writeAsync("git status", { enter: true });
+    await launched.writeAsync("draft");
+    await launched.writeAsync("more", {});
+
+    expect(app.context.sent(TerminalNames.writeMethod)).toEqual([{ sessionId: "launched-1", text: "git status", enter: true },
+      { sessionId: "launched-1", text: "draft", enter: false }, { sessionId: "launched-1", text: "more", enter: false }]);
+  });
+
+  it("refuses to write once its terminal ended, or when the runtime no longer has it, and passes on any other failure", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    app.context.handlers.set(TerminalNames.writeMethod, () => Promise.reject(FakeRuntime.gone("Terminal launched-1 was not found.")));
+    await expect(launched.writeAsync("ls", { enter: true })).rejects.toThrow(new TerminalEndedException("launched-1"));
+    const failure: Error = FakeRuntime.refusal("The runtime failed.");
+    app.context.handlers.set(TerminalNames.writeMethod, () => Promise.reject(failure));
+    await expect(launched.writeAsync("ls")).rejects.toBe(failure);
+    app.exitSession("launched-1", 0, EndedBy.Exit);
+    await launched.ended;
+    const sent: number = app.context.sent(TerminalNames.writeMethod).length;
+
+    await expect(launched.writeAsync("ls")).rejects.toBeInstanceOf(TerminalEndedException);
+    expect(app.context.sent(TerminalNames.writeMethod).length).toBe(sent);
   });
 
   it("launches in the app's start folder, with no variables or notice, titled with its shell, when the launch gives none", async () => {
@@ -357,6 +384,85 @@ describe("TerminalLauncher", () => {
     await new LaunchedTerminal("session-1", new Promise<TerminalEnd>(() => undefined)).closeAsync();
 
     expect([part.context.closed, app.context.sent(TerminalNames.closeMethod)]).toEqual([[], []]);
+  });
+
+  it("asks the runtime to keep a launch without a tab alive over a reload only when the launch asks", async () => {
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false, null, [], true));
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+
+    expect(app.context.sent(TerminalNames.launchMethod).map(t => TerminalLaunchParams.fromJson(t).keepsAlive)).toEqual([true, false]);
+    expect(new TerminalLaunch(null).keepsAlive).toBe(false);
+  });
+
+  it("attaches to an open terminal without a tab, writes to it, closes it through the runtime alone and hears its end, with no command's code", async () => {
+    app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
+    app.context.handlers.set(TerminalNames.closeMethod, async t => {
+      app.exitSession(TerminalReference.fromJson(t).sessionId, null, EndedBy.Close);
+      return null;
+    });
+
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, "kept-1");
+    await attached.writeAsync("status", { enter: true });
+    await attached.closeAsync();
+
+    expect([attached.sessionId, await attached.ended, await attached.commandEnded]).toEqual(["kept-1", new TerminalEnd("Close", null), null]);
+    expect(app.context.sent(TerminalNames.writeMethod)).toEqual([{ sessionId: "kept-1", text: "status", enter: true }]);
+    expect(app.context.sent(TerminalNames.closeMethod)).toEqual([{ sessionId: "kept-1" }]);
+    expect([part.context.closed, part.context.opened, app.context.sent(TerminalNames.launchMethod)]).toEqual([[], [], []]);
+    expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
+  });
+
+  it("closes an attached terminal with a tab through its tab, and ignores other terminals' ends", async () => {
+    app.addSession("tabbed-1", "bash", "/work");
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, "tabbed-1");
+    app.exitSession("other", 1, EndedBy.Exit);
+
+    await attached.closeAsync();
+    app.exitSession("tabbed-1", 3, EndedBy.Exit);
+
+    expect(part.context.closed).toEqual(["tabbed-1"]);
+    expect(await attached.ended).toEqual(new TerminalEnd("Exit", 3));
+  });
+
+  it("ends every handle of one terminal as Detach when the runtime starts again, the launch's and each attach's", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false, null, [], true));
+    const first: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, launched.sessionId);
+    const second: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, launched.sessionId);
+
+    TerminalLaunchEnds.detachAll();
+
+    expect(await Promise.all([launched.ended, first.ended, second.ended])).toEqual([new TerminalEnd("Detach", null), new TerminalEnd("Detach", null),
+      new TerminalEnd("Detach", null)]);
+    expect(await launched.commandEnded).toBeNull();
+    expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
+  });
+
+  it("hears an attached terminal's end that comes before the runtime lists it", async () => {
+    app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
+    const listing: HeldAnswer = app.holdListings();
+    const attaching: Promise<LaunchedTerminal> = TerminalLauncher.attachAsync(app.context, "kept-1");
+    await vi.waitFor(() => expect(app.context.sent(TerminalNames.sessionsMethod).length).toBe(1), { timeout: SpecWait.milliseconds });
+    app.exitSession("kept-1", 4, EndedBy.Exit);
+    listing.resolve(null);
+
+    expect(await (await attaching).ended).toEqual(new TerminalEnd("Exit", 4));
+  });
+
+  it("refuses to attach to a session no open terminal the app may reach has, passes on a failed listing, and stops listening either way", async () => {
+    const missing: TerminalEndedException = await rejectionAsync(TerminalLauncher.attachAsync(app.context, "gone-1"), TerminalEndedException);
+    expect(missing.sessionId).toBe("gone-1");
+    const failure: Error = FakeRuntime.refusal("The runtime failed.");
+    app.sessionsFailure = failure;
+
+    await expect(TerminalLauncher.attachAsync(app.context, "gone-1")).rejects.toBe(failure);
+    expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
+  });
+
+  it("refuses to attach while the terminal part isn't active, asking the runtime nothing", async () => {
+    stopServing();
+
+    await rejectionAsync(TerminalLauncher.attachAsync(app.context, "kept-1"), LaunchPartInactiveException);
+    expect(app.context.sent(TerminalNames.sessionsMethod)).toEqual([]);
   });
 
   it("refuses a folder that no longer exists, naming it, and opens no tab", async () => {

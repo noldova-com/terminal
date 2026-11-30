@@ -82,6 +82,7 @@ export class Resources {
   public static readonly namesField: string = "names";
   public static readonly offsetField: string = "offset";
   public static readonly opensTabField: string = "opensTab";
+  public static readonly keepsAliveField: string = "keepsAlive";
   public static readonly ownerField: string = "owner";
   public static readonly paneIdField: string = "paneId";
   public static readonly runIdField: string = "runId";
@@ -93,6 +94,9 @@ export class Resources {
   public static readonly storedField: string = "stored";
   public static readonly storedLimitField: string = "storedLimit";
   public static readonly textField: string = "text";
+  public static readonly enterField: string = "enter";
+  public static readonly enteredAtField: string = "enteredAt";
+  public static readonly alternateField: string = "alternate";
   public static readonly titleField: string = "title";
   public static readonly unknownField: string = "The field is not known.";
   public static readonly blankItem: string = "The item must not be blank.";
@@ -143,6 +147,7 @@ export class Resources {
   public static readonly renameMethod: string = "terminal.rename";
   public static readonly completeMethod: string = "terminal.complete";
   public static readonly findCommandsMethod: string = "terminal.findCommands";
+  public static readonly writeMethod: string = "terminal.write";
   public static readonly outputEvent: string = "terminal.output";
   public static readonly exitedEvent: string = "terminal.exited";
   public static readonly restartedEvent: string = "terminal.restarted";
@@ -156,6 +161,11 @@ export class Resources {
   public static readonly runEndedEvent: string = "terminal.runEnded";
   public static readonly renamedEvent: string = "terminal.renamed";
   public static readonly commandAddedEvent: string = "terminal.commandAdded";
+  public static readonly commandStartedEvent: string = "terminal.commandStarted";
+  public static readonly outputStartedEvent: string = "terminal.outputStarted";
+  public static readonly commandEndedEvent: string = "terminal.commandEnded";
+  public static readonly promptStartedEvent: string = "terminal.promptStarted";
+  public static readonly screenChangedEvent: string = "terminal.screenChanged";
   public static readonly inputsField: string = "inputs";
   public static readonly maximumLinesField: string = "maximumLines";
   public static readonly cutLinesField: string = "cutLines";

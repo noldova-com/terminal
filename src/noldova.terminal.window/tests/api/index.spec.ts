@@ -31,7 +31,7 @@ describe("api", () => {
       "EmbeddedRowsRefusedException", "EmbeddedTerminal", "LaunchArgumentRefusedException", "LaunchFolderMissingException", "LaunchPartInactiveException",
       "LaunchRowsRefusedException", "LaunchRowsWithoutTabException", "LaunchTitleRefusedException", "LaunchedTerminal", "OwnersProvidedException",
       "RunArgumentRefusedException", "RunLinesRefusedException", "RunPartInactiveException", "RunShellKindsMissingException", "StartFolderProvidedException",
-      "TerminalEnd", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalNotActiveException", "TerminalOwners",
+      "TerminalEnd", "TerminalEndedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNotActiveException", "TerminalOwners",
       "TerminalRun", "TerminalRunBusy", "TerminalRunEnd", "TerminalRunNotFoundException", "TerminalRunNotTypedException", "TerminalRunOutcome", "TerminalRunOutput",
       "TerminalRunRefusedException", "TerminalRunTarget", "TerminalShellKind", "TerminalStartFolder", "TerminalTextRun", "TerminalTextStyle", "TerminalWindowException",
       "windowPart"

@@ -9,7 +9,21 @@
 import type { EnvironmentInjector, Signal } from "@angular/core";
 import type { IWindowPart, IWindowPartContext } from "@noldova/desktop.window";
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
-import type { TerminalRunBusy, TerminalRunOutcome, TerminalRunOutput, TerminalShellKind } from "@noldova/terminal.protocol";
+import type { ITerminalSessionEvents, TerminalRunBusy, TerminalRunOutcome, TerminalRunOutput, TerminalShellKind } from "@noldova/terminal.protocol";
+
+/**
+ * The events of one terminal session {@link TerminalListener.listen} tells, and the events' types, re-exported from
+ * `@noldova/terminal.protocol`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalSessionEvents, TerminalCommandEnded } from "@noldova/terminal/window";
+ *
+ * const events: ITerminalSessionEvents = { onCommandEnded: (t: TerminalCommandEnded) => console.log(t.exitCode) };
+ * console.log(Object.keys(events));
+ * ```
+ */
+export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.protocol";
 
 /**
  * The kinds of shell, re-exported from `@noldova/terminal.protocol`: `PowerShell`, `CommandPrompt`, `Bash`, `Zsh`, `Fish`, `Wsl` and
@@ -1096,6 +1110,13 @@ export declare class TerminalLaunch {
   public readonly shellKinds: readonly TerminalShellKind[];
 
   /**
+   * Whether a terminal launched without a tab outlives a reload of the window that launched it, so the app's next page attaches to it again with
+   * {@link TerminalLauncher.attachAsync}; it still ends when that window closes, so nothing outlives the window. A terminal with a tab outlives
+   * a reload anyway.
+   */
+  public readonly keepsAlive: boolean;
+
+  /**
    * Creates the launch, which {@link TerminalLauncher.openAsync} checks rather than the constructor.
    *
    * @param folder The starting folder: an absolute path of at most 4,096 UTF-16 code units, or `null` for the start folder.
@@ -1117,6 +1138,7 @@ export declare class TerminalLaunch {
    * @param shellKinds The kinds of shell the terminal may run, each one of {@link TerminalShellKind}'s, or none for any; none when left out. With
    * none of them installed, {@link TerminalLauncher.openAsync} opens nothing and rejects with Noldova Desktop's request error, as for any
    * failure of the launch in the runtime, not with a {@link TerminalLaunchRefusedException}, since the runtime finds that out.
+   * @param keepsAlive Whether a terminal launched without a tab outlives a reload of its window; `false` when left out.
    *
    * @example
    * ```ts
@@ -1126,7 +1148,7 @@ export declare class TerminalLaunch {
    * ```
    */
   public constructor(folder: string | null, environment?: Readonly<Record<string, string>>, notice?: string | null, title?: string | null,
-    command?: string | null, opensTab?: boolean, minimumRows?: number | null, shellKinds?: readonly TerminalShellKind[]);
+    command?: string | null, opensTab?: boolean, minimumRows?: number | null, shellKinds?: readonly TerminalShellKind[], keepsAlive?: boolean);
 }
 
 /**
@@ -1170,7 +1192,46 @@ export declare class TerminalEnd {
 }
 
 /**
- * A terminal {@link TerminalLauncher.openAsync} opened.
+ * A listener for {@link TerminalListener.listen}: the events of one terminal session, and its detaching.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalListener } from "@noldova/terminal/window";
+ *
+ * const listener: ITerminalListener = { onExited: t => console.log(t.exit.exitCode), onDetached: () => console.log("stopped hearing the terminal") };
+ * console.log(Object.keys(listener));
+ * ```
+ */
+export declare interface ITerminalListener extends ITerminalSessionEvents {
+  /**
+   * Called once when the listener stops because Terminal's window part went inactive or the runtime started again, so the events after it
+   * would be missed; a launched terminal's `ended` resolves as `Detach` at the same time. Not called when the app stops the listener itself.
+   * Terminal's window part may still be inactive when it is called, so listening again from it can throw
+   * {@link TerminalNotActiveException}; a throw is logged and the other listeners are still told.
+   */
+  onDetached?(): void;
+}
+
+/**
+ * How {@link LaunchedTerminal.writeAsync} writes its text.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalWriteOptions } from "@noldova/terminal/window";
+ *
+ * const options: ITerminalWriteOptions = { enter: true };
+ * console.log(options.enter);
+ * ```
+ */
+export declare interface ITerminalWriteOptions {
+  /**
+   * Whether Enter follows the text, so the shell runs it; without it the text waits at the prompt. `false` when left out.
+   */
+  readonly enter?: boolean;
+}
+
+/**
+ * A terminal {@link TerminalLauncher.openAsync} opened or {@link TerminalLauncher.attachAsync} attached to.
  *
  * @example
  * ```ts
@@ -1225,6 +1286,8 @@ export declare class LaunchedTerminal {
    * it, and a terminal made without one closes nothing.
    * @param commandEnded The launch's command's exit code, for {@link LaunchedTerminal.commandEnded}; {@link TerminalLauncher.openAsync} gives it,
    * and a terminal made without one resolves `null` at its end.
+   * @param writeTextAsync Writes text to the terminal, and Enter after it when asked, for {@link LaunchedTerminal.writeAsync};
+   * {@link TerminalLauncher.openAsync} gives it, and a terminal made without one writes nothing.
    *
    * @example
    * ```ts
@@ -1233,7 +1296,8 @@ export declare class LaunchedTerminal {
    * console.log(new LaunchedTerminal("session-1", Promise.resolve(new TerminalEnd("Exit", 0))).sessionId);
    * ```
    */
-  public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>);
+  public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>,
+    writeTextAsync?: (text: string, isEnter: boolean) => Promise<void>);
 
   /**
    * Ends the terminal as closing its tab does: its tab, when it has one, closes and its shell ends, so {@link LaunchedTerminal.ended} resolves
@@ -1256,6 +1320,120 @@ export declare class LaunchedTerminal {
    * ```
    */
   public closeAsync(): Promise<void>;
+
+  /**
+   * Writes text to the terminal's shell as one paste, as a person pasting it would, with no {@link TerminalOwners} provided. When the shell
+   * has bracketed paste on, as bash, zsh, fish and PowerShell's PSReadLine do at their prompt, the text goes inside the paste markers, so
+   * several lines arrive as one edit that runs only at Enter; otherwise each line break goes as Enter, and each line runs as it arrives. A
+   * paste marker in the text is dropped, so the text can't end the paste early.
+   *
+   * @param text The text to write, at most 1048576 UTF-16 code units; may hold several lines, and may be empty to press only Enter.
+   * @param options Whether Enter follows the text; none follows when left out.
+   * @returns A promise that resolves once the runtime has written the text. It rejects with {@link TerminalEndedException} when the terminal
+   * ended or the runtime no longer has it, writing nothing, with an `ArgumentException` when the text is too long, and with what the runtime
+   * rejects with on any other failure.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { TerminalLaunch, TerminalLauncher } from "@noldova/terminal/window";
+   *
+   * export async function runTestsAsync(context: IWindowPartContext): Promise<void> {
+   *   const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch("/work/project"));
+   *   await launched.writeAsync("npm test", { enter: true });
+   * }
+   * ```
+   */
+  public writeAsync(text: string, options?: ITerminalWriteOptions): Promise<void>;
+}
+
+/**
+ * Thrown by {@link LaunchedTerminal.writeAsync} when its terminal ended, or the runtime no longer has it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalEndedException, type LaunchedTerminal } from "@noldova/terminal/window";
+ *
+ * export async function sayAsync(launched: LaunchedTerminal): Promise<void> {
+ *   try {
+ *     await launched.writeAsync("echo hi", { enter: true });
+ *   }
+ *   catch (error) {
+ *     console.log(error instanceof TerminalEndedException);
+ *   }
+ * }
+ * ```
+ */
+export declare class TerminalEndedException extends TerminalWindowException {
+  /**
+   * `"TerminalEndedException"`.
+   */
+  public override readonly name: string;
+
+  /**
+   * The ended terminal's session.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * Creates the exception, whose message names the terminal and says nothing can be written to it.
+   *
+   * @param sessionId The ended terminal's session.
+   *
+   * @example
+   * ```ts
+   * import { TerminalEndedException } from "@noldova/terminal/window";
+   *
+   * console.log(new TerminalEndedException("session-1").message);
+   * ```
+   */
+  public constructor(sessionId: string);
+}
+
+/**
+ * Tells an app the events of a terminal session it reaches, such as one {@link TerminalLauncher.openAsync} opened: each command line entered,
+ * its output starting, its end with its exit code, each new prompt, each new working folder, each switch to the alternate screen and back,
+ * and the shell's exit. The command events come from the shell integration, so a shell without it (Command Prompt, WSL) reports none of
+ * them; the screen and exit events come from every shell.
+ *
+ * Whether a program waits for an answer, as an `ssh` password prompt or a `y/n` question does, isn't among the events: a program reading
+ * from the terminal looks the same as one working, so nothing tells it. Over `ssh`, the remote shell marks no commands unless it has
+ * Terminal's integration, so only the local `ssh` command's start and end arrive.
+ *
+ * @example
+ * ```ts
+ * import { TerminalListener } from "@noldova/terminal/window";
+ *
+ * export function watchCommands(sessionId: string): () => void {
+ *   return TerminalListener.listen(sessionId, {
+ *     onCommandStarted: t => console.log("started", t.command),
+ *     onCommandEnded: t => console.log("ended", t.exitCode),
+ *     onScreenChanged: t => console.log(t.isAlternate ? "full screen" : "back")
+ *   });
+ * }
+ * ```
+ */
+export declare class TerminalListener {
+  /**
+   * Starts telling the listener the events of the terminal, in the order the runtime sends them, until the returned function is called or
+   * the listener is detached. Only events after the call arrive; none are replayed.
+   *
+   * @param sessionId The terminal's session.
+   * @param events The listener: only the events it implements are called, and only for this terminal. Its
+   * {@link ITerminalListener.onDetached} is called once when Terminal's window part goes inactive or the runtime starts again, and then
+   * the listener stops.
+   * @returns A function that stops the listening; calling it again does nothing. An event the window can't read is logged and skipped.
+   * @throws {@link TerminalNotActiveException} Synchronously, while Terminal's window part isn't active in the window.
+   *
+   * @example
+   * ```ts
+   * import { TerminalListener } from "@noldova/terminal/window";
+   *
+   * const stop = TerminalListener.listen("session-1", { onExited: t => console.log(t.exit.exitCode) });
+   * stop();
+   * ```
+   */
+  public static listen(sessionId: string, events: ITerminalListener): () => void;
 }
 
 /**
@@ -1594,8 +1772,8 @@ export declare class LaunchArgumentRefusedException extends TerminalLaunchRefuse
  * own; on Windows a variable replaces the one whose name matches in any case. Their values are never logged, saved or restored: the runtime
  * holds them in memory only while the terminal is open, so that a Restart from its tab starts the shell with them again. The title is the
  * tab's, and isn't stored either, so after a reload the tab shows the shell's name. A terminal launched without a tab has none in any window,
- * even after a reload, and ends when the window that launched it closes or reloads, or when the app's connection closes; the app closes it with
- * {@link LaunchedTerminal.closeAsync} once it no longer shows it.
+ * even after a reload, and ends when the window that launched it closes or reloads, unless its launch keeps it alive, when only the window's
+ * close ends it, or when the app's connection closes; the app closes it with {@link LaunchedTerminal.closeAsync} once it no longer shows it.
  */
 export declare class TerminalLauncher {
   /**
@@ -1623,6 +1801,36 @@ export declare class TerminalLauncher {
    * ```
    */
   public static openAsync(context: IWindowPartContext, request: TerminalLaunch): Promise<LaunchedTerminal>;
+
+  /**
+   * Attaches to a terminal that is still open, such as one launched with {@link TerminalLaunch.keepsAlive} before the window reloaded, so the app
+   * hears when it ends, writes to it and closes it again; nothing new opens.
+   *
+   * @param context The calling app part's context, which makes the request; the app's module depends on the terminal module.
+   * @param sessionId The terminal's session, which the app kept, for example in its page's state.
+   * @returns A promise of the terminal, whose {@link LaunchedTerminal.commandEnded} resolves with `null` when it ends, since the launch's
+   * command belongs to the page that launched it.
+   * @throws {@link LaunchPartInactiveException} When the terminal's window part isn't active.
+   * @throws {@link TerminalEndedException} When no open terminal the app may reach has the session, such as one that ended while the window
+   * reloaded.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { TerminalEndedException, TerminalLauncher } from "@noldova/terminal/window";
+   *
+   * export async function resumeAsync(context: IWindowPartContext, sessionId: string): Promise<void> {
+   *   try {
+   *     const launched = await TerminalLauncher.attachAsync(context, sessionId);
+   *     await launched.writeAsync("status", { enter: true });
+   *   }
+   *   catch (error) {
+   *     console.log(error instanceof TerminalEndedException);
+   *   }
+   * }
+   * ```
+   */
+  public static attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal>;
 }
 
 /**

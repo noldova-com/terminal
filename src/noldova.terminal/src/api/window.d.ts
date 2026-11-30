@@ -332,6 +332,70 @@ export { TerminalLaunch } from "@noldova/terminal.window";
 export { LaunchedTerminal } from "@noldova/terminal.window";
 
 /**
+ * How a launched terminal's text is written, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalWriteOptions } from "@noldova/terminal/window";
+ *
+ * const options: ITerminalWriteOptions = { enter: true };
+ * console.log(options.enter);
+ * ```
+ */
+export type { ITerminalWriteOptions } from "@noldova/terminal.window";
+
+/**
+ * Thrown when a launched terminal's text can't be written because it ended, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalEndedException } from "@noldova/terminal/window";
+ *
+ * console.log(new TerminalEndedException("session-1").sessionId);
+ * ```
+ */
+export { TerminalEndedException } from "@noldova/terminal.window";
+
+/**
+ * Tells an app the events of a terminal session it reaches, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalListener } from "@noldova/terminal/window";
+ *
+ * const stop = TerminalListener.listen("session-1", { onCommandEnded: t => console.log(t.exitCode) });
+ * stop();
+ * ```
+ */
+export { TerminalListener } from "@noldova/terminal.window";
+
+/**
+ * A listener for `TerminalListener.listen`: the events of one terminal session, and its detaching, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalListener } from "@noldova/terminal/window";
+ *
+ * const listener: ITerminalListener = { onCommandEnded: t => console.log(t.exitCode), onDetached: () => console.log("stopped hearing the terminal") };
+ * console.log(Object.keys(listener));
+ * ```
+ */
+export type { ITerminalListener } from "@noldova/terminal.window";
+
+/**
+ * The events of one terminal session, and the events' types, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalSessionEvents } from "@noldova/terminal/window";
+ *
+ * const events: ITerminalSessionEvents = { onExited: t => console.log(t.exit.endedBy) };
+ * console.log(Object.keys(events));
+ * ```
+ */
+export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.window";
+
+/**
  * How a launched terminal's shell ended, from `@noldova/terminal.window`.
  *
  * @example

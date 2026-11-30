@@ -26,10 +26,11 @@ export class TerminalLaunchParams {
   public readonly command: string | null;
   public readonly opensTab: boolean;
   public readonly shellKinds: readonly TerminalShellKind[];
+  public readonly keepsAlive: boolean;
 
   public constructor(shellId: string | null, folder: string | null, size: TerminalSize, storedLimit: number = Resources.defaultStoredLimit,
     environment: Readonly<Record<string, string>> = {}, notice: string | null = null, command: string | null = null, opensTab: boolean = true,
-    shellKinds: readonly TerminalShellKind[] = []) {
+    shellKinds: readonly TerminalShellKind[] = [], keepsAlive: boolean = false) {
     if (!Object.isNull(shellId))
       ArgumentValidator.requireIdentifier(Resources.shellIdField, shellId);
     if (!Object.isNull(folder))
@@ -51,6 +52,7 @@ export class TerminalLaunchParams {
     this.command = command;
     this.opensTab = opensTab;
     this.shellKinds = [...shellKinds];
+    this.keepsAlive = keepsAlive;
   }
 
   public static fromJson(value: unknown): TerminalLaunchParams {
@@ -64,7 +66,8 @@ export class TerminalLaunchParams {
       Resources.noticeField,
       Resources.commandField,
       Resources.opensTabField,
-      Resources.shellKindsField
+      Resources.shellKindsField,
+      Resources.keepsAliveField
     ]);
     return reader.create(() => new TerminalLaunchParams(
       reader.readNullableNonBlankString(Resources.shellIdField, Resources.maximumIdentifierLength),
@@ -75,7 +78,8 @@ export class TerminalLaunchParams {
       reader.readNullableNonBlankString(Resources.noticeField, Resources.maximumNoticeLength),
       reader.readNullableNonBlankString(Resources.commandField, Resources.maximumCommandLength),
       reader.readBoolean(Resources.opensTabField),
-      reader.readOptionalOneOfArray(Resources.shellKindsField, Object.values(TerminalShellKind))));
+      reader.readOptionalOneOfArray(Resources.shellKindsField, Object.values(TerminalShellKind)),
+      reader.readOptionalBoolean(Resources.keepsAliveField) ?? false));
   }
 
   public toJson(): JsonObject {
@@ -89,6 +93,7 @@ export class TerminalLaunchParams {
       command: this.command,
       opensTab: this.opensTab
     };
-    return this.shellKinds.length === 0 ? json : { ...json, shellKinds: [...this.shellKinds] };
+    const kinds: JsonObject = this.shellKinds.length === 0 ? json : { ...json, shellKinds: [...this.shellKinds] };
+    return this.keepsAlive ? { ...kinds, keepsAlive: true } : kinds;
   }
 }

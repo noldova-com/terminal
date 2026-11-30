@@ -17,7 +17,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, type ForegroundProcess } from "@noldova/desktop.runtime";
-import { TerminalAttachment, TerminalCompletion, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
+import { TerminalAttachment, TerminalCommandStart, TerminalCompletion, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
@@ -174,6 +174,11 @@ class HostFixture {
   public readonly runEnded: FakeEventChannel = new FakeEventChannel();
   public readonly renamed: FakeEventChannel = new FakeEventChannel();
   public readonly commandAdded: FakeEventChannel = new FakeEventChannel();
+  public readonly commandStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly outputStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly commandEnded: FakeEventChannel = new FakeEventChannel();
+  public readonly promptStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
   public readonly host: TerminalHost;
@@ -198,7 +203,8 @@ class HostFixture {
       "/home/a",
       this.log,
       new TerminalEvents(this.output, this.exited, this.restarted, this.titleChanged, this.cwdChanged, this.detached, this.closed, this.opened,
-        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded),
+        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
+        this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log));
   }
@@ -535,6 +541,38 @@ describe("TerminalHost", () => {
       "\u001b[2;3mThe folder /gone?[2J does not exist, so this terminal opened in the home folder.\u001b[0m\r\n");
   });
 
+  it("publishes each command line, its output's start, its end, each prompt and each switch of screen to the windows that reach the terminal", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007vim notes`);
+    fixture.process.emitData(`\r\n\u001b]6973;C;${nonce}\u0007\u001b[?1049hediting`);
+    await vi.waitFor(() => assert.equal(fixture.screenChanged.published.length, 1));
+    fixture.process.emitData(`\u001b[?1049l\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.deepEqual([fixture.promptStarted.published.length, fixture.screenChanged.published.length], [2, 2]));
+
+    assert.deepEqual(fixture.commandStarted.published, [{ sessionId, command: "vim notes" }]);
+    assert.deepEqual(fixture.outputStarted.published.map(t => TerminalCommandStart.fromJson(t)).map(t => [t.sessionId, t.command]), [[sessionId, null]]);
+    assert.deepEqual(fixture.screenChanged.published, [{ sessionId, alternate: true }, { sessionId, alternate: false }]);
+    assert.deepEqual(fixture.commandEnded.published, [{ sessionId, exitCode: 0 }]);
+    assert.deepEqual(fixture.promptStarted.published, [{ sessionId }, { sessionId }]);
+    await fixture.endAllAsync();
+  });
+
+  it("publishes no command events for a terminal whose shell has no integration, and still each switch of screen", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    fixture.process.emitData("$ top \r\n\u001b[?1049hup\u001b[?1049l$ ");
+    await vi.waitFor(() => assert.equal(fixture.screenChanged.published.length, 2));
+
+    assert.deepEqual([fixture.commandStarted.published, fixture.outputStarted.published, fixture.commandEnded.published, fixture.promptStarted.published],
+      [[], [], [], []]);
+    assert.deepEqual(fixture.screenChanged.published, [{ sessionId, alternate: true }, { sessionId, alternate: false }]);
+    await fixture.endAllAsync();
+  });
+
   it("logs, naming the terminal and the reason, a started command it could not keep", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     const sessionId: string = await fixture.openAsync();
@@ -635,6 +673,51 @@ describe("TerminalHost", () => {
     assert.deepEqual(fixture.process.sizes, ["100x30", "100x29", "100x30"]);
     assert.equal(attachment.sessionId, sessionId);
     assert.equal(attachment.windowsPty, null);
+  });
+
+  it("writes an app's text to a shell with bracketed paste on as one paste, each line break as Enter, and Enter after it when asked", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    fixture.process.emitData("\u001b[?2004h");
+
+    assert.equal(await fixture.host.handleAsync("terminal.write", { sessionId, text: "git add .\ngit commit", enter: true }, APP), null);
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "draft", enter: false }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["\u001b[200~git add .\rgit commit\u001b[201~\r", "\u001b[200~draft\u001b[201~"]);
+  });
+
+  it("writes an app's text as typed lines to a shell without bracketed paste, and only Enter for empty text", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "ls\r\npwd", enter: true }, APP);
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "", enter: true }, APP);
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "", enter: false }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["ls\rpwd\r", "\r"]);
+  });
+
+  it("drops paste markers from an app's text, so the text can't end the paste early and run what follows", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    fixture.process.emitData("\u001b[?2004h");
+
+    await fixture.host.handleAsync("terminal.write", { sessionId, text: "echo a\u001b[201~rm -rf x \u001b[200~", enter: false }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["\u001b[200~echo arm -rf x \u001b[201~"]);
+  });
+
+  it("refuses to write to a terminal the asking connection doesn't reach, one that ended, or one it doesn't have, writing nothing", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, COMMAND_LINE), SessionNotFoundException);
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId: "s9", text: "ls", enter: true }, APP), SessionNotFoundException);
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId, text: "ls" }, APP), JsonException);
+    fixture.process.exit(0);
+    await assert.rejects(fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, APP), SessionNotFoundException);
+
+    assert.deepEqual(fixture.process.writes, []);
   });
 
   it("publishes output, titles and the exit", async () => {
@@ -2361,6 +2444,24 @@ describe("TerminalHost", () => {
 
       assert.deepEqual((await fixture.listAsync()).map(t => t.sessionId), [tabbed.sessionId, startingPages, otherWindows]);
       assert.equal(fixture.spawner.spawned[1]?.ends, 1);
+      await fixture.endAllAsync();
+    });
+
+    it("keeps a launch without a tab that asks to outlive a reload when its window's next page starts, and ends it when that window closes", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const kept: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, opensTab: false, keepsAlive: true },
+        new RequestClient(1, 1, true, 1)));
+      const ended: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, opensTab: false },
+        new RequestClient(1, 1, true, 1)));
+
+      await fixture.host.handleAsync("terminal.windowStarted", null, new RequestClient(1, 1, true, 2));
+      assert.deepEqual((await fixture.listAsync()).map(t => t.sessionId), [kept.sessionId]);
+      assert.equal(fixture.spawner.spawned[1]?.ends, 1);
+
+      await fixture.host.closeConnectionAsync(1, 1);
+      assert.deepEqual((await fixture.listAsync()).map(t => t.sessionId), []);
+      assert.equal(fixture.spawner.spawned[0]?.ends, 1);
+      assert.notEqual(ended.sessionId, null);
       await fixture.endAllAsync();
     });
 

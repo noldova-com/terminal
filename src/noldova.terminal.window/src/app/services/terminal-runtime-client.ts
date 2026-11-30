@@ -12,7 +12,7 @@ import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { Resources as ProtocolResources, TerminalLaunched, TerminalLaunchParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalReference, TerminalRestartParams, TerminalRestoreParams, TerminalRunOutput, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShowOwnerParams,
-  type TerminalShellKind, TerminalSize, type TerminalSummary } from "@noldova/terminal.protocol";
+  type TerminalShellKind, TerminalSize, type TerminalSummary, TerminalWriteParams } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import type { TerminalRunTarget } from "../models/terminal-run-target.ts";
@@ -59,16 +59,16 @@ export class TerminalRuntimeClient {
   }
 
   public async launchAsync(folder: string | null, environment: Readonly<Record<string, string>>, notice: string | null,
-    command: string | null = null, opensTab: boolean = true, shellKinds: readonly TerminalShellKind[] = []): Promise<TerminalLaunched> {
+    command: string | null = null, opensTab: boolean = true, shellKinds: readonly TerminalShellKind[] = [], keepsAlive: boolean = false): Promise<TerminalLaunched> {
     const chosen: string | null = this.readDefaultShell();
     try {
-      return await this.launchWithAsync(chosen, folder, environment, notice, command, opensTab, shellKinds);
+      return await this.launchWithAsync(chosen, folder, environment, notice, command, opensTab, shellKinds, keepsAlive);
     }
     catch (error) {
       if (Object.isNull(chosen) || shellKinds.length > 0 || !TerminalRuntimeClient.isNotFound(error))
         throw error;
       this.context.log(Resources.formatDefaultShellFailed(chosen, error));
-      return this.launchWithAsync(null, folder, environment, notice, command, opensTab, shellKinds);
+      return this.launchWithAsync(null, folder, environment, notice, command, opensTab, shellKinds, keepsAlive);
     }
   }
 
@@ -90,6 +90,10 @@ export class TerminalRuntimeClient {
       return this.openAsync(null, null, isPanelTerminal);
     await this.context.requestAsync(TerminalNames.restartMethod, new TerminalRestartParams(sessionId, size).toJson());
     return sessionId;
+  }
+
+  public async writeAsync(sessionId: string, text: string, isEnter: boolean): Promise<void> {
+    await this.context.requestAsync(TerminalNames.writeMethod, new TerminalWriteParams(sessionId, text, isEnter).toJson());
   }
 
   public async closeAsync(sessionId: string): Promise<void> {
@@ -239,9 +243,9 @@ export class TerminalRuntimeClient {
   }
 
   private async launchWithAsync(shellId: string | null, folder: string | null, environment: Readonly<Record<string, string>>,
-    notice: string | null, command: string | null, opensTab: boolean, shellKinds: readonly TerminalShellKind[]): Promise<TerminalLaunched> {
+    notice: string | null, command: string | null, opensTab: boolean, shellKinds: readonly TerminalShellKind[], keepsAlive: boolean): Promise<TerminalLaunched> {
     const params: TerminalLaunchParams = new TerminalLaunchParams(shellId, folder ?? TerminalStartFolder.read(),
-      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), environment, notice, command, opensTab, shellKinds);
+      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), environment, notice, command, opensTab, shellKinds, keepsAlive);
     return TerminalLaunched.fromJson(await this.context.requestAsync(TerminalNames.launchMethod, params.toJson()));
   }
 

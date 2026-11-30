@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { TerminalCommandEnded, TerminalCwd, TerminalExited, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalTitle } from "@noldova/terminal.protocol";
+import type { TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalScreen,
+  TerminalTitle } from "@noldova/terminal.protocol";
 
 import type { ITerminalSessionListener } from "../../src/interfaces/i-terminal-session-listener.ts";
 
@@ -18,6 +19,8 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly commandEnds: TerminalCommandEnded[] = [];
   public readonly promptStarts: TerminalReference[] = [];
   public readonly commands: string[] = [];
+  public readonly starts: TerminalCommandStart[] = [];
+  public readonly screens: boolean[] = [];
   public readonly detached: TerminalPaneReference[] = [];
   public readonly failures: string[] = [];
   public readonly unaskedResizes: string[] = [];
@@ -51,8 +54,16 @@ export class SessionRecorder implements ITerminalSessionListener {
     this.promptStarts.push(reference);
   }
 
-  public onCommandStarted(command: string): void {
-    this.commands.push(command);
+  public onCommandStarted(started: TerminalCommandStarted): void {
+    this.commands.push(started.command);
+  }
+
+  public onOutputStarted(start: TerminalCommandStart): void {
+    this.starts.push(start);
+  }
+
+  public onScreenChanged(screen: TerminalScreen): void {
+    this.screens.push(screen.isAlternate);
   }
 
   public onDetached(pane: TerminalPaneReference): void {

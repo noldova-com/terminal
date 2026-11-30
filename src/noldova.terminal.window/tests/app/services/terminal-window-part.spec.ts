@@ -27,12 +27,14 @@ import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
 import { TerminalConnection } from "../../../src/app/services/terminal-connection.ts";
 import { TerminalFocus } from "../../../src/app/services/terminal-focus.ts";
 import { TerminalLauncher } from "../../../src/app/services/terminal-launcher.ts";
+import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
 import { TerminalOwners } from "../../../src/app/services/terminal-owners.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
 import { TerminalRestartTargets } from "../../../src/app/services/terminal-restart-targets.ts";
 import { TerminalRuntimeClient } from "../../../src/app/services/terminal-runtime-client.ts";
 import { TerminalStartFolder } from "../../../src/app/services/terminal-start-folder.ts";
 import { TerminalWindowPart } from "../../../src/app/services/terminal-window-part.ts";
+import { Resources } from "../../../src/resources.ts";
 import chatsMenus from "../../fixtures/chats-module/menus.json" with { type: "json" };
 import chatsModule from "../../fixtures/chats-module/module.json" with { type: "json" };
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
@@ -1010,5 +1012,60 @@ describe("TerminalWindowPart", () => {
     await part.deactivateAsync();
 
     expect(await launched.ended).toEqual(new TerminalEnd("Detach", null));
+  });
+
+  it("ends a launch and an attach to the same terminal as Detach when it deactivates, each handle on its own", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const part: TerminalWindowPart = createPart();
+    await part.activateAsync(runtime.context);
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(runtime.context, new TerminalLaunch("/work", {}, null, null, null, false, null, [], true));
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(runtime.context, launched.sessionId);
+
+    await part.deactivateAsync();
+
+    expect(await Promise.all([launched.ended, attached.ended])).toEqual([new TerminalEnd("Detach", null), new TerminalEnd("Detach", null)]);
+  });
+
+  it("tells an app's listeners they were detached when the runtime starts again and when it deactivates, so none waits on events that won't come", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const part: TerminalWindowPart = createPart();
+    await part.activateAsync(runtime.context);
+    const detached: string[] = [];
+    TerminalListener.listen("s1", { onDetached: () => void detached.push("reconnect") });
+
+    expect(await part.reconnectAsync()).toBe(true);
+    TerminalListener.listen("s1", { onDetached: () => void detached.push("deactivate") });
+    await part.deactivateAsync();
+
+    expect(detached).toEqual(["reconnect", "deactivate"]);
+  });
+
+  it("logs a listener that throws when detached, and still tells the others, ends the runs and attaches its own tabs again", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const part: TerminalWindowPart = createPart();
+    await part.activateAsync(runtime.context);
+    const told: string[] = [];
+    const failure: Error = new Error("The listener broke.");
+    const listen = (): void => {
+      TerminalListener.listen("s1", {
+        onDetached: () => {
+          throw failure;
+        }
+      });
+      TerminalListener.listen("s1", { onDetached: () => void told.push("told") });
+    };
+    const reattach = vi.spyOn(TerminalConnection, "reattachAll").mockImplementation(() => void told.push("reattached"));
+    try {
+      listen();
+      expect(await part.reconnectAsync()).toBe(true);
+      listen();
+      await part.deactivateAsync();
+    }
+    finally {
+      reattach.mockRestore();
+    }
+
+    expect(told).toEqual(["told", "reattached", "told"]);
+    expect(runtime.context.logs.filter(t => t === Resources.formatDetachedFailed(failure))).toHaveLength(2);
   });
 });

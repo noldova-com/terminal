@@ -48,6 +48,7 @@ export class TerminalMirror {
     this.reader = new TerminalLineReader(this.terminal.buffer.normal.getNullCell());
     this.terminal.onData(t => this.listener.onReply(t));
     this.terminal.onTitleChange(t => this.changeTitle(t));
+    this.terminal.buffer.onBufferChange(t => this.listener.onScreenChanged(t.type !== Resources.normalBufferType));
     this.terminal.onScroll(() => this.capture());
     this.terminal.parser.registerCsiHandler({ final: Resources.eraseInDisplayFinal }, t => this.eraseSaved(t));
     this.terminal.parser.registerCsiHandler({ prefix: Resources.privatePrefix, final: Resources.eraseInDisplayFinal }, t => this.eraseSaved(t));

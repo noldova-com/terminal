@@ -10,6 +10,7 @@ import type { IWindowPart } from "@noldova/desktop.window";
 
 import { TerminalWindowPart } from "../app/services/terminal-window-part.ts";
 
+export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.protocol";
 export { TerminalLine, TerminalRunBusy, TerminalRunOutcome, TerminalRunOutput, TerminalShellKind, TerminalTextRun, TerminalTextStyle } from "@noldova/terminal.protocol";
 
 export { EmbeddedRowsRefusedException } from "../app/exceptions/embedded-rows-refused.exception.ts";
@@ -26,11 +27,14 @@ export { RunPartInactiveException } from "../app/exceptions/run-part-inactive.ex
 export { RunShellKindsMissingException } from "../app/exceptions/run-shell-kinds-missing.exception.ts";
 export { StartFolderProvidedException } from "../app/exceptions/start-folder-provided.exception.ts";
 export { TerminalLaunchRefusedException } from "../app/exceptions/terminal-launch-refused.exception.ts";
+export { TerminalEndedException } from "../app/exceptions/terminal-ended.exception.ts";
 export { TerminalNotActiveException } from "../app/exceptions/terminal-not-active.exception.ts";
 export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not-found.exception.ts";
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";
 export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refused.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
+export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
+export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";
 export { LaunchedTerminal } from "../app/models/launched-terminal.ts";
 export { TerminalEnd } from "../app/models/terminal-end.ts";
 export { TerminalLaunch } from "../app/models/terminal-launch.ts";
@@ -39,6 +43,7 @@ export { TerminalRunEnd } from "../app/models/terminal-run-end.ts";
 export { TerminalRunTarget } from "../app/models/terminal-run-target.ts";
 export { EmbeddedTerminal } from "../app/services/embedded-terminal.ts";
 export { TerminalLauncher } from "../app/services/terminal-launcher.ts";
+export { TerminalListener } from "../app/services/terminal-listener.ts";
 export { TerminalOwners } from "../app/services/terminal-owners.ts";
 export { TerminalStartFolder } from "../app/services/terminal-start-folder.ts";
 

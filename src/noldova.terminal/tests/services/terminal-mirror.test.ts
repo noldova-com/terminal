@@ -28,6 +28,7 @@ class MirrorRecorder {
   public readonly replies: string[] = [];
   public readonly parsed: number[] = [];
   public readonly titles: string[] = [];
+  public readonly screens: boolean[] = [];
   public readonly history: TerminalHistory = MirrorRecorder.createHistory();
   private readonly waiters: (() => void)[] = [];
 
@@ -39,7 +40,8 @@ class MirrorRecorder {
         for (const waiter of this.waiters.splice(0))
           waiter();
       },
-      onTitleChanged: t => this.titles.push(t)
+      onTitleChanged: t => this.titles.push(t),
+      onScreenChanged: t => this.screens.push(t)
     });
   }
 
@@ -104,6 +106,17 @@ describe("TerminalMirror", () => {
     await mirror.snapshotAsync();
 
     assert.deepEqual(recorder.parsed, [2, 5]);
+    mirror.dispose();
+  });
+
+  it("tells its listener each switch to the alternate screen and back, whichever mode a program uses, and nothing for a write that stays", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create();
+
+    await writeAsync(mirror, "\u001b[?1049hvim\u001b[?1049l\u001b[?47hless\u001b[?47l\u001b[?1047h\u001b[?1047l");
+    await writeAsync(mirror, "\u001b[?1049lplain");
+
+    assert.deepEqual(recorder.screens, [true, false, true, false, true, false]);
     mirror.dispose();
   });
 

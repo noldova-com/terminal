@@ -319,6 +319,15 @@ const end = await launched.ended;
 - The launch's sixth argument, `opensTab`, is `false` for a terminal the app shows only in its own page, such as a sign-in under a provider's row: no tab opens, the app passes the launched terminal's `sessionId` to `EmbeddedTerminal.open`, and the terminal runs and ends as a tabbed one does, so `closeAsync` ends it.
   The runtime lists it without a tab, so a window that opens again doesn't give it one either.
   The runtime ends it when the window that launched it closes or reloads, as the app's connection closing ends every launched terminal, and the app closes it with `closeAsync` once it no longer shows it.
+- The launch's ninth argument, `keepsAlive`, is `true` for a terminal without a tab that should outlive a reload of the window that launched it, such as a long sign-in the person shouldn't lose to a reload: the runtime keeps it then, and still ends it when that window closes, so nothing outlives the window.
+  The app keeps the `sessionId`, for example in its page's state, and its next page calls `TerminalLauncher.attachAsync(context, sessionId)`, which gives a `LaunchedTerminal` for the same terminal: its `ended`, `writeAsync` and `closeAsync` work as the launch's did, and its `commandEnded` resolves with `null` at the end, since the launch's command belonged to the page before.
+  `attachAsync` rejects with `TerminalEndedException` when no open terminal the app may reach has the session, such as one that ended during the reload, and with `LaunchPartInactiveException` while Terminal's window part isn't active.
+
+  ```ts
+  const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(null, {}, null, null, "agent login", false, null, [], true));
+  // After a reload, with the kept sessionId:
+  const again = await TerminalLauncher.attachAsync(context, launched.sessionId);
+  ```
 - The minimum rows, the launch's seventh argument, is a whole number from 1 to 100: the tab shows at least that many rows while the terminal is open, for a program that draws more than a short dock shows, such as a sign-in's list.
   As the tab first shows in the bottom dock, which the window part learns from Noldova Desktop's `viewDockOf`, also when the person moves the tab there later, the dock grows by what the terminal lacks, as far as the window allows, through Noldova Desktop's `growViewDock`; when the terminal ends or closes, the dock goes back to its size, unless the person resized it meanwhile.
   A tab in a side dock grows nothing, since Noldova Desktop grows a side dock's width, which gives the terminal no rows, and a tab in the middle area grows nothing either.
@@ -329,9 +338,41 @@ const end = await launched.ended;
 - `openAsync` throws a `TerminalLaunchRefusedException` before anything opens when it refuses the folder, a variable, the notice, the title, the command, the minimum rows or a shell kind; its `parameter` names the field, such as `environment.TERM`, and neither it nor the message ever holds a variable's value.
   Each refusal is its own subclass: `LaunchArgumentRefusedException` for a field the validator refuses, with its `reason`; `LaunchTitleRefusedException`, `LaunchRowsRefusedException` and `LaunchRowsWithoutTabException` for the title and the minimum rows; `LaunchFolderMissingException`, with the `folder`, for a folder that no longer exists; and `LaunchPartInactiveException` while Terminal's window part isn't active.
   A launch the runtime fails rejects with the runtime's failure.
+- `launched.writeAsync(text, { enter: true })` writes text to the terminal's shell as one paste, as a person pasting it would, with no `TerminalOwners` provided; without `enter`, the text waits at the prompt.
+  When the shell has bracketed paste on, as bash, zsh, fish and PowerShell's PSReadLine do at their prompt, several lines arrive as one edit that runs only at Enter; otherwise each line break goes as Enter, and each line runs as it arrives.
+  A paste marker in the text is dropped, so the text can't end the paste early; the text is at most 1,048,576 characters, and empty text with `enter` presses only Enter.
+  It rejects with `TerminalEndedException` once the terminal ended or the runtime no longer has it, writing nothing, and with the runtime's failure otherwise.
+  The shell runs what the app writes as the person's own command, so write only what the app means the person to run.
+
+  ```ts
+  const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(project.folder));
+  await launched.writeAsync("npm test", { enter: true });
+  ```
 - The terminal has a tab like the person's own, without an owner, and isn't the panel's; it isn't kept for the next run, so a new start of the app doesn't open it again.
 - `ended` resolves once, at the terminal's end, and never rejects: `Exit` when the shell exited by itself, with its exit code; `Close` when the person closed the tab, whether or not its shell ended; `Detach`, with no exit code, when the runtime started again, which opens no launched terminal again.
   A Restart of a running shell doesn't end it: the tab stays, and the new shell takes the same variables. Only a Restart whose new shell fails to start ends it, with `Close`. A Restart after the shell exited starts it again, but `ended` has already resolved.
+
+## Listening to a terminal's events
+
+`TerminalListener.listen(sessionId, events)` tells an app the events of a terminal it reaches, such as one it launched, until it calls the function `listen` returns:
+
+```ts
+const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(project.folder));
+const stop = TerminalListener.listen(launched.sessionId, {
+  onCommandStarted: t => console.log("started", t.command),
+  onCommandEnded: t => console.log("ended", t.exitCode),
+  onScreenChanged: t => console.log(t.isAlternate ? "full screen" : "back")
+});
+await launched.writeAsync("npm test", { enter: true });
+```
+
+- The listener, an `ITerminalListener`, implements only the events it wants: `onCommandStarted` with the command line as the shell took it, whoever typed it; `onOutputStarted` when the command's output begins; `onCommandEnded` with its exit code, or `null` when the shell gave none; `onPromptStarted` for each new prompt; `onCwdChanged` for each new working folder; `onScreenChanged` when a program switches to the alternate screen, as `vim`, `less` and `top` do, and back; and `onExited` when the terminal ends.
+- The command events come from the shell integration, so a shell without it, Command Prompt or WSL, reports none of them; the screen, folder and exit events come from every shell that reports them.
+- No event tells that a program waits for an answer, such as an `ssh` password prompt or a `y/n` question: a program reading from the terminal looks the same as one that works.
+  Over `ssh`, the remote shell marks no commands unless it has Terminal's integration, so only the local `ssh` command's start and its end arrive.
+- Only events after `listen` arrive: nothing is replayed, so a page that attaches again after a reload hears nothing of what happened meanwhile.
+- When Terminal's window part goes inactive or the runtime starts again, the listener's `onDetached` is called once and the listener stops, as a launched terminal's `ended` resolves as `Detach` then. The part may still be inactive then, so listen again only once it is active: `listen` throws `TerminalNotActiveException` before that. A listener that throws from `onDetached` is logged, and the others are still told.
+- `listen` throws `TerminalNotActiveException` while Terminal's window part isn't active in the window; an event the window can't read is logged and skipped.
 
 ## Agent permissions
 
