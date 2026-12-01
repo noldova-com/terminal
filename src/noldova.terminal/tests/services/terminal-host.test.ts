@@ -3230,6 +3230,26 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    it("answers that the terminal is busy, typing nothing, when a command ended and the shell's next prompt never comes", async () => {
+      vi.useFakeTimers();
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.fileSystem.folders.add("/work/src");
+      const launched: TerminalLaunched = await launchAtPromptAsync(fixture);
+      emitMarks(fixture, fixture.process, "C;", "D;0");
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/work/src");
+      let isAnswered: boolean = false;
+      void changing.then(() => {
+        isAnswered = true;
+      });
+      while (!isAnswered)
+        await vi.advanceTimersByTimeAsync(1_000);
+
+      assert.deepEqual([(await changing).toJson(), fixture.process.writes], [{ cwd: null, followsFolders: true, notTyped: "Busy" }, []]);
+      vi.useRealTimers();
+      await fixture.endAllAsync();
+    });
+
     it("answers with no folder when the shell's next prompt doesn't come within 30 seconds", async () => {
       vi.useFakeTimers();
       const fixture: HostFixture = await HostFixture.createAsync();
