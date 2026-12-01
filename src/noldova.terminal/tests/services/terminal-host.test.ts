@@ -3152,6 +3152,32 @@ describe("TerminalHost", () => {
       await assert.rejects(changeAsync(fixture, "s9", "/work"), { name: "SessionNotFoundException" });
       await fixture.endAllAsync();
     });
+
+    it("refuses a terminal that ends before its shell's first prompt, typing nothing", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", launch, APP));
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId ?? "", "/work");
+      fixture.process.exit(0);
+
+      await assert.rejects(changing, { name: "SessionNotFoundException" });
+      assert.deepEqual(fixture.process.writes, []);
+      await fixture.endAllAsync();
+    });
+
+    it("types the line into a shell whose integration never marks, and answers that it follows no folders", async () => {
+      vi.useFakeTimers();
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", launch, APP));
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId ?? "", "/work");
+      await vi.advanceTimersByTimeAsync(15_000);
+      fixture.process.emitData("custom> ");
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      assert.deepEqual([fixture.process.writes, (await changing).toJson()], [["cd -- '/work'\r"], { cwd: null, followsFolders: false }]);
+      await fixture.endAllAsync();
+    });
   });
 
   describe("running an app's commands in a terminal of its owner", () => {
