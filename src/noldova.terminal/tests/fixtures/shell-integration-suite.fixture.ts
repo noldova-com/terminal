@@ -503,7 +503,6 @@ function defineRealShellTests(covered: readonly string[]): void {
       const powerShell: boolean = POWERSHELL_IDS.includes(shellId);
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-      const hasStart: boolean = powerShell || shellId === "zsh" || await hasPs0Async(join(home, "bash-version"));
       const ended = (count: number): boolean => new RegExp(`(?:D[^D]*){${String(count)}}B$`, "u").test(fixture.kinds(sessionId));
 
       await fixture.typeAsync(sessionId, powerShell ? "$null = 1\r" : "true\r");
@@ -512,7 +511,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.typeAsync(sessionId, powerShell ? "Start-Sleep -Milliseconds 500; 'late'; 'later'\r" : "sleep 0.5; echo late; echo later\r");
       await fixture.waitForAsync(sessionId, () => ended(2), "The printing command did not end.", 2 * WAIT_MS);
 
-      assert.equal(fixture.printed(sessionId), hasStart ? 1 : 0);
+      assert.equal(fixture.printed(sessionId), 1);
       await fixture.callAsync("terminal.close", { sessionId });
     });
 
