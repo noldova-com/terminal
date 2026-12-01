@@ -599,6 +599,7 @@ exit 0
   public static readonly storedLinesFailed: string = "The terminal's stored lines could not be written.";
   public static readonly storedLinesDamaged: string = "The terminal's stored lines are damaged.";
   public static readonly carriageReturn: string = "\r";
+  public static readonly printedTextBreaks: RegExp = /(\r|\n)/u;
   public static readonly decimalRadix: number = 10;
   public static readonly hexadecimalRadix: number = 16;
   public static readonly utf8Encoding: BufferEncoding = "utf8";

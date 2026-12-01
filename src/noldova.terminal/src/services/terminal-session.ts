@@ -24,12 +24,12 @@ import { TypedLine } from "../models/typed-line.ts";
 import { Resources } from "../resources.ts";
 import { ChangeSignal } from "./change-signal.ts";
 import { CommandTracker } from "./command-tracker.ts";
-import { EscapeStripper } from "./escape-stripper.ts";
 import { FailureText } from "./failure-text.ts";
 import { FlowController } from "./flow-controller.ts";
 import { MarkScanner } from "./mark-scanner.ts";
 import { OutputBatcher } from "./output-batcher.ts";
 import { OutputLog } from "./output-log.ts";
+import { PrintedText } from "./printed-text.ts";
 import { PseudoTerminal } from "./pseudo-terminal.ts";
 import { ResizeWakeup } from "./resize-wakeup.ts";
 import { ShellOptionsQueue } from "./shell-options-queue.ts";
@@ -59,7 +59,7 @@ export class TerminalSession {
   private isPromptNew: boolean = false;
   private enteredAt: number | null = null;
   private idleAt: number = 0;
-  private printing: EscapeStripper | null = null;
+  private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
   private readonly disposal: AbortController = new AbortController();
 
@@ -373,14 +373,14 @@ export class TerminalSession {
   }
 
   private watchPrinting(data: string): void {
-    if (Object.isNull(this.printing) || this.printing.strip(data).trim().length === 0)
+    if (Object.isNull(this.printing) || !this.printing.isVisible(data))
       return;
     this.printing = null;
     this.listener.onOutputPrinted(new TerminalReference(this.sessionId));
   }
 
   private startOutput(mark: ShellMark, offset: number): void {
-    this.printing = new EscapeStripper();
+    this.printing = new PrintedText();
     const enteredAt: number = Math.max(this.enteredAt ?? Date.now(), this.idleAt);
     this.enteredAt = null;
     this.listener.onOutputStarted(new TerminalCommandStart(this.sessionId, offset, enteredAt, TerminalSession.toCommand(mark.value)));

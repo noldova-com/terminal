@@ -149,6 +149,20 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  it("reports no printed output for zsh's mark for a line without an end, which it erases before its next prompt", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    const mark: string = `\u001b[1m\u001b[7m%\u001b[27m\u001b[1m\u001b[0m${" ".repeat(79)}\r \r`;
+
+    process.emitData(`\u001b[?2004ht\btrue\u001b[?2004l\r\r\n\u001b]6973;C;n1;Cmd=true\u0007${mark}\u001b]6973;P;n1;Cwd=/work\u0007\u001b]6973;D;n1;0\u0007`);
+    assert.deepEqual(recorder.printed, []);
+    process.emitData(`\u001b]6973;A;n1\u0007% \u001b]6973;B;n1\u0007printf x\r\n\u001b]6973;C;n1;Cmd=printf x\u0007x${mark}\u001b]6973;D;n1;0\u0007`);
+
+    assert.deepEqual(recorder.printed, ["s1"]);
+    await session.disposeAsync();
+  });
+
   it("reports the first output a program draws in the alternate screen, and none for one that only switches screens", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();
