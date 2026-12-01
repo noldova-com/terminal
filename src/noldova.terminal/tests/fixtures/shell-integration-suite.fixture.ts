@@ -501,9 +501,9 @@ function defineRealShellTests(covered: readonly string[]): void {
     it(`[${shellId}] tells once when a ${shellId} command first prints, also after a delay, and nothing for a command that prints nothing`, async context => {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       const powerShell: boolean = POWERSHELL_IDS.includes(shellId);
-      context.skip(!powerShell && shellId !== "zsh" && !await hasPs0Async(join(home, "bash-version")), "This bash marks no output start.");
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      context.skip(!powerShell && shellId !== "zsh" && !await hasPs0Async(join(home, "bash-version")), "This bash marks no output start.");
       const ended = (count: number): boolean => new RegExp(`(?:D[^D]*){${String(count)}}B$`, "u").test(fixture.kinds(sessionId));
 
       await fixture.typeAsync(sessionId, powerShell ? "$null = 1\r" : "true\r");
