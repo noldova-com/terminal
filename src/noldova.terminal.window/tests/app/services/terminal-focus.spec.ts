@@ -37,6 +37,10 @@ class FakeTerminal implements ITerminalFocusTarget {
     return sessionId === this.sessionId;
   }
 
+  public focusWhenShown(): void {
+    this.element.focus();
+  }
+
   public async showAsync(): Promise<boolean> {
     if (this.canShow)
       this.element.focus();

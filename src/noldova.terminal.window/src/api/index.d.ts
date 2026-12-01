@@ -1231,6 +1231,31 @@ export declare interface ITerminalWriteOptions {
 }
 
 /**
+ * How {@link LaunchedTerminal.showAsync} shows the terminal's tab.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalShowOptions } from "@noldova/terminal/window";
+ *
+ * const options: ITerminalShowOptions = { focus: true, revealDock: true };
+ * console.log(options.focus);
+ * ```
+ */
+export declare interface ITerminalShowOptions {
+  /**
+   * Whether the terminal takes the focus once its tab shows, as for a full-screen program such as vim; the focus stays where it is when
+   * left out.
+   */
+  readonly focus?: boolean;
+
+  /**
+   * Whether a collapsed dock that holds the tab expands; `true` when left out. With `false` the tab still comes to the front of its group,
+   * and a collapsed dock stays collapsed, as for a switch between an app's own tabs.
+   */
+  readonly revealDock?: boolean;
+}
+
+/**
  * A terminal {@link TerminalLauncher.openAsync} opened or {@link TerminalLauncher.attachAsync} attached to.
  *
  * @example
@@ -1284,6 +1309,24 @@ export declare class LaunchedTerminal {
   public readonly shellKind: TerminalShellKind;
 
   /**
+   * Whether the terminal's tab is in view: its dock is shown and expanded, and the tab is its group's front tab. `false` for a terminal
+   * launched without a tab, and once the terminal ends.
+   *
+   * @example
+   * ```ts
+   * import type { LaunchedTerminal } from "@noldova/terminal/window";
+   *
+   * export async function toggleAsync(launched: LaunchedTerminal): Promise<void> {
+   *   if (launched.isShown())
+   *     launched.hideDock();
+   *   else
+   *     await launched.showAsync({ focus: true });
+   * }
+   * ```
+   */
+  public readonly isShown: Signal<boolean>;
+
+  /**
    * Creates the launched terminal.
    *
    * @param sessionId The terminal's session.
@@ -1297,6 +1340,12 @@ export declare class LaunchedTerminal {
    * @param shellKind The kind of shell the terminal runs; `"Other"` when left out.
    * @param moveAsync Asks the runtime to move the shell to a folder, for {@link LaunchedTerminal.changeFolderAsync};
    * {@link TerminalLauncher.openAsync} gives it, and a terminal made without one follows no folder.
+   * @param showTabAsync Brings the terminal's tab to the front, for {@link LaunchedTerminal.showAsync}, with whether the terminal takes the
+   * focus and whether a collapsed dock expands; {@link TerminalLauncher.openAsync} gives it for a launch with a tab, and a terminal made
+   * without one has no tab.
+   * @param hideTabDock Hides the dock that holds the terminal's tab, for {@link LaunchedTerminal.hideDock}; a terminal made without one
+   * hides nothing.
+   * @param isTabShown Whether the terminal's tab is in view, for {@link LaunchedTerminal.isShown}; `false` when left out.
    *
    * @example
    * ```ts
@@ -1307,7 +1356,43 @@ export declare class LaunchedTerminal {
    */
   public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>,
     writeTextAsync?: (text: string, isEnter: boolean) => Promise<void>, shellKind?: TerminalShellKind,
-    moveAsync?: ((folder: string) => Promise<TerminalFolderChanged>) | null);
+    moveAsync?: ((folder: string) => Promise<TerminalFolderChanged>) | null, showTabAsync?: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null,
+    hideTabDock?: () => void, isTabShown?: Signal<boolean>);
+
+  /**
+   * Brings the terminal's tab to the front of its group and shows its dock, as Noldova Desktop's `openView` does for one of Terminal's tabs.
+   *
+   * @param options Whether the terminal takes the focus, and whether a collapsed dock expands; no focus and an expanded dock when left out.
+   * @returns A promise that resolves once the tab is in front. It rejects with {@link TerminalEndedException} once the terminal ended, since
+   * closing its tab ends it; with {@link TerminalWithoutTabException} for a terminal launched without a tab; and with
+   * {@link LaunchPartInactiveException} while Terminal's window part isn't active.
+   *
+   * @example
+   * ```ts
+   * import type { LaunchedTerminal } from "@noldova/terminal/window";
+   *
+   * export async function showForVimAsync(launched: LaunchedTerminal): Promise<void> {
+   *   await launched.showAsync({ focus: true });
+   * }
+   * ```
+   */
+  public showAsync(options?: ITerminalShowOptions): Promise<void>;
+
+  /**
+   * Hides the dock that holds the terminal's tab, as Noldova Desktop's `hideViewDock` does: the dock keeps its tabs, and a focus inside it
+   * moves to its strip. Nothing happens when the dock is already hidden, the tab is outside a dock, the terminal was launched without a tab,
+   * or it ended.
+   *
+   * @example
+   * ```ts
+   * import type { LaunchedTerminal } from "@noldova/terminal/window";
+   *
+   * export function hideShell(launched: LaunchedTerminal): void {
+   *   launched.hideDock();
+   * }
+   * ```
+   */
+  public hideDock(): void;
 
   /**
    * Moves the terminal's shell to a folder, as the person typing its own command would: `Set-Location -LiteralPath` for PowerShell and
@@ -1477,6 +1562,42 @@ export declare class TerminalFolderNotFollowedException extends TerminalWindowEx
    * ```
    */
   public constructor(sessionId: string, shellKind: TerminalShellKind);
+}
+
+/**
+ * The rejection of {@link LaunchedTerminal.showAsync} for a terminal launched without a tab, which has no tab to show.
+ *
+ * @example
+ * ```ts
+ * import { TerminalWithoutTabException } from "@noldova/terminal/window";
+ *
+ * console.log(new TerminalWithoutTabException("session-1").sessionId);
+ * ```
+ */
+export declare class TerminalWithoutTabException extends TerminalWindowException {
+  /**
+   * `"TerminalWithoutTabException"`.
+   */
+  public override readonly name: string;
+
+  /**
+   * The terminal's session.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * Creates the exception, whose message names the terminal.
+   *
+   * @param sessionId The terminal's session.
+   *
+   * @example
+   * ```ts
+   * import { TerminalWithoutTabException } from "@noldova/terminal/window";
+   *
+   * console.log(new TerminalWithoutTabException("session-1").message);
+   * ```
+   */
+  public constructor(sessionId: string);
 }
 
 /**

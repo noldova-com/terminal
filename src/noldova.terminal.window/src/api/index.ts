@@ -30,12 +30,14 @@ export { TerminalLaunchRefusedException } from "../app/exceptions/terminal-launc
 export { TerminalEndedException } from "../app/exceptions/terminal-ended.exception.ts";
 export { TerminalFolderNotFollowedException } from "../app/exceptions/terminal-folder-not-followed.exception.ts";
 export { TerminalFolderRefusedException } from "../app/exceptions/terminal-folder-refused.exception.ts";
+export { TerminalWithoutTabException } from "../app/exceptions/terminal-without-tab.exception.ts";
 export { TerminalNotActiveException } from "../app/exceptions/terminal-not-active.exception.ts";
 export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not-found.exception.ts";
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";
 export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refused.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
 export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
+export type { ITerminalShowOptions } from "../app/interfaces/i-terminal-show-options.ts";
 export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";
 export { LaunchedTerminal } from "../app/models/launched-terminal.ts";
 export { TerminalEnd } from "../app/models/terminal-end.ts";

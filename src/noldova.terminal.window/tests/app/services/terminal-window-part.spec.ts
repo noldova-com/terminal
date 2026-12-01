@@ -406,7 +406,7 @@ describe("TerminalWindowPart", () => {
     await createPart().activateAsync(runtime.context);
     const toggle: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.toggle");
     let canShow: boolean = true;
-    const target: ITerminalFocusTarget = { contains: () => false, isFor: () => false, showAsync: async () => canShow, hideDock: () => undefined };
+    const target: ITerminalFocusTarget = { contains: () => false, isFor: () => false, showAsync: async () => canShow, focusWhenShown: () => undefined, hideDock: () => undefined };
     const remove: () => void = TerminalFocus.add(target);
 
     try {

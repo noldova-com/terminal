@@ -33,7 +33,7 @@ describe("api", () => {
       "RunArgumentRefusedException", "RunLinesRefusedException", "RunPartInactiveException", "RunShellKindsMissingException", "StartFolderProvidedException",
       "TerminalEnd", "TerminalEndedException", "TerminalFolderNotFollowedException", "TerminalFolderRefusedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNotActiveException", "TerminalOwners",
       "TerminalRun", "TerminalRunBusy", "TerminalRunEnd", "TerminalRunNotFoundException", "TerminalRunNotTypedException", "TerminalRunOutcome", "TerminalRunOutput",
-      "TerminalRunRefusedException", "TerminalRunTarget", "TerminalShellKind", "TerminalStartFolder", "TerminalTextRun", "TerminalTextStyle", "TerminalWindowException",
+      "TerminalRunRefusedException", "TerminalRunTarget", "TerminalShellKind", "TerminalStartFolder", "TerminalTextRun", "TerminalTextStyle", "TerminalWindowException", "TerminalWithoutTabException",
       "windowPart"
     ]);
     expect(Object.entries(api).filter(([, value]) => Object.isUndefined(value))).toEqual([]);

@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { signal, type Signal } from "@angular/core";
 import { JsonException } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalShellKind, type TerminalFolderChanged, type TerminalLaunched, type TerminalSummary } from "@noldova/terminal.protocol";
@@ -26,7 +27,9 @@ import type { TerminalLaunch } from "../models/terminal-launch.ts";
 import { TerminalDockGrowths } from "./terminal-dock-growths.ts";
 import { TerminalLaunchEnds } from "./terminal-launch-ends.ts";
 import { TerminalPart } from "./terminal-part.ts";
+import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
+import { TerminalShownTabs } from "./terminal-shown-tabs.ts";
 
 export class TerminalLauncher {
   public static async openAsync(context: IWindowPartContext, request: TerminalLaunch): Promise<LaunchedTerminal> {
@@ -105,7 +108,7 @@ export class TerminalLauncher {
       await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), launched.shellKind ?? TerminalShellKind.Other,
-      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder));
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), ...TerminalLauncher.tabOf(sessionId, request.opensTab, ended));
   }
 
   public static async attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal> {
@@ -147,7 +150,27 @@ export class TerminalLauncher {
     });
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, hasTab), ended.then(() => null),
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), terminal.shellKind,
-      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder));
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), ...TerminalLauncher.tabOf(sessionId, hasTab, ended));
+  }
+
+  private static tabOf(sessionId: string, hasTab: boolean, ended: Promise<TerminalEnd>):
+    [((isFocused: boolean, revealDock: boolean) => Promise<void>) | null, () => void, Signal<boolean>] {
+    if (!hasTab)
+      return [null, () => undefined, signal<boolean>(false)];
+    void ended.then(() => TerminalShownTabs.forget(sessionId));
+    return [(isFocused, revealDock) => TerminalLauncher.showTabAsync(sessionId, isFocused, revealDock),
+      () => TerminalPart.context?.hideViewDock(Resources.sessionView, sessionId), TerminalShownTabs.of(sessionId)];
+  }
+
+  private static async showTabAsync(sessionId: string, isFocused: boolean, revealDock: boolean): Promise<void> {
+    const part: IWindowPartContext | null = TerminalPart.context;
+    if (Object.isNull(part))
+      throw new LaunchPartInactiveException();
+    if (!isFocused && Object.isUndefined(TerminalFocus.find(sessionId)))
+      TerminalFocus.openUnasked(sessionId);
+    await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, null, revealDock);
+    if (isFocused)
+      TerminalFocus.find(sessionId)?.focusWhenShown();
   }
 
   private static onExited(context: IWindowPartContext, handle: (sessionId: string, end: TerminalEnd) => void): () => void {

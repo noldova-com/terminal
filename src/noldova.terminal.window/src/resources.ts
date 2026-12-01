@@ -376,6 +376,10 @@ export class Resources {
     return `Terminal ${sessionId}'s shell did not move to ${folder}: the folder doesn't exist or the shell couldn't enter it.`;
   }
 
+  public static formatTerminalWithoutTab(sessionId: string): string {
+    return `Terminal ${sessionId} was launched without a tab, so it has no tab to show.`;
+  }
+
   public static formatTerminalEnded(sessionId: string): string {
     return `Terminal ${sessionId} ended, so nothing can be written to it.`;
   }

@@ -19,6 +19,7 @@ import { TerminalDockGrowths } from "../../services/terminal-dock-growths.ts";
 import { TerminalFocus } from "../../services/terminal-focus.ts";
 import { TerminalRuntimeClient } from "../../services/terminal-runtime-client.ts";
 import { TerminalRestartTargets } from "../../services/terminal-restart-targets.ts";
+import { TerminalShownTabs } from "../../services/terminal-shown-tabs.ts";
 import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.ts";
 
 @Component({
@@ -35,6 +36,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   private readonly pane: Signal<TerminalPaneComponent | undefined> = viewChild(TerminalPaneComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown);
   private isRestarting: boolean = false;
 
   protected readonly isRestartable: WritableSignal<boolean> = signal<boolean>(true);
@@ -61,6 +63,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
       });
     });
     effect(onCleanup => onCleanup(TerminalRestartTargets.add(Resources.sessionView, this.instance(), this)));
+    effect(onCleanup => onCleanup(TerminalShownTabs.add(this.instance(), this.shown)));
     effect(() => {
       const sessionId: string = this.instance();
       const pane: TerminalPaneComponent | undefined = this.pane();
@@ -83,6 +86,10 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
     await this.client.openTabsAsync([this.instance()]);
     this.pane()?.focusWhenShown();
     return true;
+  }
+
+  public focusWhenShown(): void {
+    this.pane()?.focusWhenShown();
   }
 
   public hideDock(): void {
