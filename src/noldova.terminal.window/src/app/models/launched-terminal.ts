@@ -13,6 +13,7 @@ import { Resources } from "../../resources.ts";
 import { TerminalEndedException } from "../exceptions/terminal-ended.exception.ts";
 import { TerminalFolderNotFollowedException } from "../exceptions/terminal-folder-not-followed.exception.ts";
 import { TerminalFolderRefusedException } from "../exceptions/terminal-folder-refused.exception.ts";
+import { TerminalRunNotTypedException } from "../exceptions/terminal-run-not-typed.exception.ts";
 import { TerminalWithoutTabException } from "../exceptions/terminal-without-tab.exception.ts";
 import type { ITerminalShowOptions } from "../interfaces/i-terminal-show-options.ts";
 import type { ITerminalWriteOptions } from "../interfaces/i-terminal-write-options.ts";
@@ -81,6 +82,8 @@ export class LaunchedTerminal {
     const changed: TerminalFolderChanged = await this.moveAsync(folder);
     if (!changed.followsFolders)
       throw new TerminalFolderNotFollowedException(this.sessionId, this.shellKind);
+    if (!Object.isNull(changed.notTyped))
+      throw new TerminalRunNotTypedException(this.sessionId, changed.notTyped);
     if (Object.isNull(changed.cwd))
       throw new TerminalFolderRefusedException(this.sessionId, folder);
     return changed.cwd;

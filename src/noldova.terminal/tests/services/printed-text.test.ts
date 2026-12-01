@@ -25,6 +25,23 @@ describe("PrintedText", () => {
       [false, false, true, true, true, false]);
   });
 
+  it("takes zsh's mark for a line without an end as erased when it arrives a byte or a part at a time, and text after it as printed", () => {
+    const mark: string = `\u001b[1m\u001b[7m%\u001b[27m\u001b[1m\u001b[0m${" ".repeat(79)}\r \r`;
+    const byByte: PrintedText = new PrintedText();
+    const byParts: PrintedText = new PrintedText();
+    const rootMark: PrintedText = new PrintedText();
+
+    assert.deepEqual([[...mark].some(t => byByte.isVisible(t)), [mark.slice(0, 20), mark.slice(20, 60), mark.slice(60)].some(t => byParts.isVisible(t)),
+      [mark.replace("%", "#"), "done"].map(t => rootMark.isVisible(t))], [false, false, [false, true]]);
+  });
+
+  it("finds text that a line's end follows in a later write, and text left after a carriage return in an earlier one", () => {
+    const text: PrintedText = new PrintedText();
+    const overwritten: PrintedText = new PrintedText();
+
+    assert.deepEqual([["%", "\r\n"].map(t => text.isVisible(t)), ["10%", "\r", "20%"].map(t => overwritten.isVisible(t))], [[false, true], [true, true, true]]);
+  });
+
   it("keeps an escape sequence that arrives in parts apart from the text after it", () => {
     const text: PrintedText = new PrintedText();
 

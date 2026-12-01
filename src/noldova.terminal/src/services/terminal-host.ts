@@ -44,6 +44,7 @@ import { TerminalOpening } from "../models/terminal-opening.ts";
 import { WaitingRun } from "../models/waiting-run.ts";
 import { Resources } from "../resources.ts";
 import { CommandHistory } from "./command-history.ts";
+import type { CommandTracker } from "./command-tracker.ts";
 import type { CompletionSource } from "./completion-source.ts";
 import { DeferredPtyProcess } from "./deferred-pty-process.ts";
 import { FailureText } from "./failure-text.ts";
@@ -495,7 +496,8 @@ export class TerminalHost {
     return new TerminalLaunched(terminal.session.sessionId, null, terminal.shell.kind);
   }
 
-  private async typeCommandAsync(terminal: HostedTerminal, command: string, isPaste: boolean = false, waitsForFit: boolean = false): Promise<TerminalRunOutcome> {
+  private async typeCommandAsync(terminal: HostedTerminal, command: string, isPaste: boolean = false, waitsForFit: boolean = false,
+    readRefusal: () => TerminalRunOutcome | null = () => null): Promise<TerminalRunOutcome> {
     const session: TerminalSession = terminal.session;
     const typed: string = isPaste ? command.replace(Resources.leadingBlankLines, "") : command;
     const pending: AbortController = new AbortController();
@@ -528,7 +530,7 @@ export class TerminalHost {
     const outcome: TerminalRunOutcome = isEnded() ? TerminalRunOutcome.Ended
       : isPaste && ((waitsForFit ? terminal.keyCount !== keyCount : terminal.inputCount !== inputCount) || !Object.isNull(session.commands.promptEndOffset) && session.readPromptLine() !== "") ? TerminalRunOutcome.Input
       : isPaste && !isBracketed && typed.includes(Resources.tabKey) ? TerminalRunOutcome.Tab
-      : TerminalRunOutcome.Typed;
+      : readRefusal() ?? TerminalRunOutcome.Typed;
     if (outcome === TerminalRunOutcome.Typed) {
       const text: string = isPaste ? TerminalHost.toPaste(typed, isBracketed) : `${command}${Resources.enterKey}`;
       terminal.typedEnds = isBracketed || !isPaste ? 1 : text.split(Resources.enterKey).length - 1;
@@ -1142,16 +1144,31 @@ export class TerminalHost {
       throw new ArgumentException(ProtocolResources.formatNotAbsolutePath(ProtocolResources.valueSubject), Resources.folderParameter);
     if (!await this.fileSystem.isFolderAsync(params.folder))
       return new TerminalFolderChanged(null, true);
-    if (await this.typeCommandAsync(terminal, line) !== TerminalRunOutcome.Typed)
-      throw new SessionNotFoundException(params.sessionId);
-    if (!session.commands.hasMarks)
+    if (!Object.isNull(terminal.pendingCommand) || !Object.isNull(session.commands.runningCommand))
+      return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
+    const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, line, false, false, () => TerminalHost.readMoveRefusal(terminal));
+    if (outcome === TerminalRunOutcome.NoShell)
       return new TerminalFolderChanged(null, false);
+    if (outcome === TerminalRunOutcome.Busy || outcome === TerminalRunOutcome.Input)
+      return new TerminalFolderChanged(null, true, outcome);
+    if (outcome !== TerminalRunOutcome.Typed)
+      throw new SessionNotFoundException(params.sessionId);
     const typedAt: number = session.text.endOffset;
-    await session.changes.waitUntilAsync(() => session.hasExited || this.sessions.get(params.sessionId) !== terminal
-      || (session.commands.promptEndOffset ?? typedAt) > typedAt, null, new AbortController().signal);
+    const isMoved = (): boolean => (session.commands.promptEndOffset ?? typedAt) > typedAt;
+    await session.changes.waitUntilAsync(() => session.hasExited || this.sessions.get(params.sessionId) !== terminal || isMoved(),
+      Resources.folderChangeWaitMilliseconds, new AbortController().signal);
     if (session.hasExited || this.sessions.get(params.sessionId) !== terminal)
       throw new SessionNotFoundException(params.sessionId);
-    return new TerminalFolderChanged(session.commands.lastCommand?.exitCode === 0 ? session.cwd : null, true);
+    return new TerminalFolderChanged(isMoved() && session.commands.lastCommand?.exitCode === 0 ? session.cwd : null, true);
+  }
+
+  private static readMoveRefusal(terminal: HostedTerminal): TerminalRunOutcome | null {
+    const commands: CommandTracker = terminal.session.commands;
+    if (!commands.hasMarks)
+      return TerminalRunOutcome.NoShell;
+    if (Object.isNull(commands.promptEndOffset))
+      return TerminalRunOutcome.Busy;
+    return terminal.hasUnreadInput || terminal.session.readPromptLine() !== "" ? TerminalRunOutcome.Input : null;
   }
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {

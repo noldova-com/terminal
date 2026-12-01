@@ -1135,6 +1135,21 @@ export declare class Resources {
   public static formatFolderWithoutFollowing(path: string): string;
 
   /**
+   * Formats the refusal of a folder-change answer that says the runtime typed nothing but also gives a folder, or a shell that reports none.
+   *
+   * @param path The answer's path.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatNotTypedWithFolder(Resources.rootPath));
+   * ```
+   */
+  public static formatNotTypedWithFolder(path: string): string;
+
+  /**
    * Formats the refusal of a run answer that gives no session with an outcome other than `NoShell`, or a session with `NoShell`.
    *
    * @param path The answer's path.
@@ -1525,6 +1540,17 @@ export declare class Resources {
    * The name of a message's `followsFolders` field.
    */
   public static readonly followsFoldersField: string;
+
+  /**
+   * The name of a message's `notTyped` field.
+   */
+  public static readonly notTypedField: string;
+
+  /**
+   * The outcomes a {@link TerminalFolderChanged} gives when the runtime typed nothing because the terminal wasn't free: `Busy` for a command
+   * that runs or a prompt still drawing, `Input` for a prompt line that holds typed text.
+   */
+  public static readonly folderNotTypedOutcomes: readonly TerminalRunOutcome[];
 
   /**
    * The name of a message's `name` field.
@@ -7586,8 +7612,10 @@ export declare class TerminalChangeFolderParams {
 
 /**
  * The runtime's answer to a {@link TerminalChangeFolderParams}: the folder the shell reported after it took the command, `null` when the
- * folder doesn't exist or the shell's command failed, or that the shell reports no folders at all, when the runtime typed nothing. The
- * answer carries the outcome, since a request's failure reaches the window without its reason.
+ * folder doesn't exist, the shell's command failed or its next prompt didn't come in time, that the shell reports no folders at all, or
+ * that the terminal wasn't free; the runtime typed nothing in the last two cases. When the prompt didn't come in time the line is typed,
+ * so the shell may still enter the folder later and report it at that prompt. The answer carries the outcome, since a request's failure
+ * reaches the window without its reason.
  *
  * @example
  * ```ts
@@ -7608,11 +7636,21 @@ export declare class TerminalFolderChanged {
   public readonly followsFolders: boolean;
 
   /**
+   * Why the runtime typed nothing into a shell that reports its folder, one of {@link Resources.folderNotTypedOutcomes}: `Busy` when a
+   * command ran or the prompt was still drawing, `Input` when the prompt line held typed text; `null` when it typed the command or the
+   * shell reports no folders.
+   */
+  public readonly notTyped: TerminalRunOutcome | null;
+
+  /**
    * Creates the answer.
    *
    * @param cwd The reported folder: `null`, or not blank and at most {@link Resources.maximumPathLength} UTF-16 code units.
    * @param followsFolders Whether the shell reports its folder.
-   * @throws {@link ArgumentException} Synchronously, when the folder breaks its rule, or is given for a shell that reports none.
+   * @param notTyped Why the runtime typed nothing, one of {@link Resources.folderNotTypedOutcomes}, which needs `cwd` `null` and
+   * `followsFolders` `true`; `null`, the default, when it typed the command or the shell reports no folders.
+   * @throws {@link ArgumentException} Synchronously, when the folder breaks its rule, is given for a shell that reports none, or `notTyped`
+   * is another outcome or comes with a folder or a shell that reports none.
    *
    * @example
    * ```ts
@@ -7621,12 +7659,13 @@ export declare class TerminalFolderChanged {
    * console.log(new TerminalFolderChanged(null, true).cwd);
    * ```
    */
-  public constructor(cwd: string | null, followsFolders: boolean);
+  public constructor(cwd: string | null, followsFolders: boolean, notTyped?: TerminalRunOutcome | null);
 
   /**
    * Reads the answer from its wire form.
    *
-   * @param value The wire form, untrusted: an object with exactly the fields `cwd`, which may be `null`, and `followsFolders`.
+   * @param value The wire form, untrusted: an object with the fields `cwd`, which may be `null`, and `followsFolders`, and optionally
+   * `notTyped`, which may be `null`, and no others.
    * @returns The answer.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
    * breaks the constructor's rules; the exception's path names the field.

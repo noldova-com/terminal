@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TerminalRunOutcome } from "./enums/terminal-run-outcome.ts";
+
 export class Resources {
   public static readonly rootPath: string = "$";
   public static readonly valueSubject: string = "The value";
@@ -121,6 +123,8 @@ export class Resources {
   public static readonly noticeField: string = "notice";
   public static readonly missingFolderField: string = "missingFolder";
   public static readonly followsFoldersField: string = "followsFolders";
+  public static readonly notTypedField: string = "notTyped";
+  public static readonly folderNotTypedOutcomes: readonly TerminalRunOutcome[] = [TerminalRunOutcome.Busy, TerminalRunOutcome.Input];
   public static readonly endField: string = "end";
   public static readonly droppedField: string = "dropped";
   public static readonly runsField: string = "runs";
@@ -285,6 +289,10 @@ export class Resources {
 
   public static formatFolderWithoutFollowing(path: string): string {
     return `${path} must give no cwd when followsFolders is false.`;
+  }
+
+  public static formatNotTypedWithFolder(path: string): string {
+    return `${path} must give no cwd, and followsFolders true, when it gives notTyped.`;
   }
 
   public static formatShellKindWithoutSession(path: string): string {
