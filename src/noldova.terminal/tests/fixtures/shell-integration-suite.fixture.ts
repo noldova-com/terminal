@@ -48,6 +48,7 @@ const WORK_FOLDER: string = "work-folder";
 const READY_FILE: string = "noldovaready";
 const C1_FOLDER: string = "c1-\u009c-folder";
 const MOVED_FOLDER: string = process.platform === "win32" ? "it's ‘q’ 日本 Док $x [1]" : "it's \"q\" 日本 Док $x [1] \\ `y`";
+const POWERSHELL_MOVED_FOLDER: string = MOVED_FOLDER.replace(" \\", "");
 const ESCAPED_FOLDER: string = process.platform === "win32" ? "escaped-;-folder" : "escaped-;-\\-\t-folder";
 const SCRIPT_FOLDER: string = "gone \u0219\u0434 '$(echo ran-a)' \"`echo ran-b`\" $(echo ran-c) %s \\a \u0007 ;exit";
 const CMD_FOLDER: string = "gone \u0219\u0434 & echo ran-d | echo ran-e %PATH% !PATH! ^& echo ran-f (x) <y> \"z\" ;exit";
@@ -519,15 +520,20 @@ function defineRealShellTests(covered: readonly string[]): void {
     it(`[${shellId}] moves ${shellId} to a folder whose name holds spaces, quotes, other scripts and its own special characters, and answers with it`,
       async context => {
         context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
-        const moved: string = join(workFolder, MOVED_FOLDER);
-        await mkdir(moved, { recursive: true });
+        const name: string = powerShells.includes(shellId) ? POWERSHELL_MOVED_FOLDER : MOVED_FOLDER;
+        await mkdir(join(workFolder, MOVED_FOLDER), { recursive: true });
+        await mkdir(join(workFolder, name), { recursive: true });
         const sessionId: string = await fixture.openAsync(shellId, workFolder);
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
 
-        const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: moved }));
+        const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, name) }));
 
-        assert.ok(changed.followsFolders && changed.cwd?.endsWith(MOVED_FOLDER) === true, `The shell reported ${JSON.stringify(changed.toJson())}.`);
+        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}.`);
         assert.equal(fixture.cwds(sessionId).at(-1), changed.cwd);
+        if (name !== MOVED_FOLDER) {
+          const refused: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, MOVED_FOLDER) }));
+          assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true });
+        }
         await fixture.callAsync("terminal.close", { sessionId });
       });
 

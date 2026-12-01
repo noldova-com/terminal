@@ -351,6 +351,7 @@ const end = await launched.ended;
 - `launched.shellKind` is the kind of shell the terminal runs, and `launched.changeFolderAsync(folder)` moves that shell to a folder, as the person typing the command would: `Set-Location -LiteralPath '…'` for PowerShell and `cd -- '…'` for bash and zsh, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are.
   It resolves, once the shell's next prompt reports its folder, with that folder as the shell reports it.
   Only PowerShell, bash and zsh follow folders, since only their integration reports the folder; for Command Prompt, fish, WSL, other shells, and a PowerShell, bash or zsh whose integration didn't load, it rejects with `TerminalFolderNotFollowedException`, typing nothing, so an app checks `shellKind` first.
+  PowerShell on Linux and macOS reads a backslash in a path as a separator, so it can't enter a folder whose name holds one, and the move is refused.
   It rejects with `TerminalFolderRefusedException` when the folder doesn't exist, typing nothing, or when the shell's command failed; with `TerminalEndedException` when the terminal ended, before or while it moves; and with an `ArgumentException` for a folder that isn't absolute on the runtime's system or holds a control character.
 
   ```ts
