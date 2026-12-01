@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { EndedBy, TerminalCommandEnded, TerminalExited, TerminalFolderChanged, TerminalLaunchParams, TerminalNames, TerminalReference, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
+import { EndedBy, TerminalCommandEnded, TerminalExited, TerminalFolderChanged, TerminalLaunchParams, TerminalNames, TerminalReference, TerminalRunOutcome, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { LaunchArgumentRefusedException } from "../../../src/app/exceptions/launch-argument-refused.exception.ts";
@@ -20,6 +20,7 @@ import { TerminalEndedException } from "../../../src/app/exceptions/terminal-end
 import { TerminalFolderNotFollowedException } from "../../../src/app/exceptions/terminal-folder-not-followed.exception.ts";
 import { TerminalFolderRefusedException } from "../../../src/app/exceptions/terminal-folder-refused.exception.ts";
 import { TerminalLaunchRefusedException } from "../../../src/app/exceptions/terminal-launch-refused.exception.ts";
+import { TerminalRunNotTypedException } from "../../../src/app/exceptions/terminal-run-not-typed.exception.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
 import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
@@ -178,13 +179,17 @@ describe("TerminalLauncher", () => {
     expect(app.context.sent(TerminalNames.changeFolderMethod)).toEqual([{ sessionId: "ps-1", folder: "C:\\it's ‘here’" }]);
   });
 
-  it("refuses a folder the shell didn't move to, a shell the runtime says reports no folder, an ended terminal, and a relative folder, and passes on any other failure", async () => {
+  it("refuses a folder the shell didn't move to, a shell the runtime says reports no folder, a terminal that isn't free, an ended terminal, and a relative folder, and passes on any other failure", async () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
     app.missingFolders.add("/gone");
     await expect(launched.changeFolderAsync("/gone")).rejects.toThrow(new TerminalFolderRefusedException("launched-1", "/gone"));
     await expect(launched.changeFolderAsync("work")).rejects.toMatchObject({ name: "ArgumentException", parameterName: "folder" });
     app.context.handlers.set(TerminalNames.changeFolderMethod, async () => new TerminalFolderChanged(null, false).toJson());
     await expect(launched.changeFolderAsync("/work")).rejects.toThrow(new TerminalFolderNotFollowedException("launched-1", "Bash"));
+    for (const reason of [TerminalRunOutcome.Busy, TerminalRunOutcome.Input]) {
+      app.context.handlers.set(TerminalNames.changeFolderMethod, async () => new TerminalFolderChanged(null, true, reason).toJson());
+      await expect(launched.changeFolderAsync("/work")).rejects.toThrow(new TerminalRunNotTypedException("launched-1", reason));
+    }
     app.context.handlers.set(TerminalNames.changeFolderMethod, () => Promise.reject(FakeRuntime.gone("Terminal launched-1 was not found.")));
     await expect(launched.changeFolderAsync("/work")).rejects.toThrow(new TerminalEndedException("launched-1"));
     const failure: Error = FakeRuntime.refusal("The runtime failed.");

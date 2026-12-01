@@ -147,7 +147,8 @@ export { RunShellKindsMissingException } from "@noldova/terminal.window";
 export { RunLinesRefusedException } from "@noldova/terminal.window";
 
 /**
- * Thrown when a run picked, opened or was given a terminal but its commands weren't typed, saying why, from `@noldova/terminal.window`.
+ * Thrown when a run picked, opened or was given a terminal but its commands weren't typed, or a folder move found the terminal not free,
+ * saying why, from `@noldova/terminal.window`.
  *
  * @example
  * ```ts

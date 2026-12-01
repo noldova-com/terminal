@@ -792,8 +792,8 @@ export declare class RunLinesRefusedException extends TerminalWindowException {
 
 /**
  * Thrown by {@link TerminalOwners.runAsync} and {@link TerminalOwners.startRunAsync} when the runtime picked or opened a terminal, whose tab
- * shows, or was given one, but didn't type the commands into it. An app can log it by its name and reason, and the person may run the
- * commands again.
+ * shows, or was given one, but didn't type the commands into it, and by {@link LaunchedTerminal.changeFolderAsync} when the terminal wasn't
+ * free to type its move into. An app can log it by its name and reason, and the person may run the commands again.
  *
  * @example
  * ```ts
@@ -823,8 +823,8 @@ export declare class TerminalRunNotTypedException extends TerminalWindowExceptio
   /**
    * Why nothing was typed: `Input` when the person typed in the terminal after the run picked it, or its prompt line held text, `Tab` when the
    * commands hold a tab and the shell hasn't turned bracketed paste on, so it would take the tab as completion, or `Ended` when the terminal
-   * ended, closed or restarted first, or `Busy` when a run's target was busy and stayed so, or another run into it was still starting. Never
-   * `Typed`.
+   * ended, closed or restarted first, or `Busy` when a run's target was busy and stayed so, or another run into it was still starting; for a
+   * move, `Busy` while a command ran or the prompt was still drawing and `Input` while the prompt line held typed text. Never `Typed`.
    */
   public readonly reason: TerminalRunOutcome;
 
@@ -1316,8 +1316,10 @@ export declare class LaunchedTerminal {
    * @param folder The folder, as an absolute path on the runtime's system, with no control character.
    * @returns A promise that resolves, once the shell's next prompt reports its folder, with that folder as the shell reports it. It rejects
    * with {@link TerminalFolderNotFollowedException} for a shell kind other than PowerShell, bash and zsh, or one whose integration didn't
-   * load, typing nothing; with {@link TerminalFolderRefusedException} when the folder doesn't exist, typing nothing, or the shell's command
-   * failed; with {@link TerminalEndedException} when the terminal ended, before or while it moves; with an `ArgumentException` when the
+   * load, typing nothing; with {@link TerminalRunNotTypedException}, typing nothing, when the terminal isn't free: `Busy` while a command runs
+   * or its prompt is still drawing, and `Input` while its prompt line holds typed text; with {@link TerminalFolderRefusedException} when the
+   * folder doesn't exist, typing nothing, the shell's command failed, or the shell's next prompt didn't come within 30 seconds; with
+   * {@link TerminalEndedException} when the terminal ended, before or while it moves; with an `ArgumentException` when the
    * folder isn't absolute or holds a control character; and with what the runtime rejects with on any other failure.
    *
    * @example

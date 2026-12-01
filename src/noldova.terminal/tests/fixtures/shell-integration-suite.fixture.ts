@@ -531,7 +531,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         assert.equal(fixture.cwds(sessionId).at(-1), changed.cwd);
         if (name !== MOVED_FOLDER) {
           const refused: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, MOVED_FOLDER) }));
-          assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true });
+          assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true, notTyped: null });
         }
         await fixture.callAsync("terminal.close", { sessionId });
       });
