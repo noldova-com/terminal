@@ -347,16 +347,16 @@ describe("TerminalPanelComponent in the kit's look", () => {
       const rows: number = sizeOf(shown).rows;
       const page: number = scroller.clientHeight / rows * Math.max(rows - 1, 1);
       const presses: number = Math.ceil((scroller.scrollHeight - scroller.clientHeight) / page);
-      const target: number = key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight;
-      let arrived: boolean = Math.abs(scroller.scrollTop - target) < 0.5;
+      const atTarget = (): boolean => Math.abs(scroller.scrollTop - (key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight)) < 0.5;
+      let seen: number = scroller.scrollTop;
       const scrolled = (): void => {
-        arrived = Math.abs(scroller.scrollTop - target) < 0.5;
+        seen = scroller.scrollTop;
       };
       scroller.addEventListener("scroll", scrolled);
       for (let i: number = 0; i < presses; i++)
         shown.press({ key, code: key, keyCode: key === "PageUp" ? 33 : 34, shiftKey: true });
       try {
-        await vi.waitFor(() => expect(arrived).toBe(true), { timeout: DrawnWait.milliseconds });
+        await vi.waitFor(() => expect([seen, atTarget()]).toEqual([scroller.scrollTop, true]), { timeout: DrawnWait.milliseconds });
       } finally {
         scroller.removeEventListener("scroll", scrolled);
       }
