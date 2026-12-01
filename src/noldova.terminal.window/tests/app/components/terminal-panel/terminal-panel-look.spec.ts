@@ -401,6 +401,12 @@ describe("TerminalPanelComponent in the kit's look", () => {
         { timeout: DrawnWait.milliseconds });
     await vi.waitFor(() => expect(scroller.getBoundingClientRect().bottom).toBeCloseTo(boxElement.getBoundingClientRect().bottom, 0),
       { timeout: DrawnWait.milliseconds });
+    const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
+    await vi.waitFor(() => {
+      const rows: number = Math.round(shown.screen.getBoundingClientRect().height / cell.height);
+      expect([rows > 0, rows < size.rows]).toEqual([true, true]);
+      expect(range.getBoundingClientRect().height).toBeCloseTo(scroller.clientHeight / rows * 80, 0);
+    }, { timeout: DrawnWait.milliseconds });
     const ended: DOMRect = boxElement.getBoundingClientRect();
     const endedBar: DOMRect = scroller.getBoundingClientRect();
     const strip: DOMRect = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect() ?? new DOMRect();
