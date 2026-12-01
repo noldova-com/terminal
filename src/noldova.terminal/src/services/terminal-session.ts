@@ -24,6 +24,7 @@ import { TypedLine } from "../models/typed-line.ts";
 import { Resources } from "../resources.ts";
 import { ChangeSignal } from "./change-signal.ts";
 import { CommandTracker } from "./command-tracker.ts";
+import { EscapeStripper } from "./escape-stripper.ts";
 import { FailureText } from "./failure-text.ts";
 import { FlowController } from "./flow-controller.ts";
 import { MarkScanner } from "./mark-scanner.ts";
@@ -58,6 +59,7 @@ export class TerminalSession {
   private isPromptNew: boolean = false;
   private enteredAt: number | null = null;
   private idleAt: number = 0;
+  private printing: EscapeStripper | null = null;
   private hasAnsweredOptions: boolean = false;
   private readonly disposal: AbortController = new AbortController();
 
@@ -297,6 +299,7 @@ export class TerminalSession {
     this.replacePromptLine(null);
     this.typedLines.clear();
     this.reportedCwd = null;
+    this.printing = null;
     this.exit = null;
     this.isClosing = false;
     this.size = size;
@@ -340,6 +343,7 @@ export class TerminalSession {
     for (const mark of marks) {
       const end: number = mark.offset - this.receivedOffset;
       this.text.append(data.slice(position, end));
+      this.watchPrinting(data.slice(position, end));
       position = end;
       const edge: TerminalInputEdge | null = this.readInputEdge(mark);
       if (mark.kind === MarkKind.PromptStart || !Object.isNull(edge)) {
@@ -362,12 +366,21 @@ export class TerminalSession {
     }
     this.mirror.write(data.slice(mirrored));
     this.text.append(data.slice(position));
+    this.watchPrinting(data.slice(position));
     this.wakeup?.receive(data);
     this.receivedOffset += data.length;
     this.changes.notify();
   }
 
+  private watchPrinting(data: string): void {
+    if (Object.isNull(this.printing) || this.printing.strip(data).trim().length === 0)
+      return;
+    this.printing = null;
+    this.listener.onOutputPrinted(new TerminalReference(this.sessionId));
+  }
+
   private startOutput(mark: ShellMark, offset: number): void {
+    this.printing = new EscapeStripper();
     const enteredAt: number = Math.max(this.enteredAt ?? Date.now(), this.idleAt);
     this.enteredAt = null;
     this.listener.onOutputStarted(new TerminalCommandStart(this.sessionId, offset, enteredAt, TerminalSession.toCommand(mark.value)));
@@ -406,6 +419,8 @@ export class TerminalSession {
       this.isPromptNew = false;
     this.commands.apply(mark);
     this.settleTypedLines(mark);
+    if (mark.kind === MarkKind.CommandEnd || mark.kind === MarkKind.PromptStart)
+      this.printing = null;
     if (mark.kind === MarkKind.CommandEnd) {
       const exitCode: number | null = this.commands.lastCommand?.exitCode ?? null;
       this.listener.onCommandEnded(new TerminalCommandEnded(this.sessionId,

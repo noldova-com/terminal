@@ -131,6 +131,54 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  it("reports a command's first printed output once, whether it comes with its start or after a delay, and none for a command that prints nothing", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+
+    process.emitData("true\r\n\u001b]6973;C;n1\u0007\u001b[?25l\u001b]0;title\u0007\r\n \t\u001b[0m\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ ");
+    assert.deepEqual(recorder.printed, []);
+    process.emitData("\u001b]6973;B;n1\u0007ls\r\n\u001b]6973;C;n1\u0007a.txt\r\nb.txt\r\n\u001b]6973;D;n1;0\u0007");
+    assert.deepEqual(recorder.printed, ["s1"]);
+    process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007sleep 1; echo done\r\n\u001b]6973;C;n1\u0007\u001b[3");
+    process.emitData("2m");
+    assert.deepEqual(recorder.printed, ["s1"]);
+    process.emitData("d");
+    process.emitData("one\u001b[0m\r\n");
+    assert.deepEqual(recorder.printed, ["s1", "s1"]);
+    await session.disposeAsync();
+  });
+
+  it("reports the first output a program draws in the alternate screen, and none for one that only switches screens", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+
+    process.emitData("\u001b]6973;C;n1\u0007\u001b[?1049h\u001b[2J\u001b[H\u001b[?1049l\u001b]6973;D;n1;0\u0007");
+    process.emitData("\u001b]6973;C;n1\u0007\u001b[?1049h\u001b[2J\u001b[H");
+    await vi.waitFor(() => assert.deepEqual(recorder.screens, [true, false, true]));
+    assert.deepEqual(recorder.printed, []);
+    process.emitData("\u001b[7m top \u001b[0m");
+
+    assert.deepEqual(recorder.printed, ["s1"]);
+    await session.disposeAsync();
+  });
+
+  it("reports no printed output for a shell's banner or prompt, nor for a command whose shell restarts", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+
+    process.emitData("Welcome\r\n\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007sleep 9\r\n\u001b]6973;C;n1\u0007");
+    const next: FakePtyProcess = new FakePtyProcess();
+    session.restart(next, "n2", new TerminalSize(80, 24));
+    next.emitData("Welcome back\r\n\u001b]6973;A;n2\u0007$ ");
+    next.emitData("\u001b]6973;C;n2\u0007\u001b]6973;A;n2\u0007$ typed");
+
+    assert.deepEqual(recorder.printed, []);
+    await session.disposeAsync();
+  });
+
   it("reports each new working folder the shell's integration gives, and attaches with the last", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();

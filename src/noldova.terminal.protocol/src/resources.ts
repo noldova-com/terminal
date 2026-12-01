@@ -163,6 +163,7 @@ export class Resources {
   public static readonly commandAddedEvent: string = "terminal.commandAdded";
   public static readonly commandStartedEvent: string = "terminal.commandStarted";
   public static readonly outputStartedEvent: string = "terminal.outputStarted";
+  public static readonly outputPrintedEvent: string = "terminal.outputPrinted";
   public static readonly commandEndedEvent: string = "terminal.commandEnded";
   public static readonly promptStartedEvent: string = "terminal.promptStarted";
   public static readonly screenChangedEvent: string = "terminal.screenChanged";

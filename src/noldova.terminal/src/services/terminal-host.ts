@@ -372,6 +372,7 @@ export class TerminalHost {
         this.addCommand(shell.id, t.command);
       },
       onOutputStarted: t => publish(this.events.outputStarted, t.toJson()),
+      onOutputPrinted: t => publish(this.events.outputPrinted, t.toJson()),
       onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),

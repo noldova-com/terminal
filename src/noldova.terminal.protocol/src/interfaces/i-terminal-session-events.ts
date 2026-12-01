@@ -18,6 +18,8 @@ export interface ITerminalSessionEvents {
 
   onOutputStarted?(start: TerminalCommandStart): void;
 
+  onOutputPrinted?(reference: TerminalReference): void;
+
   onCommandEnded?(ended: TerminalCommandEnded): void;
 
   onPromptStarted?(reference: TerminalReference): void;

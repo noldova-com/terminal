@@ -147,6 +147,10 @@ class RuntimeFixture {
       .map(t => t.command);
   }
 
+  public printed(sessionId: string): number {
+    return (this.context.events.get("terminal.outputPrinted")?.published ?? []).filter(t => TerminalReference.fromJson(t).sessionId === sessionId).length;
+  }
+
   public marks(sessionId: string): readonly ShellMarkView[] {
     return [...this.text(sessionId).matchAll(MARK)].map(t => new ShellMarkView(t[1] ?? "", t[2] ?? "", t[3] ?? null));
   }
@@ -489,6 +493,25 @@ function defineRealShellTests(covered: readonly string[]): void {
         assert.equal(text.includes(`[found-${fixture.marks(sessionId)[0]?.nonce ?? ""}]`), false, "A program a profile started read the nonce file.");
         await fixture.callAsync("terminal.close", { sessionId });
       });
+    });
+
+  for (const shellId of [...posixShells, ...powerShells])
+    it(`[${shellId}] tells once when a ${shellId} command first prints, also after a delay, and nothing for a command that prints nothing`, async context => {
+      context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+      const powerShell: boolean = POWERSHELL_IDS.includes(shellId);
+      context.skip(!powerShell && shellId !== "zsh" && !await hasPs0Async(join(home, "bash-version")), "This bash marks no output start.");
+      const sessionId: string = await fixture.openAsync(shellId, workFolder);
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      const ended = (count: number): boolean => new RegExp(`(?:D[^D]*){${String(count)}}B$`, "u").test(fixture.kinds(sessionId));
+
+      await fixture.typeAsync(sessionId, powerShell ? "$null = 1\r" : "true\r");
+      await fixture.waitForAsync(sessionId, () => ended(1), "The silent command did not end.", 2 * WAIT_MS);
+      assert.equal(fixture.printed(sessionId), 0, `A silent command printed. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
+      await fixture.typeAsync(sessionId, powerShell ? "Start-Sleep -Milliseconds 500; 'late'; 'later'\r" : "sleep 0.5; echo late; echo later\r");
+      await fixture.waitForAsync(sessionId, () => ended(2), "The printing command did not end.", 2 * WAIT_MS);
+
+      assert.equal(fixture.printed(sessionId), 1);
+      await fixture.callAsync("terminal.close", { sessionId });
     });
 
   for (const shellId of [...posixShells, ...powerShells])

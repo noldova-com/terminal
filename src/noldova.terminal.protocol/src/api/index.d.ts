@@ -1247,6 +1247,11 @@ export declare class Resources {
   public static readonly outputStartedEvent: string;
 
   /**
+   * The name of the `terminal.outputPrinted` event.
+   */
+  public static readonly outputPrintedEvent: string;
+
+  /**
    * The name of the `terminal.commandEnded` event.
    */
   public static readonly commandEndedEvent: string;
@@ -3893,6 +3898,14 @@ export declare interface ITerminalSessionEvents {
   onOutputStarted?(start: TerminalCommandStart): void;
 
   /**
+   * An entered command printed its first output: text other than spaces, line breaks, control characters and escape sequences, in the
+   * normal or the alternate screen. It comes at most once per command, and never for a command that prints nothing.
+   *
+   * @param reference The session.
+   */
+  onOutputPrinted?(reference: TerminalReference): void;
+
+  /**
    * A command ended, with its exit code, or `null` when the shell gave none.
    *
    * @param ended The session and the exit code.
@@ -5308,6 +5321,13 @@ export declare class TerminalNames {
    * command starts and its output begins; only a shell with the integration reports it.
    */
   public static readonly outputStartedEvent: string;
+
+  /**
+   * `"terminal.outputPrinted"`, which carries a {@link TerminalReference} to every window that reaches a terminal, once per entered
+   * command, when the command first prints text other than spaces, line breaks, control characters and escape sequences; a command that
+   * prints nothing sends none, and only a shell with the integration reports it.
+   */
+  public static readonly outputPrintedEvent: string;
 
   /**
    * `"terminal.commandEnded"`, which carries a {@link TerminalCommandEnded} to every window that reaches a terminal, for each command
