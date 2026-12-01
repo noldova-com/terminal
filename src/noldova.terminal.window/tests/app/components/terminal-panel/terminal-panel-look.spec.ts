@@ -253,7 +253,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     AppearanceFixture.reset();
   });
 
-  it.each(AppearanceFixture.modes)("draws a running and an ended shell on the window's background, painting none of its own, in %s mode, inset 6 by 8 pixels with lines 1.3 apart", async mode => {
+  it.each(AppearanceFixture.modes)("draws a running and an ended shell on the window's background, painting none of its own, in %s mode, inset 6 by 12 pixels with lines 1.3 apart", async mode => {
     await KitStylesheetFixture.ensureAsync();
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
@@ -295,7 +295,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     expect(strip.height).toBeGreaterThan(0);
     expect(size.columns).toBeGreaterThan(1);
     expect(size.rows).toBeGreaterThan(1);
-    expect([Math.round(screen.left - pane.left), Math.round(screen.top - pane.top)]).toEqual([8, 6]);
+    expect([Math.round(screen.left - pane.left), Math.round(screen.top - pane.top)]).toEqual([12, 6]);
     expect(strip.top).toBeGreaterThanOrEqual(screen.bottom);
     expect([Math.round(strip.left - panel.left), Math.round(panel.right - strip.right), Math.round(panel.bottom - strip.bottom)]).toEqual([0, 0, 0]);
     expect([Math.round(text.left - strip.left), Math.round(strip.right - button.right)]).toEqual([12, 12]);
@@ -354,7 +354,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const bar: DOMRect = scroller.getBoundingClientRect();
     const screen: DOMRect = shown.screen.getBoundingClientRect();
     const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
-    const room: Area = new Area(box.width - rem - bar.width, box.height - 0.75 * rem);
+    const room: Area = new Area(box.width - 1.5 * rem, box.height - 0.75 * rem);
     await userEvent.hover(boxElement);
     await slideAsync("PageDown");
     const atEnd: number = travelOf();
@@ -372,7 +372,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(boxElement.matches(":hover")).toBe(false), { timeout: DrawnWait.milliseconds });
 
     expect([hovered, getComputedStyle(scroller).getPropertyValue("--nol-scroll-thumb")]).toEqual([resolve("var(--nol-scrollbar)"), clear]);
-    expect([inRem(screen.left - box.left), inRem(screen.top - box.top)]).toEqual([0.5, 0.375]);
+    expect([inRem(screen.left - box.left), inRem(screen.top - box.top)]).toEqual([0.75, 0.375]);
     expect(screen.width).toBeLessThanOrEqual(room.width + 0.5);
     expect(screen.width + cell.width).toBeGreaterThan(room.width - 0.5);
     expect(screen.height).toBeLessThanOrEqual(room.height + 0.5);
