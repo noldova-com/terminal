@@ -62,6 +62,10 @@ nol-terminal-pane .nol-terminal-pane-scrollbar {
   overscroll-behavior: contain;
 }
 
+nol-terminal-pane .nol-terminal-pane-scrollbar > div {
+  min-inline-size: 1px;
+}
+
 nol-terminal-pane .nol-terminal-pane-screen:hover > .nol-terminal-pane-scrollbar {
   --nol-scroll-thumb: var(--nol-scrollbar);
 }

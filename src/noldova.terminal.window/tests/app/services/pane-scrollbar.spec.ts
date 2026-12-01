@@ -7,6 +7,7 @@
  */
 
 import { Terminal } from "@xterm/xterm";
+import type { IDisposable } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { PaneScrollbar } from "../../../src/app/services/pane-scrollbar.ts";
@@ -87,6 +88,36 @@ describe("PaneScrollbar", () => {
     scrollbar.sync();
 
     expect([rangeOf(), bar.scrollTop]).toEqual([20 * 20, 15 * 20]);
+  });
+
+  it("keeps the terminal's row when its box shrinks after the rows drop, taking the scroll that follows for its own", async () => {
+    await linesAsync(20);
+    terminal.resize(20, 2);
+    const before: number = terminal.buffer.active.viewportY;
+
+    bar.style.blockSize = "50px";
+    bar.dispatchEvent(new Event("scroll"));
+
+    expect([before, terminal.buffer.active.viewportY, rangeOf(), bar.scrollTop]).toEqual([18, 18, 20 * 25, 18 * 25]);
+  });
+
+  it("scrolls the terminal from the bar when its rows are a fraction of a pixel tall", async () => {
+    await linesAsync(20);
+    const rendered: Promise<void> = new Promise<void>(resolve => {
+      const subscription: IDisposable = terminal.onRender(() => {
+        subscription.dispose();
+        resolve();
+      });
+    });
+    terminal.resize(20, 3);
+    await rendered;
+    const scrolled: Promise<unknown> = scrolledAsync();
+
+    bar.scrollTop = 4 * 200 / 3;
+    await scrolled;
+
+    expect(terminal.buffer.active.viewportY).toBe(4);
+    expect(bar.scrollTop).toBeCloseTo(4 * 200 / 3, 0);
   });
 
   it("leaves the terminal where it is while it has no height, as in a hidden pane", async () => {

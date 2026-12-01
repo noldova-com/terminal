@@ -218,6 +218,13 @@ describe("TerminalPanelComponent in the kit's look", () => {
   const scrollbarOf = (shown: PaneHost<TerminalPanelComponent>): HTMLElement =>
     shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-scrollbar") ?? shown.element;
 
+  const syncedAsync = (shown: PaneHost<TerminalPanelComponent>, lines: number): Promise<void> => vi.waitFor(() => {
+    const scroller: HTMLElement = scrollbarOf(shown);
+    const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
+    expect(range.getBoundingClientRect().height).toBeCloseTo(scroller.clientHeight / sizeOf(shown).rows * lines, 0);
+    expect(scroller.scrollTop).toBeCloseTo(scroller.scrollHeight - scroller.clientHeight, 0);
+  }, { timeout: DrawnWait.milliseconds });
+
   const shotAsync = (element: HTMLElement, name: string): Promise<ScreenShot> => ScreenShot.takeAsync(element, `${screenshots}/${name}.png`);
 
   const drawnAsync = async (element: HTMLElement, x: number, y: number, name: string): Promise<string> => (await shotAsync(element, name)).at(x, y);
@@ -331,7 +338,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     shown.runtime.output("mine", 0, lines);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
       { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await syncedAsync(shown, 80);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const boxElement: HTMLElement = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-screen") ?? shown.element;
     const scroller: HTMLElement = scrollbarOf(shown);
@@ -340,11 +347,19 @@ describe("TerminalPanelComponent in the kit's look", () => {
       const rows: number = sizeOf(shown).rows;
       const page: number = scroller.clientHeight / rows * Math.max(rows - 1, 1);
       const presses: number = Math.ceil((scroller.scrollHeight - scroller.clientHeight) / page);
+      const atTarget = (): boolean => Math.abs(scroller.scrollTop - (key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight)) < 0.5;
+      let seen: number = scroller.scrollTop;
+      const scrolled = (): void => {
+        seen = scroller.scrollTop;
+      };
+      scroller.addEventListener("scroll", scrolled);
       for (let i: number = 0; i < presses; i++)
         shown.press({ key, code: key, keyCode: key === "PageUp" ? 33 : 34, shiftKey: true });
-      await vi.waitFor(() => expect(scroller.scrollTop).toBeCloseTo(key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight, 0),
-        { timeout: DrawnWait.milliseconds });
-      await framesAsync();
+      try {
+        await vi.waitFor(() => expect([seen, atTarget()]).toEqual([scroller.scrollTop, true]), { timeout: DrawnWait.milliseconds });
+      } finally {
+        scroller.removeEventListener("scroll", scrolled);
+      }
     };
     const edgesOf = (bar: DOMRect, box: DOMRect): number[] => [bar.right - box.right, bar.top - box.top, bar.bottom - box.bottom].map(t => inRem(t));
     const flush: unknown[] = [expect.closeTo(0, 1), expect.closeTo(0, 1), expect.closeTo(0, 1)];
@@ -384,7 +399,14 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(boxElement.getBoundingClientRect().bottom)
       .toBeLessThanOrEqual(shown.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect().top ?? 0),
         { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await vi.waitFor(() => expect(scroller.getBoundingClientRect().bottom).toBeCloseTo(boxElement.getBoundingClientRect().bottom, 0),
+      { timeout: DrawnWait.milliseconds });
+    const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
+    await vi.waitFor(() => {
+      const rows: number = Math.round(shown.screen.getBoundingClientRect().height / cell.height);
+      expect([rows > 0, rows < size.rows]).toEqual([true, true]);
+      expect(range.getBoundingClientRect().height).toBeCloseTo(scroller.clientHeight / rows * 80, 0);
+    }, { timeout: DrawnWait.milliseconds });
     const ended: DOMRect = boxElement.getBoundingClientRect();
     const endedBar: DOMRect = scroller.getBoundingClientRect();
     const strip: DOMRect = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect() ?? new DOMRect();
@@ -397,6 +419,31 @@ describe("TerminalPanelComponent in the kit's look", () => {
     expect(edgesOf(endedBar, ended)).toEqual(flush);
     expect(endedBar.bottom).toBeLessThanOrEqual(strip.top + 0.5);
     expect([endedAtEnd, endedAtStart]).toEqual([1, 0]);
+  });
+
+  it("scrolls through all of its lines when its scrollbar takes the bar's whole width, as Windows' classic scrollbar does", async () => {
+    await KitStylesheetFixture.ensureAsync();
+    await forcedColorsAsync("none", "reduce");
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host = shown;
+    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
+    await shown.attachedAsync();
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
+    const scroller: HTMLElement = scrollbarOf(shown);
+    scroller.style.inlineSize = "0";
+    const lines: string = Array.from({ length: 80 }, (_, i) => `line ${i}`).join("\r\n");
+    shown.runtime.output("mine", 0, lines);
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
+      { timeout: DrawnWait.milliseconds });
+    await syncedAsync(shown, 80);
+    const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
+    const rows: number = sizeOf(shown).rows;
+
+    expect([scroller.clientWidth, range.getBoundingClientRect().width]).toEqual([0, 1]);
+    expect(scroller.scrollHeight).toBe(Math.round(range.getBoundingClientRect().height));
+    expect(scroller.scrollHeight / scroller.clientHeight).toBeCloseTo(80 / rows, 1);
+    expect(scroller.scrollTop).toBeCloseTo(scroller.scrollHeight - scroller.clientHeight, 0);
   });
 
   it("keeps its scrollbar at the kit's size at the pane's end edge from top to bottom while forced colors are on", async () => {
@@ -412,7 +459,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
       { timeout: DrawnWait.milliseconds });
     await forcedColorsAsync("active");
-    await framesAsync();
+    await syncedAsync(shown, 80);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const scroller: HTMLElement = scrollbarOf(shown);
     const box: DOMRect = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-screen")?.getBoundingClientRect() ?? new DOMRect();
