@@ -24,6 +24,7 @@ import { TerminalTabKey } from "../../../../src/app/models/terminal-tab-key.ts";
 import { TerminalDockGrowths } from "../../../../src/app/services/terminal-dock-growths.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalRestartTargets } from "../../../../src/app/services/terminal-restart-targets.ts";
+import { TerminalShownTabs } from "../../../../src/app/services/terminal-shown-tabs.ts";
 import { TerminalRuntimeClient } from "../../../../src/app/services/terminal-runtime-client.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
@@ -152,6 +153,27 @@ describe("TerminalSessionComponent", () => {
     finally {
       release();
     }
+  });
+
+  it("tells whether its tab is in view as its page shows and hides, and takes a focus asked for while hidden once its page shows, not before", async () => {
+    const host: PaneHost<TerminalSessionComponent> = createSession();
+    const shown = TerminalShownTabs.of("s1");
+    await host.startAsync();
+    const field: HTMLInputElement = addField();
+    field.focus();
+    const seen: boolean[] = [shown()];
+
+    host.shown.set(false);
+    seen.push(shown());
+    TerminalFocus.find("s1")?.focusWhenShown();
+    const whileHidden: Element | null = document.activeElement;
+    host.shown.set(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), SOON);
+    seen.push(shown());
+    host.fixture.destroy();
+    seen.push(shown());
+
+    expect([seen, whileHidden]).toEqual([[true, false, true, false], field]);
   });
 
   it("grows no dock for a terminal no launch asked rows for", async () => {

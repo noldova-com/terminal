@@ -358,6 +358,18 @@ const end = await launched.ended;
   if (["PowerShell", "Bash", "Zsh"].includes(launched.shellKind))
     await launched.changeFolderAsync(project.folder);
   ```
+- A launch with a tab opens it in front at once and expands a collapsed dock, as Noldova Desktop's `openView` does, and the focus stays where it is.
+  `launched.showAsync()` brings the tab to the front of its group again and expands its dock; with `{ revealDock: false }` a collapsed dock stays collapsed, as for a switch between the app's own tabs, and with `{ focus: true }` the terminal takes the focus once its tab shows, as for a full-screen program such as vim.
+  `launched.hideDock()` hides the dock that holds the tab, as Noldova Desktop's `hideViewDock` does: the dock keeps its tabs, and a focus inside it moves to the dock's strip.
+  `launched.isShown` is a signal that is `true` while the tab is in view: its dock is shown and expanded, and it is its group's front tab.
+  `showAsync` rejects with `TerminalEndedException` once the terminal ended, since closing its tab ends it, and with `TerminalWithoutTabException` for a launch without a tab, whose `isShown` stays `false` and whose `hideDock` does nothing.
+
+  ```ts
+  if (launched.isShown())
+    launched.hideDock();
+  else
+    await launched.showAsync({ focus: true });
+  ```
 - The terminal has a tab like the person's own, without an owner, and isn't the panel's; it isn't kept for the next run, so a new start of the app doesn't open it again.
 - `ended` resolves once, at the terminal's end, and never rejects: `Exit` when the shell exited by itself, with its exit code; `Close` when the person closed the tab, whether or not its shell ended; `Detach`, with no exit code, when the runtime started again, which opens no launched terminal again.
   A Restart of a running shell doesn't end it: the tab stays, and the new shell takes the same variables. Only a Restart whose new shell fails to start ends it, with `Close`. A Restart after the shell exited starts it again, but `ended` has already resolved.

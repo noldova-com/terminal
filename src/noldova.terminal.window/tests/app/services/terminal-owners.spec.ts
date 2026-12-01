@@ -841,7 +841,7 @@ describe("TerminalOwners", () => {
           const runtime: FakeRuntime = new FakeRuntime();
           const owners: TerminalOwners = await provideAsync(runtime);
           const focused: string[] = [];
-          cleanups.push(TerminalFocus.add({ contains: () => false, isFor: () => true, showAsync: async () => focused.push("shown") > 0, hideDock: () => undefined }));
+          cleanups.push(TerminalFocus.add({ contains: () => false, isFor: () => true, showAsync: async () => focused.push("shown") > 0, focusWhenShown: () => undefined, hideDock: () => undefined }));
           const notices: Notice<boolean>[] = [];
           const started: TerminalRun[] = [];
 

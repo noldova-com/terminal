@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal, type WritableSignal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { EndedBy, TerminalCommandEnded, TerminalExited, TerminalFolderChanged, TerminalLaunchParams, TerminalNames, TerminalReference, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
@@ -19,14 +20,17 @@ import { LaunchTitleRefusedException } from "../../../src/app/exceptions/launch-
 import { TerminalEndedException } from "../../../src/app/exceptions/terminal-ended.exception.ts";
 import { TerminalFolderNotFollowedException } from "../../../src/app/exceptions/terminal-folder-not-followed.exception.ts";
 import { TerminalFolderRefusedException } from "../../../src/app/exceptions/terminal-folder-refused.exception.ts";
+import { TerminalWithoutTabException } from "../../../src/app/exceptions/terminal-without-tab.exception.ts";
 import { TerminalLaunchRefusedException } from "../../../src/app/exceptions/terminal-launch-refused.exception.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
 import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
 import { TerminalDockGrowths } from "../../../src/app/services/terminal-dock-growths.ts";
+import { TerminalFocus } from "../../../src/app/services/terminal-focus.ts";
 import { TerminalLaunchEnds } from "../../../src/app/services/terminal-launch-ends.ts";
 import { TerminalLauncher } from "../../../src/app/services/terminal-launcher.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
+import { TerminalShownTabs } from "../../../src/app/services/terminal-shown-tabs.ts";
 import { TerminalStartFolder } from "../../../src/app/services/terminal-start-folder.ts";
 import { Resources } from "../../../src/resources.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
@@ -85,6 +89,95 @@ describe("TerminalLauncher", () => {
     expect(part.context.opened).toEqual([new OpenedTab("terminal.session", "launched-1", "Sign in", { icon: Resources.panelIcon })]);
     expect(app.context.opened).toEqual([]);
     expect([...app.context.logs, ...part.context.logs].join("\n")).not.toContain("secret-value");
+  });
+
+  it("brings a launched terminal's tab to the front through the terminal part, expanding its dock unless asked not to, and moves the focus into it only when asked", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Shell"));
+    const focused: string[] = [];
+    const removeTarget: () => void = TerminalFocus.add({ contains: () => false, isFor: t => t === "launched-1", showAsync: async () => true,
+      focusWhenShown: () => void focused.push("launched-1"), hideDock: () => undefined });
+    part.context.opened.length = 0;
+
+    await launched.showAsync();
+    await launched.showAsync({ revealDock: false });
+    await launched.showAsync({ focus: true, revealDock: true });
+
+    expect(part.context.opened).toEqual([new OpenedTab("terminal.session", "launched-1", "Shell", { icon: Resources.panelIcon }),
+      new OpenedTab("terminal.session", "launched-1", "Shell", { icon: Resources.panelIcon, revealDock: false }),
+      new OpenedTab("terminal.session", "launched-1", "Shell", { icon: Resources.panelIcon })]);
+    expect([focused, app.context.opened]).toEqual([["launched-1"], []]);
+    removeTarget();
+  });
+
+  it("keeps the focus where it is when it shows a tab whose terminal hasn't drawn yet, unless asked to move it", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+
+    await launched.showAsync();
+    const isUnasked: boolean = TerminalFocus.takeUnasked("launched-1");
+    await launched.showAsync({ focus: true });
+
+    expect([isUnasked, TerminalFocus.takeUnasked("launched-1")]).toEqual([true, false]);
+  });
+
+  it("hides the dock that holds a launched terminal's tab through the terminal part, and nothing once the terminal ended", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+
+    launched.hideDock();
+    app.exitSession("launched-1", 0, EndedBy.Exit);
+    await launched.ended;
+    launched.hideDock();
+
+    expect([part.context.hiddenDocks, app.context.hiddenDocks]).toEqual([["terminal.session/launched-1"], []]);
+  });
+
+  it("tells whether a launched terminal's tab is in view, following its page as it shows and hides, and not once the terminal ended", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+    const page: WritableSignal<boolean> = signal<boolean>(true);
+    const seen: boolean[] = [launched.isShown()];
+
+    const removePage: () => void = TerminalShownTabs.add("launched-1", page);
+    seen.push(launched.isShown());
+    page.set(false);
+    seen.push(launched.isShown());
+    page.set(true);
+    seen.push(launched.isShown());
+    removePage();
+    seen.push(launched.isShown());
+    TerminalShownTabs.add("launched-1", page);
+    app.exitSession("launched-1", 0, EndedBy.Exit);
+    await launched.ended;
+    seen.push(launched.isShown());
+
+    expect(seen).toEqual([false, true, false, true, false, false]);
+  });
+
+  it("refuses to show the tab of a terminal that ended, one launched without a tab, and any while the terminal part isn't active, and hides no dock for one without a tab", async () => {
+    const tabless: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+    part.context.opened.length = 0;
+
+    await expect(tabless.showAsync()).rejects.toThrow(new TerminalWithoutTabException("launched-1"));
+    tabless.hideDock();
+    stopServing();
+    await expect(launched.showAsync()).rejects.toBeInstanceOf(LaunchPartInactiveException);
+    stopServing = TerminalPart.serve(part.context);
+    app.exitSession("launched-2", 0, EndedBy.Exit);
+    await launched.ended;
+    await expect(launched.showAsync({ focus: true })).rejects.toThrow(new TerminalEndedException("launched-2"));
+
+    expect([tabless.isShown(), part.context.opened, part.context.hiddenDocks]).toEqual([false, [], []]);
+  });
+
+  it("gives a terminal it attaches to the same tab members, with none for one launched without a tab", async () => {
+    app.addSession("tabbed-1", "bash", "/work", null, false, false, null, true);
+    const attached: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, "tabbed-1");
+    part.context.opened.length = 0;
+
+    await attached.showAsync({ revealDock: false });
+    attached.hideDock();
+
+    expect([part.context.opened.map(t => [t.instance, t.options]), part.context.hiddenDocks]).toEqual([[["tabbed-1", { icon: Resources.panelIcon, revealDock: false }]],
+      ["terminal.session/tabbed-1"]]);
   });
 
   it("opens no tab when the terminal part stops while the runtime launches, and still gives the launched terminal", async () => {
