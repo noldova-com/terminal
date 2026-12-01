@@ -218,6 +218,13 @@ describe("TerminalPanelComponent in the kit's look", () => {
   const scrollbarOf = (shown: PaneHost<TerminalPanelComponent>): HTMLElement =>
     shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-scrollbar") ?? shown.element;
 
+  const syncedAsync = (shown: PaneHost<TerminalPanelComponent>, lines: number): Promise<void> => vi.waitFor(() => {
+    const scroller: HTMLElement = scrollbarOf(shown);
+    const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
+    expect(range.getBoundingClientRect().height).toBeCloseTo(scroller.clientHeight / sizeOf(shown).rows * lines, 0);
+    expect(scroller.scrollTop).toBeCloseTo(scroller.scrollHeight - scroller.clientHeight, 0);
+  }, { timeout: DrawnWait.milliseconds });
+
   const shotAsync = (element: HTMLElement, name: string): Promise<ScreenShot> => ScreenShot.takeAsync(element, `${screenshots}/${name}.png`);
 
   const drawnAsync = async (element: HTMLElement, x: number, y: number, name: string): Promise<string> => (await shotAsync(element, name)).at(x, y);
@@ -331,7 +338,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     shown.runtime.output("mine", 0, lines);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
       { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await syncedAsync(shown, 80);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const boxElement: HTMLElement = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-screen") ?? shown.element;
     const scroller: HTMLElement = scrollbarOf(shown);
@@ -384,7 +391,9 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(boxElement.getBoundingClientRect().bottom)
       .toBeLessThanOrEqual(shown.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect().top ?? 0),
         { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await vi.waitFor(() => expect(scroller.getBoundingClientRect().bottom).toBeCloseTo(boxElement.getBoundingClientRect().bottom, 0),
+      { timeout: DrawnWait.milliseconds });
+    await syncedAsync(shown, 80);
     const ended: DOMRect = boxElement.getBoundingClientRect();
     const endedBar: DOMRect = scroller.getBoundingClientRect();
     const strip: DOMRect = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect() ?? new DOMRect();
@@ -414,7 +423,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     shown.runtime.output("mine", 0, lines);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
       { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await syncedAsync(shown, 80);
     const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
     const rows: number = sizeOf(shown).rows;
 
@@ -437,7 +446,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
       { timeout: DrawnWait.milliseconds });
     await forcedColorsAsync("active");
-    await framesAsync();
+    await syncedAsync(shown, 80);
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const scroller: HTMLElement = scrollbarOf(shown);
     const box: DOMRect = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-screen")?.getBoundingClientRect() ?? new DOMRect();
