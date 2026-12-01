@@ -19,11 +19,11 @@ import type { IProcessSignaller } from "../interfaces/i-process-signaller.ts";
 import { TerminalHistoryPaths } from "../models/terminal-history-paths.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
+import { LeftoverFolders } from "./leftover-folders.ts";
 
 export class TerminalHistoryFolder {
   private readonly writer: IFileSystemWriter;
-  private readonly reader: IFileSystemReader;
-  private readonly signaller: IProcessSignaller;
+  private readonly leftovers: LeftoverFolders;
   private readonly temporaryFolder: string;
   private readonly pid: number;
   private readonly log: IModuleLog;
@@ -33,8 +33,7 @@ export class TerminalHistoryFolder {
   public constructor(writer: IFileSystemWriter, reader: IFileSystemReader, signaller: IProcessSignaller, temporaryFolder: string, pid: number,
     log: IModuleLog, access: IFolderAccess | null = null) {
     this.writer = writer;
-    this.reader = reader;
-    this.signaller = signaller;
+    this.leftovers = new LeftoverFolders(reader, signaller, temporaryFolder, pid);
     this.temporaryFolder = temporaryFolder;
     this.pid = pid;
     this.log = log;
@@ -92,11 +91,8 @@ export class TerminalHistoryFolder {
   }
 
   private async removeLeftoversAsync(): Promise<void> {
-    for (const name of await this.reader.readFolderNamesAsync(this.temporaryFolder)) {
-      const pid: number | null = TerminalHistoryFolder.toPid(name);
-      if (!Object.isNull(pid) && pid !== this.pid && !this.signaller.isRunning(pid))
-        await this.removeFolderAsync(path.join(this.temporaryFolder, name));
-    }
+    for (const folder of await this.leftovers.findAsync(Resources.terminalHistoryFolderPrefix))
+      await this.removeFolderAsync(folder);
   }
 
   private async removeFolderAsync(folder: string): Promise<void> {
@@ -106,13 +102,5 @@ export class TerminalHistoryFolder {
     catch (error: unknown) {
       this.log.write(Resources.formatTerminalHistoryRemovalFailed(folder, FailureText.read(error)));
     }
-  }
-
-  private static toPid(name: string): number | null {
-    if (!name.startsWith(Resources.terminalHistoryFolderPrefix))
-      return null;
-    const match: RegExpExecArray | null = Resources.terminalHistoryFolderFolderSuffix.exec(name.slice(Resources.terminalHistoryFolderPrefix.length));
-    const pid: number = Number(match?.[1]);
-    return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
   }
 }

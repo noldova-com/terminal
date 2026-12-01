@@ -21,12 +21,13 @@ import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { FakeFileSystemWriter } from "../fixtures/fake-file-system-writer.fixture.ts";
 import { FakeLineProcessStarter } from "../fixtures/fake-line-process.fixture.ts";
+import { FakeProcessSignaller } from "../fixtures/fake-process-signaller.fixture.ts";
 
 describe("ShellEnvironment", () => {
   it("reads Windows' variables on Windows, gives macOS a UTF-8 locale, and leaves Linux's inherited environment as it is", async () => {
     const starter: FakeLineProcessStarter = new FakeLineProcessStarter();
     const writer: FakeFileSystemWriter = new FakeFileSystemWriter();
-    const tools: EnvironmentTools = new EnvironmentTools(starter, new FakeCommandRunner(), new FakeFileSystemReader(), writer, null, "/tmp");
+    const tools: EnvironmentTools = new EnvironmentTools(starter, new FakeCommandRunner(), new FakeFileSystemReader(), writer, null, "/tmp", new FakeProcessSignaller(), 4242);
     const asked: string[] = [];
     const create = (platform: string): IEnvironmentSource =>
       ShellEnvironment.create(platform, { PATH: "/usr/bin" }, tools, new FakeModuleLog(), "en-US", t => {

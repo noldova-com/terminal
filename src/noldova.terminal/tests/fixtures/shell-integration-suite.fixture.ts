@@ -306,6 +306,7 @@ function defineRealShellTests(covered: readonly string[]): void {
   afterAll(async () => {
     await Promise.allSettled(warmings.values());
     await fixture.part.deactivateAsync();
+    await fixture.context.endAsync();
     vi.unstubAllEnvs();
     await rm(folder, { force: true, recursive: true });
   });

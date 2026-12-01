@@ -28,6 +28,7 @@ import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixtur
 import { FakeFileSystemWriter } from "../fixtures/fake-file-system-writer.fixture.ts";
 import { FakeFolderAccess } from "../fixtures/fake-folder-access.fixture.ts";
 import { FakeLineProcessStarter } from "../fixtures/fake-line-process.fixture.ts";
+import { FakeProcessSignaller } from "../fixtures/fake-process-signaller.fixture.ts";
 import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
 import { RestrictedFolder } from "../fixtures/restricted-folder.fixture.ts";
 
@@ -63,7 +64,8 @@ const MACHINE_KEY: string = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session M
 const USER_KEY: string = "HKCU\\Environment";
 const REG: string = "C:\\Windows\\System32\\reg.exe";
 const TEMPORARY: string = "C:\\Temp";
-const FOLDER: string = `${path.join(TEMPORARY, "noldova-terminal-environment-")}1`;
+const PID: number = 4242;
+const FOLDER: string = `${path.join(TEMPORARY, "noldova-terminal-environment-4242-")}1`;
 const INHERITED: Readonly<Record<string, string | undefined>> = {
   SystemRoot: "C:\\Windows",
   Path: "C:\\Windows\\system32",
@@ -188,11 +190,12 @@ class EnvironmentFixture {
   public readonly access: FakeFolderAccess = new FakeFolderAccess(this.writer);
   public readonly runner: ExportRunner = new ExportRunner(this.reader);
   public readonly log: FakeModuleLog = new FakeModuleLog();
+  public readonly signaller: FakeProcessSignaller = new FakeProcessSignaller();
   public readonly source: WindowsEnvironment;
 
   public constructor(inherited: Readonly<Record<string, string | undefined>> = INHERITED) {
     this.source = new WindowsEnvironment(inherited, new EnvironmentTools(new FakeLineProcessStarter(), this.runner, this.reader, this.writer, this.access,
-      TEMPORARY), this.log);
+      TEMPORARY, this.signaller, PID), this.log);
   }
 
   public async readAsync(machine: Scope, user: Scope): Promise<Readonly<Record<string, string | undefined>> | null> {
@@ -226,13 +229,48 @@ describe("WindowsEnvironment", () => {
     assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), []);
   });
 
-  it("reads once at the start", () => {
+  it("reads once at the start", async () => {
     const fixture: EnvironmentFixture = new EnvironmentFixture();
     fixture.answer({}, {});
 
     fixture.source.start();
+    await new Promise<void>(resolve => setImmediate(resolve));
 
     assert.equal(fixture.writer.folders, 1);
+  });
+
+  it("first removes the folders that runtimes no longer running left, and those named before folders carried the process, and no other folder", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture();
+    const ended: string = path.join(TEMPORARY, "noldova-terminal-environment-111-a1B2c3");
+    const unnamed: string = path.join(TEMPORARY, "noldova-terminal-environment-Ab12Cd");
+    const kept: readonly string[] = [
+      path.join(TEMPORARY, "noldova-terminal-environment-222-d4E5f6"),
+      path.join(TEMPORARY, "noldova-terminal-environment-4242-g7H8i9"),
+      path.join(TEMPORARY, "noldova-terminal-environment-test-j1K2l3"),
+      path.join(TEMPORARY, "noldova-terminal-lines-111-m4N5o6"),
+      path.join(TEMPORARY, "other")
+    ];
+    for (const folder of [ended, unnamed, ...kept])
+      fixture.reader.folders.add(folder);
+    fixture.signaller.running.add(222);
+
+    const read: Readonly<Record<string, string | undefined>> | null = await fixture.readAsync({}, plain({ READ: "yes" }));
+
+    assert.equal(read?.["READ"], "yes");
+    assert.deepEqual(fixture.writer.removed, [ended, unnamed]);
+    assert.deepEqual([...fixture.reader.folders].sort(), [...kept, FOLDER].sort());
+    assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), []);
+  });
+
+  it("logs a folder an ended runtime left that it can't remove, and reads on", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture();
+    fixture.reader.folders.add(path.join(TEMPORARY, "noldova-terminal-environment-111-a1B2c3"));
+    fixture.writer.removalFailure = new Error("The folder is in use.");
+
+    const read: Readonly<Record<string, string | undefined>> | null = await fixture.readAsync({}, plain({ READ: "yes" }));
+
+    assert.equal(read?.["READ"], "yes");
+    assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), [`${CLEANUP}The folder is in use.`]);
   });
 
   it("lays the machine's and then the person's variables over the inherited ones, matching names without regard to case", async () => {
@@ -328,7 +366,7 @@ describe("WindowsEnvironment", () => {
     fixture.reader.folders.delete(FOLDER);
     const second: Readonly<Record<string, string | undefined>> | null = await fixture.readAsync({}, plain({ STEP: "2" }));
     const third: Readonly<Record<string, string | undefined>> | null = await fixture.readAsync({}, plain({ STEP: "3" }));
-    const remade: string = `${path.join(TEMPORARY, "noldova-terminal-environment-")}2`;
+    const remade: string = `${path.join(TEMPORARY, "noldova-terminal-environment-4242-")}2`;
 
     assert.deepEqual([second?.["STEP"], third?.["STEP"], fixture.writer.folders], ["2", "3", 2]);
     assert.deepEqual(fixture.runner.runs.slice(2).map(t => t.args[2]), [

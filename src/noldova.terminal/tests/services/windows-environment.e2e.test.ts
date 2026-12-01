@@ -20,6 +20,7 @@ import { FileSystemWriter } from "../../src/services/file-system-writer.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 import { FolderAccess } from "../../src/services/folder-access.ts";
 import { LineProcessStarter } from "../../src/services/line-process-starter.ts";
+import { ProcessSignaller } from "../../src/services/process-signaller.ts";
 import { WindowsEnvironment } from "../../src/services/windows-environment.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
 
@@ -43,7 +44,8 @@ describe("WindowsEnvironment on Windows", () => {
     const runner: CommandRunner = new CommandRunner(context);
     const log: FakeModuleLog = new FakeModuleLog();
     const source: WindowsEnvironment = new WindowsEnvironment({ SystemRoot: systemRoot }, new EnvironmentTools(new LineProcessStarter(context), runner,
-      new FileSystemReader(), new FileSystemWriter(), FolderAccess.create(process.platform, runner, process.env), parent), log);
+      new FileSystemReader(), new FileSystemWriter(), FolderAccess.create(process.platform, runner, process.env), parent,
+      new ProcessSignaller(), process.pid), log);
     try {
       const started: number = performance.now();
       const first: Readonly<Record<string, string | undefined>> | null = await source.readAsync();

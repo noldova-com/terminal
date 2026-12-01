@@ -780,6 +780,9 @@ exit 0
   public static formatTerminalHistoryFolder(pid: number): string {
     return `${Resources.terminalHistoryFolderPrefix}${pid}-`;
   }
+  public static formatEnvironmentFolder(pid: number): string {
+    return `${Resources.environmentFolderPrefix}${pid}-`;
+  }
 
   public static formatTerminalHistoryNotPrivate(message: string): string {
     return `A terminal opens without stored lines, whose folder could not be made private: ${message}`;
@@ -1835,7 +1838,8 @@ fi
   public static readonly systemRequirementsWindowsBuild: RegExp = /^\d+\.\d+\.(\d+)$/u;
   public static readonly systemRequirementsGlibcVersion: RegExp = /^(\d+)\.(\d+)/u;
 
-  public static readonly terminalHistoryFolderFolderSuffix: RegExp = /^(\d{1,10})-.{6}$/u;
+  public static readonly leftoverFolderSuffix: RegExp = /^(\d{1,10})-.{6}$/u;
+  public static readonly leftoverFolderSuffixWithoutPid: RegExp = /^[0-9A-Za-z]{6}$/u;
 
   public static readonly terminalHostUuidSeparator: string = "-";
 

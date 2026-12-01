@@ -59,9 +59,10 @@ export class RuntimePart implements IRuntimePart {
     const writer: FileSystemWriter = new FileSystemWriter();
     const runner: CommandRunner = new CommandRunner(context);
     const access: IFolderAccess | null = FolderAccess.create(process.platform, runner, process.env);
+    const signaller: ProcessSignaller = new ProcessSignaller();
     const environment: IEnvironmentSource = ShellEnvironment.create(process.platform, process.env,
-      new EnvironmentTools(new LineProcessStarter(context), runner, reader, writer, access, tmpdir()), context.log, Intl.DateTimeFormat().resolvedOptions().locale,
-      MacEnvironment.hasSystemLocaleAsync);
+      new EnvironmentTools(new LineProcessStarter(context), runner, reader, writer, access, tmpdir(), signaller, process.pid), context.log,
+      Intl.DateTimeFormat().resolvedOptions().locale, MacEnvironment.hasSystemLocaleAsync);
     environment.start();
     try {
       const events: TerminalEvents = new TerminalEvents(
@@ -88,7 +89,7 @@ export class RuntimePart implements IRuntimePart {
         new ContextPtySpawner(context),
         reader,
         new ShellIntegration(writer, tmpdir(), context.log, access, context.settings, process.platform),
-        new TerminalHistoryFolder(writer, reader, new ProcessSignaller(), tmpdir(), process.pid, context.log, access),
+        new TerminalHistoryFolder(writer, reader, signaller, tmpdir(), process.pid, context.log, access),
         new ShellLocator(process.platform, process.arch, process.env, ShellLocator.readUserShell(), reader, runner, context.log),
         process.platform,
         release(),
