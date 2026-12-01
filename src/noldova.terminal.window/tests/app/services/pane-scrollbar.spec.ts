@@ -89,6 +89,17 @@ describe("PaneScrollbar", () => {
     expect([rangeOf(), bar.scrollTop]).toEqual([20 * 20, 15 * 20]);
   });
 
+  it("keeps the terminal's row when its box shrinks after the rows drop, taking the scroll that follows for its own", async () => {
+    await linesAsync(20);
+    terminal.resize(20, 2);
+    const before: number = terminal.buffer.active.viewportY;
+
+    bar.style.blockSize = "50px";
+    bar.dispatchEvent(new Event("scroll"));
+
+    expect([before, terminal.buffer.active.viewportY, rangeOf(), bar.scrollTop]).toEqual([18, 18, 20 * 25, 18 * 25]);
+  });
+
   it("leaves the terminal where it is while it has no height, as in a hidden pane", async () => {
     await linesAsync(20);
     bar.style.display = "none";

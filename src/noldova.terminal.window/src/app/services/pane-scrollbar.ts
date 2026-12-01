@@ -37,7 +37,7 @@ export class PaneScrollbar {
   public sync(): void {
     const buffer: IBuffer = this.terminal.buffer.active;
     const row: number = this.bar.clientHeight / this.terminal.rows;
-    const height: string = Resources.formatPixels(row * buffer.length);
+    const height: string = this.heightOf(row);
     if (this.range.style.height !== height)
       this.range.style.height = height;
     if (row > 0 && Math.round(this.bar.scrollTop / row) !== buffer.viewportY)
@@ -55,8 +55,16 @@ export class PaneScrollbar {
     const row: number = this.bar.clientHeight / this.terminal.rows;
     if (row === 0)
       return;
+    if (this.range.style.height !== this.heightOf(row)) {
+      this.sync();
+      return;
+    }
     const line: number = Math.round(this.bar.scrollTop / row);
     if (line !== this.terminal.buffer.active.viewportY)
       this.terminal.scrollToLine(line);
+  }
+
+  private heightOf(row: number): string {
+    return Resources.formatPixels(row * this.terminal.buffer.active.length);
   }
 }
