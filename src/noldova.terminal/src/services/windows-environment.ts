@@ -22,6 +22,7 @@ import { EnvironmentVariable } from "../models/environment-variable.ts";
 import type { RegistryValue } from "../models/registry-value.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
+import { LeftoverFolders } from "./leftover-folders.ts";
 import { RegistryExport } from "./registry-export.ts";
 
 export class WindowsEnvironment implements IEnvironmentSource {
@@ -119,7 +120,8 @@ export class WindowsEnvironment implements IEnvironmentSource {
   }
 
   private async createFolderAsync(): Promise<string> {
-    const folder: string = await this.tools.writer.createPrivateFolderAsync(path.join(this.tools.temporaryFolder, Resources.environmentFolderPrefix));
+    await this.removeLeftoversAsync();
+    const folder: string = await this.tools.writer.createPrivateFolderAsync(path.join(this.tools.temporaryFolder, Resources.formatEnvironmentFolder(this.tools.pid)));
     try {
       await this.tools.access?.restrictAsync(folder);
     }
@@ -128,6 +130,12 @@ export class WindowsEnvironment implements IEnvironmentSource {
       throw error;
     }
     return folder;
+  }
+
+  private async removeLeftoversAsync(): Promise<void> {
+    const leftovers: LeftoverFolders = new LeftoverFolders(this.tools.reader, this.tools.signaller, this.tools.temporaryFolder, this.tools.pid);
+    for (const folder of await leftovers.findAsync(Resources.environmentFolderPrefix, true))
+      await this.tools.writer.removeFolderAsync(folder).catch((error: unknown) => this.logCleanupFailure(error));
   }
 
   private async readScopeAsync(reg: string, key: string, folder: string, name: string): Promise<ReadonlyMap<string, RegistryValue>> {
