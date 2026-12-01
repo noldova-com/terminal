@@ -10,7 +10,9 @@ Each version's section is written by the pull request that changes the version, 
 - An app can move a launched terminal to a folder: `LaunchedTerminal.changeFolderAsync(folder)`, through the new `terminal.changeFolder` method (`TerminalChangeFolderParams`), answers with the folder the shell reports (`TerminalFolderChanged`) (#140):
   - it works in PowerShell, bash and zsh with their shell integration loaded, and rejects with the new `TerminalFolderNotFollowedException` in other shells, typing nothing;
   - it rejects with the new `TerminalFolderRefusedException` for a missing folder or a failed command, and with `TerminalEndedException` once the terminal has ended;
-  - `LaunchedTerminal.shellKind` says which shell it is, `"Other"` from an older runtime.
+  - `LaunchedTerminal.shellKind` says which shell it is, `"Other"` from an older runtime; its constructor takes the new optional `shellKind` and `moveAsync` parameters, before `tab`;
+  - the launch answer, `TerminalLaunched`, carries the shell in `shellKind`, `null` from an older runtime, through a new optional `shellKind` parameter of its constructor;
+  - `ProtocolReader.readOptionalNullableOneOf` reads an optional field that is `null` or one of the values given.
 - An app can show, focus and hide a launched terminal's tab, and know whether it shows (#142):
   - `LaunchedTerminal.showAsync({ focus, revealDock })` (`ITerminalShowOptions`) brings the tab to the front, and rejects with the new `TerminalWithoutTabException` for a terminal launched without a tab;
   - `hideDock()` hides the tab's dock, and `isShown` follows whether the tab shows;
