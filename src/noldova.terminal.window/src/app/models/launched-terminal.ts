@@ -17,14 +17,14 @@ import { TerminalRunNotTypedException } from "../exceptions/terminal-run-not-typ
 import { TerminalWithoutTabException } from "../exceptions/terminal-without-tab.exception.ts";
 import type { ITerminalShowOptions } from "../interfaces/i-terminal-show-options.ts";
 import type { ITerminalWriteOptions } from "../interfaces/i-terminal-write-options.ts";
+import { LaunchedTab } from "./launched-tab.ts";
 import type { TerminalEnd } from "./terminal-end.ts";
 
 export class LaunchedTerminal {
   private readonly closeTabAsync: () => Promise<void>;
   private readonly writeTextAsync: (text: string, isEnter: boolean) => Promise<void>;
   private readonly moveAsync: (folder: string) => Promise<TerminalFolderChanged>;
-  private readonly showTabAsync: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null;
-  private readonly hideTabDock: () => void;
+  private readonly tab: LaunchedTab;
   private readonly hasEnded: WritableSignal<boolean> = signal<boolean>(false);
   private closing: Promise<void> | null = null;
 
@@ -37,8 +37,7 @@ export class LaunchedTerminal {
   public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync: () => Promise<void> = () => Promise.resolve(),
     commandEnded: Promise<number | null> = ended.then(() => null), writeTextAsync: (text: string, isEnter: boolean) => Promise<void> = () => Promise.resolve(),
     shellKind: TerminalShellKind = TerminalShellKind.Other, moveAsync: ((folder: string) => Promise<TerminalFolderChanged>) | null = null,
-    showTabAsync: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null = null, hideTabDock: () => void = () => undefined,
-    isTabShown: Signal<boolean> = signal<boolean>(false)) {
+    tab: LaunchedTab = LaunchedTab.none) {
     this.sessionId = sessionId;
     this.ended = ended;
     this.commandEnded = commandEnded;
@@ -46,9 +45,8 @@ export class LaunchedTerminal {
     this.writeTextAsync = writeTextAsync;
     this.shellKind = shellKind;
     this.moveAsync = moveAsync ?? (() => Promise.reject(new TerminalFolderNotFollowedException(sessionId, shellKind)));
-    this.showTabAsync = showTabAsync;
-    this.hideTabDock = hideTabDock;
-    this.isShown = computed(() => !this.hasEnded() && isTabShown());
+    this.tab = tab;
+    this.isShown = computed(() => !this.hasEnded() && tab.isShown());
     void ended.then(() => {
       this.hasEnded.set(true);
     });
@@ -64,14 +62,15 @@ export class LaunchedTerminal {
   public async showAsync(options: ITerminalShowOptions = {}): Promise<void> {
     if (this.hasEnded())
       throw new TerminalEndedException(this.sessionId);
-    if (Object.isNull(this.showTabAsync))
+    const showAsync: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null = this.tab.showAsync;
+    if (Object.isNull(showAsync))
       throw new TerminalWithoutTabException(this.sessionId);
-    await this.showTabAsync(options.focus === true, options.revealDock !== false);
+    await showAsync(options.focus === true, options.revealDock !== false);
   }
 
   public hideDock(): void {
     if (!this.hasEnded())
-      this.hideTabDock();
+      this.tab.hideDock();
   }
 
   public async changeFolderAsync(folder: string): Promise<string> {
