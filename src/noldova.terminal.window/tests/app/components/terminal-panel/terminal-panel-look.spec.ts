@@ -393,7 +393,6 @@ describe("TerminalPanelComponent in the kit's look", () => {
         { timeout: DrawnWait.milliseconds });
     await vi.waitFor(() => expect(scroller.getBoundingClientRect().bottom).toBeCloseTo(boxElement.getBoundingClientRect().bottom, 0),
       { timeout: DrawnWait.milliseconds });
-    await syncedAsync(shown, 80);
     const ended: DOMRect = boxElement.getBoundingClientRect();
     const endedBar: DOMRect = scroller.getBoundingClientRect();
     const strip: DOMRect = shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect() ?? new DOMRect();
