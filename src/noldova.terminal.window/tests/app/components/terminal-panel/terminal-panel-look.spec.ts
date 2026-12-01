@@ -399,6 +399,31 @@ describe("TerminalPanelComponent in the kit's look", () => {
     expect([endedAtEnd, endedAtStart]).toEqual([1, 0]);
   });
 
+  it("scrolls through all of its lines when its scrollbar takes the bar's whole width, as Windows' classic scrollbar does", async () => {
+    await KitStylesheetFixture.ensureAsync();
+    await forcedColorsAsync("none", "reduce");
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host = shown;
+    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
+    await shown.attachedAsync();
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
+    const scroller: HTMLElement = scrollbarOf(shown);
+    scroller.style.inlineSize = "0";
+    const lines: string = Array.from({ length: 80 }, (_, i) => `line ${i}`).join("\r\n");
+    shown.runtime.output("mine", 0, lines);
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: lines.length }),
+      { timeout: DrawnWait.milliseconds });
+    await framesAsync();
+    const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
+    const rows: number = sizeOf(shown).rows;
+
+    expect([scroller.clientWidth, range.getBoundingClientRect().width]).toEqual([0, 1]);
+    expect(scroller.scrollHeight).toBe(Math.round(range.getBoundingClientRect().height));
+    expect(scroller.scrollHeight / scroller.clientHeight).toBeCloseTo(80 / rows, 1);
+    expect(scroller.scrollTop).toBeCloseTo(scroller.scrollHeight - scroller.clientHeight, 0);
+  });
+
   it("keeps its scrollbar at the kit's size at the pane's end edge from top to bottom while forced colors are on", async () => {
     await KitStylesheetFixture.ensureAsync();
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
