@@ -9,7 +9,7 @@
 import { signal, type WritableSignal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { EndedBy, TerminalCommandEnded, TerminalExited, TerminalFolderChanged, TerminalLaunchParams, TerminalNames, TerminalReference, TerminalRunOutcome, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, onTestFinished, vi } from "vitest";
 
 import { LaunchArgumentRefusedException } from "../../../src/app/exceptions/launch-argument-refused.exception.ts";
 import { LaunchFolderMissingException } from "../../../src/app/exceptions/launch-folder-missing.exception.ts";
@@ -97,6 +97,7 @@ describe("TerminalLauncher", () => {
     const focused: string[] = [];
     const removeTarget: () => void = TerminalFocus.add({ contains: () => false, isFor: t => t === "launched-1", showAsync: async () => true,
       focusWhenShown: () => void focused.push("launched-1"), hideDock: () => undefined });
+    onTestFinished(removeTarget);
     part.context.opened.length = 0;
 
     await launched.showAsync();
@@ -107,7 +108,6 @@ describe("TerminalLauncher", () => {
       new OpenedTab("terminal.session", "launched-1", "Shell", { icon: Resources.panelIcon, revealDock: false }),
       new OpenedTab("terminal.session", "launched-1", "Shell", { icon: Resources.panelIcon })]);
     expect([focused, app.context.opened]).toEqual([["launched-1"], []]);
-    removeTarget();
   });
 
   it("keeps the focus where it is when it shows a tab whose terminal hasn't drawn yet, unless asked to move it", async () => {
@@ -123,6 +123,7 @@ describe("TerminalLauncher", () => {
   it("leaves a collapsed dock collapsed when it shows a launched terminal's tab with revealDock false, keeping the focus where it is, and expands it otherwise", async () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
     const elsewhere: HTMLButtonElement = document.body.appendChild(document.createElement("button"));
+    onTestFinished(() => elsewhere.remove());
     elsewhere.focus();
     part.context.collapsedDocks.add("terminal.session/launched-1");
 
@@ -132,7 +133,6 @@ describe("TerminalLauncher", () => {
     await launched.showAsync();
 
     expect([isCollapsed, focusAfterQuietShow === elsewhere, part.context.collapsedDocks.has("terminal.session/launched-1")]).toEqual([true, true, false]);
-    elsewhere.remove();
   });
 
   it.each([["inside", true], ["outside", false]])("hides the dock of a launched terminal's tab with the focus %s the terminal, leaving the focus to Noldova Desktop", async (_where, isInside) => {
@@ -141,15 +141,17 @@ describe("TerminalLauncher", () => {
     const elsewhere: HTMLButtonElement = document.body.appendChild(document.createElement("button"));
     const removeTarget: () => void = TerminalFocus.add({ contains: t => terminal.contains(t), isFor: t => t === "launched-1", showAsync: async () => true,
       focusWhenShown: () => terminal.focus(), hideDock: () => undefined });
+    onTestFinished(() => {
+      removeTarget();
+      terminal.remove();
+      elsewhere.remove();
+    });
     const focused: HTMLElement = isInside ? terminal : elsewhere;
     focused.focus();
 
     launched.hideDock();
 
     expect([part.context.hiddenDocks, document.activeElement === focused]).toEqual([["terminal.session/launched-1"], true]);
-    removeTarget();
-    terminal.remove();
-    elsewhere.remove();
   });
 
   it("hides the dock that holds a launched terminal's tab through the terminal part, and nothing once the terminal ended", async () => {
