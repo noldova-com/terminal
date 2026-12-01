@@ -4,6 +4,24 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.11
+
+- An app is told when a command first prints: `ITerminalSessionEvents.onOutputPrinted(reference)` and the runtime's new `terminal.outputPrinted` event come once per command, at its first text other than spaces, line breaks, control characters and escape sequences; a silent command reports none (#140).
+- An app can move a launched terminal to a folder: `LaunchedTerminal.changeFolderAsync(folder)`, through the new `terminal.changeFolder` method (`TerminalChangeFolderParams`), answers with the folder the shell reports (`TerminalFolderChanged`) (#140):
+  - it works in PowerShell, bash and zsh with their shell integration loaded, and rejects with the new `TerminalFolderNotFollowedException` in other shells, typing nothing;
+  - it rejects with the new `TerminalFolderRefusedException` for a missing folder or a failed command, and with `TerminalEndedException` once the terminal has ended;
+  - `LaunchedTerminal.shellKind` says which shell it is, `"Other"` from an older runtime.
+- An app can show, focus and hide a launched terminal's tab, and know whether it shows (#142):
+  - `LaunchedTerminal.showAsync({ focus, revealDock })` (`ITerminalShowOptions`) brings the tab to the front, and rejects with the new `TerminalWithoutTabException` for a terminal launched without a tab;
+  - `hideDock()` hides the tab's dock, and `isShown` follows whether the tab shows;
+  - the new `LaunchedTab` holds those members, and `LaunchedTerminal`'s constructor takes it as its last parameter.
+- The terminal's text starts and ends at the kit's content inset, `--nol-content-padding-inline`, so its first character lines up with its tab's label; an embedded terminal moves in by 0.25rem too (#144).
+- Suggestions go through one adapter per shell; PowerShell, bash and zsh suggest as before (#146).
+- The runtime removes the Windows environment folders that ended runtimes left in the temporary folder, and names its own with its process id (#156).
+- Terminal needs Noldova Desktop 0.0.24 or later and `@noldova/ui.components.angular` 0.0.50 or later:
+  - the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.24 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.24 <0.1.0` (#136);
+  - the window package takes the kit at `>=0.0.50 <0.1.0` (#138).
+
 ## 0.0.10
 
 - An app can write to a terminal it launched: `LaunchedTerminal.writeAsync(text, { enter })` sends the text to the shell as one paste, through the new `terminal.write` method (`TerminalWriteParams`), and Enter after it when asked; it throws `TerminalEndedException` once the terminal has ended (#130).
