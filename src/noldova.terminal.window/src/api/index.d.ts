@@ -1249,8 +1249,8 @@ export declare interface ITerminalShowOptions {
   readonly focus?: boolean;
 
   /**
-   * Whether a collapsed dock that holds the tab expands; `true` when left out. With `false` the tab still comes to the front of its group,
-   * and a collapsed dock stays collapsed, as for a switch between an app's own tabs.
+   * Whether the dock that holds the tab shows, expanding when collapsed and showing when hidden; `true` when left out. With `false` the tab
+   * still comes to the front of its group, and a hidden or collapsed dock stays as it is, as for a switch between an app's own tabs.
    */
   readonly revealDock?: boolean;
 }
@@ -1362,7 +1362,7 @@ export declare class LaunchedTerminal {
   /**
    * Brings the terminal's tab to the front of its group and shows its dock, as Noldova Desktop's `openView` does for one of Terminal's tabs.
    *
-   * @param options Whether the terminal takes the focus, and whether a collapsed dock expands; no focus and an expanded dock when left out.
+   * @param options Whether the terminal takes the focus, and whether its dock shows; no focus and a shown dock when left out.
    * @returns A promise that resolves once the tab is in front. It rejects with {@link TerminalEndedException} once the terminal ended, since
    * closing its tab ends it; with {@link TerminalWithoutTabException} for a terminal launched without a tab; and with
    * {@link LaunchPartInactiveException} while Terminal's window part isn't active.
