@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { TerminalLinePage, TerminalLineRange, type TerminalAttachment, type TerminalSize, type WindowsPty } from "@noldova/terminal.protocol";
+import { TerminalLinePage, TerminalLineRange, type TerminalAttachment, type TerminalSize } from "@noldova/terminal.protocol";
 import type { IBuffer, IModes, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
@@ -18,7 +18,7 @@ import { TerminalLineEncoder } from "./terminal-line-encoder.ts";
 
 export class TerminalPager {
   private readonly terminal: Terminal;
-  private readonly onReset: (size: TerminalSize, windowsPty: WindowsPty | null) => void;
+  private readonly onReset: (size: TerminalSize) => void;
   private readonly log: (message: string) => void;
   private readonly pages: number;
   private readonly window: StoredLinesWindow;
@@ -34,7 +34,7 @@ export class TerminalPager {
 
   public readonly connection: TerminalConnection;
 
-  public constructor(terminal: Terminal, connection: TerminalConnection, onReset: (size: TerminalSize, windowsPty: WindowsPty | null) => void,
+  public constructor(terminal: Terminal, connection: TerminalConnection, onReset: (size: TerminalSize) => void,
     log: (message: string) => void, pages: number) {
     this.terminal = terminal;
     this.connection = connection;
@@ -124,7 +124,7 @@ export class TerminalPager {
     this.isLoaded = false;
     await this.writeAsync("");
     this.window.reset(attachment.stored);
-    this.onReset(attachment.size, attachment.windowsPty);
+    this.onReset(attachment.size);
     this.restoreModes(attachment);
     this.keepRows(0);
     this.terminal.write(attachment.snapshot + attachment.pending);
@@ -247,7 +247,7 @@ export class TerminalPager {
       this.writeModes(modes);
     }
     else {
-      this.onReset(attachment.size, attachment.windowsPty);
+      this.onReset(attachment.size);
       this.restoreModes(attachment);
     }
     this.keepRows(this.pagedRows());

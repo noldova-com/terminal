@@ -269,6 +269,41 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
     assert.deepEqual([process.writes, recorder.unaskedResizes, vi.getTimerCount()], [["e", "c", "ho"], 1, 0]);
   });
 
+  it("reports no missing request for a resize within ConPTY's frame after its last request, which that request covers, and still holds keys to the limit", () => {
+    const recorder: Recorder = new Recorder();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = recorder.create(process, true);
+    process.emitData(PROMPT);
+    terminal.resize(new TerminalSize(90, 30));
+    process.emitData(REQUEST);
+    terminal.answer(ANSWER);
+
+    vi.advanceTimersByTime(Resources.cursorRequestFrameMilliseconds - 1);
+    terminal.resize(new TerminalSize(80, 30));
+    terminal.write("e");
+    vi.advanceTimersByTime(Resources.cursorAnswerMilliseconds - 1);
+    const held: readonly string[] = [...process.writes];
+    vi.advanceTimersByTime(1);
+
+    assert.deepEqual([held, process.writes, recorder.unaskedResizes, vi.getTimerCount()], [[ANSWER], [ANSWER, "e"], 0, 0]);
+  });
+
+  it("reports a missing request for a resize once ConPTY's frame after its last request has passed", () => {
+    const recorder: Recorder = new Recorder();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = recorder.create(process, true);
+    process.emitData(PROMPT);
+    terminal.resize(new TerminalSize(90, 30));
+    process.emitData(REQUEST);
+    terminal.answer(ANSWER);
+
+    vi.advanceTimersByTime(Resources.cursorRequestFrameMilliseconds);
+    terminal.resize(new TerminalSize(80, 30));
+    vi.advanceTimersByTime(Resources.cursorAnswerMilliseconds);
+
+    assert.deepEqual([recorder.unaskedResizes, vi.getTimerCount()], [1, 0]);
+  });
+
   it("expects no cursor request from the fit that starts a deferred shell", async () => {
     const recorder: Recorder = new Recorder();
     const shell: FakePtyProcess = new FakePtyProcess();

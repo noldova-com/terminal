@@ -25,6 +25,8 @@ export class PseudoTerminal {
   private isEnding: boolean = false;
   private openRequests: number = 0;
   private isResizeAsking: boolean = false;
+  private isRequestShared: boolean = false;
+  private requestTime: number = Number.NEGATIVE_INFINITY;
   private hasOutput: boolean = false;
   private outputEnd: string = "";
   private answerLimit: NodeJS.Timeout | undefined = undefined;
@@ -83,6 +85,7 @@ export class PseudoTerminal {
     if (!this.isConPty || !this.hasOutput || this.isResizeAsking)
       return;
     this.isResizeAsking = true;
+    this.isRequestShared = Date.now() - this.requestTime < Resources.cursorRequestFrameMilliseconds;
     this.openRequests++;
     this.limitAnswers();
   }
@@ -113,6 +116,7 @@ export class PseudoTerminal {
     this.outputEnd = text.slice(1 - Resources.cursorRequest.length);
     if (requests === 0)
       return;
+    this.requestTime = Date.now();
     this.limitAnswers();
     this.openRequests += this.isResizeAsking ? requests - 1 : requests;
     this.isResizeAsking = false;
@@ -124,7 +128,7 @@ export class PseudoTerminal {
   }
 
   private releaseUnanswered(): void {
-    if (this.isResizeAsking)
+    if (this.isResizeAsking && !this.isRequestShared)
       this.listener.onResizeUnasked?.();
     this.releaseKeys();
   }

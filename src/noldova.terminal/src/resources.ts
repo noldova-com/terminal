@@ -30,6 +30,7 @@ export class Resources {
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
   public static readonly foregroundPollMilliseconds: number = 50;
   public static readonly cursorAnswerMilliseconds: number = 500;
+  public static readonly cursorRequestFrameMilliseconds: number = 100;
   public static readonly maximumKeptRuns: number = 100;
   public static readonly scrollback: number = 1_000;
   public static readonly terminalHistoryFlags: string = "w+";

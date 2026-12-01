@@ -189,6 +189,29 @@ describe("TerminalPaneComponent", () => {
       { timeout: SpecWait.milliseconds });
   });
 
+  it("keeps the prompt on the cursor's row when a Windows pane grows after output, as ConPTY moves the cursor and repaints nothing", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.windowsPty = new WindowsPty(26_100);
+    host.runtime.snapshot = Array.from({ length: 60 }, (_t, index) => String(index + 1)).join("\r\n") + "\r\n$ ";
+    host.runtime.offset = host.runtime.snapshot.length;
+    host.fixture.detectChanges();
+    PaneHost.fill(host.element);
+    host.element.style.blockSize = "30rem";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("60"), { timeout: SpecWait.milliseconds });
+    const tall: number = rowsOf(host);
+    host.element.style.blockSize = "15rem";
+    await vi.waitFor(() => expect(rowsOf(host)).toBeLessThan(tall), { timeout: SpecWait.milliseconds });
+    host.element.style.blockSize = "30rem";
+    await vi.waitFor(() => expect(rowsOf(host)).toBe(tall), { timeout: SpecWait.milliseconds });
+
+    host.runtime.output("s1", host.runtime.offset, `\u001b[${String(tall)};3Hls`);
+    await host.settleAsync();
+
+    const rows: readonly string[] = Array.from(host.element.querySelectorAll(".xterm-rows > div"), t => t.textContent.trimEnd());
+    expect([rows.at(-2), rows.at(-1), rows.filter(t => t.startsWith("$")).length]).toEqual(["60", "$ ls", 1]);
+  });
+
   it("draws with WebGL and reports itself visible while shown, and gives both up while hidden", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.windowsPty = new WindowsPty(19_045);
