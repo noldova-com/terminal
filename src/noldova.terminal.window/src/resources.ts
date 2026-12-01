@@ -18,6 +18,7 @@ import { StyleParameter } from "./app/models/style-parameter.ts";
 import type { AnsiColor } from "./app/types/ansi-color.ts";
 
 export class Resources {
+  public static readonly followedShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.Bash, TerminalShellKind.Zsh];
   public static readonly moduleId: string = "terminal";
   public static readonly commandPrefix: string = `${Resources.moduleId}.`;
   public static readonly sessionView: string = "terminal.session";
@@ -365,6 +366,14 @@ export class Resources {
 
   public static formatLaunchTitleRefused(maximum: number): string {
     return `title must not be blank and must have at most ${maximum} characters.`;
+  }
+
+  public static formatFolderNotFollowed(sessionId: string, shellKind: string): string {
+    return `Terminal ${sessionId} runs a ${shellKind} shell, which doesn't report its folder, so Terminal can't move it to one.`;
+  }
+
+  public static formatFolderRefused(sessionId: string, folder: string): string {
+    return `Terminal ${sessionId}'s shell did not move to ${folder}: the folder doesn't exist or the shell couldn't enter it.`;
   }
 
   public static formatTerminalEnded(sessionId: string): string {

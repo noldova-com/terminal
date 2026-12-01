@@ -20,7 +20,7 @@ import { ShellClients } from "@noldova/desktop.protocol";
 import { RequestContext, type IMethodHandler, type ProcessRequest } from "@noldova/desktop.runtime";
 import { FakeModuleLog, FakeModuleSettings } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/context.json";
-import { TerminalAttachment, TerminalCommandAdded, TerminalCompletion, TerminalCwd, type TerminalExit, TerminalExited, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalShellKind, TerminalShells } from "@noldova/terminal.protocol";
+import { TerminalAttachment, TerminalCommandAdded, TerminalCompletion, TerminalCwd, type TerminalExit, TerminalExited, TerminalFolderChanged, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalShellKind, TerminalShells } from "@noldova/terminal.protocol";
 import { afterAll, beforeAll, describe, it, vi, type TestContext } from "vitest";
 
 import { RuntimePart } from "../../src/api/index.ts";
@@ -47,6 +47,8 @@ const QUIET_MS: number = 1_000;
 const WORK_FOLDER: string = "work-folder";
 const READY_FILE: string = "noldovaready";
 const C1_FOLDER: string = "c1-\u009c-folder";
+const MOVED_FOLDER: string = process.platform === "win32" ? "it's ‘q’ 日本 Док $x [1]" : "it's \"q\" 日本 Док $x [1] \\ `y`";
+const POWERSHELL_MOVED_FOLDER: string = MOVED_FOLDER.replace(" \\", "");
 const ESCAPED_FOLDER: string = process.platform === "win32" ? "escaped-;-folder" : "escaped-;-\\-\t-folder";
 const SCRIPT_FOLDER: string = "gone \u0219\u0434 '$(echo ran-a)' \"`echo ran-b`\" $(echo ran-c) %s \\a \u0007 ;exit";
 const CMD_FOLDER: string = "gone \u0219\u0434 & echo ran-d | echo ran-e %PATH% !PATH! ^& echo ran-f (x) <y> \"z\" ;exit";
@@ -145,6 +147,10 @@ class RuntimeFixture {
       .map(t => TerminalCommandAdded.fromJson(t))
       .filter(t => t.sessionId === sessionId)
       .map(t => t.command);
+  }
+
+  public printed(sessionId: string): number {
+    return (this.context.events.get("terminal.outputPrinted")?.published ?? []).filter(t => TerminalReference.fromJson(t).sessionId === sessionId).length;
   }
 
   public marks(sessionId: string): readonly ShellMarkView[] {
@@ -490,6 +496,45 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.callAsync("terminal.close", { sessionId });
       });
     });
+
+  for (const shellId of [...posixShells, ...powerShells])
+    it(`[${shellId}] tells once when a ${shellId} command first prints, also after a delay, and nothing for a command that prints nothing`, async context => {
+      context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+      const powerShell: boolean = POWERSHELL_IDS.includes(shellId);
+      const sessionId: string = await fixture.openAsync(shellId, workFolder);
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      const ended = (count: number): boolean => new RegExp(`(?:D[^D]*){${String(count)}}B$`, "u").test(fixture.kinds(sessionId));
+
+      await fixture.typeAsync(sessionId, powerShell ? "$null = 1\r" : "true\r");
+      await fixture.waitForAsync(sessionId, () => ended(1), "The silent command did not end.", 2 * WAIT_MS);
+      assert.equal(fixture.printed(sessionId), 0, `A silent command printed. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
+      await fixture.typeAsync(sessionId, powerShell ? "Start-Sleep -Milliseconds 500; 'late'; 'later'\r" : "sleep 0.5; echo late; echo later\r");
+      await fixture.waitForAsync(sessionId, () => ended(2), "The printing command did not end.", 2 * WAIT_MS);
+
+      assert.equal(fixture.printed(sessionId), 1);
+      await fixture.callAsync("terminal.close", { sessionId });
+    });
+
+  for (const shellId of [...posixShells, ...powerShells])
+    it(`[${shellId}] moves ${shellId} to a folder whose name holds spaces, quotes, other scripts and its own special characters, and answers with it`,
+      async context => {
+        context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+        const name: string = powerShells.includes(shellId) ? POWERSHELL_MOVED_FOLDER : MOVED_FOLDER;
+        await mkdir(join(workFolder, MOVED_FOLDER), { recursive: true });
+        await mkdir(join(workFolder, name), { recursive: true });
+        const sessionId: string = await fixture.openAsync(shellId, workFolder);
+        await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+
+        const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, name) }));
+
+        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}.`);
+        assert.equal(fixture.cwds(sessionId).at(-1), changed.cwd);
+        if (name !== MOVED_FOLDER) {
+          const refused: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, MOVED_FOLDER) }));
+          assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true, notTyped: null });
+        }
+        await fixture.callAsync("terminal.close", { sessionId });
+      });
 
   for (const shellId of [...posixShells, ...powerShells])
     it(`[${shellId}] reports ${shellId}'s working folder whole when its name holds U+009C`, async context => {

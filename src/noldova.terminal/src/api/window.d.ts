@@ -147,7 +147,8 @@ export { RunShellKindsMissingException } from "@noldova/terminal.window";
 export { RunLinesRefusedException } from "@noldova/terminal.window";
 
 /**
- * Thrown when a run picked, opened or was given a terminal but its commands weren't typed, saying why, from `@noldova/terminal.window`.
+ * Thrown when a run picked, opened or was given a terminal but its commands weren't typed, or a folder move found the terminal not free,
+ * saying why, from `@noldova/terminal.window`.
  *
  * @example
  * ```ts
@@ -355,6 +356,31 @@ export type { ITerminalWriteOptions } from "@noldova/terminal.window";
  * ```
  */
 export { TerminalEndedException } from "@noldova/terminal.window";
+
+/**
+ * Thrown when a launched terminal's shell can't be moved to a folder because its kind doesn't report its folder, from
+ * `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalFolderNotFollowedException } from "@noldova/terminal/window";
+ *
+ * console.log(new TerminalFolderNotFollowedException("session-1", "CommandPrompt").shellKind);
+ * ```
+ */
+export { TerminalFolderNotFollowedException } from "@noldova/terminal.window";
+
+/**
+ * Thrown when a launched terminal's shell didn't move to a folder, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalFolderRefusedException } from "@noldova/terminal/window";
+ *
+ * console.log(new TerminalFolderRefusedException("session-1", "/gone").folder);
+ * ```
+ */
+export { TerminalFolderRefusedException } from "@noldova/terminal.window";
 
 /**
  * Tells an app the events of a terminal session it reaches, from `@noldova/terminal.window`.

@@ -92,6 +92,7 @@ export class Resources {
   public static readonly integrationWaitMilliseconds: number = 10_000;
   public static readonly paneFitWaitMilliseconds: number = 10_000;
   public static readonly shellStartMilliseconds: number = 60_000;
+  public static readonly folderChangeWaitMilliseconds: number = 30_000;
   public static readonly maximumExitedSessions: number = 32;
   public static readonly restartReset: string = "\u001b[?1047l\u001b[!p\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1006l\u001b[?2004l\r";
   public static readonly lineFeed: string = "\n";
@@ -179,6 +180,10 @@ export class Resources {
   public static readonly posixEscape: string = "\\";
   public static readonly powerShellEscape: string = "`";
   public static readonly singleQuote: string = "'";
+  public static readonly posixChangeFolder: string = "cd -- ";
+  public static readonly posixQuotedSingleQuote: string = "'\\''";
+  public static readonly powerShellChangeFolder: string = "Set-Location -LiteralPath ";
+  public static readonly powerShellSingleQuotes: RegExp = /['\u2018\u2019\u201a\u201b]/gu;
   public static readonly doubleQuote: string = "\"";
   public static readonly wordBreaks: string = " \t";
   public static readonly commandBreaks: string = "|;&";
@@ -595,6 +600,8 @@ exit 0
   public static readonly storedLinesFailed: string = "The terminal's stored lines could not be written.";
   public static readonly storedLinesDamaged: string = "The terminal's stored lines are damaged.";
   public static readonly carriageReturn: string = "\r";
+  public static readonly printedTextBreaks: RegExp = /(\r|\n)/u;
+  public static readonly lineEndMarks: readonly string[] = ["%", "#"];
   public static readonly decimalRadix: number = 10;
   public static readonly hexadecimalRadix: number = 16;
   public static readonly utf8Encoding: BufferEncoding = "utf8";

@@ -80,6 +80,7 @@ export class RuntimePart implements IRuntimePart {
         context.declareEvent(TerminalNames.commandAddedEvent),
         context.declareEvent(TerminalNames.commandStartedEvent),
         context.declareEvent(TerminalNames.outputStartedEvent),
+        context.declareEvent(TerminalNames.outputPrintedEvent),
         context.declareEvent(TerminalNames.commandEndedEvent),
         context.declareEvent(TerminalNames.promptStartedEvent),
         context.declareEvent(TerminalNames.screenChangedEvent));

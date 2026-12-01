@@ -33,6 +33,10 @@ export class TerminalListener {
         if (t.sessionId === sessionId)
           events.onOutputStarted?.(t);
       }),
+      TerminalListener.on(context, TerminalNames.outputPrintedEvent, TerminalReference.fromJson, t => {
+        if (t.sessionId === sessionId)
+          events.onOutputPrinted?.(t);
+      }),
       TerminalListener.on(context, TerminalNames.commandEndedEvent, TerminalCommandEnded.fromJson, t => {
         if (t.sessionId === sessionId)
           events.onCommandEnded?.(t);

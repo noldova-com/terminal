@@ -20,6 +20,7 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly promptStarts: TerminalReference[] = [];
   public readonly commands: string[] = [];
   public readonly starts: TerminalCommandStart[] = [];
+  public readonly printed: string[] = [];
   public readonly screens: boolean[] = [];
   public readonly detached: TerminalPaneReference[] = [];
   public readonly failures: string[] = [];
@@ -60,6 +61,10 @@ export class SessionRecorder implements ITerminalSessionListener {
 
   public onOutputStarted(start: TerminalCommandStart): void {
     this.starts.push(start);
+  }
+
+  public onOutputPrinted(reference: TerminalReference): void {
+    this.printed.push(reference.sessionId);
   }
 
   public onScreenChanged(screen: TerminalScreen): void {

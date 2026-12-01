@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { JsonException } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalShellKind, type TerminalLaunched, type TerminalSummary } from "@noldova/terminal.protocol";
+import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalShellKind, type TerminalFolderChanged, type TerminalLaunched, type TerminalSummary } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import { LaunchArgumentRefusedException } from "../exceptions/launch-argument-refused.exception.ts";
@@ -104,7 +104,8 @@ export class TerminalLauncher {
     if (request.opensTab)
       await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
-      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter));
+      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), launched.shellKind ?? TerminalShellKind.Other,
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder));
   }
 
   public static async attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal> {
@@ -145,7 +146,8 @@ export class TerminalLauncher {
         finish(end);
     });
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, hasTab), ended.then(() => null),
-      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter));
+      (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), terminal.shellKind,
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder));
   }
 
   private static onExited(context: IWindowPartContext, handle: (sessionId: string, end: TerminalEnd) => void): () => void {
@@ -167,6 +169,17 @@ export class TerminalLauncher {
   private static async writeAsync(client: TerminalRuntimeClient, sessionId: string, text: string, isEnter: boolean): Promise<void> {
     try {
       await client.writeAsync(sessionId, text, isEnter);
+    }
+    catch (error) {
+      if (TerminalRuntimeClient.isNotFound(error))
+        throw new TerminalEndedException(sessionId);
+      throw error;
+    }
+  }
+
+  private static async changeFolderAsync(client: TerminalRuntimeClient, sessionId: string, folder: string): Promise<TerminalFolderChanged> {
+    try {
+      return await client.changeFolderAsync(sessionId, folder);
     }
     catch (error) {
       if (TerminalRuntimeClient.isNotFound(error))

@@ -324,6 +324,14 @@ export class ProtocolReaderTests {
   }
 
   @TestMethod
+  public readOptionalNullableOneOfReadsAnAbsentOrNullFieldAsNullAndAPresentOneAsReadOneOfDoes(): void {
+    Expect.same([null, null, "y"], [ProtocolReader.fromValue({}).readOptionalNullableOneOf("a", ["x", "y"]),
+      ProtocolReader.fromValue({ a: null }).readOptionalNullableOneOf("a", ["x"]), ProtocolReader.fromValue({ a: "y" }).readOptionalNullableOneOf("a", ["x", "y"])]);
+    assertJsonError(() => ProtocolReader.fromValue({ a: "z" }).readOptionalNullableOneOf("a", ["x", "y"]), "$.a", "Expected one of x, y.");
+    Expect.throwsMatching(() => ProtocolReader.fromValue({ a: 5 }).readOptionalNullableOneOf("a", ["x"]), { name: "JsonException", path: "$.a" });
+  }
+
+  @TestMethod
   public readOptionalOneOfArrayReadsAnAbsentFieldAsAnEmptyArrayAndAPresentOneAsReadOneOfArrayDoes(): void {
     Expect.same([], ProtocolReader.fromValue({}).readOptionalOneOfArray("a", ["x"]));
     Expect.same(["x"], ProtocolReader.fromValue({ a: ["x"] }).readOptionalOneOfArray("a", ["x", "y"]));

@@ -28,6 +28,10 @@ class HeardEvents {
     this.heard.push(`output ${start.offset} ${start.command}`);
   }
 
+  public onOutputPrinted(reference: TerminalReference): void {
+    this.heard.push(`printed ${reference.sessionId}`);
+  }
+
   public onCommandEnded(ended: TerminalCommandEnded): void {
     this.heard.push(`ended ${ended.exitCode}`);
   }
@@ -71,6 +75,7 @@ describe("TerminalListener", () => {
     runtime.context.emit(TerminalNames.commandStartedEvent, new TerminalCommandStarted("s2", "ls").toJson());
     runtime.context.emit(TerminalNames.outputStartedEvent, new TerminalCommandStart("s1", 12, 1_767_225_600_000, "vim notes").toJson());
     runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen("s1", true).toJson());
+    runtime.context.emit(TerminalNames.outputPrintedEvent, new TerminalReference("s1").toJson());
     runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen("s1", false).toJson());
     runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 0).toJson());
     runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s2", 1).toJson());
@@ -78,7 +83,27 @@ describe("TerminalListener", () => {
     runtime.exitSession("s1", 3, EndedBy.Exit);
     stop();
 
-    expect(events.heard).toEqual(["prompt s1", "started vim notes", "output 12 vim notes", "screen true", "screen false", "ended 0", "cwd /work/src", "exited 3"]);
+    expect(events.heard).toEqual(["prompt s1", "started vim notes", "output 12 vim notes", "screen true", "printed s1", "screen false", "ended 0", "cwd /work/src", "exited 3"]);
+  });
+
+  it("tells a listener when a command first prints, whether at once, after a delay or in the alternate screen, and nothing for a silent command", () => {
+    const events: HeardEvents = new HeardEvents();
+    const stop: () => void = TerminalListener.listen("s1", events);
+    const run = (command: string, steps: readonly (() => void)[]): void => {
+      runtime.context.emit(TerminalNames.outputStartedEvent, new TerminalCommandStart("s1", 0, 1_767_225_600_000, command).toJson());
+      for (const step of steps)
+        step();
+      runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 0).toJson());
+    };
+    const printed = (): void => runtime.context.emit(TerminalNames.outputPrintedEvent, new TerminalReference("s1").toJson());
+
+    run("true", []);
+    run("sleep 1; echo done", [() => events.heard.push("a second later"), printed]);
+    run("top", [() => runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen("s1", true).toJson()), printed]);
+    stop();
+
+    expect(events.heard).toEqual(["output 0 true", "ended 0", "output 0 sleep 1; echo done", "a second later", "printed s1", "ended 0",
+      "output 0 top", "screen true", "printed s1", "ended 0"]);
   });
 
   it("tells a listener none of another terminal's events, and skips each event a listener doesn't have", () => {
@@ -88,6 +113,7 @@ describe("TerminalListener", () => {
     const sessionId: string = "s2";
     runtime.context.emit(TerminalNames.commandStartedEvent, new TerminalCommandStarted(sessionId, "ls").toJson());
     runtime.context.emit(TerminalNames.outputStartedEvent, new TerminalCommandStart(sessionId, 4, 1_767_225_600_000, "ls").toJson());
+    runtime.context.emit(TerminalNames.outputPrintedEvent, new TerminalReference(sessionId).toJson());
     runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded(sessionId, 0).toJson());
     runtime.context.emit(TerminalNames.promptStartedEvent, new TerminalReference(sessionId).toJson());
     runtime.context.emit(TerminalNames.screenChangedEvent, new TerminalScreen(sessionId, true).toJson());
@@ -111,9 +137,9 @@ describe("TerminalListener", () => {
     runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 2).toJson());
 
     expect(ends).toEqual([null]);
-    expect([TerminalNames.commandStartedEvent, TerminalNames.outputStartedEvent, TerminalNames.commandEndedEvent, TerminalNames.promptStartedEvent,
-      TerminalNames.cwdChangedEvent, TerminalNames.screenChangedEvent, TerminalNames.exitedEvent].map(t => runtime.context.listenerCount(t)))
-      .toEqual([0, 0, before, 0, 0, 0, 0]);
+    expect([TerminalNames.commandStartedEvent, TerminalNames.outputStartedEvent, TerminalNames.outputPrintedEvent, TerminalNames.commandEndedEvent,
+      TerminalNames.promptStartedEvent, TerminalNames.cwdChangedEvent, TerminalNames.screenChangedEvent, TerminalNames.exitedEvent]
+      .map(t => runtime.context.listenerCount(t))).toEqual([0, 0, 0, before, 0, 0, 0, 0]);
   });
 
   it("logs an event it can't read, naming it, and goes on with the next", () => {

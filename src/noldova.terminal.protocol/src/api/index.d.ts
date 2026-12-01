@@ -1105,6 +1105,51 @@ export declare class Resources {
   public static formatNotOneLaunchAnswer(path: string): string;
 
   /**
+   * Formats the refusal of a launch answer that gives a shell kind without a session.
+   *
+   * @param path The answer's path.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatShellKindWithoutSession(Resources.rootPath));
+   * ```
+   */
+  public static formatShellKindWithoutSession(path: string): string;
+
+  /**
+   * Formats the refusal of a folder-change answer that gives a folder for a shell that reports none.
+   *
+   * @param path The answer's path.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatFolderWithoutFollowing(Resources.rootPath));
+   * ```
+   */
+  public static formatFolderWithoutFollowing(path: string): string;
+
+  /**
+   * Formats the refusal of a folder-change answer that says the runtime typed nothing but also gives a folder, or a shell that reports none.
+   *
+   * @param path The answer's path.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatNotTypedWithFolder(Resources.rootPath));
+   * ```
+   */
+  public static formatNotTypedWithFolder(path: string): string;
+
+  /**
    * Formats the refusal of a run answer that gives no session with an outcome other than `NoShell`, or a session with `NoShell`.
    *
    * @param path The answer's path.
@@ -1247,6 +1292,11 @@ export declare class Resources {
   public static readonly outputStartedEvent: string;
 
   /**
+   * The name of the `terminal.outputPrinted` event.
+   */
+  public static readonly outputPrintedEvent: string;
+
+  /**
    * The name of the `terminal.commandEnded` event.
    */
   public static readonly commandEndedEvent: string;
@@ -1367,6 +1417,11 @@ export declare class Resources {
   public static readonly writeMethod: string;
 
   /**
+   * The name of the `terminal.changeFolder` method.
+   */
+  public static readonly changeFolderMethod: string;
+
+  /**
    * The name of a message's `folder` field.
    */
   public static readonly folderField: string;
@@ -1480,6 +1535,22 @@ export declare class Resources {
    * The name of a message's `missingFolder` field.
    */
   public static readonly missingFolderField: string;
+
+  /**
+   * The name of a message's `followsFolders` field.
+   */
+  public static readonly followsFoldersField: string;
+
+  /**
+   * The name of a message's `notTyped` field.
+   */
+  public static readonly notTypedField: string;
+
+  /**
+   * The outcomes a {@link TerminalFolderChanged} gives when the runtime typed nothing because the terminal wasn't free: `Busy` for a command
+   * that runs or a prompt still drawing, `Input` for a prompt line that holds typed text.
+   */
+  public static readonly folderNotTypedOutcomes: readonly TerminalRunOutcome[];
 
   /**
    * The name of a message's `name` field.
@@ -2550,6 +2621,24 @@ export declare class ProtocolReader {
    * ```
    */
   public readOneOf<T extends string>(name: string, values: readonly T[]): T;
+
+  /**
+   * Reads a field that may be absent or `null`, either of which reads as `null`, and otherwise holds one of the given strings.
+   *
+   * @typeParam T The strings allowed, as a union of literal types.
+   * @param name The field's name.
+   * @param values The strings allowed, compared exactly.
+   * @returns The matching item of the values, or `null` when the field is absent or holds `null`.
+   * @throws {@link JsonException} Synchronously, when the field holds something other than `null` or one of the values.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, TerminalShellKind } from "@noldova/terminal.protocol";
+   *
+   * console.log(ProtocolReader.fromValue({ shellKind: "Bash" }).readOptionalNullableOneOf("shellKind", Object.values(TerminalShellKind)));
+   * ```
+   */
+  public readOptionalNullableOneOf<T extends string>(name: string, values: readonly T[]): T | null;
 
   /**
    * Reads a required array field whose every item is one of the given strings.
@@ -3893,6 +3982,14 @@ export declare interface ITerminalSessionEvents {
   onOutputStarted?(start: TerminalCommandStart): void;
 
   /**
+   * An entered command printed its first output: text other than spaces, line breaks, control characters and escape sequences, in the
+   * normal or the alternate screen. It comes at most once per command, and never for a command that prints nothing.
+   *
+   * @param reference The session.
+   */
+  onOutputPrinted?(reference: TerminalReference): void;
+
+  /**
    * A command ended, with its exit code, or `null` when the shell gave none.
    *
    * @param ended The session and the exit code.
@@ -4580,11 +4677,18 @@ export declare class TerminalLaunched {
   public readonly missingFolder: string | null;
 
   /**
+   * The kind of shell the launched terminal runs, or `null` when nothing opened or the runtime didn't say.
+   */
+  public readonly shellKind: TerminalShellKind | null;
+
+  /**
    * Creates the answer.
    *
    * @param sessionId The session's ID: `null`, or not blank and at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
    * @param missingFolder The missing folder: `null`, or an absolute path of at most {@link Resources.maximumPathLength} UTF-16 code units.
-   * @throws {@link ArgumentException} Synchronously, when either breaks its rule, or both or neither are given.
+   * @param shellKind The kind of shell the terminal runs: `null`, the default, or one of {@link TerminalShellKind}, only with a session.
+   * @throws {@link ArgumentException} Synchronously, when either breaks its rule, or both or neither are given, or a shell kind comes
+   * without a session.
    *
    * @example
    * ```ts
@@ -4593,13 +4697,13 @@ export declare class TerminalLaunched {
    * console.log(new TerminalLaunched("session-1", null).sessionId);
    * ```
    */
-  public constructor(sessionId: string | null, missingFolder: string | null);
+  public constructor(sessionId: string | null, missingFolder: string | null, shellKind?: TerminalShellKind | null);
 
   /**
    * Reads the answer from its wire form.
    *
-   * @param value The wire form, untrusted: an object with the fields `sessionId` and `missingFolder`, each required and either `null`; no
-   * others.
+   * @param value The wire form, untrusted: an object with the fields `sessionId` and `missingFolder`, each required and either `null`, and
+   * `shellKind`, which may be absent or `null`; no others.
    * @returns The answer.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or too
    * long; the exception's path names the field.
@@ -5256,6 +5360,13 @@ export declare class TerminalNames {
   public static readonly writeMethod: string;
 
   /**
+   * `"terminal.changeFolder"`, which takes a {@link TerminalChangeFolderParams}, types the shell's own command for moving to the folder,
+   * quoted for that shell, and answers with a {@link TerminalFolderChanged} once the shell's next prompt reports its folder. A terminal the
+   * asking connection doesn't reach, or one that ends first, is refused as missing.
+   */
+  public static readonly changeFolderMethod: string;
+
+  /**
    * `"terminal.closed"`, which carries the {@link TerminalReference} of a terminal with an owner that closed, by
    * {@link TerminalNames.closeOwnerMethod}, a tab's close or an agent's, so every window closes its tab.
    */
@@ -5308,6 +5419,13 @@ export declare class TerminalNames {
    * command starts and its output begins; only a shell with the integration reports it.
    */
   public static readonly outputStartedEvent: string;
+
+  /**
+   * `"terminal.outputPrinted"`, which carries a {@link TerminalReference} to every window that reaches a terminal, once per entered
+   * command, when the command first prints text other than spaces, line breaks, control characters and escape sequences; a command that
+   * prints nothing sends none, and only a shell with the integration reports it.
+   */
+  public static readonly outputPrintedEvent: string;
 
   /**
    * `"terminal.commandEnded"`, which carries a {@link TerminalCommandEnded} to every window that reaches a terminal, for each command
@@ -7410,6 +7528,167 @@ export declare class TerminalVisibilityParams {
    * import { TerminalVisibilityParams } from "@noldova/terminal.protocol";
    *
    * console.log(new TerminalVisibilityParams("session-1", "pane-1", true).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The window part's request that the runtime move a terminal's shell to a folder: the runtime types the shell's own command for it, quoted
+ * for that shell, and answers with a {@link TerminalFolderChanged} once the shell reports its folder at its next prompt.
+ *
+ * @example
+ * ```ts
+ * import { TerminalChangeFolderParams, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.changeFolderMethod, new TerminalChangeFolderParams("session-1", "/work/my app").toJson());
+ * ```
+ */
+export declare class TerminalChangeFolderParams {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The folder to move the shell to, as an absolute path.
+   */
+  public readonly folder: string;
+
+  /**
+   * Creates the request.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param folder The folder: an absolute path of at most {@link Resources.maximumPathLength} UTF-16 code units, with no character
+   * {@link Resources.controlCharacters} matches, since the shell takes the command as one typed line.
+   * @throws {@link ArgumentException} Synchronously, when the session ID or the folder breaks its rule.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalChangeFolderParams } from "@noldova/terminal.protocol";
+   *
+   * try {
+   *   new TerminalChangeFolderParams("session-1", "work");
+   * }
+   * catch (error) {
+   *   console.log(error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, folder: string);
+
+  /**
+   * Reads the request from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId` and `folder`.
+   * @returns The request.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangeFolderParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalChangeFolderParams.fromJson({ sessionId: "session-1", folder: "C:\\Work" }).folder);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalChangeFolderParams;
+
+  /**
+   * Gives the request's wire form.
+   *
+   * @returns A new plain object that {@link TerminalChangeFolderParams.fromJson} reads back to an equal request.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangeFolderParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalChangeFolderParams("session-1", "/tmp").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's answer to a {@link TerminalChangeFolderParams}: the folder the shell reported after it took the command, `null` when the
+ * folder doesn't exist, the shell's command failed or its next prompt didn't come in time, that the shell reports no folders at all, or
+ * that the terminal wasn't free; the runtime typed nothing in the last two cases. When the prompt didn't come in time the line is typed,
+ * so the shell may still enter the folder later and report it at that prompt. The answer carries the outcome, since a request's failure
+ * reaches the window without its reason.
+ *
+ * @example
+ * ```ts
+ * import { TerminalFolderChanged } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalFolderChanged("/work", true).toJson(), new TerminalFolderChanged(null, false).toJson());
+ * ```
+ */
+export declare class TerminalFolderChanged {
+  /**
+   * The folder the shell reported after the command, or `null` when it didn't move.
+   */
+  public readonly cwd: string | null;
+
+  /**
+   * Whether the shell reports its folder, so the runtime could move it; `false` for a shell without the integration.
+   */
+  public readonly followsFolders: boolean;
+
+  /**
+   * Why the runtime typed nothing into a shell that reports its folder, one of {@link Resources.folderNotTypedOutcomes}: `Busy` when a
+   * command ran or the prompt was still drawing, `Input` when the prompt line held typed text; `null` when it typed the command or the
+   * shell reports no folders.
+   */
+  public readonly notTyped: TerminalRunOutcome | null;
+
+  /**
+   * Creates the answer.
+   *
+   * @param cwd The reported folder: `null`, or not blank and at most {@link Resources.maximumPathLength} UTF-16 code units.
+   * @param followsFolders Whether the shell reports its folder.
+   * @param notTyped Why the runtime typed nothing, one of {@link Resources.folderNotTypedOutcomes}, which needs `cwd` `null` and
+   * `followsFolders` `true`; `null`, the default, when it typed the command or the shell reports no folders.
+   * @throws {@link ArgumentException} Synchronously, when the folder breaks its rule, is given for a shell that reports none, or `notTyped`
+   * is another outcome or comes with a folder or a shell that reports none.
+   *
+   * @example
+   * ```ts
+   * import { TerminalFolderChanged } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalFolderChanged(null, true).cwd);
+   * ```
+   */
+  public constructor(cwd: string | null, followsFolders: boolean, notTyped?: TerminalRunOutcome | null);
+
+  /**
+   * Reads the answer from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with the fields `cwd`, which may be `null`, and `followsFolders`, and optionally
+   * `notTyped`, which may be `null`, and no others.
+   * @returns The answer.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalFolderChanged } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalFolderChanged.fromJson({ cwd: "/work", followsFolders: true }).cwd);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalFolderChanged;
+
+  /**
+   * Gives the answer's wire form.
+   *
+   * @returns A new plain object that {@link TerminalFolderChanged.fromJson} reads back to an equal answer.
+   *
+   * @example
+   * ```ts
+   * import { TerminalFolderChanged } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalFolderChanged("/work", true).toJson());
    * ```
    */
   public toJson(): JsonObject;

@@ -54,12 +54,12 @@ describe("RuntimePart", () => {
       "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.sessions", "terminal.attach",
       "terminal.input", "terminal.resize", "terminal.ack", "terminal.visibility", "terminal.detach", "terminal.lines",
       "terminal.restore", "terminal.closeOwner", "terminal.launch", "terminal.run", "terminal.runOutput", "terminal.windowStarted",
-      "terminal.showOwner", "terminal.rename", "terminal.complete", "terminal.findCommands", "terminal.write"
+      "terminal.showOwner", "terminal.rename", "terminal.complete", "terminal.findCommands", "terminal.write", "terminal.changeFolder"
     ]);
     assert.deepEqual([...context.events.keys()], [
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached", "terminal.closed",
       "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded", "terminal.renamed",
-      "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.commandEnded",
+      "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted", "terminal.commandEnded",
       "terminal.promptStarted", "terminal.screenChanged"
     ]);
     await part.deactivateAsync();
