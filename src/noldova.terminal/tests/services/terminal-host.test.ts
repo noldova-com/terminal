@@ -5526,12 +5526,13 @@ describe("TerminalHost", () => {
       ]);
     });
 
-    it("logs a resize ConPTY sent no cursor request after, naming the terminal", async () => {
-      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", environment);
+    it("logs a resize of Git Bash that ConPTY sent no cursor request after, naming the terminal", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { ...environment, ProgramFiles: "C:\\Program Files" });
       fixture.fileSystem.folders.add("C:\\work");
-      const sessionId: string = await fixture.openAsync(open);
+      fixture.fileSystem.files.set("C:\\Program Files\\Git\\bin\\bash.exe", "");
+      const sessionId: string = await fixture.openAsync({ ...open, shellId: "git-bash" });
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-      fixture.process.emitData("C:\\work>");
+      fixture.process.emitData("$ ");
 
       await fixture.host.handleAsync("terminal.resize", { sessionId, size: { cols: 100, rows: 30 } }, APP);
       await vi.advanceTimersByTimeAsync(500);
