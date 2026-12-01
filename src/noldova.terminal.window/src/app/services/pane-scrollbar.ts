@@ -15,6 +15,7 @@ export class PaneScrollbar {
   private readonly bar: HTMLElement;
   private readonly range: HTMLElement;
   private readonly subscriptions: readonly IDisposable[];
+  private height: number = Number.NaN;
   private readonly scrolled = (): void => this.follow();
   private readonly focused = (): void => this.terminal.focus();
 
@@ -37,9 +38,11 @@ export class PaneScrollbar {
   public sync(): void {
     const buffer: IBuffer = this.terminal.buffer.active;
     const row: number = this.bar.clientHeight / this.terminal.rows;
-    const height: string = this.heightOf(row);
-    if (this.range.style.height !== height)
-      this.range.style.height = height;
+    const height: number = row * buffer.length;
+    if (this.height !== height) {
+      this.height = height;
+      this.range.style.height = Resources.formatPixels(height);
+    }
     if (row > 0 && Math.round(this.bar.scrollTop / row) !== buffer.viewportY)
       this.bar.scrollTop = buffer.viewportY * row;
   }
@@ -55,16 +58,12 @@ export class PaneScrollbar {
     const row: number = this.bar.clientHeight / this.terminal.rows;
     if (row === 0)
       return;
-    if (this.range.style.height !== this.heightOf(row)) {
+    if (this.height !== row * this.terminal.buffer.active.length) {
       this.sync();
       return;
     }
     const line: number = Math.round(this.bar.scrollTop / row);
     if (line !== this.terminal.buffer.active.viewportY)
       this.terminal.scrollToLine(line);
-  }
-
-  private heightOf(row: number): string {
-    return Resources.formatPixels(row * this.terminal.buffer.active.length);
   }
 }
