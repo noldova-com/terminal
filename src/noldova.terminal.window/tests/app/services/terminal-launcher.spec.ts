@@ -7,7 +7,7 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
-import { EndedBy, TerminalCommandEnded, TerminalExited, TerminalLaunchParams, TerminalNames, TerminalReference, TerminalShellKind } from "@noldova/terminal.protocol";
+import { EndedBy, TerminalCommandEnded, TerminalExited, TerminalFolderChanged, TerminalLaunchParams, TerminalNames, TerminalReference, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { LaunchArgumentRefusedException } from "../../../src/app/exceptions/launch-argument-refused.exception.ts";
@@ -17,6 +17,8 @@ import { LaunchRowsRefusedException } from "../../../src/app/exceptions/launch-r
 import { LaunchRowsWithoutTabException } from "../../../src/app/exceptions/launch-rows-without-tab.exception.ts";
 import { LaunchTitleRefusedException } from "../../../src/app/exceptions/launch-title-refused.exception.ts";
 import { TerminalEndedException } from "../../../src/app/exceptions/terminal-ended.exception.ts";
+import { TerminalFolderNotFollowedException } from "../../../src/app/exceptions/terminal-folder-not-followed.exception.ts";
+import { TerminalFolderRefusedException } from "../../../src/app/exceptions/terminal-folder-refused.exception.ts";
 import { TerminalLaunchRefusedException } from "../../../src/app/exceptions/terminal-launch-refused.exception.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
@@ -145,6 +147,66 @@ describe("TerminalLauncher", () => {
 
     await expect(launched.writeAsync("ls")).rejects.toBeInstanceOf(TerminalEndedException);
     expect(app.context.sent(TerminalNames.writeMethod).length).toBe(sent);
+  });
+
+  it("tells its shell's kind, and moves its shell to a folder through the runtime, names with spaces, quotes and other scripts as given, resolving with the folder the shell reports", async () => {
+    const folders: readonly string[] = ["/work/my app", "/work/it's \"here \"", "/tmp/日本 語/Документы"];
+    const bash: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    app.addSession("zsh-1", "zsh", "/work", null, false, false, null, false);
+    const zsh: LaunchedTerminal = await TerminalLauncher.attachAsync(app.context, "zsh-1");
+
+    const reported: readonly string[] = [...await Promise.all(folders.map(t => bash.changeFolderAsync(t))), await zsh.changeFolderAsync("/tmp/a'b")];
+
+    expect([bash.shellKind, zsh.shellKind, reported]).toEqual(["Bash", "Zsh", [...folders, "/tmp/a'b"]]);
+    expect(app.context.sent(TerminalNames.changeFolderMethod)).toEqual([...folders.map(folder => ({ sessionId: "launched-1", folder })),
+      { sessionId: "zsh-1", folder: "/tmp/a'b" }]);
+  });
+
+  it("moves a PowerShell's shell to a folder, and refuses up front for a shell whose folder Terminal can't follow, sending nothing", async () => {
+    app.shells.push(new TerminalShell("powershell", "Windows PowerShell", TerminalShellKind.PowerShell, false),
+      new TerminalShell("cmd", "Command Prompt", TerminalShellKind.CommandPrompt, false), new TerminalShell("fish", "fish", TerminalShellKind.Fish, false),
+      new TerminalShell("ubuntu", "Ubuntu", TerminalShellKind.Wsl, false));
+    const shells: readonly (readonly [string, string])[] = [["ps-1", "powershell"], ["cmd-1", "cmd"], ["fish-1", "fish"], ["wsl-1", "ubuntu"], ["other-1", "nu"]];
+    for (const [sessionId, shellId] of shells)
+      app.addSession(sessionId, shellId, "C:\\work", null, false, false, null, false);
+    const [powerShell, ...unfollowed] = await Promise.all(["ps-1", "cmd-1", "fish-1", "wsl-1", "other-1"].map(t => TerminalLauncher.attachAsync(app.context, t)));
+
+    expect(await powerShell?.changeFolderAsync("C:\\it's ‘here’")).toBe("C:\\it's ‘here’");
+    for (const terminal of unfollowed)
+      await expect(terminal.changeFolderAsync("C:\\work")).rejects.toThrow(new TerminalFolderNotFollowedException(terminal.sessionId, terminal.shellKind));
+    expect(unfollowed.map(t => t.shellKind)).toEqual(["CommandPrompt", "Fish", "Wsl", "Other"]);
+    expect(app.context.sent(TerminalNames.changeFolderMethod)).toEqual([{ sessionId: "ps-1", folder: "C:\\it's ‘here’" }]);
+  });
+
+  it("refuses a folder the shell didn't move to, a shell the runtime says reports no folder, an ended terminal, and a relative folder, and passes on any other failure", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    app.missingFolders.add("/gone");
+    await expect(launched.changeFolderAsync("/gone")).rejects.toThrow(new TerminalFolderRefusedException("launched-1", "/gone"));
+    await expect(launched.changeFolderAsync("work")).rejects.toMatchObject({ name: "ArgumentException", parameterName: "folder" });
+    app.context.handlers.set(TerminalNames.changeFolderMethod, async () => new TerminalFolderChanged(null, false).toJson());
+    await expect(launched.changeFolderAsync("/work")).rejects.toThrow(new TerminalFolderNotFollowedException("launched-1", "Bash"));
+    app.context.handlers.set(TerminalNames.changeFolderMethod, () => Promise.reject(FakeRuntime.gone("Terminal launched-1 was not found.")));
+    await expect(launched.changeFolderAsync("/work")).rejects.toThrow(new TerminalEndedException("launched-1"));
+    const failure: Error = FakeRuntime.refusal("The runtime failed.");
+    app.context.handlers.set(TerminalNames.changeFolderMethod, () => Promise.reject(failure));
+    await expect(launched.changeFolderAsync("/work")).rejects.toBe(failure);
+    app.exitSession("launched-1", 0, EndedBy.Exit);
+    await launched.ended;
+    const sent: number = app.context.sent(TerminalNames.changeFolderMethod).length;
+
+    await expect(launched.changeFolderAsync("/work")).rejects.toBeInstanceOf(TerminalEndedException);
+    expect(app.context.sent(TerminalNames.changeFolderMethod).length).toBe(sent);
+  });
+
+  it("takes a launch a runtime answers without a shell kind as another kind's, whose folder it can't follow, and a terminal made without the runtime as following none", async () => {
+    app.context.handlers.set(TerminalNames.launchMethod, async () => ({ sessionId: "old-1", missingFolder: null }));
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    const made: LaunchedTerminal = new LaunchedTerminal("made-1", new Promise<TerminalEnd>(() => undefined), undefined, undefined, undefined, TerminalShellKind.Bash);
+
+    expect([launched.shellKind, new LaunchedTerminal("plain-1", new Promise<TerminalEnd>(() => undefined)).shellKind]).toEqual(["Other", "Other"]);
+    await expect(launched.changeFolderAsync("/work")).rejects.toBeInstanceOf(TerminalFolderNotFollowedException);
+    await expect(made.changeFolderAsync("/work")).rejects.toThrow(new TerminalFolderNotFollowedException("made-1", "Bash"));
+    expect(app.context.sent(TerminalNames.changeFolderMethod)).toEqual([]);
   });
 
   it("launches in the app's start folder, with no variables or notice, titled with its shell, when the launch gives none", async () => {

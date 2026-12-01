@@ -120,6 +120,7 @@ export class Resources {
   public static readonly environmentField: string = "environment";
   public static readonly noticeField: string = "notice";
   public static readonly missingFolderField: string = "missingFolder";
+  public static readonly followsFoldersField: string = "followsFolders";
   public static readonly endField: string = "end";
   public static readonly droppedField: string = "dropped";
   public static readonly runsField: string = "runs";
@@ -148,6 +149,7 @@ export class Resources {
   public static readonly completeMethod: string = "terminal.complete";
   public static readonly findCommandsMethod: string = "terminal.findCommands";
   public static readonly writeMethod: string = "terminal.write";
+  public static readonly changeFolderMethod: string = "terminal.changeFolder";
   public static readonly outputEvent: string = "terminal.output";
   public static readonly exitedEvent: string = "terminal.exited";
   public static readonly restartedEvent: string = "terminal.restarted";
@@ -279,6 +281,14 @@ export class Resources {
 
   public static formatNotOneLaunchAnswer(path: string): string {
     return `${path} must give either sessionId or missingFolder, not both or neither.`;
+  }
+
+  public static formatFolderWithoutFollowing(path: string): string {
+    return `${path} must give no cwd when followsFolders is false.`;
+  }
+
+  public static formatShellKindWithoutSession(path: string): string {
+    return `${path} must give no shellKind when it gives no sessionId.`;
   }
 
   public static formatNotOneRunAnswer(path: string): string {

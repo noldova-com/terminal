@@ -97,6 +97,10 @@ export class ProtocolReader {
     return this.reader.readOneOf(name, values);
   }
 
+  public readOptionalNullableOneOf<T extends string>(name: string, values: readonly T[]): T | null {
+    return Object.isNull(this.readOptionalNullableString(name, Number.MAX_SAFE_INTEGER)) ? null : this.readOneOf(name, values);
+  }
+
   public readOneOfArray<T extends string>(name: string, values: readonly T[]): readonly T[] {
     return this.reader.readStringArray(name).map((item, index) => {
       const match: T | undefined = values.find(t => t === item);

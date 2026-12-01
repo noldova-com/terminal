@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import type { EventChannel, ForegroundProcess, IModuleLog } from "@noldova/desktop.runtime";
-import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
 import { SystemRequirement } from "../enums/system-requirement.ts";
@@ -47,6 +47,7 @@ import { CommandHistory } from "./command-history.ts";
 import type { CompletionSource } from "./completion-source.ts";
 import { DeferredPtyProcess } from "./deferred-pty-process.ts";
 import { FailureText } from "./failure-text.ts";
+import { FolderChangeLine } from "./folder-change-line.ts";
 import type { LatestEnvironment } from "./latest-environment.ts";
 import type { OutputLog } from "./output-log.ts";
 import type { SavedTerminals } from "./saved-terminals.ts";
@@ -145,6 +146,8 @@ export class TerminalHost {
       case TerminalNames.writeMethod:
         await this.writeAsync(TerminalWriteParams.fromJson(payload), client);
         return null;
+      case TerminalNames.changeFolderMethod:
+        return (await this.changeFolderAsync(TerminalChangeFolderParams.fromJson(payload), client)).toJson();
       case TerminalNames.resizeMethod:
         this.resize(TerminalResizeParams.fromJson(payload), client);
         return null;
@@ -489,7 +492,7 @@ export class TerminalHost {
         if (t !== TerminalRunOutcome.Typed || !terminal.session.commands.hasMarks || Object.isNull(terminal.session.commands.promptEndOffset) || terminal.keyCount !== 0)
           this.endLaunchCommand(terminal, null);
       }).catch((error: unknown) => this.log.write(Resources.formatLaunchCommandFailed(terminal.session.sessionId, FailureText.read(error))));
-    return new TerminalLaunched(terminal.session.sessionId, null);
+    return new TerminalLaunched(terminal.session.sessionId, null, terminal.shell.kind);
   }
 
   private async typeCommandAsync(terminal: HostedTerminal, command: string, isPaste: boolean = false, waitsForFit: boolean = false): Promise<TerminalRunOutcome> {
@@ -1127,6 +1130,28 @@ export class TerminalHost {
       return;
     terminal.recordInput(false, written, true);
     session.write(written);
+  }
+
+  private async changeFolderAsync(params: TerminalChangeFolderParams, client: RequestClient): Promise<TerminalFolderChanged> {
+    const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    const session: TerminalSession = terminal.session;
+    const line: string | null = FolderChangeLine.format(terminal.shell.kind, params.folder);
+    if (Object.isNull(line) || !session.hasIntegration)
+      return new TerminalFolderChanged(null, false);
+    if (!this.isAbsolute(params.folder))
+      throw new ArgumentException(ProtocolResources.formatNotAbsolutePath(ProtocolResources.valueSubject), Resources.folderParameter);
+    if (!await this.fileSystem.isFolderAsync(params.folder))
+      return new TerminalFolderChanged(null, true);
+    if (await this.typeCommandAsync(terminal, line) !== TerminalRunOutcome.Typed)
+      throw new SessionNotFoundException(params.sessionId);
+    if (!session.commands.hasMarks)
+      return new TerminalFolderChanged(null, false);
+    const typedAt: number = session.text.endOffset;
+    await session.changes.waitUntilAsync(() => session.hasExited || this.sessions.get(params.sessionId) !== terminal
+      || (session.commands.promptEndOffset ?? typedAt) > typedAt, null, new AbortController().signal);
+    if (session.hasExited || this.sessions.get(params.sessionId) !== terminal)
+      throw new SessionNotFoundException(params.sessionId);
+    return new TerminalFolderChanged(session.commands.lastCommand?.exitCode === 0 ? session.cwd : null, true);
   }
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {

@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonObject } from "@noldova/context.json";
 
+import { TerminalShellKind } from "../enums/terminal-shell-kind.ts";
 import { Resources } from "../resources.ts";
 import { ArgumentValidator } from "../services/argument.validator.ts";
 import { ProtocolReader } from "../services/protocol.reader.ts";
@@ -18,28 +19,35 @@ import { ProtocolReader } from "../services/protocol.reader.ts";
 export class TerminalLaunched {
   public readonly sessionId: string | null;
   public readonly missingFolder: string | null;
+  public readonly shellKind: TerminalShellKind | null;
 
-  public constructor(sessionId: string | null, missingFolder: string | null) {
+  public constructor(sessionId: string | null, missingFolder: string | null, shellKind: TerminalShellKind | null = null) {
     if (!Object.isNull(sessionId))
       ArgumentValidator.requireIdentifier(Resources.sessionIdField, sessionId);
     if (!Object.isNull(missingFolder))
       ArgumentValidator.requireAbsolutePath(Resources.missingFolderField, missingFolder);
     if ((Object.isNull(sessionId)) === (Object.isNull(missingFolder)))
       throw new ArgumentException(Resources.formatNotOneLaunchAnswer(Resources.valueSubject), Resources.sessionIdField);
+    if (!Object.isNull(shellKind))
+      ArgumentValidator.requireOneOf(Resources.shellKindField, shellKind, Object.values(TerminalShellKind));
+    if (Object.isNull(sessionId) && !Object.isNull(shellKind))
+      throw new ArgumentException(Resources.formatShellKindWithoutSession(Resources.valueSubject), Resources.shellKindField);
 
     this.sessionId = sessionId;
     this.missingFolder = missingFolder;
+    this.shellKind = shellKind;
   }
 
   public static fromJson(value: unknown): TerminalLaunched {
     const reader: ProtocolReader = ProtocolReader.fromValue(value);
-    reader.allowOnly([Resources.sessionIdField, Resources.missingFolderField]);
+    reader.allowOnly([Resources.sessionIdField, Resources.missingFolderField, Resources.shellKindField]);
     return reader.create(() => new TerminalLaunched(
       reader.readNullableNonBlankString(Resources.sessionIdField, Resources.maximumIdentifierLength),
-      reader.readNullableNonBlankString(Resources.missingFolderField, Resources.maximumPathLength)));
+      reader.readNullableNonBlankString(Resources.missingFolderField, Resources.maximumPathLength),
+      reader.readOptionalNullableOneOf(Resources.shellKindField, Object.values(TerminalShellKind))));
   }
 
   public toJson(): JsonObject {
-    return { sessionId: this.sessionId, missingFolder: this.missingFolder };
+    return { sessionId: this.sessionId, missingFolder: this.missingFolder, shellKind: this.shellKind };
   }
 }

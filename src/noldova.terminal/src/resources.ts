@@ -179,6 +179,10 @@ export class Resources {
   public static readonly posixEscape: string = "\\";
   public static readonly powerShellEscape: string = "`";
   public static readonly singleQuote: string = "'";
+  public static readonly posixChangeFolder: string = "cd -- ";
+  public static readonly posixQuotedSingleQuote: string = "'\\''";
+  public static readonly powerShellChangeFolder: string = "Set-Location -LiteralPath ";
+  public static readonly powerShellSingleQuotes: RegExp = /['\u2018\u2019\u201a\u201b]/gu;
   public static readonly doubleQuote: string = "\"";
   public static readonly wordBreaks: string = " \t";
   public static readonly commandBreaks: string = "|;&";

@@ -28,6 +28,8 @@ export { RunShellKindsMissingException } from "../app/exceptions/run-shell-kinds
 export { StartFolderProvidedException } from "../app/exceptions/start-folder-provided.exception.ts";
 export { TerminalLaunchRefusedException } from "../app/exceptions/terminal-launch-refused.exception.ts";
 export { TerminalEndedException } from "../app/exceptions/terminal-ended.exception.ts";
+export { TerminalFolderNotFollowedException } from "../app/exceptions/terminal-folder-not-followed.exception.ts";
+export { TerminalFolderRefusedException } from "../app/exceptions/terminal-folder-refused.exception.ts";
 export { TerminalNotActiveException } from "../app/exceptions/terminal-not-active.exception.ts";
 export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not-found.exception.ts";
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";

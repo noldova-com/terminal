@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { EndedBy, TerminalAttachment, TerminalCommandAdded, TerminalCwd, TerminalExit, TerminalExited, TerminalLinePage, TerminalLaunched, TerminalLaunchParams, TerminalLineRange, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOutput, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalRestartParams, TerminalRestoreParams, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShell, TerminalShellKind, TerminalShells, TerminalSize, TerminalSummary, TerminalTitle, type TerminalInputMark, type TerminalInputStart, type TerminalLine, type TerminalRunEnded, type TerminalRunOutput, type WindowsPty } from "@noldova/terminal.protocol";
+import { EndedBy, TerminalAttachment, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCwd, TerminalExit, TerminalExited, TerminalFolderChanged, TerminalLinePage, TerminalLaunched, TerminalLaunchParams, TerminalLineRange, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOutput, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalRestartParams, TerminalRestoreParams, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShell, TerminalShellKind, TerminalShells, TerminalSize, TerminalSummary, TerminalTitle, type TerminalInputMark, type TerminalInputStart, type TerminalLine, type TerminalRunEnded, type TerminalRunOutput, type WindowsPty } from "@noldova/terminal.protocol";
 
 import { HeldAnswer } from "./held-answer.fixture.ts";
 import { TerminalPartContext } from "./terminal-part-context.fixture.ts";
@@ -71,6 +71,7 @@ export class FakeRuntime {
     context.handlers.set(TerminalNames.restoreMethod, async t => this.restore(TerminalRestoreParams.fromJson(t)));
     context.handlers.set(TerminalNames.closeOwnerMethod, async t => this.closeOwner(TerminalOwnerReference.fromJson(t).owner));
     context.handlers.set(TerminalNames.launchMethod, async t => this.launchAsync(TerminalLaunchParams.fromJson(t)));
+    context.handlers.set(TerminalNames.changeFolderMethod, async t => this.changeFolder(TerminalChangeFolderParams.fromJson(t)));
     context.handlers.set(TerminalNames.runMethod, async t => this.runAsync(TerminalRunParams.fromJson(t)));
     context.handlers.set(TerminalNames.runOutputMethod, async t => this.readRunOutput(t));
     context.handlers.set(TerminalNames.windowStartedMethod, async () => null);
@@ -248,7 +249,16 @@ export class FakeRuntime {
       return new TerminalLaunched(null, folder).toJson();
     const sessionId: string = `launched-${++this.openedCount}`;
     this.addSession(sessionId, params.shellId ?? "bash", folder);
-    return new TerminalLaunched(sessionId, null).toJson();
+    return new TerminalLaunched(sessionId, null, this.sessions.at(-1)?.shellKind ?? null).toJson();
+  }
+
+  private changeFolder(params: TerminalChangeFolderParams): JsonValue {
+    if (!this.sessions.some(t => t.sessionId === params.sessionId && Object.isNull(t.exit)))
+      throw FakeRuntime.gone(`Terminal ${params.sessionId} was not found.`);
+    if (this.missingFolders.has(params.folder))
+      return new TerminalFolderChanged(null, true).toJson();
+    this.changeCwd(params.sessionId, params.folder);
+    return new TerminalFolderChanged(params.folder, true).toJson();
   }
 
   private async runAsync(params: TerminalRunParams): Promise<JsonValue> {

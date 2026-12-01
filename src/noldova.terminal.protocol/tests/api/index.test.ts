@@ -15,9 +15,9 @@ export class TerminalProtocolApiTests {
   public exportsTheCompleteCatalog(): void {
     const exportNames: readonly string[] = [
       "ArgumentProblem", "ArgumentValidator", "EndedBy", "PackageCopiesException", "ProtocolReader", "Resources", "RuntimeTerminalOwners", "TerminalAckParams",
-      "TerminalAttachment", "TerminalCommandAdded", "TerminalCommandEnded", "TerminalCommandStart", "TerminalCommandStarted", "TerminalCompleteParams",
+      "TerminalAttachment", "TerminalChangeFolderParams", "TerminalCommandAdded", "TerminalCommandEnded", "TerminalCommandStart", "TerminalCommandStarted", "TerminalCompleteParams",
       "TerminalCompletion", "TerminalCompletionItem", "TerminalCompletionKind", "TerminalCwd", "TerminalExit", "TerminalExited",
-      "TerminalFindCommandsParams", "TerminalInputEdge", "TerminalInputMark",
+      "TerminalFindCommandsParams", "TerminalFolderChanged", "TerminalInputEdge", "TerminalInputMark",
       "TerminalInputParams", "TerminalInputStart", "TerminalLaunchParams", "TerminalLaunched", "TerminalLine", "TerminalLinePage", "TerminalLineRange",
       "TerminalLinesParams", "TerminalMissingCommands", "TerminalName", "TerminalNames", "TerminalOpenParams", "TerminalOutput", "TerminalOwnerReference",
       "TerminalPaneReference", "TerminalProtocolException", "TerminalReference", "TerminalResizeParams", "TerminalRestartParams", "TerminalRestoreParams",

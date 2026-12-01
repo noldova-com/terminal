@@ -17,7 +17,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, type ForegroundProcess } from "@noldova/desktop.runtime";
-import { TerminalAttachment, TerminalCommandStart, TerminalCompletion, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
+import { TerminalAttachment, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
@@ -2755,8 +2755,8 @@ describe("TerminalHost", () => {
     it("answers a folder that no longer exists, the home folder too, and opens nothing", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
 
-      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: "/gone" })).toJson(), { sessionId: null, missingFolder: "/gone" });
-      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: null })).toJson(), { sessionId: null, missingFolder: "/home/a" });
+      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: "/gone" })).toJson(), { sessionId: null, missingFolder: "/gone", shellKind: null });
+      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: null })).toJson(), { sessionId: null, missingFolder: "/home/a", shellKind: null });
       assert.deepEqual(fixture.spawner.calls, []);
       assert.deepEqual(await fixture.listAsync(), []);
       assert.deepEqual(fixture.log.messages, []);
@@ -3046,6 +3046,111 @@ describe("TerminalHost", () => {
 
       assert.equal(fixture.spawner.environments[0]?.["Path"], "/old");
       assert.equal(fixture.spawner.environments[0]?.["PATH"], "/new");
+    });
+  });
+
+  describe("moving a launched terminal's shell to a folder", () => {
+    const launch: Record<string, JsonValue> = { shellId: "bash", folder: "/work", size: SIZE, storedLimit: 104_857_600, environment: {}, notice: null,
+      command: null, opensTab: false };
+
+    function emitMarks(fixture: HostFixture, process: FakePtyProcess, ...marks: readonly string[]): void {
+      const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(process)]);
+      process.emitData(marks.map(t => t.startsWith("$") ? t : `\u001b]6973;${t.replace(";", `;${nonce};`).replace(/;$/u, "")}\u0007`).join(""));
+    }
+
+    async function launchAtPromptAsync(fixture: HostFixture, request: JsonValue = launch): Promise<TerminalLaunched> {
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", request, APP));
+      emitMarks(fixture, fixture.process, "A;", "$ ", "B;");
+      return launched;
+    }
+
+    function changeAsync(fixture: HostFixture, sessionId: string | null, folder: string): Promise<TerminalFolderChanged> {
+      return fixture.host.handleAsync("terminal.changeFolder", { sessionId, folder }, APP).then(t => TerminalFolderChanged.fromJson(t));
+    }
+
+    it("answers a launch with its shell's kind", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+
+      assert.equal((await launchAtPromptAsync(fixture)).shellKind, "Bash");
+      await fixture.endAllAsync();
+    });
+
+    it("types bash's cd with the folder quoted at the prompt, and answers with the folder the shell reports at its next prompt", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const folder: string = "/work/it's \"my\" 日本";
+      fixture.fileSystem.folders.add(folder);
+      const launched: TerminalLaunched = await launchAtPromptAsync(fixture);
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, folder);
+      await vi.waitFor(() => assert.deepEqual(fixture.process.writes, ["cd -- '/work/it'\\''s \"my\" 日本'\r"]));
+      emitMarks(fixture, fixture.process, "$ \r\n", "C;", "D;0", `P;Cwd=${folder}`, "A;", "$ ");
+      await Promise.resolve();
+      let isAnswered: boolean = false;
+      void changing.then(() => {
+        isAnswered = true;
+      });
+      await vi.waitFor(() => assert.equal(fixture.cwdChanged.published.length, 1));
+      assert.equal(isAnswered, false);
+      emitMarks(fixture, fixture.process, "B;");
+
+      assert.deepEqual((await changing).toJson(), { cwd: folder, followsFolders: true });
+      await fixture.endAllAsync();
+    });
+
+    it("types PowerShell's Set-Location with the folder as a quoted literal path", async () => {
+      const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Windows", PATHEXT: ".EXE" });
+      fixture.fileSystem.files.set(powerShell, "");
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.fileSystem.folders.add("C:\\it's here");
+      const launched: TerminalLaunched = await launchAtPromptAsync(fixture, { ...launch, shellId: "powershell", folder: "C:\\work" });
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "C:\\it's here");
+      await vi.waitFor(() => assert.deepEqual(fixture.process.writes.filter(t => t.startsWith("Set-Location")), ["Set-Location -LiteralPath 'C:\\it''s here'\r"]));
+      emitMarks(fixture, fixture.process, "C;", "D;0", "P;Cwd=C:\\x5cit's here", "A;", "$ ", "B;");
+
+      assert.deepEqual([launched.shellKind, (await changing).toJson()], ["PowerShell", { cwd: "C:\\it's here", followsFolders: true }]);
+      await fixture.endAllAsync();
+    });
+
+    it("answers with no folder, typing nothing, for a folder that doesn't exist, and with none when the shell's command fails", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.fileSystem.folders.add("/locked");
+      const launched: TerminalLaunched = await launchAtPromptAsync(fixture);
+
+      assert.deepEqual((await changeAsync(fixture, launched.sessionId, "/gone")).toJson(), { cwd: null, followsFolders: true });
+      assert.deepEqual(fixture.process.writes, []);
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/locked");
+      await vi.waitFor(() => assert.equal(fixture.process.writes.length, 1));
+      emitMarks(fixture, fixture.process, "C;", "D;1", "P;Cwd=/work", "A;", "$ ", "B;");
+
+      assert.deepEqual((await changing).toJson(), { cwd: null, followsFolders: true });
+      await fixture.endAllAsync();
+    });
+
+    it("answers that a shell without the integration follows no folders, typing nothing", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\work");
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, shellId: "cmd", folder: "C:\\work" }, APP));
+
+      assert.deepEqual([launched.shellKind, (await changeAsync(fixture, launched.sessionId, "C:\\work")).toJson()], ["CommandPrompt", { cwd: null, followsFolders: false }]);
+      assert.deepEqual(fixture.process.writes, []);
+      await fixture.endAllAsync();
+    });
+
+    it("refuses a folder that isn't absolute on the runtime's system, and a terminal that ends before its next prompt or that it doesn't reach", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const launched: TerminalLaunched = await launchAtPromptAsync(fixture);
+
+      await assert.rejects(changeAsync(fixture, launched.sessionId, "C:\\work"), { name: "ArgumentException" });
+      fixture.fileSystem.folders.add("/work/src");
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/work/src");
+      await vi.waitFor(() => assert.equal(fixture.process.writes.length, 1));
+      fixture.process.exit(0);
+
+      await assert.rejects(changing, { name: "SessionNotFoundException" });
+      await assert.rejects(changeAsync(fixture, "s9", "/work"), { name: "SessionNotFoundException" });
+      await fixture.endAllAsync();
     });
   });
 

@@ -348,6 +348,15 @@ const end = await launched.ended;
   const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(project.folder));
   await launched.writeAsync("npm test", { enter: true });
   ```
+- `launched.shellKind` is the kind of shell the terminal runs, and `launched.changeFolderAsync(folder)` moves that shell to a folder, as the person typing the command would: `Set-Location -LiteralPath '…'` for PowerShell and `cd -- '…'` for bash and zsh, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are.
+  It resolves, once the shell's next prompt reports its folder, with that folder as the shell reports it.
+  Only PowerShell, bash and zsh follow folders, since only their integration reports the folder; for Command Prompt, fish, WSL, other shells, and a PowerShell, bash or zsh whose integration didn't load, it rejects with `TerminalFolderNotFollowedException`, typing nothing, so an app checks `shellKind` first.
+  It rejects with `TerminalFolderRefusedException` when the folder doesn't exist, typing nothing, or when the shell's command failed; with `TerminalEndedException` when the terminal ended, before or while it moves; and with an `ArgumentException` for a folder that isn't absolute on the runtime's system or holds a control character.
+
+  ```ts
+  if (["PowerShell", "Bash", "Zsh"].includes(launched.shellKind))
+    await launched.changeFolderAsync(project.folder);
+  ```
 - The terminal has a tab like the person's own, without an owner, and isn't the panel's; it isn't kept for the next run, so a new start of the app doesn't open it again.
 - `ended` resolves once, at the terminal's end, and never rejects: `Exit` when the shell exited by itself, with its exit code; `Close` when the person closed the tab, whether or not its shell ended; `Detach`, with no exit code, when the runtime started again, which opens no launched terminal again.
   A Restart of a running shell doesn't end it: the tab stays, and the new shell takes the same variables. Only a Restart whose new shell fails to start ends it, with `Close`. A Restart after the shell exited starts it again, but `ended` has already resolved.
