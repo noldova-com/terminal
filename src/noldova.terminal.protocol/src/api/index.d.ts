@@ -594,6 +594,11 @@ export declare class Resources {
   public static readonly maximumNameLength: number;
 
   /**
+   * The longest description of a completion choice, `500`.
+   */
+  public static readonly maximumDescriptionLength: number;
+
+  /**
    * The lowest exit code, `-2147483648`.
    */
   public static readonly minimumExitCode: number;
@@ -1490,6 +1495,11 @@ export declare class Resources {
    * The name of a message's `label` field.
    */
   public static readonly labelField: string;
+
+  /**
+   * The name of a message's `description` field.
+   */
+  public static readonly descriptionField: string;
 
   /**
    * The name of the `terminal.launchCommandEnded` event.
@@ -3568,12 +3578,20 @@ export declare class TerminalCompletionItem {
   public readonly kind: TerminalCompletionKind;
 
   /**
+   * What the choice does, in one line the list shows under its name, or `null` when nothing is known.
+   */
+  public readonly description: string | null;
+
+  /**
    * Creates the choice.
    *
    * @param text The text: not blank, at most {@link Resources.maximumPathLength} UTF-16 code units, with no character {@link Resources.controlCharacters} matches.
    * @param label The name: not blank, at most {@link Resources.maximumPathLength} UTF-16 code units.
    * @param kind What it is.
-   * @throws {@link ArgumentException} Synchronously, when the text or the name is blank or too long, or the text holds a control character.
+   * @param description What it does, or `null`, the default: when given, not blank and at most {@link Resources.maximumDescriptionLength}
+   * UTF-16 code units.
+   * @throws {@link ArgumentException} Synchronously, when the text, the name or a given description is blank or too long, or the text holds
+   * a control character.
    *
    * @example
    * ```ts
@@ -3589,15 +3607,17 @@ export declare class TerminalCompletionItem {
    * }
    * ```
    */
-  public constructor(text: string, label: string, kind: TerminalCompletionKind);
+  public constructor(text: string, label: string, kind: TerminalCompletionKind, description?: string | null);
 
   /**
    * Reads a choice from a reader of its wire form, as a completion does.
    *
-   * @param reader A reader of the wire form: an object with exactly the fields `text`, `label` and `kind`.
+   * @param reader A reader of the wire form: an object with the fields `text`, `label` and `kind`, and an optional `description`, which
+   * may be `null`.
    * @returns The choice.
    * @throws {@link JsonException} Synchronously, when a field is missing or unknown, `text` or `label` isn't a string that has text within
-   * {@link Resources.maximumPathLength} UTF-16 code units, or `kind` isn't one of {@link TerminalCompletionKind}'s wire values; the
+   * {@link Resources.maximumPathLength} UTF-16 code units, `kind` isn't one of {@link TerminalCompletionKind}'s wire values, or
+   * `description` isn't `null` or a string that has text within {@link Resources.maximumDescriptionLength} UTF-16 code units; the
    * exception's path names the field.
    *
    * @example
@@ -3612,8 +3632,8 @@ export declare class TerminalCompletionItem {
   /**
    * Gives the choice's wire form.
    *
-   * @returns A new plain object with the fields `text`, `label` and `kind`, which {@link TerminalCompletion.fromJson} reads back within
-   * its `items`.
+   * @returns A new plain object with the fields `text`, `label` and `kind`, and `description` when there is one, which
+   * {@link TerminalCompletion.fromJson} reads back within its `items`.
    *
    * @example
    * ```ts

@@ -59,4 +59,24 @@ export class TerminalCompletionItemTests {
     Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "file" }), { name: "JsonException", path: "$.kind" });
     Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "File", detail: "" }), { name: "JsonException", path: "$.detail" });
   }
+
+  @TestMethod
+  public writesAndReadsADescriptionUpTo500CharactersAndLeavesOutNone(): void {
+    const described: TerminalCompletionItem = TerminalCompletionItem.fromReader(ProtocolReader.fromValue({ text: "ci", label: "ci", kind: "Command", description: "d".repeat(500) }));
+    const read = (value: object): TerminalCompletionItem => TerminalCompletionItem.fromReader(ProtocolReader.fromValue(value));
+
+    Expect.same([500, "d".repeat(500)], [described.description?.length, described.toJson()["description"]]);
+    Expect.same([null, null], [read({ text: "ci", label: "ci", kind: "Command" }).description, read({ text: "ci", label: "ci", kind: "Command", description: null }).description]);
+    Expect.same({ text: "ci", label: "ci", kind: "Command" }, new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command).toJson());
+  }
+
+  @TestMethod
+  public refusesABlankOrTooLongDescription(): void {
+    const read = (value: object): TerminalCompletionItem => TerminalCompletionItem.fromReader(ProtocolReader.fromValue(value));
+
+    Expect.throwsMatching(() => new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command, " "), { name: "ArgumentException", parameterName: "description" });
+    Expect.throwsMatching(() => new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command, "d".repeat(501)), { name: "ArgumentException", parameterName: "description" });
+    Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: "" }), { name: "JsonException", path: "$.description" });
+    Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: 1 }), { name: "JsonException", path: "$.description" });
+  }
 }
