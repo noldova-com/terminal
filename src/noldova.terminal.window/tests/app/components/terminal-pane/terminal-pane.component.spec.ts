@@ -206,8 +206,8 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(rowsOf(host)).toBe(tall), { timeout: SpecWait.milliseconds });
 
     host.runtime.output("s1", host.runtime.offset, `\u001b[${String(tall)};3Hls`);
-    await host.settleAsync();
 
+    await vi.waitFor(() => expect(host.text).toContain("ls"), { timeout: SpecWait.milliseconds });
     const rows: readonly string[] = Array.from(host.element.querySelectorAll(".xterm-rows > div"), t => t.textContent.trimEnd());
     expect([rows.at(-2), rows.at(-1), rows.filter(t => t.startsWith("$")).length]).toEqual(["60", "$ ls", 1]);
   });
