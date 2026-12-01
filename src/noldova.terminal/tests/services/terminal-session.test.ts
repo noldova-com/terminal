@@ -762,7 +762,7 @@ describe("TerminalSession on ConPTY resized without a cursor request after it", 
     vi.useFakeTimers();
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();
-    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), new WindowsPty(26_100));
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), new WindowsPty(26_100), null, TerminalShellKind.Bash);
     process.emitData("$ ");
 
     session.resize(new TerminalSize(100, 24));
@@ -954,6 +954,20 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     assert.deepEqual([held, keysOf(process.writes)], [[], ["e"]]);
+    vi.useRealTimers();
+    await session.disposeAsync();
+  });
+
+  it("writes a key typed after a Windows PowerShell resize at once, since only Git Bash asks for the cursor after a resize", async () => {
+    vi.useFakeTimers();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createWindowsBash(process, TerminalShellKind.PowerShell);
+    process.emitData(PROMPT);
+    session.resize(new TerminalSize(100, 24));
+
+    session.write("e");
+
+    assert.deepEqual(keysOf(process.writes), ["e"]);
     vi.useRealTimers();
     await session.disposeAsync();
   });

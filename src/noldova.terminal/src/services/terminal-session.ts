@@ -463,7 +463,7 @@ export class TerminalSession {
         if (this.terminal === terminal)
           this.wakeup?.beforeInput();
       }
-    }, !Object.isNull(this.windowsPty));
+    }, !Object.isNull(this.windowsPty), this.shellKind === TerminalShellKind.Bash);
     return terminal;
   }
 

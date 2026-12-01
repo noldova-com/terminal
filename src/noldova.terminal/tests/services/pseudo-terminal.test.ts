@@ -304,6 +304,23 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
     assert.deepEqual([recorder.unaskedResizes, vi.getTimerCount()], [1, 0]);
   });
 
+  it("expects no cursor request after a resize of a ConPTY shell that asks for none then, and still holds keys for the shell's own requests", () => {
+    const recorder: Recorder = new Recorder();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = new PseudoTerminal(process, { onData: () => undefined, onExit: () => undefined, onResizeUnasked: () => recorder.unaskedResizes++ }, true,
+      false);
+    process.emitData(PROMPT);
+
+    terminal.resize(new TerminalSize(80, 23));
+    terminal.write("e");
+    process.emitData(REQUEST);
+    terminal.write("c");
+    const held: readonly string[] = [...process.writes];
+    terminal.answer(ANSWER);
+
+    assert.deepEqual([held, process.writes, recorder.unaskedResizes, vi.getTimerCount()], [["e"], ["e", ANSWER, "c"], 0, 0]);
+  });
+
   it("expects no cursor request from the fit that starts a deferred shell", async () => {
     const recorder: Recorder = new Recorder();
     const shell: FakePtyProcess = new FakePtyProcess();
