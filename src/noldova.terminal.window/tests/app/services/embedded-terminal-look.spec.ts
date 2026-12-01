@@ -38,7 +38,7 @@ describe("EmbeddedTerminal's look", () => {
     return pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   }
 
-  it.each(AppearanceFixture.modes)("keeps its text 0.5rem from its start edge and 0.375rem from its top and bottom edges in %s mode", async mode => {
+  it.each(AppearanceFixture.modes)("keeps its text the kit's content inset, 0.75rem, from its start edge and 0.375rem from its top and bottom edges in %s mode", async mode => {
     await KitStylesheetFixture.ensureAsync();
     AppearanceFixture.apply(DefaultTheme.theme, mode);
     const runtime: FakeRuntime = new FakeRuntime();
@@ -65,7 +65,7 @@ describe("EmbeddedTerminal's look", () => {
 
     const box: DOMRect = opened.element.getBoundingClientRect();
     const drawn: DOMRect = screen.getBoundingClientRect();
-    expect(rem(drawn.left - box.left)).toBeCloseTo(0.5, 2);
+    expect(rem(drawn.left - box.left)).toBeCloseTo(0.75, 2);
     expect(rem(drawn.top - box.top)).toBeCloseTo(0.375, 2);
     expect(rem(box.bottom - drawn.top - row)).toBeCloseTo(0.375, 2);
   });

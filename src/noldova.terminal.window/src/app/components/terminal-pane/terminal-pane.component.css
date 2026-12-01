@@ -28,7 +28,7 @@ nol-terminal-pane .nol-terminal-pane-screen {
   box-sizing: content-box;
   min-block-size: 0;
   padding-block: 0.375rem;
-  padding-inline: var(--nol-space-2);
+  padding-inline: var(--nol-content-padding-inline) calc(var(--nol-content-padding-inline) - var(--nol-scrollbar-size));
   overflow: hidden;
 }
 
@@ -44,7 +44,7 @@ nol-terminal-pane .xterm .xterm-scrollable-element {
 
 nol-terminal-pane .xterm .xterm-screen {
   margin-block: 0.375rem;
-  margin-inline: var(--nol-space-2);
+  margin-inline: var(--nol-content-padding-inline);
 }
 
 nol-terminal-pane .xterm .xterm-viewport {
