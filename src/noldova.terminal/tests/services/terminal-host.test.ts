@@ -3195,6 +3195,22 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    it("answers at once that a terminal whose shell has loaded is busy while its command runs, without waiting for the next prompt", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.fileSystem.folders.add("/work/src");
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", launch, APP));
+      emitMarks(fixture, fixture.process, "L;", "A;", "$ ", "B;");
+      fixture.process.emitData("npm run dev\r\n");
+      emitMarks(fixture, fixture.process, "C;");
+
+      const answers: TerminalFolderChanged[] = [];
+      void changeAsync(fixture, launched.sessionId ?? "", "/work/src").then(t => answers.push(t));
+
+      await vi.waitFor(() => assert.equal(answers.length, 1));
+      assert.deepEqual([answers[0]?.toJson(), fixture.process.writes], [{ cwd: null, followsFolders: true, notTyped: "Busy" }, []]);
+      await fixture.endAllAsync();
+    });
+
     it("types nothing while the person's input hasn't come back from the shell, or while another move into the terminal is still typing", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       fixture.fileSystem.folders.add("/work/src");

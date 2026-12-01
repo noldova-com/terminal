@@ -1144,7 +1144,7 @@ export class TerminalHost {
       throw new ArgumentException(ProtocolResources.formatNotAbsolutePath(ProtocolResources.valueSubject), Resources.folderParameter);
     if (!await this.fileSystem.isFolderAsync(params.folder))
       return new TerminalFolderChanged(null, true);
-    if (!Object.isNull(terminal.pendingCommand))
+    if (!Object.isNull(terminal.pendingCommand) || !Object.isNull(session.commands.runningCommand))
       return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
     const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, line, false, false, () => TerminalHost.readMoveRefusal(terminal));
     if (outcome === TerminalRunOutcome.NoShell)

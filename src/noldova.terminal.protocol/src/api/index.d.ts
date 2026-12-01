@@ -7613,7 +7613,8 @@ export declare class TerminalChangeFolderParams {
 /**
  * The runtime's answer to a {@link TerminalChangeFolderParams}: the folder the shell reported after it took the command, `null` when the
  * folder doesn't exist, the shell's command failed or its next prompt didn't come in time, that the shell reports no folders at all, or
- * that the terminal wasn't free; the runtime typed nothing in the last two cases. The answer carries the outcome, since a request's failure
+ * that the terminal wasn't free; the runtime typed nothing in the last two cases. When the prompt didn't come in time the line is typed,
+ * so the shell may still enter the folder later and report it at that prompt. The answer carries the outcome, since a request's failure
  * reaches the window without its reason.
  *
  * @example

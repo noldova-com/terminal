@@ -1318,7 +1318,8 @@ export declare class LaunchedTerminal {
    * with {@link TerminalFolderNotFollowedException} for a shell kind other than PowerShell, bash and zsh, or one whose integration didn't
    * load, typing nothing; with {@link TerminalRunNotTypedException}, typing nothing, when the terminal isn't free: `Busy` while a command runs
    * or its prompt is still drawing, and `Input` while its prompt line holds typed text; with {@link TerminalFolderRefusedException} when the
-   * folder doesn't exist, typing nothing, the shell's command failed, or the shell's next prompt didn't come within 30 seconds; with
+   * folder doesn't exist, typing nothing, the shell's command failed, or the shell's next prompt didn't come within 30 seconds, when the
+   * line is already typed and the shell may still enter the folder later, which the listener's `onCwdChanged` reports; with
    * {@link TerminalEndedException} when the terminal ended, before or while it moves; with an `ArgumentException` when the
    * folder isn't absolute or holds a control character; and with what the runtime rejects with on any other failure.
    *
