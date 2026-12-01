@@ -312,10 +312,8 @@ export class Resources {
   public static readonly completionReadMilliseconds: number = 1_000;
   public static readonly runFolderReadMilliseconds: number = 1_000;
   public static readonly completionConcurrentReads: number = 2;
-  public static readonly optionsKeys: ReadonlyMap<TerminalShellKind, string> = new Map<TerminalShellKind, string>([
-    [TerminalShellKind.PowerShell, "\u001b[24~o"],
-    [TerminalShellKind.Zsh, "\u001b[24;7~"]
-  ]);
+  public static readonly powerShellOptionsKeys: string = "\u001b[24~o";
+  public static readonly zshOptionsKeys: string = "\u001b[24;7~";
   public static readonly optionsMilliseconds: number = 500;
   public static readonly firstOptionsMilliseconds: number = 3_500;
   public static readonly powerShellLookupMilliseconds: number = 10_000;
@@ -334,7 +332,6 @@ export class Resources {
     "Select-String", "Set-Content", "Set-Location", "Sort-Object", "Split-Path", "Start-Process", "Stop-Process", "Test-Path", "Where-Object",
     "Write-Host", "Write-Output", "cat", "cd", "cls", "copy", "del", "dir", "echo", "exit", "ls", "md", "move", "pwd", "ren", "rm", "type"
   ];
-  public static readonly completedShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.Bash, TerminalShellKind.Zsh, TerminalShellKind.PowerShell];
   public static readonly programFilesVariable: string = "ProgramFiles";
   public static readonly programFilesX86Variable: string = "ProgramFiles(x86)";
   public static readonly localAppDataVariable: string = "LOCALAPPDATA";

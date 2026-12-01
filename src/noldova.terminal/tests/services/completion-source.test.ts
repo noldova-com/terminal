@@ -107,6 +107,13 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, kind), new Completion(5, []));
   });
 
+  it("reads a shell's folder as it is when the shell has no adapter, and through its adapter otherwise", () => {
+    const fixture: SourceFixture = new SourceFixture("win32", "C:/Users/a");
+
+    assert.deepEqual([fixture.source.toLocalFolder("/c/work", TerminalShellKind.Fish, {}), fixture.source.toLocalFolder("/c/work", TerminalShellKind.Bash, {})],
+      ["/c/work", "C:/work".replace("/", Resources.windowsSeparator)]);
+  });
+
   describe("for a command's first word", () => {
     it("lists the names the shell reported and each file of the PATH's absolute folders once, sorted, but not their folders", async () => {
       const fixture: SourceFixture = new SourceFixture();

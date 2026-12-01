@@ -1,0 +1,66 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import "@noldova/context.core";
+
+import path from "node:path";
+
+import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
+import type { ShellLine } from "../models/shell-line.ts";
+import { Resources } from "../resources.ts";
+import { ShellWords } from "./shell-words.ts";
+
+export class PosixShellAdapter implements IShellAdapter {
+  public readonly ignoresCase: boolean;
+  public readonly separator: string = Resources.posixSeparator;
+  public readonly takesBareNames: boolean;
+  public readonly optionsKeys: string | null;
+  public readonly looksUpMissing: boolean = false;
+
+  private readonly isGitBash: boolean;
+
+  public constructor(isWindows: boolean, optionsKeys: string | null, isBash: boolean) {
+    this.ignoresCase = isWindows;
+    this.optionsKeys = optionsKeys;
+    this.isGitBash = isWindows && isBash;
+    this.takesBareNames = this.isGitBash;
+  }
+
+  public readWords(line: string): ShellLine {
+    return ShellWords.read(line, false);
+  }
+
+  public writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean): string {
+    return ShellWords.write(value, quote, false, closesQuote, escapesWildcards, keepsHome);
+  }
+
+  public escapesWildcards(): boolean {
+    return false;
+  }
+
+  public expandsHome(startsQuoted: boolean): boolean {
+    return !startsQuoted;
+  }
+
+  public listBuiltins(shellNames: ReadonlySet<string> | null, shellBuiltins: ReadonlySet<string> | null): readonly string[] {
+    return [...new Set([...shellBuiltins ?? [], ...shellNames ?? []])]
+      .filter(t => !t.startsWith(Resources.helperNamePrefix) && t !== Resources.autocdName && !t.startsWith(Resources.suffixAliasNameStart));
+  }
+
+  public toLocalPath(value: string, temporaryFolder: string | null): string | null {
+    if (!this.isGitBash || !value.startsWith(Resources.posixSeparator))
+      return value;
+    const temporary: string = Resources.gitBashTemporaryFolder;
+    if (!Object.isNull(temporaryFolder) && path.win32.isAbsolute(temporaryFolder)
+      && (value === temporary || value.startsWith(`${temporary}${Resources.posixSeparator}`)))
+      return path.win32.join(temporaryFolder, value.slice(temporary.length));
+    if (!Resources.gitBashDrivePath.test(value))
+      return null;
+    return Resources.formatCompletionSourceWindowsDrivePath(value.charAt(1).toUpperCase(),
+      value.slice(Resources.completionSourceGitBashDrivePrefixLength).replaceAll(Resources.posixSeparator, Resources.windowsSeparator));
+  }
+}

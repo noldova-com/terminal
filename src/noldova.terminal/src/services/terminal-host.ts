@@ -983,7 +983,7 @@ export class TerminalHost {
   private async completeAsync(params: TerminalCompleteParams, client: RequestClient): Promise<TerminalCompletion> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
     const keys: string | undefined = params.asksShell && this.completions.followsCommand(terminal.shell.kind, params.line, params.cursor)
-      ? Resources.optionsKeys.get(terminal.shell.kind) : undefined;
+      ? this.completions.adapterOf(terminal.shell.kind)?.optionsKeys ?? undefined : undefined;
     const [completion, reply] = await Promise.all([
       this.completions.completeAsync(params.sessionId, terminal.shell.kind, params.line, params.cursor, terminal.session.cwd ?? terminal.folder,
         this.readCompletionEnvironment(terminal), terminal.session.shellNames, terminal.session.shellBuiltins),
@@ -1000,7 +1000,7 @@ export class TerminalHost {
     const shellNames: ReadonlySet<string> | null = terminal.session.isShellPathReset || terminal.session.isShellModulePathReset ? null
       : terminal.session.shellNames;
     const environment: Readonly<Record<string, string>> = this.readCompletionEnvironment(terminal);
-    return terminal.shell.kind === TerminalShellKind.PowerShell
+    return this.completions.adapterOf(terminal.shell.kind)?.looksUpMissing === true
       ? this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment)
       : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell.kind,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);

@@ -1,0 +1,56 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+import "@noldova/context.core";
+
+import assert from "node:assert/strict";
+import path from "node:path";
+
+import { describe, it } from "vitest";
+
+import { Resources } from "../../src/resources.ts";
+import { PosixShellAdapter } from "../../src/services/posix-shell-adapter.ts";
+
+describe("PosixShellAdapter", () => {
+  it("reads and writes words with POSIX quotes, expanding the home folder only outside quotes and escaping no wildcards", () => {
+    const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, false);
+
+    assert.deepEqual([adapter.readWords("cat 'my f").value, adapter.writeWord("my file", "\"", true, false, false), adapter.escapesWildcards(),
+      adapter.expandsHome(false), adapter.expandsHome(true)], ["my f", "\"my file\"", false, true, false]);
+  });
+
+  it("takes the names the shell reported and its builtins once each, without helpers, autocd and suffix aliases", () => {
+    const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, false);
+
+    assert.deepEqual(adapter.listBuiltins(new Set<string>(["mkcd", "_helper", Resources.autocdName, `${Resources.suffixAliasNameStart}txt`]),
+      new Set<string>(["cd", "mkcd"])), ["cd", "mkcd"]);
+    assert.deepEqual(adapter.listBuiltins(null, null), []);
+  });
+
+  it("uses slashes, keeps paths as they are, ignores case only on Windows, and has the options keys it was given", () => {
+    const windows: PosixShellAdapter = new PosixShellAdapter(true, "keys", false);
+    const linux: PosixShellAdapter = new PosixShellAdapter(false, null, false);
+
+    assert.deepEqual([windows.separator, windows.toLocalPath("/c/work", null), windows.ignoresCase, linux.ignoresCase, windows.optionsKeys, linux.optionsKeys,
+      linux.takesBareNames, linux.looksUpMissing], [Resources.posixSeparator, "/c/work", true, false, "keys", null, false, false]);
+  });
+
+  it("reads Git Bash's drive and temporary folders as the Windows folders they name, refuses other absolute paths, and takes bare program names", () => {
+    const adapter: PosixShellAdapter = new PosixShellAdapter(true, null, true);
+    const temporary: string = path.win32.join("C:", "Temp");
+
+    assert.deepEqual([adapter.toLocalPath("/c/work/src", temporary), adapter.toLocalPath("/tmp/x", temporary), adapter.toLocalPath("/tmp", temporary),
+      adapter.toLocalPath("/tmpx", temporary), adapter.toLocalPath("/tmp/x", null), adapter.toLocalPath("/usr/bin", temporary), adapter.toLocalPath("src", temporary),
+      adapter.takesBareNames], [path.win32.join("C:", "work", "src"), path.win32.join(temporary, "x"), temporary, null, null, null, "src", true]);
+  });
+
+  it("keeps a bash's paths as they are off Windows", () => {
+    const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, true);
+
+    assert.deepEqual([adapter.toLocalPath("/c/work", null), adapter.takesBareNames], ["/c/work", false]);
+  });
+});
