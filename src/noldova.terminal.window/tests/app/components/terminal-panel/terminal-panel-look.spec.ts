@@ -347,11 +347,19 @@ describe("TerminalPanelComponent in the kit's look", () => {
       const rows: number = sizeOf(shown).rows;
       const page: number = scroller.clientHeight / rows * Math.max(rows - 1, 1);
       const presses: number = Math.ceil((scroller.scrollHeight - scroller.clientHeight) / page);
+      const target: number = key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight;
+      let arrived: boolean = Math.abs(scroller.scrollTop - target) < 0.5;
+      const scrolled = (): void => {
+        arrived = Math.abs(scroller.scrollTop - target) < 0.5;
+      };
+      scroller.addEventListener("scroll", scrolled);
       for (let i: number = 0; i < presses; i++)
         shown.press({ key, code: key, keyCode: key === "PageUp" ? 33 : 34, shiftKey: true });
-      await vi.waitFor(() => expect(scroller.scrollTop).toBeCloseTo(key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight, 0),
-        { timeout: DrawnWait.milliseconds });
-      await framesAsync();
+      try {
+        await vi.waitFor(() => expect(arrived).toBe(true), { timeout: DrawnWait.milliseconds });
+      } finally {
+        scroller.removeEventListener("scroll", scrolled);
+      }
     };
     const edgesOf = (bar: DOMRect, box: DOMRect): number[] => [bar.right - box.right, bar.top - box.top, bar.bottom - box.bottom].map(t => inRem(t));
     const flush: unknown[] = [expect.closeTo(0, 1), expect.closeTo(0, 1), expect.closeTo(0, 1)];
