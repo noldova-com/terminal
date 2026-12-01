@@ -60,7 +60,11 @@ export class TerminalFocus {
   }
 
   public static async showAsync(sessionId: string): Promise<boolean> {
-    return await [...TerminalFocus.targets].find(t => t.isFor(sessionId))?.showAsync() ?? false;
+    return await TerminalFocus.find(sessionId)?.showAsync() ?? false;
+  }
+
+  public static find(sessionId: string): ITerminalFocusTarget | undefined {
+    return [...TerminalFocus.targets].find(t => t.isFor(sessionId));
   }
 
   private static isInTerminal(element: Element | null): boolean {

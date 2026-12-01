@@ -76,6 +76,10 @@ export class TerminalPanelComponent implements ITerminalRestartTarget, ITerminal
     return true;
   }
 
+  public focusWhenShown(): void {
+    this.pane()?.focusWhenShown();
+  }
+
   public hideDock(): void {
     this.context.hideViewDock(Resources.panelView);
   }

@@ -10,5 +10,6 @@ export interface ITerminalFocusTarget {
   contains(element: Element | null): boolean;
   isFor(sessionId: string): boolean;
   showAsync(): Promise<boolean>;
+  focusWhenShown(): void;
   hideDock(): void;
 }

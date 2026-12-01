@@ -247,6 +247,24 @@ describe("TerminalPanelComponent", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), { timeout: SpecWait.milliseconds });
   });
 
+  it("takes a focus asked for its terminal while it is hidden once it shows, not before", async () => {
+    const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
+    await host.startAsync();
+    const field: HTMLInputElement = addField();
+    field.focus();
+    host.shown.set(false);
+    await host.settleAsync();
+
+    TerminalFocus.find("mine")?.focusWhenShown();
+    const whileHidden: Element | null = document.activeElement;
+    host.shown.set(true);
+    await host.settleAsync();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), { timeout: SpecWait.milliseconds });
+    expect(whileHidden).toBe(field);
+  });
+
   it("has its terminal's input as the first element a tab's choice focuses", async () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);

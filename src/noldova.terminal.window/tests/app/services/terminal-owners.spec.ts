@@ -542,7 +542,7 @@ describe("TerminalOwners", () => {
         const owners: TerminalOwners = await provideAsync(runtime);
         const opened: number = runtime.context.opened.length;
         const shown: string[] = [];
-        const target: ITerminalFocusTarget = { contains: () => false, isFor: t => t === "c42", showAsync: async () => shown.push("c42") > 0, hideDock: () => undefined };
+        const target: ITerminalFocusTarget = { contains: () => false, isFor: t => t === "c42", showAsync: async () => shown.push("c42") > 0, focusWhenShown: () => undefined, hideDock: () => undefined };
         cleanups.push(TerminalFocus.add(target));
 
         expect(await owners.runAsync(OWNER, "ls", null, [])).toBe("c42");
@@ -762,7 +762,7 @@ describe("TerminalOwners", () => {
         const owners: TerminalOwners = await provideAsync(runtime);
         const opened: number = runtime.context.opened.length;
         const shown: string[] = [];
-        const target: ITerminalFocusTarget = { contains: () => false, isFor: t => t === "c42", showAsync: async () => shown.push("c42") > 0, hideDock: () => undefined };
+        const target: ITerminalFocusTarget = { contains: () => false, isFor: t => t === "c42", showAsync: async () => shown.push("c42") > 0, focusWhenShown: () => undefined, hideDock: () => undefined };
         cleanups.push(TerminalFocus.add(target));
 
         const interrupting: TerminalRun = await owners.startRunAsync(OWNER, "ls", null, [], new TerminalRunTarget("c42", TerminalRunBusy.Interrupt));
@@ -841,7 +841,7 @@ describe("TerminalOwners", () => {
           const runtime: FakeRuntime = new FakeRuntime();
           const owners: TerminalOwners = await provideAsync(runtime);
           const focused: string[] = [];
-          cleanups.push(TerminalFocus.add({ contains: () => false, isFor: () => true, showAsync: async () => focused.push("shown") > 0, hideDock: () => undefined }));
+          cleanups.push(TerminalFocus.add({ contains: () => false, isFor: () => true, showAsync: async () => focused.push("shown") > 0, focusWhenShown: () => undefined, hideDock: () => undefined }));
           const notices: Notice<boolean>[] = [];
           const started: TerminalRun[] = [];
 

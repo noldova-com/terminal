@@ -321,6 +321,18 @@ export { TerminalLauncher } from "@noldova/terminal.window";
 export { TerminalLaunch } from "@noldova/terminal.window";
 
 /**
+ * The tab of a launched terminal, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { LaunchedTab } from "@noldova/terminal/window";
+ *
+ * console.log(LaunchedTab.none.isShown());
+ * ```
+ */
+export { LaunchedTab } from "@noldova/terminal.window";
+
+/**
  * A terminal the launcher opened, with the promise of its end, from `@noldova/terminal.window`.
  *
  * @example
@@ -344,6 +356,31 @@ export { LaunchedTerminal } from "@noldova/terminal.window";
  * ```
  */
 export type { ITerminalWriteOptions } from "@noldova/terminal.window";
+
+/**
+ * How a launched terminal's `showAsync` shows its tab, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { ITerminalShowOptions } from "@noldova/terminal/window";
+ *
+ * const options: ITerminalShowOptions = { focus: true };
+ * console.log(options.focus);
+ * ```
+ */
+export type { ITerminalShowOptions } from "@noldova/terminal.window";
+
+/**
+ * Thrown when a launched terminal's tab can't be shown because it was launched without one, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalWithoutTabException } from "@noldova/terminal/window";
+ *
+ * console.log(new TerminalWithoutTabException("session-1").sessionId);
+ * ```
+ */
+export { TerminalWithoutTabException } from "@noldova/terminal.window";
 
 /**
  * Thrown when a launched terminal's text can't be written because it ended, from `@noldova/terminal.window`.

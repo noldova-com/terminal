@@ -126,7 +126,7 @@ export class TerminalRuntimeClient {
   }
 
   public async openTabsAsync(sessionIds: readonly string[], tabGroup: string | null = null, isWanted: () => boolean = () => true,
-    isAsked: boolean = true, title: string | null = null): Promise<void> {
+    isAsked: boolean = true, title: string | null = null, revealDock: boolean = true): Promise<void> {
     if (sessionIds.length === 0)
       return;
     const closed: Set<string> = new Set<string>();
@@ -154,7 +154,7 @@ export class TerminalRuntimeClient {
       if (!isAsked && !TerminalRestartTargets.has(Resources.sessionView, sessionId))
         TerminalFocus.openUnasked(sessionId);
       this.context.openView(Resources.sessionView, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle,
-        { icon: this.iconOf(label), ...(Object.isNull(tabGroup) ? {} : { tabGroup }) });
+        { icon: this.iconOf(label), ...(Object.isNull(tabGroup) ? {} : { tabGroup }), ...(revealDock ? {} : { revealDock }) });
       if (Object.isNull(labels) && Object.isNull(launchTitle))
         this.unnamed.add(sessionId);
     }
