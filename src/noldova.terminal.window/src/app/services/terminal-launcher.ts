@@ -108,7 +108,7 @@ export class TerminalLauncher {
       await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), launched.shellKind ?? TerminalShellKind.Other,
-      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), ...TerminalLauncher.tabOf(sessionId, request.opensTab, ended));
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), TerminalLauncher.tabOf(sessionId, request.opensTab, ended));
   }
 
   public static async attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal> {

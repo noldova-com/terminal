@@ -321,6 +321,18 @@ export { TerminalLauncher } from "@noldova/terminal.window";
 export { TerminalLaunch } from "@noldova/terminal.window";
 
 /**
+ * The tab of a launched terminal, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { LaunchedTab } from "@noldova/terminal/window";
+ *
+ * console.log(LaunchedTab.none.isShown());
+ * ```
+ */
+export { LaunchedTab } from "@noldova/terminal.window";
+
+/**
  * A terminal the launcher opened, with the promise of its end, from `@noldova/terminal.window`.
  *
  * @example

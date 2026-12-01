@@ -62,6 +62,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
   public readonly closed: string[] = [];
   public readonly shownViews: string[] = [];
   public readonly hiddenDocks: string[] = [];
+  public readonly collapsedDocks: Set<string> = new Set<string>();
   public readonly grownDocks: GrownDock[] = [];
   public readonly releasedDocks: string[] = [];
   public readonly dock: WritableSignal<DockSide | null> = signal<DockSide | null>(null);
@@ -127,6 +128,8 @@ export class TerminalPartContext extends FakeWindowPartContext {
     this.answer("openView", (name, instance, title, options) => {
       this.requireOwn(name);
       this.opened.push(new OpenedTab(name, instance, title, options));
+      if (options?.revealDock !== false)
+        this.collapsedDocks.delete(TerminalPartContext.tabOf(name, instance));
     });
     this.answer("closeView", (name, instance) => {
       this.requireOwn(name);

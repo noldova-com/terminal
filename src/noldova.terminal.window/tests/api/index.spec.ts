@@ -16,6 +16,7 @@ import { EmbeddedRowsRefusedException, EmbeddedTerminal, LaunchArgumentRefusedEx
   TerminalLaunchRefusedException, TerminalLine, TerminalNotActiveException, TerminalRun, TerminalRunBusy, TerminalRunEnd, TerminalRunNotFoundException, TerminalRunNotTypedException,
   TerminalRunOutcome, TerminalRunOutput, TerminalRunRefusedException, TerminalRunTarget, TerminalShellKind, TerminalTextRun, TerminalTextStyle, TerminalWindowException,
   windowPart } from "../../src/api/index.ts";
+import { LaunchedTab as AppLaunchedTab } from "../../src/app/models/launched-tab.ts";
 import { LaunchedTerminal as AppLaunchedTerminal } from "../../src/app/models/launched-terminal.ts";
 import { TerminalEnd as AppTerminalEnd } from "../../src/app/models/terminal-end.ts";
 import { TerminalLaunch as AppTerminalLaunch } from "../../src/app/models/terminal-launch.ts";
@@ -29,7 +30,7 @@ describe("api", () => {
   it("exports exactly the declared names", () => {
     expect(Object.keys(api).sort()).toEqual([
       "EmbeddedRowsRefusedException", "EmbeddedTerminal", "LaunchArgumentRefusedException", "LaunchFolderMissingException", "LaunchPartInactiveException",
-      "LaunchRowsRefusedException", "LaunchRowsWithoutTabException", "LaunchTitleRefusedException", "LaunchedTerminal", "OwnersProvidedException",
+      "LaunchRowsRefusedException", "LaunchRowsWithoutTabException", "LaunchTitleRefusedException", "LaunchedTab", "LaunchedTerminal", "OwnersProvidedException",
       "RunArgumentRefusedException", "RunLinesRefusedException", "RunPartInactiveException", "RunShellKindsMissingException", "StartFolderProvidedException",
       "TerminalEnd", "TerminalEndedException", "TerminalFolderNotFollowedException", "TerminalFolderRefusedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNotActiveException", "TerminalOwners",
       "TerminalRun", "TerminalRunBusy", "TerminalRunEnd", "TerminalRunNotFoundException", "TerminalRunNotTypedException", "TerminalRunOutcome", "TerminalRunOutput",
@@ -40,8 +41,8 @@ describe("api", () => {
   });
 
   it("exports the launcher, the owners and the start folder, with what a launch takes, gives and ends with, and what providing them twice fails with", () => {
-    expect([api.TerminalLauncher, api.TerminalOwners, api.TerminalStartFolder, api.LaunchedTerminal, api.TerminalEnd, api.TerminalLaunch])
-      .toEqual([AppTerminalLauncher, AppTerminalOwners, AppTerminalStartFolder, AppLaunchedTerminal, AppTerminalEnd, AppTerminalLaunch]);
+    expect([api.TerminalLauncher, api.TerminalOwners, api.TerminalStartFolder, api.LaunchedTab, api.LaunchedTerminal, api.TerminalEnd, api.TerminalLaunch])
+      .toEqual([AppTerminalLauncher, AppTerminalOwners, AppTerminalStartFolder, AppLaunchedTab, AppLaunchedTerminal, AppTerminalEnd, AppTerminalLaunch]);
     expect([new api.StartFolderProvidedException().name, new api.OwnersProvidedException().name]).toEqual(["StartFolderProvidedException", "OwnersProvidedException"]);
     expect([new api.StartFolderProvidedException(), new api.OwnersProvidedException()].every(t => t instanceof TerminalWindowException)).toBe(true);
   });

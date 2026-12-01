@@ -39,6 +39,7 @@ export { TerminalWindowException } from "../app/exceptions/terminal-window.excep
 export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
 export type { ITerminalShowOptions } from "../app/interfaces/i-terminal-show-options.ts";
 export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";
+export { LaunchedTab } from "../app/models/launched-tab.ts";
 export { LaunchedTerminal } from "../app/models/launched-terminal.ts";
 export { TerminalEnd } from "../app/models/terminal-end.ts";
 export { TerminalLaunch } from "../app/models/terminal-launch.ts";

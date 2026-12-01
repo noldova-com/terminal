@@ -120,6 +120,38 @@ describe("TerminalLauncher", () => {
     expect([isUnasked, TerminalFocus.takeUnasked("launched-1")]).toEqual([true, false]);
   });
 
+  it("leaves a collapsed dock collapsed when it shows a launched terminal's tab with revealDock false, keeping the focus where it is, and expands it otherwise", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+    const elsewhere: HTMLButtonElement = document.body.appendChild(document.createElement("button"));
+    elsewhere.focus();
+    part.context.collapsedDocks.add("terminal.session/launched-1");
+
+    await launched.showAsync({ revealDock: false });
+    const isCollapsed: boolean = part.context.collapsedDocks.has("terminal.session/launched-1");
+    const focusAfterQuietShow: Element | null = document.activeElement;
+    await launched.showAsync();
+
+    expect([isCollapsed, focusAfterQuietShow === elsewhere, part.context.collapsedDocks.has("terminal.session/launched-1")]).toEqual([true, true, false]);
+    elsewhere.remove();
+  });
+
+  it.each([["inside", true], ["outside", false]])("hides the dock of a launched terminal's tab with the focus %s the terminal, leaving the focus to Noldova Desktop", async (_where, isInside) => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+    const terminal: HTMLTextAreaElement = document.body.appendChild(document.createElement("textarea"));
+    const elsewhere: HTMLButtonElement = document.body.appendChild(document.createElement("button"));
+    const removeTarget: () => void = TerminalFocus.add({ contains: t => terminal.contains(t), isFor: t => t === "launched-1", showAsync: async () => true,
+      focusWhenShown: () => terminal.focus(), hideDock: () => undefined });
+    const focused: HTMLElement = isInside ? terminal : elsewhere;
+    focused.focus();
+
+    launched.hideDock();
+
+    expect([part.context.hiddenDocks, document.activeElement === focused]).toEqual([["terminal.session/launched-1"], true]);
+    removeTarget();
+    terminal.remove();
+    elsewhere.remove();
+  });
+
   it("hides the dock that holds a launched terminal's tab through the terminal part, and nothing once the terminal ended", async () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
 

@@ -1256,6 +1256,51 @@ export declare interface ITerminalShowOptions {
 }
 
 /**
+ * The tab of a {@link LaunchedTerminal}: how it comes to the front, hides its dock and tells whether it is in view.
+ * {@link TerminalLauncher.openAsync} gives one for a launch with a tab, and {@link LaunchedTab.none} stands for a terminal without one.
+ *
+ * @example
+ * ```ts
+ * import { signal } from "@angular/core";
+ * import { LaunchedTab, LaunchedTerminal, TerminalEnd } from "@noldova/terminal/window";
+ *
+ * const tab = new LaunchedTab(async () => undefined, () => undefined, signal(true));
+ * console.log(new LaunchedTerminal("session-1", Promise.resolve(new TerminalEnd("Exit", 0)), undefined, undefined, undefined, undefined, null, tab)
+ *   .isShown());
+ * ```
+ */
+export declare class LaunchedTab {
+  /**
+   * The tab of a terminal without one: it can't be shown, hides no dock and is never in view.
+   */
+  public static readonly none: LaunchedTab;
+
+  /**
+   * Brings the tab to the front, with whether the terminal takes the focus and whether a collapsed dock expands; `null` for no tab.
+   */
+  public readonly showAsync: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null;
+
+  /**
+   * Hides the dock that holds the tab.
+   */
+  public readonly hideDock: () => void;
+
+  /**
+   * Whether the tab is in view.
+   */
+  public readonly isShown: Signal<boolean>;
+
+  /**
+   * Makes a tab from its members.
+   *
+   * @param showAsync Brings the tab to the front, or `null` for no tab.
+   * @param hideDock Hides the dock that holds the tab.
+   * @param isShown Whether the tab is in view.
+   */
+  public constructor(showAsync: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null, hideDock: () => void, isShown: Signal<boolean>);
+}
+
+/**
  * A terminal {@link TerminalLauncher.openAsync} opened or {@link TerminalLauncher.attachAsync} attached to.
  *
  * @example
@@ -1340,12 +1385,9 @@ export declare class LaunchedTerminal {
    * @param shellKind The kind of shell the terminal runs; `"Other"` when left out.
    * @param moveAsync Asks the runtime to move the shell to a folder, for {@link LaunchedTerminal.changeFolderAsync};
    * {@link TerminalLauncher.openAsync} gives it, and a terminal made without one follows no folder.
-   * @param showTabAsync Brings the terminal's tab to the front, for {@link LaunchedTerminal.showAsync}, with whether the terminal takes the
-   * focus and whether a collapsed dock expands; {@link TerminalLauncher.openAsync} gives it for a launch with a tab, and a terminal made
-   * without one has no tab.
-   * @param hideTabDock Hides the dock that holds the terminal's tab, for {@link LaunchedTerminal.hideDock}; a terminal made without one
-   * hides nothing.
-   * @param isTabShown Whether the terminal's tab is in view, for {@link LaunchedTerminal.isShown}; `false` when left out.
+   * @param tab The terminal's tab, for {@link LaunchedTerminal.showAsync}, {@link LaunchedTerminal.hideDock} and
+   * {@link LaunchedTerminal.isShown}; {@link TerminalLauncher.openAsync} gives it for a launch with a tab, and {@link LaunchedTab.none}, when
+   * left out, has none.
    *
    * @example
    * ```ts
@@ -1356,8 +1398,7 @@ export declare class LaunchedTerminal {
    */
   public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>,
     writeTextAsync?: (text: string, isEnter: boolean) => Promise<void>, shellKind?: TerminalShellKind,
-    moveAsync?: ((folder: string) => Promise<TerminalFolderChanged>) | null, showTabAsync?: ((isFocused: boolean, revealDock: boolean) => Promise<void>) | null,
-    hideTabDock?: () => void, isTabShown?: Signal<boolean>);
+    moveAsync?: ((folder: string) => Promise<TerminalFolderChanged>) | null, tab?: LaunchedTab);
 
   /**
    * Brings the terminal's tab to the front of its group and shows its dock, as Noldova Desktop's `openView` does for one of Terminal's tabs.
