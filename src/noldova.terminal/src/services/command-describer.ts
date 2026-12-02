@@ -30,13 +30,17 @@ export class CommandDescriber {
     if (!isPowerShell && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh)
       return new TerminalCommandDescriptions([]);
     const keyOf: (name: string) => string = name => JSON.stringify([kind, program, isPowerShell ? name.toLowerCase() : name]);
+    const ownOf: (name: string) => string | undefined = name => isPowerShell ? Resources.powerShellDescriptions.get(name.toLowerCase()) : undefined;
     let run: Promise<ReadonlyMap<string, string>> | null = null;
     const describeAsync: (name: string) => Promise<string | null> = name => {
+      const own: string | undefined = ownOf(name);
+      if (!Object.isUndefined(own))
+        return Promise.resolve(own);
       const key: string = keyOf(name);
       const known: Promise<string | null> | undefined = this.known.get(key);
       if (!Object.isUndefined(known))
         return known;
-      run ??= this.lookUpAsync(isPowerShell, program, asked.filter(t => !this.known.has(keyOf(t))), environment);
+      run ??= this.lookUpAsync(isPowerShell, program, asked.filter(t => Object.isUndefined(ownOf(t)) && !this.known.has(keyOf(t))), environment);
       const description: Promise<string | null> = run.then(t => t.get(name) ?? null, (error: unknown) => {
         this.known.delete(key);
         if (error instanceof CommandFailedException)

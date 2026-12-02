@@ -106,15 +106,28 @@ describe("CommandDescriber", () => {
 
   it("gives PowerShell's synopsis or file description of each name, ignoring case, from one hidden run", async () => {
     const fixture: DescriberFixture = new DescriberFixture();
-    fixture.runner.answers.set(PWSH, ["0\tGets the item at the specified location.", "2\tGit for Windows", "junk", "9\tout of range", "1\t "].join("\r\n"));
+    fixture.runner.answers.set(PWSH, ["0\tGets the contents of the clipboard.", "2\tGit for Windows", "junk", "9\tout of range", "1\t "].join("\r\n"));
 
-    const described: readonly (readonly string[])[] = await fixture.describeAsync(["Get-Item", "prompt", "git"], TerminalShellKind.PowerShell, PWSH);
-    const again: readonly (readonly string[])[] = await fixture.describeAsync(["GET-ITEM"], TerminalShellKind.PowerShell, PWSH);
+    const described: readonly (readonly string[])[] = await fixture.describeAsync(["Get-Clipboard", "prompt", "git"], TerminalShellKind.PowerShell, PWSH);
+    const again: readonly (readonly string[])[] = await fixture.describeAsync(["GET-CLIPBOARD"], TerminalShellKind.PowerShell, PWSH);
 
     assert.deepEqual([described, again, fixture.runner.runs.length, fixture.runner.runs[0]?.args.slice(0, -1)], [
-      [["Get-Item", "Gets the item at the specified location."], ["git", "Git for Windows"]], [["GET-ITEM", "Gets the item at the specified location."]], 1,
+      [["Get-Clipboard", "Gets the contents of the clipboard."], ["git", "Git for Windows"]], [["GET-CLIPBOARD", "Gets the contents of the clipboard."]], 1,
       Resources.environmentReadArguments]);
-    assert.match(fixture.scriptOf(0), /^[$]names = @[(]'Get-Item', 'prompt', 'git'[)]$/mu);
+    assert.match(fixture.scriptOf(0), /^[$]names = @[(]'Get-Clipboard', 'prompt', 'git'[)]$/mu);
+  });
+
+  it("gives PowerShell's common cmdlets and aliases their own line, ignoring case, without a run, since Windows has no help files until Update-Help", async () => {
+    const fixture: DescriberFixture = new DescriberFixture();
+    fixture.runner.answers.set(PWSH, "0\tGit for Windows");
+
+    const described: readonly (readonly string[])[] = await fixture.describeAsync(["get-childitem", "ls", "git"], TerminalShellKind.PowerShell, PWSH);
+    const own: readonly (readonly string[])[] = await fixture.describeAsync(["Set-Location"], TerminalShellKind.PowerShell, PWSH);
+    const bash: readonly (readonly string[])[] = await fixture.describeAsync(["ls"]);
+
+    assert.deepEqual([described, own, bash, fixture.runner.runs.filter(t => t.file === PWSH).length], [[["get-childitem", "List the files and folders in a location"],
+      ["ls", "List the files and folders in a location"], ["git", "Git for Windows"]], [["Set-Location", "Change the current folder"]], [], 1]);
+    assert.match(fixture.scriptOf(0), /^[$]names = @[(]'git'[)]$/mu);
   });
 
   it("gives none for Command Prompt, fish and other shells, and asks nothing", async () => {

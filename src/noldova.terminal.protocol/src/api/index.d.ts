@@ -5597,7 +5597,7 @@ export declare class TerminalNames {
   /**
    * `"terminal.describe"`, which takes a {@link TerminalDescribeParams} and answers with a {@link TerminalCommandDescriptions}: a one-line
    * description of each asked command name the runtime knows one for, from the shell's own help. PowerShell gives a cmdlet's or a
-   * function's synopsis and a program's file description; bash and zsh give the `whatis` line of the command's manual page. A name with no
+   * function's synopsis, the runtime's own line for its common cmdlets and aliases, and a program's file description; bash and zsh give the `whatis` line of the command's manual page. A name with no
    * known description, any other shell, or a lookup that fails or runs past its time gets none. The runtime keeps each answer for the
    * shell's kind and program, so a name is looked up once. A terminal the asking connection doesn't reach is refused as missing.
    */
