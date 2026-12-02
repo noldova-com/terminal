@@ -18,8 +18,11 @@ export class PaneScrollbar {
   private height: number = Number.NaN;
   private frame: number | null = null;
   private moved: number | null = null;
+  private placed: number = 0;
   private readonly scheduled = (): void => {
     this.frame = null;
+    if (this.bar.scrollTop !== this.placed)
+      this.follow();
     this.sync();
   };
   private readonly scrolled = (): void => this.follow();
@@ -53,6 +56,7 @@ export class PaneScrollbar {
       this.bar.scrollTop = buffer.viewportY * row;
       this.moved = this.bar.scrollTop;
     }
+    this.placed = this.bar.scrollTop;
   }
 
   public dispose(): void {
@@ -82,6 +86,7 @@ export class PaneScrollbar {
       this.moved = null;
       return;
     }
+    this.placed = this.bar.scrollTop;
     const line: number = Math.round(this.bar.scrollTop / row);
     if (line !== this.terminal.buffer.active.viewportY)
       this.terminal.scrollToLine(line);
