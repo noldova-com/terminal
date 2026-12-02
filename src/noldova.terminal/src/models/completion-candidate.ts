@@ -13,11 +13,19 @@ export class CompletionCandidate {
   public readonly label: string;
   public readonly kind: TerminalCompletionKind;
   public readonly closesQuote: boolean;
+  public readonly description: string | null;
+  public readonly rank: number;
 
-  public constructor(value: string, label: string, kind: TerminalCompletionKind, closesQuote: boolean) {
+  public constructor(value: string, label: string, kind: TerminalCompletionKind, closesQuote: boolean, description: string | null = null, rank: number = 0) {
     this.value = value;
     this.label = label;
     this.kind = kind;
     this.closesQuote = closesQuote;
+    this.description = description;
+    this.rank = rank;
+  }
+
+  public ranked(rank: number): CompletionCandidate {
+    return new CompletionCandidate(this.value, this.label, this.kind, this.closesQuote, this.description, rank);
   }
 }

@@ -792,6 +792,58 @@ describe("CompletionSource", () => {
     });
   });
 
+  describe("for a tool's own words", () => {
+    it("lists npm's, git's, dotnet's and docker's own commands first, each with its description, then paths", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/work/install.txt", "");
+      fixture.fileSystem.files.set("/work/status.md", "");
+
+      assert.deepEqual(await fixture.choicesAsync("npm i", "/work"),
+        [new Choice("init", "init", "Command"), new Choice("install", "install", "Command"), new Choice("install.txt", "install.txt", "File")]);
+      assert.deepEqual(await fixture.choicesAsync("git sta", "/work"),
+        [new Choice("stash", "stash", "Command"), new Choice("status", "status", "Command"), new Choice("status.md", "status.md", "File")]);
+      assert.deepEqual((await fixture.choicesAsync("dotnet b", "/work")).map(t => t.label), ["build"]);
+      assert.deepEqual((await fixture.choicesAsync("docker r", "/work")).map(t => t.label), ["restart", "rm", "rmi", "run"]);
+      const completion: TerminalCompletion = await fixture.source.completeAsync("s1", TerminalShellKind.Bash, "npm ci", 6, "/work", {}, null, null);
+      assert.deepEqual(completion.items.map(t => [t.label, t.description]), [["ci", "Install exactly what package-lock.json locks"]]);
+    });
+
+    it("gives no tool words after a path or past the second word, nor for another command", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.folders.add("/work/install");
+
+      assert.deepEqual(await fixture.choicesAsync("npm ./i", "/work"), [new Choice("./install/", "install/", "Folder")]);
+      assert.deepEqual(await fixture.choicesAsync("npm install i", "/work"), [new Choice("install/", "install/", "Folder")]);
+      assert.deepEqual(await fixture.choicesAsync("cat i", "/work"), [new Choice("install/", "install/", "Folder")]);
+    });
+
+    it("lists node's script files first, then the other paths", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/work/a.txt", "");
+      fixture.fileSystem.files.set("/work/b.MJS", "");
+      fixture.fileSystem.folders.add("/work/c");
+
+      assert.deepEqual((await fixture.choicesAsync("node ", "/work")).map(t => t.label), ["b.MJS", "a.txt", "c/"]);
+    });
+
+    it("lists npx's programs from the nearest node_modules/.bin up from the working folder first, one per name on Windows, then paths", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/work/node_modules/.bin/tsc", "");
+      fixture.fileSystem.files.set("/work/app/node_modules/.bin/vitest", "");
+      fixture.fileSystem.files.set("/work/app/src/vite.config.ts", "");
+      fixture.fileSystem.folders.add("/work/app");
+      fixture.fileSystem.folders.add("/work/node_modules");
+      const windows: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      for (const name of ["vitest", "vitest.cmd", "vitest.ps1"])
+        windows.fileSystem.files.set(`C:\\work\\node_modules\\.bin\\${name}`, "");
+
+      assert.deepEqual((await fixture.choicesAsync("npx v", "/work/app/src")).map(t => t.label), ["vitest", "vite.config.ts"]);
+      assert.deepEqual((await fixture.choicesAsync("npx ", "/work")).map(t => t.label), ["tsc", "app/", "node_modules/"]);
+      assert.deepEqual((await windows.choicesAsync("npx v", "C:\\work", {}, TerminalShellKind.PowerShell)).map(t => t.label), ["vitest"]);
+      assert.deepEqual(await new SourceFixture().choicesAsync("npx ", "/"), []);
+    });
+  });
+
   describe("for npm run", () => {
     it("lists the scripts of the nearest package.json up from the working folder, and paths after npm's other commands", async () => {
       const fixture: SourceFixture = new SourceFixture();

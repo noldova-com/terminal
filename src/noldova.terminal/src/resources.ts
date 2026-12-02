@@ -16,6 +16,8 @@ import { MarkKind } from "./enums/mark-kind.ts";
 import { SystemRequirement } from "./enums/system-requirement.ts";
 import { PowerShellCmdlet } from "./models/powershell-cmdlet.ts";
 import { PowerShellParameter } from "./models/powershell-parameter.ts";
+import { ToolCommand } from "./models/tool-command.ts";
+import { ToolWord } from "./models/tool-word.ts";
 
 export class Resources {
   public static readonly highWatermark: number = 1_048_576;
@@ -308,6 +310,60 @@ export class Resources {
   public static readonly npmCommand: string = "npm";
   public static readonly npmRunCommands: readonly string[] = ["run", "run-script"];
   public static readonly packageFile: string = "package.json";
+  public static readonly toolCommands: readonly ToolCommand[] = [
+    new ToolCommand("npm", [
+      new ToolWord("install", "Install a package and the packages it depends on"), new ToolWord("ci", "Install exactly what package-lock.json locks"),
+      new ToolWord("run", "Run a script from package.json"), new ToolWord("test", "Run the test script"), new ToolWord("start", "Run the start script"),
+      new ToolWord("stop", "Run the stop script"), new ToolWord("restart", "Run the restart script"), new ToolWord("exec", "Run a command from a package"),
+      new ToolWord("uninstall", "Remove a package"), new ToolWord("update", "Update packages to the newest versions their ranges allow"),
+      new ToolWord("outdated", "List packages with newer versions"), new ToolWord("ls", "List installed packages"),
+      new ToolWord("audit", "Check packages for known vulnerabilities"), new ToolWord("init", "Create a package.json"),
+      new ToolWord("pack", "Pack the package into an archive"), new ToolWord("publish", "Publish the package to the registry"),
+      new ToolWord("version", "Change the package's version"), new ToolWord("view", "Show a package's registry details"),
+      new ToolWord("link", "Link a package folder in place of an installed one"), new ToolWord("prune", "Remove packages nothing depends on"),
+      new ToolWord("dedupe", "Reduce duplicate packages"), new ToolWord("rebuild", "Rebuild installed packages"), new ToolWord("cache", "Manage the package cache"),
+      new ToolWord("config", "Manage npm's settings"), new ToolWord("explain", "Explain why a package is installed"),
+      new ToolWord("search", "Search the registry"), new ToolWord("login", "Sign in to the registry"), new ToolWord("logout", "Sign out of the registry"),
+      new ToolWord("whoami", "Show the signed-in user"), new ToolWord("doctor", "Check npm's environment"), new ToolWord("help", "Show npm's help")
+    ]),
+    new ToolCommand("git", [
+      new ToolWord("status", "Show the working tree's state"), new ToolWord("add", "Stage changes for the next commit"),
+      new ToolWord("commit", "Record the staged changes"), new ToolWord("push", "Send commits to a remote"), new ToolWord("pull", "Fetch and merge from a remote"),
+      new ToolWord("fetch", "Download from a remote without merging"), new ToolWord("checkout", "Switch branches or restore files"),
+      new ToolWord("switch", "Switch branches"), new ToolWord("branch", "List, create or delete branches"), new ToolWord("merge", "Join another branch into this one"),
+      new ToolWord("rebase", "Reapply commits on top of another base"), new ToolWord("log", "Show the commit history"), new ToolWord("diff", "Show changes"),
+      new ToolWord("show", "Show a commit or another object"), new ToolWord("restore", "Restore files in the working tree"),
+      new ToolWord("reset", "Move the branch to another commit"), new ToolWord("revert", "Record a commit that undoes another"),
+      new ToolWord("stash", "Set changes aside"), new ToolWord("tag", "List, create or delete tags"), new ToolWord("remote", "Manage remotes"),
+      new ToolWord("clone", "Copy a repository"), new ToolWord("init", "Create a repository"), new ToolWord("cherry-pick", "Apply another commit's changes"),
+      new ToolWord("blame", "Show who changed each line"), new ToolWord("clean", "Remove untracked files"), new ToolWord("rm", "Remove files from the index"),
+      new ToolWord("mv", "Move or rename a file"), new ToolWord("grep", "Search tracked files"), new ToolWord("bisect", "Find the commit that brought a bug"),
+      new ToolWord("reflog", "Show where references have been"), new ToolWord("worktree", "Manage more working trees"), new ToolWord("config", "Manage git's settings")
+    ]),
+    new ToolCommand("dotnet", [
+      new ToolWord("build", "Build a project"), new ToolWord("run", "Build and run a project"), new ToolWord("test", "Run a project's tests"),
+      new ToolWord("new", "Create a project from a template"), new ToolWord("restore", "Restore a project's dependencies"), new ToolWord("publish", "Publish a project for deployment"),
+      new ToolWord("pack", "Pack a project into a NuGet package"), new ToolWord("clean", "Remove a project's build output"), new ToolWord("add", "Add a package or reference"),
+      new ToolWord("remove", "Remove a package or reference"), new ToolWord("list", "List a project's packages or references"), new ToolWord("sln", "Manage a solution's projects"),
+      new ToolWord("format", "Format code to its style settings"), new ToolWord("watch", "Rebuild and rerun on file changes"), new ToolWord("tool", "Manage .NET tools"),
+      new ToolWord("workload", "Manage optional workloads"), new ToolWord("nuget", "Run NuGet commands")
+    ]),
+    new ToolCommand("docker", [
+      new ToolWord("run", "Create and start a container"), new ToolWord("ps", "List containers"), new ToolWord("build", "Build an image"),
+      new ToolWord("images", "List images"), new ToolWord("pull", "Download an image"), new ToolWord("push", "Upload an image"),
+      new ToolWord("exec", "Run a command in a running container"), new ToolWord("logs", "Show a container's logs"), new ToolWord("start", "Start a container"),
+      new ToolWord("stop", "Stop a container"), new ToolWord("restart", "Restart a container"), new ToolWord("rm", "Remove a container"),
+      new ToolWord("rmi", "Remove an image"), new ToolWord("compose", "Run multi-container applications"), new ToolWord("inspect", "Show an object's details"),
+      new ToolWord("cp", "Copy files to or from a container"), new ToolWord("kill", "Kill a running container"), new ToolWord("tag", "Name an image"),
+      new ToolWord("network", "Manage networks"), new ToolWord("volume", "Manage volumes"), new ToolWord("system", "Manage Docker itself"),
+      new ToolWord("login", "Sign in to a registry"), new ToolWord("logout", "Sign out of a registry")
+    ])
+  ];
+  public static readonly nodeScriptExtensions: readonly string[] = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"];
+  public static readonly nodeCommand: string = "node";
+  public static readonly npxCommand: string = "npx";
+  public static readonly packageBinFolder: readonly string[] = ["node_modules", ".bin"];
+  public static readonly packageBinExtension: RegExp = /\.(?:cmd|ps1)$/iu;
   public static readonly completionCommandMilliseconds: number = 2_000;
   public static readonly completionReadMilliseconds: number = 1_000;
   public static readonly runFolderReadMilliseconds: number = 1_000;
