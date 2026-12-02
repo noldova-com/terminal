@@ -386,7 +386,7 @@ describe("TerminalPaneComponent", () => {
     expect(reached).toEqual([new ReachedKey("j", false)]);
   });
 
-  it("leaves the keys of the window commands the Window commands setting names to the window, and gives the shell others, following the setting", async () => {
+  it("leaves the keys of the window commands the Window commands setting names to the window, and gives the shell others, following the setting, which names none when it isn't a list", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     await host.attachedAsync();
     host.runtime.context.changeSetting(Resources.windowCommandsSetting, ["chats.find", 3]);
@@ -397,7 +397,7 @@ describe("TerminalPaneComponent", () => {
 
     host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
     host.press({ key: "l", code: "KeyL", keyCode: 76, ctrlKey: true });
-    host.runtime.context.changeSetting(Resources.windowCommandsSetting, []);
+    host.runtime.context.changeSetting(Resources.windowCommandsSetting, "chats.find");
     host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
     document.removeEventListener("keydown", listener);
 
