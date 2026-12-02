@@ -199,6 +199,14 @@ describe("CommandTracker", () => {
     assert.deepEqual([...reported, tracker.temporaryFolder], ["C:\\Users\\a\\tmp", null, false, null]);
   });
 
+  it("keeps the home a WSL shell reports apart from its folder, and forgets it at a reset", () => {
+    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Home=/home/a", 5));
+    const reported: readonly (string | null)[] = [tracker.home, tracker.cwd, tracker.temporaryFolder];
+    tracker.apply(new ShellMark(MarkKind.Property, "Home", 10));
+
+    assert.deepEqual([...reported, tracker.home], ["/home/a", null, null, null]);
+  });
+
   it("keeps the PSModulePath PowerShell reports apart from its PATH, forgets it at a reset, which it marks, and takes the next one again", () => {
     const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "ModulePath=C:\\Modules", 5));
     const reported: readonly (string | boolean | null)[] = [tracker.modulePath, tracker.path, tracker.isModulePathReset];

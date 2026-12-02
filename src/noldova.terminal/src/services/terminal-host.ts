@@ -361,7 +361,7 @@ export class TerminalHost {
       },
       onTitleChanged: t => publish(this.events.titleChanged, t.toJson()),
       onCwdChanged: t => {
-        if (isKept && terminal.countsFolderReport(t.cwd))
+        if (isKept && this.isAbsolute(t.cwd) && terminal.countsFolderReport(t.cwd))
           this.saved.moveTo(t.sessionId, t.cwd);
         publish(this.events.cwdChanged, t.toJson());
       },
@@ -941,7 +941,7 @@ export class TerminalHost {
     const cwd: string | null = terminal.session.cwd;
     if (Object.isNull(cwd))
       return terminal.folder;
-    const local: string | null = this.completions.toLocalFolder(cwd, terminal.shell.kind, this.readCompletionEnvironment(terminal));
+    const local: string | null = this.completions.toLocalFolder(cwd, terminal.shell, this.readCompletionEnvironment(terminal));
     if (Object.isNull(local))
       return null;
     return this.isAbsolute(local) ? local : terminal.folder;
@@ -990,17 +990,17 @@ export class TerminalHost {
 
   private async completeAsync(params: TerminalCompleteParams, client: RequestClient): Promise<TerminalCompletion> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
-    const keys: string | undefined = params.asksShell && this.completions.followsCommand(terminal.shell.kind, params.line, params.cursor)
-      ? this.completions.adapterOf(terminal.shell.kind)?.optionsKeys ?? undefined : undefined;
+    const keys: string | undefined = params.asksShell && this.completions.followsCommand(terminal.shell, params.line, params.cursor)
+      ? this.completions.adapterOf(terminal.shell)?.optionsKeys ?? undefined : undefined;
     const [completion, reply] = await Promise.all([
-      this.completions.completeAsync(params.sessionId, terminal.shell.kind, params.line, params.cursor, terminal.session.cwd ?? terminal.folder,
+      this.completions.completeAsync(params.sessionId, terminal.shell, params.line, params.cursor, terminal.session.cwd ?? terminal.folder,
         this.readCompletionEnvironment(terminal), terminal.session.shellNames, terminal.session.shellBuiltins),
       Object.isUndefined(keys) ? Promise.resolve(ShellOptionsReply.none) : terminal.session.askOptionsAsync(keys)
     ]);
     if (reply.isTimedOut)
       return new TerminalCompletion(params.cursor, [], true);
     return Object.isNull(reply.options) ? completion
-      : this.completions.addOptions(completion, terminal.shell.kind, params.line, params.cursor, reply.options);
+      : this.completions.addOptions(completion, terminal.shell, params.line, params.cursor, reply.options);
   }
 
   private async findCommandsAsync(params: TerminalFindCommandsParams, client: RequestClient): Promise<TerminalMissingCommands> {
@@ -1008,9 +1008,9 @@ export class TerminalHost {
     const shellNames: ReadonlySet<string> | null = terminal.session.isShellPathReset || terminal.session.isShellModulePathReset ? null
       : terminal.session.shellNames;
     const environment: Readonly<Record<string, string>> = this.readCompletionEnvironment(terminal);
-    return this.completions.adapterOf(terminal.shell.kind)?.looksUpMissing === true
+    return this.completions.adapterOf(terminal.shell)?.looksUpMissing === true
       ? this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment)
-      : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell.kind,
+      : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);
   }
 
@@ -1028,6 +1028,8 @@ export class TerminalHost {
     const temporaryFolder: string | null = terminal.session.shellTemporaryFolder ?? terminal.startTemporaryFolder;
     if (!Object.isNull(temporaryFolder))
       replaced[Resources.temporaryFolderVariable] = temporaryFolder;
+    if (!Object.isNull(terminal.session.shellHome))
+      replaced[Resources.homeVariable] = terminal.session.shellHome;
     const keys: ReadonlySet<string> = new Set(Object.keys(replaced).map(t => this.toVariableKey(t)));
     return this.withVariables(TerminalHost.toTerminalEnvironment(this.environment.read()), {
       ...Object.fromEntries(Object.entries(terminal.environment ?? {}).filter(([t]) => !keys.has(this.toVariableKey(t)))),
@@ -1159,7 +1161,7 @@ export class TerminalHost {
       return new TerminalFolderChanged(null, true);
     if (!Object.isNull(terminal.pendingCommand) || !Object.isNull(session.commands.runningCommand))
       return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
-    const folderKeys: string | null = session.commands.hasFolderBinding ? this.completions.adapterOf(terminal.shell.kind)?.folderKeys ?? null : null;
+    const folderKeys: string | null = session.commands.hasFolderBinding ? this.completions.adapterOf(terminal.shell)?.folderKeys ?? null : null;
     const before: string | null = session.cwd;
     const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, Object.isNull(folderKeys) ? line : params.folder, false, false,
       () => TerminalHost.readMoveRefusal(terminal), folderKeys);

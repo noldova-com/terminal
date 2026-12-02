@@ -5614,10 +5614,39 @@ describe("TerminalHost", () => {
       answer(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`);
       await opening;
 
-      assert.deepEqual(fixture.spawner.calls, [
+      assert.deepEqual(fixture.spawner.calls.map(t => t.replace(/ --exec [^]*\]/u, "]")), [
         "C:\\Windows\\System32\\cmd.exe [] in C:\\work at 80x24",
         "C:\\Windows\\System32\\wsl.exe [-d Ubuntu] in C:\\work at 80x24"
       ]);
+    });
+
+    it("completes in a WSL distribution from its own file system, in the folder and home its shell reported", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", environment);
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
+      fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\srv\\App\\Readme", "");
+      fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\home\\a\\notes.md", "");
+      const sessionId: string = await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu" });
+      const completeAsync = async (line: string): Promise<readonly string[]> =>
+        TerminalCompletion.fromJson(await fixture.host.handleAsync("terminal.complete", { sessionId, line, cursor: line.length }, APP)).items.map(t => t.label);
+      fixture.reportCwd(fixture.process, "/srv/App");
+      const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+      fixture.process.emitData(`\u001b]6973;P;${nonce};Home=/home/a\u0007$ `);
+
+      assert.deepEqual([await completeAsync("cat R"), await completeAsync("cat r"), await completeAsync("cat ~/")], [["Readme"], [], ["notes.md"]]);
+    });
+
+    it("keeps a WSL terminal's saved folder where it started, since the folders its shell reports aren't the host's", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", environment);
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
+      await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu" });
+
+      fixture.reportCwd(fixture.process, "/srv/App");
+
+      assert.deepEqual(fixture.saved.list().map(t => t.folder), ["C:\\work"]);
     });
 
     it("logs a resize of Git Bash that ConPTY sent no cursor request after, naming the terminal", async () => {

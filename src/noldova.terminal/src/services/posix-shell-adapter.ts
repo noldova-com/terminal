@@ -10,6 +10,7 @@ import "@noldova/context.core";
 import path from "node:path";
 
 import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
+import { ProgramCall } from "../models/program-call.ts";
 import type { ShellLine } from "../models/shell-line.ts";
 import { Resources } from "../resources.ts";
 import { ShellWords } from "./shell-words.ts";
@@ -20,15 +21,19 @@ export class PosixShellAdapter implements IShellAdapter {
   public readonly takesBareNames: boolean;
   public readonly optionsKeys: string | null;
   public readonly folderKeys: string | null;
+  public readonly takesWindowsNames: boolean;
   public readonly looksUpMissing: boolean = false;
 
   private readonly isGitBash: boolean;
+  private readonly paths: typeof path;
 
   public constructor(isWindows: boolean, optionsKeys: string | null, folderKeys: string | null, isBash: boolean) {
     this.ignoresCase = isWindows;
     this.optionsKeys = optionsKeys;
     this.folderKeys = folderKeys;
     this.isGitBash = isWindows && isBash;
+    this.takesWindowsNames = isWindows;
+    this.paths = isWindows ? path.win32 : path.posix;
     this.takesBareNames = this.isGitBash;
   }
 
@@ -64,5 +69,13 @@ export class PosixShellAdapter implements IShellAdapter {
       return null;
     return Resources.formatCompletionSourceWindowsDrivePath(value.charAt(1).toUpperCase(),
       value.slice(Resources.completionSourceGitBashDrivePrefixLength).replaceAll(Resources.posixSeparator, Resources.windowsSeparator));
+  }
+
+  public readSearchFolders(value: string): readonly string[] {
+    return value.split(this.paths.delimiter).filter(t => this.paths.isAbsolute(t));
+  }
+
+  public toProgramCall(file: string, args: readonly string[]): ProgramCall {
+    return new ProgramCall(file, args);
   }
 }

@@ -101,6 +101,31 @@ describe("ShellIntegration", () => {
       [Resources.shellIntegrationBashScript, Resources.shellIntegrationZshEnvironment, Resources.shellIntegrationZshProfile, Resources.shellIntegrationZshInteractive, Resources.shellIntegrationZshLogin]);
   });
 
+  it("starts a WSL distribution through sh, which runs its login shell with the bash or zsh scripts, passing their folder and nonce file as WSL paths", async () => {
+    const fixture: IntegrationFixture = new IntegrationFixture(false, "win32");
+
+    const plain: ShellLaunch = await fixture.prepareAsync("C:\\Windows\\System32\\wsl.exe", ["-d", "Ubuntu"]);
+    const passed: ShellLaunch = await fixture.prepareAsync("C:\\Windows\\System32\\wsl.exe", ["-d", "Ubuntu"], { WslEnv: "GOPATH/l" });
+
+    assert.deepEqual([plain.file, plain.args, plain.nonce], ["C:\\Windows\\System32\\wsl.exe", ["-d", "Ubuntu", "--exec", "/bin/sh", "-c", Resources.shellIntegrationWslStart], NONCE]);
+    assertNonceFile(fixture, plain, plain.environment["NOLDOVA_TERMINAL_NONCE_FILE"]);
+    assert.deepEqual([plain.environment["NOLDOVA_TERMINAL_FOLDER"], plain.environment["NOLDOVA_TERMINAL_LOGIN"], plain.environment["WSLENV"]],
+      [FOLDER, "1", "NOLDOVA_TERMINAL_NONCE_FILE/p:NOLDOVA_TERMINAL_FOLDER/p:NOLDOVA_TERMINAL_LOGIN"]);
+    assert.equal(passed.environment["WSLENV"], "GOPATH/l:NOLDOVA_TERMINAL_NONCE_FILE/p:NOLDOVA_TERMINAL_FOLDER/p:NOLDOVA_TERMINAL_LOGIN");
+    for (const line of ['exec "$s" --init-file "$f/noldova.bash" -i', 'ZDOTDIR="$f" exec "$s" -l', 'exec "$s" -l'])
+      assert.ok(Resources.shellIntegrationWslStart.includes(line), line);
+  });
+
+  it("passes a WSL distribution its note through WSLENV too", async () => {
+    const fixture: IntegrationFixture = new IntegrationFixture(false, "win32");
+
+    const launch: ShellLaunch = await fixture.integration.prepareAsync(new Shell("wsl-Ubuntu", "Ubuntu", TerminalShellKind.Wsl, "C:\\Windows\\System32\\wsl.exe", ["-d", "Ubuntu"], false),
+      NONCE, {}, "Run login.");
+
+    assert.deepEqual([launch.environment["NOLDOVA_TERMINAL_NOTE"], launch.environment["WSLENV"], launch.printsNote],
+      ["Run login.", "NOLDOVA_TERMINAL_NONCE_FILE/p:NOLDOVA_TERMINAL_FOLDER/p:NOLDOVA_TERMINAL_LOGIN:NOLDOVA_TERMINAL_NOTE", true]);
+  });
+
   it("gives each shell a nonce file of its own, whose name says nothing of the shell or its nonce", async () => {
     const fixture: IntegrationFixture = new IntegrationFixture();
 
