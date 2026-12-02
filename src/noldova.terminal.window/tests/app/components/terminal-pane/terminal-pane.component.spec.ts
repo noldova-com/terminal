@@ -417,13 +417,9 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(host.inputs).toEqual([String.fromCharCode(11)]), { timeout: SpecWait.milliseconds });
   });
 
-  it("leaves Esc to the window only while its dock is maximized and no full-screen program runs, and gives the shell Esc otherwise", async () => {
+  it("leaves Esc to the window only while its dock is maximized, and gives the shell Esc otherwise", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
-    const full: PaneHost<TerminalPaneComponent> = createPane();
-    full.runtime.snapshot = "\u001b[?1049hfull";
-    full.runtime.offset = full.runtime.snapshot.length;
     await host.attachedAsync();
-    await full.attachedAsync();
     const reached: ReachedKey[] = [];
     const listener = (event: KeyboardEvent): void => void reached.push(ReachedKey.of(event));
     document.addEventListener("keydown", listener);
@@ -431,16 +427,29 @@ describe("TerminalPaneComponent", () => {
 
     host.press(escape);
     host.fixture.componentRef.setInput("isDockMaximized", true);
-    full.fixture.componentRef.setInput("isDockMaximized", true);
     host.fixture.detectChanges();
-    full.fixture.detectChanges();
-    await vi.waitFor(() => expect(full.text).toContain("full"), { timeout: SpecWait.milliseconds });
     host.press(escape);
-    full.press(escape);
+    host.fixture.componentRef.setInput("isDockMaximized", false);
+    host.fixture.detectChanges();
+    host.press(escape);
     document.removeEventListener("keydown", listener);
 
-    await vi.waitFor(() => expect([host.inputs, full.inputs]).toEqual([["\u001b"], ["\u001b"]]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u001b", "\u001b"]), { timeout: SpecWait.milliseconds });
     expect(reached).toEqual([new ReachedKey("Escape", false)]);
+  });
+
+  it("gives the shell Esc in a maximized dock while a full-screen program runs on the alternate screen", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.snapshot = "\u001b[?1049hfull";
+    host.runtime.offset = host.runtime.snapshot.length;
+    await host.attachedAsync();
+    host.fixture.componentRef.setInput("isDockMaximized", true);
+    host.fixture.detectChanges();
+    await vi.waitFor(() => expect(host.text).toContain("full"), { timeout: SpecWait.milliseconds });
+
+    host.press({ key: "Escape", code: "Escape", keyCode: 27 });
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u001b"]), { timeout: SpecWait.milliseconds });
   });
 
   it("sends what an input method composes once, when the composition ends", async () => {
