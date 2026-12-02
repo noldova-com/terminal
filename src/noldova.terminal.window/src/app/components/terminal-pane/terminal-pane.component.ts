@@ -101,6 +101,7 @@ export class TerminalPaneComponent {
   private background: string | undefined = undefined;
   private terminal: Terminal | undefined = undefined;
   private fontSize: number = Resources.defaultFontSize;
+  private backgroundOpacity: number = Resources.fullBackgroundOpacity;
   private restyleTerminal: (() => void) | undefined = undefined;
   private isSuggesting: boolean = true;
   private suggestion: CommandSuggestion | undefined = undefined;
@@ -132,6 +133,7 @@ export class TerminalPaneComponent {
     const destroyRef: DestroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.dispose());
     this.followSetting(destroyRef, Resources.fontSizeSetting, t => this.chooseFontSize(t), t => Resources.formatFontSizeUnread(t));
+    this.followSetting(destroyRef, Resources.backgroundOpacitySetting, t => this.chooseBackgroundOpacity(t), t => Resources.formatBackgroundOpacityUnread(t));
     this.followSetting(destroyRef, ProtocolResources.suggestionsSetting, t => this.chooseSuggesting(t), t => Resources.formatSuggestionsUnread(t));
     this.followSetting(destroyRef, Resources.commandColorsSetting, t => this.chooseColoring(t), t => Resources.formatCommandColorsUnread(t));
     this.followSetting(destroyRef, Resources.completionListSetting, t => this.chooseCompleting(t), t => Resources.formatCompletionListUnread(t));
@@ -172,6 +174,7 @@ export class TerminalPaneComponent {
     const terminal: Terminal = new Terminal({
       fontFamily: appearance.fontFamily,
       fontSize: appearance.fontSize,
+      allowTransparency: this.isTransparent,
       theme: appearance.theme,
       overviewRuler: { width: appearance.scrollbarSize },
       lineHeight: Resources.lineHeight,
@@ -459,6 +462,7 @@ export class TerminalPaneComponent {
       return;
     const appearance: TerminalAppearance = this.readAppearance();
     this.background = TerminalThemeReader.readBackground(this.host);
+    terminal.options.allowTransparency = this.isTransparent;
     terminal.options.theme = appearance.theme;
     terminal.options.fontFamily = appearance.fontFamily;
     terminal.options.fontSize = appearance.fontSize;
@@ -468,7 +472,7 @@ export class TerminalPaneComponent {
   }
 
   private readAppearance(): TerminalAppearance {
-    return TerminalThemeReader.read(this.host, this.fontSize);
+    return TerminalThemeReader.read(this.host, this.fontSize, this.backgroundOpacity);
   }
 
   private startInput(suggestion: CommandSuggestion, coloring: CommandColoring, input: TerminalInputStart | null): void {
@@ -495,6 +499,15 @@ export class TerminalPaneComponent {
   private chooseCompleting(value: JsonValue): void {
     this.isCompleting = value !== false;
     this.completions?.enable(this.isCompleting);
+  }
+
+  private get isTransparent(): boolean {
+    return this.backgroundOpacity < Resources.fullBackgroundOpacity;
+  }
+
+  private chooseBackgroundOpacity(value: JsonValue): void {
+    this.backgroundOpacity = Object.isNumber(value) && value >= 0 && value <= Resources.fullBackgroundOpacity ? value : Resources.fullBackgroundOpacity;
+    this.restyleTerminal?.();
   }
 
   private chooseFontSize(value: JsonValue): void {

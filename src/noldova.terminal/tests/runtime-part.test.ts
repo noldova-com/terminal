@@ -116,6 +116,23 @@ describe("RuntimePart", () => {
     });
   });
 
+  it("declares Background opacity in settings.json: 100 percent by default, from 0 to 100 in steps of 5, for this device, on the Terminal page", () => {
+    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
+    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+
+    assert.deepEqual([declaration.settings.find(t => t.name === "terminal.backgroundOpacity"), module.contributes.settings.includes("terminal.backgroundOpacity")], [{
+      name: "terminal.backgroundOpacity",
+      title: "Background opacity",
+      description: "How opaque the background of every terminal is, in percent. Below 100 the window shows through it; the text stays opaque.",
+      type: { kind: "Number", minimum: 0, maximum: 100, step: 5 },
+      default: 100,
+      locality: "Device",
+      scopes: [],
+      page: "Terminal",
+      group: "Terminal"
+    }, true]);
+  });
+
   it("declares Suggest earlier commands in settings.json: on by default, shared, since the runtime reads it, on the Terminal page", () => {
     const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
     const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));

@@ -1125,6 +1125,47 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(size()).toBe("13px"), { timeout: SpecWait.milliseconds });
   });
 
+  it("draws its background at the Background opacity setting's share at once, keeping the text opaque, and opaque at 100 or at a value out of range", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.element.style.backgroundColor = "rgb(255, 255, 255)";
+    host.element.style.color = "rgb(0, 0, 0)";
+    host.runtime.context.settings.set(Resources.backgroundOpacitySetting, 40);
+    host.runtime.snapshot = "\u001b[38;2;10;20;30mtext\u001b[0m";
+    host.runtime.offset = host.runtime.snapshot.length;
+    await host.startAsync();
+    const background = (): string => getComputedStyle(host.element.querySelector(".xterm-screen")?.parentElement ?? host.element).backgroundColor;
+    const text = (): string => {
+      const cell: Element | undefined = [...host.element.querySelectorAll(".xterm-rows span")].find(t => t.textContent === "text");
+      return Object.isUndefined(cell) ? "" : getComputedStyle(cell).color;
+    };
+
+    await vi.waitFor(() => expect([background(), text()]).toEqual(["rgba(255, 255, 255, 0.4)", "rgb(10, 20, 30)"]), { timeout: SpecWait.milliseconds });
+    const seen: string[] = [background()];
+    host.runtime.context.changeSetting(Resources.backgroundOpacitySetting, 0);
+    await vi.waitFor(() => expect(background()).toBe("rgba(255, 255, 255, 0)"), { timeout: SpecWait.milliseconds });
+    seen.push(background());
+    host.runtime.context.changeSetting(Resources.backgroundOpacitySetting, 100);
+    await vi.waitFor(() => expect(background()).toBe("rgb(255, 255, 255)"), { timeout: SpecWait.milliseconds });
+    seen.push(background());
+    host.runtime.context.changeSetting(Resources.backgroundOpacitySetting, 50);
+    await vi.waitFor(() => expect(background()).toBe("rgba(255, 255, 255, 0.5)"), { timeout: SpecWait.milliseconds });
+    host.runtime.context.changeSetting(Resources.backgroundOpacitySetting, 150);
+    await vi.waitFor(() => expect(background()).toBe("rgb(255, 255, 255)"), { timeout: SpecWait.milliseconds });
+
+    expect(seen).toEqual(["rgba(255, 255, 255, 0.4)", "rgba(255, 255, 255, 0)", "rgb(255, 255, 255)"]);
+  });
+
+  it("logs a Background opacity setting it can't read, and keeps its background opaque", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.context.answer("readSettingAsync", () => Promise.reject(new Error("no settings")));
+    const host: PaneHost<TerminalPaneComponent> = createPane(false, runtime);
+    host.element.style.backgroundColor = "rgb(255, 255, 255)";
+    await host.startAsync();
+
+    await vi.waitFor(() => expect(host.runtime.context.logs).toContain(Resources.formatBackgroundOpacityUnread(new Error("no settings"))), { timeout: SpecWait.milliseconds });
+    expect(getComputedStyle(host.element.querySelector(".xterm-screen")?.parentElement ?? host.element).backgroundColor).toBe("rgb(255, 255, 255)");
+  });
+
   it("draws at its default 13 pixels when the Font size setting isn't a number", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.settings.set(Resources.fontSizeSetting, 17);
