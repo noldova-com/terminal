@@ -220,6 +220,92 @@ export declare class TerminalStartFolder {
 }
 
 /**
+ * Thrown when a window that already has a toggle provider is given another.
+ *
+ * @example
+ * ```ts
+ * import type { IWindowPartContext } from "@noldova/desktop.window";
+ * import { TerminalToggle, ToggleProvidedException } from "@noldova/terminal/window";
+ *
+ * export function provideToggle(context: IWindowPartContext, toggle: () => boolean): void {
+ *   try {
+ *     TerminalToggle.provide(context, toggle);
+ *   }
+ *   catch (error) {
+ *     console.log(error instanceof ToggleProvidedException);
+ *   }
+ * }
+ * ```
+ */
+export declare class ToggleProvidedException extends TerminalWindowException {
+  /**
+   * `"ToggleProvidedException"`.
+   */
+  public override readonly name: string;
+
+  /**
+   * Creates the exception, whose message says to remove the first provider before providing another.
+   *
+   * @example
+   * ```ts
+   * import { ToggleProvidedException } from "@noldova/terminal/window";
+   *
+   * console.log(new ToggleProvidedException().message);
+   * ```
+   */
+  public constructor();
+}
+
+/**
+ * What Toggle Terminal, `terminal.toggle` (Ctrl+\`), does in a window whose app shows a terminal of its own, such as one it shows with
+ * {@link EmbeddedTerminal} under its content.
+ *
+ * @remarks
+ * While an app provides a toggle, Toggle Terminal runs it first and shows or opens a terminal in the Terminals panel only when it answers
+ * `false`. A toggle that throws or whose promise fails counts as `false`, which the providing app's log says. Without a provider, Toggle
+ * Terminal acts on the Terminals panel only. New Terminal, `terminal.new` (Ctrl+Shift+\`), always opens a terminal in the panel.
+ */
+export declare class TerminalToggle {
+  /**
+   * Provides the window's toggle.
+   *
+   * @param context The providing app part's context, whose log says when its toggle fails.
+   * @param toggle Shows, focuses or hides the app's own terminal and answers `true`, or answers `false` to leave the toggle to the
+   * Terminals panel, such as while the app shows no terminal of its own; it is called at each toggle.
+   * @returns A function that removes the provider.
+   * @throws {@link ToggleProvidedException} Synchronously, when the window already has a provider.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { TerminalToggle } from "@noldova/terminal/window";
+   *
+   * export function provideLineToggle(context: IWindowPartContext, line: HTMLElement): () => void {
+   *   return TerminalToggle.provide(context, () => {
+   *     line.focus();
+   *     return true;
+   *   });
+   * }
+   * ```
+   */
+  public static provide(context: IWindowPartContext, toggle: () => boolean | Promise<boolean>): () => void;
+
+  /**
+   * Runs the provided toggle as Toggle Terminal does.
+   *
+   * @returns `true` when the app's toggle acted, or `false` when no app provides one, or it answered `false`, threw or failed.
+   *
+   * @example
+   * ```ts
+   * import { TerminalToggle } from "@noldova/terminal/window";
+   *
+   * console.log(await TerminalToggle.runAsync());
+   * ```
+   */
+  public static runAsync(): Promise<boolean>;
+}
+
+/**
  * Thrown when a window that already has an owners provider is given another.
  *
  * @example
@@ -2242,7 +2328,8 @@ export declare class EmbeddedTerminal {
   public readonly element: HTMLElement;
 
   /**
-   * The rows the element shows, from 1 up to the rows the app asked for, all of them while a full-screen program has the alternate screen.
+   * The rows the element shows, from 1 up to the rows the app asked for, all of them while a full-screen program has the alternate screen;
+   * while it fills its host ({@link EmbeddedTerminal.fillHost}), the rows that fit there.
    */
   public readonly rows: Signal<number>;
 
@@ -2303,7 +2390,7 @@ export declare class EmbeddedTerminal {
 
   /**
    * Gives its shell other rows, such as when the app's page changes height; fewer rows than are drawn shrink the element, and its terminal
-   * scrolls inside.
+   * scrolls inside. It ends {@link EmbeddedTerminal.fillHost}.
    *
    * @param rows The rows the shell gets, a whole number from 1 to 1,000.
    * @throws {@link EmbeddedRowsRefusedException} For rows outside 1 to 1,000, or not a whole number; the shell keeps its rows.
@@ -2318,6 +2405,44 @@ export declare class EmbeddedTerminal {
    * ```
    */
   public setMaximumRows(rows: number): void;
+
+  /**
+   * Makes the element as tall as its host and gives its shell the rows that fit there, at least 1, which follow the host's height and the
+   * row height as they change, until {@link EmbeddedTerminal.setMaximumRows}. The rows drawn end at the element's bottom, less its inset,
+   * so the prompt's row stays there and earlier output shows above it; the element takes its height from the host alone, so the host
+   * has a height of its own, such as a flex item's.
+   *
+   * @example
+   * ```ts
+   * import type { EmbeddedTerminal } from "@noldova/terminal/window";
+   *
+   * export function showOutput(embedded: EmbeddedTerminal, filled: boolean): void {
+   *   if (filled)
+   *     embedded.fillHost();
+   *   else
+   *     embedded.setMaximumRows(12);
+   * }
+   * ```
+   */
+  public fillHost(): void;
+
+  /**
+   * Keeps or drops its inset, 0.375rem above its first row and below its last, which it keeps from {@link EmbeddedTerminal.open}; without
+   * it the element is exactly as tall as its rows, such as a one-row terminal that centres its row in a line of the app's own height.
+   *
+   * @param shown Whether the element keeps its inset.
+   *
+   * @example
+   * ```ts
+   * import type { EmbeddedTerminal } from "@noldova/terminal/window";
+   *
+   * export function showAsLine(embedded: EmbeddedTerminal): void {
+   *   embedded.setInsetShown(false);
+   *   embedded.setMaximumRows(1);
+   * }
+   * ```
+   */
+  public setInsetShown(shown: boolean): void;
 
   /**
    * Stops or starts its drawing, such as while the app keeps the element out of its page; a hidden element leaves sizing the shell to another

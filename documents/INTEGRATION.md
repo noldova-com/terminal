@@ -260,6 +260,9 @@ embedded.dispose();
 - Its shell gets the element's width in columns and the rows the app asks for, from 1 to 1,000; other rows throw an `EmbeddedRowsRefusedException`.
   The element is only as tall as the rows drawn so far, from the screen's top to the cursor's row, up to those rows, and its terminal scrolls once they fill; `rows` gives how many it shows.
   `setMaximumRows(rows)` changes them, such as when the app's page changes height; fewer rows than are drawn shrink the element, and its terminal scrolls inside.
+  `fillHost()` makes the element as tall as its host instead, which needs a height of its own, such as a flex item's, and gives the shell the rows that fit there, following the host as it resizes, until the next `setMaximumRows`; the rows drawn end at the element's bottom, so the prompt's row stays there and earlier output shows above it.
+  So a one-line terminal under the app's content opens with 1 row, grows with `setMaximumRows(12)` and fills its part with `fillHost()`, with the prompt's row at its bottom each time.
+  `setInsetShown(false)` drops the element's inset, 0.375rem above its first row and below its last, so it is exactly as tall as its rows, such as a one-row terminal that centres its row in a line of the app's own height, and `setInsetShown(true)` brings it back.
   While a full-screen program, such as an editor, has the alternate screen, it shows all of them, and `isFullScreen` is `true`.
 - `rowHeight` gives a row's height in CSS pixels, 0 until the pane has shown, and follows the pane as it draws or resizes, such as when the font size changes.
   The element is taller than its rows by its inset, so an app counts the rows its page has room for from `rowHeight`, never from the element's height divided by `rows`, which overstates a row; each change of `setMaximumRows` resizes the shell, and an idle shell, such as Git Bash on Windows, may redraw over the person's next key.
@@ -273,6 +276,28 @@ embedded.dispose();
   Panes in different windows each size the shell when they change, as before.
 - The injector is the app's `EnvironmentInjector`, which gives the window's services, such as its clipboard.
   It throws `TerminalNotActiveException` while Terminal's window part isn't active in the window.
+
+### Toggle Terminal and the app's own terminal
+
+An app that shows a terminal of its own in its page, such as a line under its content, can take Toggle Terminal, `terminal.toggle` (Ctrl+\`), for it with `TerminalToggle`:
+
+```ts
+import { TerminalToggle } from "@noldova/terminal/window";
+
+const unregister = TerminalToggle.provide(context, () => {
+  if (!line.isShown)
+    return false;
+  line.toggleFocus();
+  return true;
+});
+// When the app stops showing its terminal:
+unregister();
+```
+
+- Toggle Terminal runs the app's function first, at each press, and shows or opens a terminal in the Terminals panel only when it answers `false`.
+  A function that throws, or whose promise fails, counts as `false`, and the app's log says why.
+- A window takes one provider, as for `TerminalStartFolder`: a second throws `ToggleProvidedException` until the first one's `unregister` runs.
+- New Terminal, `terminal.new` (Ctrl+Shift+\`), and the View menu's New Terminal always open a terminal in the panel.
 
 ## Terminals the app launches
 

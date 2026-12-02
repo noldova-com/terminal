@@ -28,6 +28,7 @@ import { TerminalRunEnds } from "./terminal-run-ends.ts";
 import { TerminalRunNotices } from "./terminal-run-notices.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
 import { TerminalShellMenu } from "./terminal-shell-menu.ts";
+import { TerminalToggle } from "./terminal-toggle.ts";
 
 export class TerminalWindowPart implements IWindowPart {
   private rejoinAsync: (() => Promise<void>) | null = null;
@@ -66,6 +67,8 @@ export class TerminalWindowPart implements IWindowPart {
       return null;
     }, t => !Object.isNull(TerminalNewArguments.fromJson(t).shellId)));
     context.registerCommand(new CommandContribution(Resources.toggleCommand, Resources.toggleTitle, Resources.toggleIcon, Resources.toggleKey, async () => {
+      if (await TerminalToggle.runAsync())
+        return null;
       if (!await TerminalFocus.toggleAsync())
         await TerminalWindowPart.openNewAsync(context, client, shells, TerminalNewArguments.forNewOwner());
       return null;

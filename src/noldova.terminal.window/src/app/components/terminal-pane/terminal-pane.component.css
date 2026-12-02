@@ -47,6 +47,14 @@ nol-terminal-pane .xterm .xterm-screen {
   margin-inline: var(--nol-content-padding-inline);
 }
 
+nol-terminal-pane.nol-terminal-pane-flush .nol-terminal-pane-screen {
+  padding-block: 0;
+}
+
+nol-terminal-pane.nol-terminal-pane-flush .xterm .xterm-screen {
+  margin-block: 0;
+}
+
 nol-terminal-pane .xterm .xterm-viewport {
   background-color: transparent;
 }

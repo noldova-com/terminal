@@ -118,6 +118,11 @@ describe("EmbeddedTerminal", () => {
     return embedded.element.querySelector(".xterm-rows")?.textContent ?? "";
   }
 
+  function bottomOf(embedded: EmbeddedTerminal, text: string): number {
+    const row: Element | undefined = [...embedded.element.querySelectorAll(".xterm-rows > div")].find(t => (t.textContent ?? "").includes(text));
+    return Object.isUndefined(row) ? Number.NaN : rem(row.getBoundingClientRect().bottom);
+  }
+
   function screenOf(embedded: EmbeddedTerminal): DOMRect {
     return embedded.element.querySelector(".xterm-screen")?.getBoundingClientRect() ?? new DOMRect();
   }
@@ -286,6 +291,43 @@ describe("EmbeddedTerminal", () => {
     expect(textOf(embedded)).not.toContain("line 6");
   });
 
+  it("fills its host's height, gives its shell the rows that fit, keeps the prompt's row at its bottom with no background or border, and follows the host", async () => {
+    const runtime: FakeRuntime = serve();
+    const embedded: EmbeddedTerminal = await openAsync(runtime);
+    const host: HTMLElement | null = embedded.element.parentElement;
+    if (Object.isNull(host))
+      throw new Error("The embedded terminal has no host.");
+    host.style.blockSize = "10rem";
+    runtime.output("s1", 0, "one\r\ntwo\r\nthree");
+    await expectRowsShownAsync(embedded, 3);
+    const height: number = embedded.rowHeight();
+
+    embedded.fillHost();
+
+    const fitting: number = Math.floor((10 - 0.75) / rem(height));
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fitting}$`)), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom) - 0.375, 2),
+      { timeout: SpecWait.milliseconds });
+    expect([embedded.rows(), rem(embedded.element.getBoundingClientRect().height)]).toEqual([fitting, expect.closeTo(10, 2)]);
+    for (const element of [embedded.element, PaneHost.find(embedded.element, "nol-terminal-pane", HTMLElement)])
+      expect([getComputedStyle(element).backgroundColor, getComputedStyle(element).borderBlockStartWidth, getComputedStyle(element).borderBlockEndWidth])
+        .toEqual(["rgba(0, 0, 0, 0)", "0px", "0px"]);
+
+    host.style.blockSize = "6rem";
+
+    const fewer: number = Math.floor((6 - 0.75) / rem(height));
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fewer}$`)), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom) - 0.375, 2),
+      { timeout: SpecWait.milliseconds });
+
+    embedded.setMaximumRows(ROWS);
+
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${ROWS}$`)), { timeout: SpecWait.milliseconds });
+    await expectRowsShownAsync(embedded, 3);
+    host.style.blockSize = "10rem";
+    await expectRowsShownAsync(embedded, 3);
+  });
+
   it("gives a row's height without the element's inset, so its rows times it fall short of the element by that inset", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
@@ -296,6 +338,37 @@ describe("EmbeddedTerminal", () => {
 
     expect([rem(height), rem(embedded.element.getBoundingClientRect().height - 3 * height)]).toEqual([
       expect.closeTo(rem(rowHeight(embedded)), 2), expect.closeTo(0.75, 2)]);
+  });
+
+  it("drops its inset when asked, so its rows fill it from its top edge to its bottom edge, filling its host or not, and brings it back", async () => {
+    const runtime: FakeRuntime = serve();
+    const embedded: EmbeddedTerminal = await openAsync(runtime);
+    runtime.output("s1", 0, "one\r\ntwo\r\nthree");
+    await expectRowsShownAsync(embedded, 3);
+    const height: number = embedded.rowHeight();
+    const edges = (): number[] => {
+      const box: DOMRect = embedded.element.getBoundingClientRect();
+      return [rem(box.height - 3 * height), bottomOf(embedded, "one") - rem(height) - rem(box.top), rem(box.bottom) - bottomOf(embedded, "three")];
+    };
+
+    embedded.setInsetShown(false);
+
+    await vi.waitFor(() => expect(edges()).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2), expect.closeTo(0, 2)]), { timeout: SpecWait.milliseconds });
+    const host: HTMLElement | null = embedded.element.parentElement;
+    if (Object.isNull(host))
+      throw new Error("The embedded terminal has no host.");
+    host.style.blockSize = "10rem";
+    embedded.fillHost();
+    const fitting: number = Math.floor(10 / rem(height));
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fitting}$`)), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom), 2),
+      { timeout: SpecWait.milliseconds });
+
+    embedded.setMaximumRows(ROWS);
+    embedded.setInsetShown(true);
+
+    await vi.waitFor(() => expect(edges()).toEqual([expect.closeTo(0.75, 2), expect.closeTo(0.375, 2), expect.closeTo(0.375, 2)]),
+      { timeout: SpecWait.milliseconds });
   });
 
   it("gives the new row height once the font size changes", async () => {
