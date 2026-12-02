@@ -103,7 +103,7 @@ describe("CommandDescriber", () => {
       }
     });
 
-    it("runs zsh with -f and bash without BASH_ENV, so neither reads a startup file", async () => {
+    it("runs zsh with -f, which reads only /etc/zshenv, and bash without BASH_ENV, which reads no startup file", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
       fixture.runner.answers.set(BASH, "");
       fixture.runner.answers.set("/bin/zsh", "");
