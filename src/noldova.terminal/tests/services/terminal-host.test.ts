@@ -233,6 +233,15 @@ class HostFixture {
     process.emitData(`\u001b]6973;P;${nonce};Cwd=${cwd}\u0007$ `);
   }
 
+  public reportHome(process: FakePtyProcess, home: string): void {
+    const nonce: string = this.writer.nonceFor(this.spawner.environments[this.spawner.spawned.indexOf(process)]);
+    process.emitData(`\u001b]6973;P;${nonce};Home=${home}\u0007$ `);
+  }
+
+  public async completeLabelsAsync(sessionId: string, line: string): Promise<readonly string[]> {
+    return TerminalCompletion.fromJson(await this.host.handleAsync("terminal.complete", { sessionId, line, cursor: line.length }, APP)).items.map(t => t.label);
+  }
+
   public reportPath(process: FakePtyProcess, path: string | null): void {
     const nonce: string = this.writer.nonceFor(this.spawner.environments[this.spawner.spawned.indexOf(process)]);
     process.emitData(`\u001b]6973;P;${nonce};${Object.isNull(path) ? "Path" : `Path=${path}`}\u0007$ `);
@@ -5628,13 +5637,24 @@ describe("TerminalHost", () => {
       fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\srv\\App\\Readme", "");
       fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\home\\b\\notes.md", "");
       const sessionId: string = await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu" });
-      const completeAsync = async (line: string): Promise<readonly string[]> =>
-        TerminalCompletion.fromJson(await fixture.host.handleAsync("terminal.complete", { sessionId, line, cursor: line.length }, APP)).items.map(t => t.label);
       fixture.reportCwd(fixture.process, "/srv/App");
-      const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
-      fixture.process.emitData(`\u001b]6973;P;${nonce};Home=/home/b\u0007$ `);
+      fixture.reportHome(fixture.process, "/home/b");
 
-      assert.deepEqual([await completeAsync("cat R"), await completeAsync("cat r"), await completeAsync("cat ~/")], [["Readme"], [], ["notes.md"]]);
+      assert.deepEqual([await fixture.completeLabelsAsync(sessionId, "cat R"), await fixture.completeLabelsAsync(sessionId, "cat r"),
+        await fixture.completeLabelsAsync(sessionId, "cat ~/")], [["Readme"], [], ["notes.md"]]);
+    });
+
+    it("starts a WSL distribution with one WSLENV, the person's entries under any case of its name followed by the integration's", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { ...environment, WslEnv: "GOPATH/l" });
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
+      await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu" });
+
+      const spawned: Readonly<Record<string, string>> = fixture.spawner.environments.at(fixture.spawner.spawned.indexOf(fixture.process)) ?? {};
+
+      assert.deepEqual(Object.entries(spawned).filter(([t]) => t.toUpperCase() === "WSLENV"),
+        [["WSLENV", "GOPATH/l:NOLDOVA_TERMINAL_NONCE_FILE/p:NOLDOVA_TERMINAL_FOLDER/p:NOLDOVA_TERMINAL_LOGIN"]]);
     });
 
     it("keeps a WSL terminal's saved folder where it started, since the folders its shell reports aren't the host's", async () => {

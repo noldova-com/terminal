@@ -1288,7 +1288,7 @@ export class TerminalHost {
 
   private async spawnFromAsync(base: Readonly<Record<string, string>>, file: string, args: readonly string[] | string, folder: string,
     size: TerminalSize, environment: Readonly<Record<string, string>>, inheritCursor: boolean): Promise<IPtyProcess> {
-    const process: IPtyProcess = await this.spawner.spawnAsync(file, args, folder, size.columns, size.rows, { ...base, ...environment }, inheritCursor);
+    const process: IPtyProcess = await this.spawner.spawnAsync(file, args, folder, size.columns, size.rows, this.withVariables(base, environment), inheritCursor);
     if (this.hasEnded) {
       if (!await process.endAsync())
         this.log.write(Resources.formatLateShellLeftRunning(process.pid));

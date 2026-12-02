@@ -13,7 +13,6 @@ import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { TerminalCompletion, TerminalCompletionKind, TerminalShellKind } from "@noldova/terminal.protocol";
 import { describe, it, vi } from "vitest";
 
-import type { IShellAdapter } from "../../src/interfaces/i-shell-adapter.ts";
 import { Shell } from "../../src/models/shell.ts";
 import { Resources } from "../../src/resources.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
@@ -21,6 +20,7 @@ import { ShellAdapters } from "../../src/services/shell-adapters.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
+import { ShellFixture } from "../fixtures/shell.fixture.ts";
 
 class ShellCase {
   public readonly shell: Shell;
@@ -143,32 +143,30 @@ describe("ShellAdapters", () => {
 
   it("has an adapter for every shell kind but those still waiting for theirs", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
-    const ofKind = (kind: TerminalShellKind): IShellAdapter | null => adapters.of(new Shell(kind, kind, kind, "/bin/sh", [], false));
 
-    assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(ofKind(t))),
+    assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
       [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Other]);
-    assert.deepEqual(SHELLS.map(t => t.kind).sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(ofKind(t))).sort());
+    assert.deepEqual(SHELLS.map(t => t.kind).sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t)))).sort());
   });
 
   it("gives each WSL distribution an adapter of its own, the same one each time", () => {
     const adapters: ShellAdapters = new ShellAdapters(true);
-    const of = (name: string): IShellAdapter | null => adapters.of(new Shell(`wsl-${name}`, name, TerminalShellKind.Wsl, "C:\\wsl.exe", ["-d", name], false));
 
-    assert.equal(of("Ubuntu"), of("Ubuntu"));
-    assert.notEqual(of("Ubuntu"), of("Debian"));
+    assert.equal(adapters.of(ShellFixture.ofDistribution("Ubuntu")), adapters.of(ShellFixture.ofDistribution("Ubuntu")));
+    assert.notEqual(adapters.of(ShellFixture.ofDistribution("Ubuntu")), adapters.of(ShellFixture.ofDistribution("Debian")));
   });
 
   it("asks PowerShell and zsh for options with their own keys, and bash for none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(new Shell(t, t, t, "/bin/sh", [], false))?.optionsKeys),
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
       [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, null]);
   });
 
   it("moves PowerShell and zsh to a folder with their own keys, and bash with none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(new Shell(t, t, t, "/bin/sh", [], false))?.folderKeys),
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.folderKeys),
       [Resources.powerShellFolderKeys, Resources.zshFolderKeys, null]);
   });
 });
