@@ -20,6 +20,7 @@ import { CompletionSource } from "../../src/services/completion-source.ts";
 import { ShellAdapters } from "../../src/services/shell-adapters.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
+import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
 
 class ShellCase {
   public readonly shell: Shell;
@@ -43,6 +44,11 @@ class ShellCase {
   public toLocal(value: string): string {
     return this.root === "" ? value : `${this.root}${value.replaceAll("/", "\\")}`;
   }
+
+  public toRun(file: string, args: readonly string[]): RecordedRun {
+    return this.root === "" ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
+      : new RecordedRun(this.shell.file, [...this.shell.args, "--exec", file, ...args], Resources.completionCommandMilliseconds);
+  }
 }
 
 const WSL_ROOT: string = "\\\\wsl.localhost\\Ubuntu";
@@ -59,12 +65,13 @@ const ENVIRONMENT: Readonly<Record<string, string>> = { PATH: "/usr/bin", HOME: 
 
 class CaseFixture {
   public readonly fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+  public readonly runner: FakeCommandRunner = new FakeCommandRunner();
   public readonly source: CompletionSource;
   private readonly shell: ShellCase;
 
   public constructor(shell: ShellCase) {
     this.shell = shell;
-    this.source = new CompletionSource(this.fileSystem, new FakeCommandRunner(), shell.platform, "/home/a", new FakeModuleLog());
+    this.source = new CompletionSource(this.fileSystem, this.runner, shell.platform, "/home/a", new FakeModuleLog());
     this.fileSystem.files.set(shell.toLocal("/work/setup.sh"), "");
     this.fileSystem.folders.add(shell.toLocal("/work/src"));
     this.fileSystem.files.set(shell.toLocal("/work/src/main.ts"), "");
@@ -106,6 +113,14 @@ describe("ShellAdapters", () => {
       const fixture: CaseFixture = new CaseFixture(shell);
 
       assert.deepEqual(await fixture.labelsAsync("cat ~/"), [`${TerminalCompletionKind.File} notes.md`]);
+    });
+
+    it("lists git's branches, running git where the shell runs it", async () => {
+      const fixture: CaseFixture = new CaseFixture(shell);
+      const run: RecordedRun = shell.toRun("/usr/bin/git", ["-C", "/work", ...Resources.gitBranchArguments]);
+      fixture.runner.answers.set(run.file, "refs/heads/main\n");
+
+      assert.deepEqual([await fixture.labelsAsync("git switch "), fixture.runner.runs], [[`${TerminalCompletionKind.Branch} main`], [run]]);
     });
 
     it("lists nothing for a folder that doesn't answer by the deadline, rather than waiting for it", async () => {

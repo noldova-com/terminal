@@ -66,10 +66,8 @@ export class WslShellAdapter implements IShellAdapter {
   }
 
   private toShellPath(value: string): string {
-    const lowered: string = value.toLowerCase();
-    const share: string = this.share.toLowerCase();
-    if (lowered !== share && !lowered.startsWith(`${share}${Resources.windowsSeparator}`))
+    if (!value.toLowerCase().startsWith(`${this.share.toLowerCase()}${Resources.windowsSeparator}`))
       return value;
-    return value.slice(this.share.length).replaceAll(Resources.windowsSeparator, Resources.posixSeparator) || Resources.posixSeparator;
+    return value.slice(this.share.length).replaceAll(Resources.windowsSeparator, Resources.posixSeparator);
   }
 }
