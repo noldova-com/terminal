@@ -379,6 +379,32 @@ export class Resources {
   public static readonly powerShellLookupModulePathReset: string = "the session's PSModulePath was reset";
   public static readonly powerShellLookupNamesTooLong: string = "the shell's last list of its names was too long to send";
   public static readonly powerShellLookupNamesUnreported: string = "the shell has sent no list of its names yet";
+  public static readonly describeMilliseconds: number = 10_000;
+  public static readonly maximumDescribedLength: number = 200;
+  public static readonly describedNamePattern: RegExp = /^[\p{L}\p{N}._+@%:,][\p{L}\p{N}._+@%:,-]*$/u;
+  public static readonly describedSeparator: string = "\t";
+  public static readonly whatisScript: string = "whatis \"$@\" 2>/dev/null; exit 0";
+  public static readonly whatisScriptName: string = "describe";
+  public static readonly whatisLine: RegExp = /^(.+?)\s+-\s+(.+)$/u;
+  public static readonly whatisEntry: RegExp = /^\s*([^\s(]+)\s*\(([^)]*)\)/u;
+  public static readonly whatisEntrySeparator: string = ",";
+  public static readonly whatisSections: readonly string[] = ["1", "8", "6"];
+  public static formatDescribeFailed(count: number, message: string): string {
+    return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
+  }
+
+  public static formatPowerShellDescribeScript(names: readonly string[]): string {
+    return `$ErrorActionPreference = 'SilentlyContinue'
+$names = @(${names.map(t => `'${t}'`).join(", ")})
+for ($index = 0; $index -lt $names.Count; $index++) {
+  $command = Get-Command -Name $names[$index] | Select-Object -First 1
+  if ($command.CommandType -eq 'Alias') { $command = $command.ResolvedCommand }
+  if (-not $command) { continue }
+  $text = if ($command.CommandType -eq 'Application') { $command.FileVersionInfo.FileDescription } else { (Get-Help -Name $command.Name).Synopsis }
+  if ($text -and -not ([string]$text).Trim().StartsWith($command.Name, [StringComparison]::OrdinalIgnoreCase)) { [string]$index + [char]9 + ([string]$text -replace '[\r\n]+', ' ') }
+}`;
+  }
+
   public static readonly powerShellLookupNamePattern: RegExp = /^[\p{L}\p{N}._+@%:,-]+$/u;
   public static readonly powerShellImplicitVerb: string = "Get-";
   public static readonly powerShellBuiltins: readonly string[] = [

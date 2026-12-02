@@ -166,6 +166,7 @@ Windows reach a terminal only through the `terminal.*` methods and events the mo
 `terminal.rename` gives a terminal the person's name for its tabs, or takes it away with a null `name`, and sends `terminal.renamed` with a `TerminalName` to every window that reaches the terminal; `terminal.sessions` lists the name as `name`. A program's own title never changes it, and a kept terminal keeps it for the next run ([Terminals across runs](#terminals-across-runs)).
 `terminal.complete` gives what can follow at the cursor of a bash, zsh or PowerShell line ([Completion list](#completion-list)).
 `terminal.findCommands` gives which of the command names typed at a bash, zsh or PowerShell prompt the shell would find nowhere ([Command colors](#command-colors)).
+`terminal.describe` gives a one-line description of command names, from a bash, zsh or PowerShell terminal's own help ([Completion list](#completion-list)).
 
 ### Connections
 
@@ -512,6 +513,14 @@ A terminal of bash, zsh or PowerShell shows one list of what can follow at the c
   A folder ends with the separator the word used, else `/`, or `\` in PowerShell on Windows.
 - Matching is by the start of the word, ignoring case on Windows and in PowerShell; items are sorted by label within their group, a tool's commands or programs before the paths, without repeats, and an item whose text would be longer than a path, or would hold a C0, DEL or C1 control character, is left out, since the pane types the text as keys and the shell would act on such a character rather than insert it; `TerminalCompletionItem` refuses such a text too, as a command does.
 - The runtime keeps nothing between requests: each one reads the folders, PATH and `package.json` again, and runs git again; only a read of the same path still under way for another request is joined, not started again.
+- `terminal.describe` gives a command's one-line description, which `CommandDescriber` looks up apart from the list, so a list never waits for it: the window asks for the names it shows, as it shows them.
+  - PowerShell: one hidden run of the terminal's own PowerShell, with no profile, gives a cmdlet's or a function's synopsis from `Get-Help`, an alias's command's, and a program's file description from its version information; a synopsis that only repeats the command's syntax, as `Get-Help` gives without help files, counts as none.
+  - bash and zsh: one run of the terminal's shell program with `-c`, which reads no startup files, runs `whatis` on the names as arguments and gives each name's line from its manual page, a page of section 1, 8 or 6 before another; a system without `whatis`, as Git Bash usually is, gives none.
+  - Command Prompt, fish, WSL and other shells get none.
+  - Both runs take the terminal's completion environment, so a PATH its last prompt reported finds the same commands, and give up after 10 seconds, which the log says once for the run, with none for its names.
+  - A name that could pass for an option, starting with `-`, or holding a character outside letters, digits and `._+@%:,-`, is never asked, so a name reaches neither script nor `whatis` as anything but a name.
+  - A description is one line: control characters and runs of white space become one space, and it keeps its first 200 characters.
+  - The runtime keeps each answer, a name without a description too, for the shell's kind and program, PowerShell's ignoring case, so a name is looked up once while the runtime runs; a lookup still under way is joined, and one that failed is asked again next time.
 - A command's options come from the shell's own completion, the data its Tab reads, with no definitions of the module's own.
   A request with `asksShell`, which the pane sends only for a key the person pressed to complete, never while they type, asks the shell for them when the cursor's word follows a command's name, the shell waits at its integration's prompt, no command runs, and its last prompt that said so reported its hidden binding in place (`Options=1`); else the shell gets no keys at all, since one without the binding would take them as text.
   The runtime sends the binding's keys, PowerShell's PSReadLine chord F12,o and zsh's Ctrl+Alt+F12, and the binding answers with an options mark, `O`, one escaped option in each field after the nonce, at most 500 within the mark's 20 KiB.

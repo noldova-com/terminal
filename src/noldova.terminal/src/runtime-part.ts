@@ -22,6 +22,7 @@ import type { SystemShortfall } from "./models/system-shortfall.ts";
 import { TerminalEvents } from "./models/terminal-events.ts";
 import { Resources } from "./resources.ts";
 import { AgentTerminals } from "./services/agent-terminals.ts";
+import { CommandDescriber } from "./services/command-describer.ts";
 import { CommandRunner } from "./services/command-runner.ts";
 import { CompletionSource } from "./services/completion-source.ts";
 import { ContextPtySpawner } from "./services/context-pty-spawner.ts";
@@ -98,7 +99,8 @@ export class RuntimePart implements IRuntimePart {
         context.log,
         events,
         new SavedTerminals(context.database, context.log),
-        new CompletionSource(reader, runner, process.platform, homedir(), context.log));
+        new CompletionSource(reader, runner, process.platform, homedir(), context.log),
+        new CommandDescriber(runner, context.log));
       for (const name of TerminalNames.methods)
         context.registerMethod(name, { handleAsync: t => host.handleAsync(name, t.payload, RequestClient.fromContext(t)) });
       context.onClientClosed(t => host.closeConnectionAsync(t.connection, t.window));

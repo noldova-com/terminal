@@ -1352,6 +1352,11 @@ export declare class Resources {
   public static readonly dataField: string;
 
   /**
+   * The name of the `terminal.describe` method.
+   */
+  public static readonly describeMethod: string;
+
+  /**
    * The name of the `terminal.detach` method.
    */
   public static readonly detachMethod: string;
@@ -3551,6 +3556,222 @@ export declare class TerminalMissingCommands {
 }
 
 /**
+ * Asks for a one-line description of command names, which {@link TerminalNames.describeMethod} takes.
+ *
+ * @example
+ * ```ts
+ * import { TerminalDescribeParams, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.describeMethod, new TerminalDescribeParams("session-1", ["ls", "Get-Item"]).toJson());
+ * ```
+ */
+export declare class TerminalDescribeParams {
+  /**
+   * The terminal's session ID.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The command names to describe.
+   */
+  public readonly names: readonly string[];
+
+  /**
+   * Creates the request.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param names The names, as {@link ArgumentValidator.requireCommandNames} checks them.
+   * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, there are too many names, or one is blank or
+   * too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalDescribeParams } from "@noldova/terminal.protocol";
+   *
+   * try {
+   *   new TerminalDescribeParams("session-1", [" "]);
+   * }
+   * catch (error) {
+   *   console.log(error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, names: readonly string[]);
+
+  /**
+   * Reads the request from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId` and `names`.
+   * @returns The request.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalDescribeParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalDescribeParams.fromJson({ sessionId: "session-1", names: ["ls"] }).names);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalDescribeParams;
+
+  /**
+   * Gives the request's wire form.
+   *
+   * @returns A new plain object that {@link TerminalDescribeParams.fromJson} reads back to an equal request.
+   *
+   * @example
+   * ```ts
+   * import { TerminalDescribeParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalDescribeParams("session-1", ["npm"]).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A command name and its one-line description, one item of a {@link TerminalCommandDescriptions}.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandDescription } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalCommandDescription("ls", "list directory contents").toJson());
+ * ```
+ */
+export declare class TerminalCommandDescription {
+  /**
+   * The command name, as asked.
+   */
+  public readonly name: string;
+
+  /**
+   * The description, one line.
+   */
+  public readonly description: string;
+
+  /**
+   * Creates the item.
+   *
+   * @param name The name: not blank, at most {@link Resources.maximumSuggestionLength} UTF-16 code units.
+   * @param description The description: not blank, at most {@link Resources.maximumDescriptionLength} UTF-16 code units.
+   * @throws {@link ArgumentException} Synchronously, when the name or the description is blank or too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandDescription } from "@noldova/terminal.protocol";
+   *
+   * try {
+   *   new TerminalCommandDescription("ls", " ");
+   * }
+   * catch (error) {
+   *   console.log(error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(name: string, description: string);
+
+  /**
+   * Reads the item from a reader over its wire form.
+   *
+   * @param reader A reader over an object with exactly the fields `name` and `description`.
+   * @returns The item.
+   * @throws {@link JsonException} Synchronously, when a field is missing, unknown, of the wrong type or breaks the constructor's rules; the
+   * exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, TerminalCommandDescription } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalCommandDescription.fromReader(ProtocolReader.fromValue({ name: "ls", description: "list directory contents" })).name);
+   * ```
+   */
+  public static fromReader(reader: ProtocolReader): TerminalCommandDescription;
+
+  /**
+   * Gives the item's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandDescription.fromReader} reads back to an equal item.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandDescription } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandDescription("ls", "list directory contents").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The descriptions of the asked names the runtime knows one for, which {@link TerminalNames.describeMethod} answers with; a name with no
+ * known description has no item.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandDescription, TerminalCommandDescriptions } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalCommandDescriptions([new TerminalCommandDescription("ls", "list directory contents")]).toJson());
+ * ```
+ */
+export declare class TerminalCommandDescriptions {
+  /**
+   * The items, in the order asked.
+   */
+  public readonly items: readonly TerminalCommandDescription[];
+
+  /**
+   * Creates the answer.
+   *
+   * @param items The items: at most {@link Resources.maximumLookedUpCommands}.
+   * @throws {@link ArgumentException} Synchronously, when there are too many items.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandDescriptions } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandDescriptions([]).items.length);
+   * ```
+   */
+  public constructor(items: readonly TerminalCommandDescription[]);
+
+  /**
+   * Reads the answer from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the field `items`, each item as {@link TerminalCommandDescription.fromReader}
+   * reads it.
+   * @returns The answer.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
+   * breaks the constructor's rules; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandDescriptions } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalCommandDescriptions.fromJson({ items: [{ name: "ls", description: "list directory contents" }] }).items.length);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalCommandDescriptions;
+
+  /**
+   * Gives the answer's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandDescriptions.fromJson} reads back to an equal answer.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandDescriptions } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandDescriptions([]).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
  * One choice of a {@link TerminalCompletion}: the text the shell gets, the name the list shows and what it is.
  *
  * @example
@@ -5372,6 +5593,15 @@ export declare class TerminalNames {
    * doesn't reach is refused as missing.
    */
   public static readonly findCommandsMethod: string;
+
+  /**
+   * `"terminal.describe"`, which takes a {@link TerminalDescribeParams} and answers with a {@link TerminalCommandDescriptions}: a one-line
+   * description of each asked command name the runtime knows one for, from the shell's own help. PowerShell gives a cmdlet's or a
+   * function's synopsis and a program's file description; bash and zsh give the `whatis` line of the command's manual page. A name with no
+   * known description, any other shell, or a lookup that fails or runs past its time gets none. The runtime keeps each answer for the
+   * shell's kind and program, so a name is looked up once. A terminal the asking connection doesn't reach is refused as missing.
+   */
+  public static readonly describeMethod: string;
 
   /**
    * `"terminal.write"`, which takes a {@link TerminalWriteParams}, writes its text to the terminal's shell as one paste, and answers once

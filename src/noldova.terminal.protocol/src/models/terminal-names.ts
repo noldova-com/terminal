@@ -31,6 +31,7 @@ export class TerminalNames {
   public static readonly renameMethod: string = Resources.renameMethod;
   public static readonly completeMethod: string = Resources.completeMethod;
   public static readonly findCommandsMethod: string = Resources.findCommandsMethod;
+  public static readonly describeMethod: string = Resources.describeMethod;
   public static readonly writeMethod: string = Resources.writeMethod;
   public static readonly changeFolderMethod: string = Resources.changeFolderMethod;
   public static readonly outputEvent: string = Resources.outputEvent;
@@ -75,6 +76,7 @@ export class TerminalNames {
     TerminalNames.renameMethod,
     TerminalNames.completeMethod,
     TerminalNames.findCommandsMethod,
+    TerminalNames.describeMethod,
     TerminalNames.writeMethod,
     TerminalNames.changeFolderMethod
   ];
