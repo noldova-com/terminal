@@ -28,6 +28,7 @@ import { TerminalConnection } from "../../../src/app/services/terminal-connectio
 import { TerminalFocus } from "../../../src/app/services/terminal-focus.ts";
 import { TerminalLauncher } from "../../../src/app/services/terminal-launcher.ts";
 import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
+import { TerminalNew } from "../../../src/app/services/terminal-new.ts";
 import { TerminalOwners } from "../../../src/app/services/terminal-owners.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
 import { TerminalRestartTargets } from "../../../src/app/services/terminal-restart-targets.ts";
@@ -332,6 +333,20 @@ describe("TerminalWindowPart", () => {
     expect(TerminalPart.context).toBe(runtime.context);
   });
 
+  it("has the runtime open none of the last run's terminals and reopens no tab while Restore terminals at start is off, as an app's defaults can set it, at activation and as the runtime reconnects", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.context.settings.set("terminal.restoreTerminals", false);
+    runtime.addSession("s1", "bash", "/work");
+    runtime.saved.push(new TerminalSummary("r1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+    const part: TerminalWindowPart = createPart();
+
+    await part.activateAsync(runtime.context);
+    expect(await part.reconnectAsync()).toBe(true);
+
+    expect([runtime.context.sent(TerminalNames.restoreMethod), runtime.context.opened, runtime.sessions.map(t => t.sessionId)]).toEqual([[], [], ["s1"]]);
+    expect(runtime.context.logs).toEqual([]);
+  });
+
   it("logs terminals the runtime could not open again, and still reopens the tabs of those it has", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.addSession("s1", "bash", "/work");
@@ -452,6 +467,99 @@ describe("TerminalWindowPart", () => {
 
     expect([appToggles, panelShows]).toEqual([3, 2]);
     expect(runtime.context.opened.map(t => [t.name, t.instance])).toEqual([["terminal.session", "opened-1"]]);
+  });
+
+  describe("with an app's New Terminal", () => {
+    const unregisters: (() => void)[] = [];
+
+    afterEach(() => {
+      for (const unregister of unregisters.splice(0))
+        unregister();
+    });
+
+    it("calls the app from New Terminal's key, the View menu, command search and the default shell's row, and opens no tab", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+      await createPart().activateAsync(runtime.context);
+      await vi.waitFor(() => expect(runtime.context.refreshedSettings).toEqual(["terminal.defaultShell"]), { timeout: SpecWait.milliseconds });
+      let calls: number = 0;
+      unregisters.push(TerminalNew.provide(runtime.context, async () => void calls++));
+      const rows: readonly MenuRowContribution[] = runtime.context.menuGroups.get("terminal.shellList")?.({}) ?? [];
+
+      expect(await runtime.context.commands[0]?.runAsync(null)).toBeNull();
+      await runtime.context.commands[0]?.runAsync({});
+      await runRowAsync(runtime, rows[0], {});
+
+      expect([calls, runtime.context.sent(TerminalNames.openMethod), runtime.context.opened, runtime.context.logs]).toEqual([3, [], [], []]);
+    });
+
+    it("still opens a tab for New Terminal with a folder, shell, tab group or owner, a shell's row, + and Toggle Terminal's first open", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+      await createPart().activateAsync(runtime.context);
+      await vi.waitFor(() => expect(runtime.context.refreshedSettings).toEqual(["terminal.defaultShell"]), { timeout: SpecWait.milliseconds });
+      let calls: number = 0;
+      unregisters.push(TerminalNew.provide(runtime.context, () => void calls++));
+      const rows: readonly MenuRowContribution[] = runtime.context.menuGroups.get("terminal.shellList")?.({ tabGroup: "g2" }) ?? [];
+      const command: CommandContribution | undefined = runtime.context.commands[0];
+
+      await command?.runAsync({ folder: "/work" });
+      await command?.runAsync({ shellId: "zsh" });
+      await command?.runAsync({ tabGroup: "g2" });
+      await command?.runAsync({ owner: "example.chat/42" });
+      await runRowAsync(runtime, rows[1], { tabGroup: "g2" });
+      await command?.runAsync({ ...PLUS_ARGUMENTS, tabGroup: "g2" });
+      await runtime.context.commands.find(t => t.name === "terminal.toggle")?.runAsync(null);
+
+      expect([calls, runtime.context.sent(TerminalNames.openMethod).length]).toEqual([0, 7]);
+    });
+
+    it("has a runtime that started again open none of the last run's terminals once the app provides New Terminal, whatever the setting says", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.context.settings.set("terminal.restoreTerminals", true);
+      const part: TerminalWindowPart = createPart();
+      await part.activateAsync(runtime.context);
+      runtime.saved.push(new TerminalSummary("r1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+      unregisters.push(TerminalNew.provide(runtime.context, () => undefined));
+
+      expect(await part.reconnectAsync()).toBe(true);
+
+      expect([runtime.context.sent(TerminalNames.restoreMethod).length, runtime.sessions.map(t => t.sessionId), runtime.context.opened]).toEqual([1, [], []]);
+    });
+
+    it("has the runtime open none of the last run's terminals and reopens no tab when the app provides New Terminal before the part activates", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work");
+      runtime.saved.push(new TerminalSummary("r1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+      unregisters.push(TerminalNew.provide(runtime.context, () => undefined));
+
+      await createPart().activateAsync(runtime.context);
+
+      expect([runtime.context.sent(TerminalNames.restoreMethod), runtime.context.opened, runtime.sessions.map(t => t.sessionId)]).toEqual([[], [], ["s1"]]);
+    });
+
+    it("logs an app's New Terminal that fails, and opens no tab", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+      await createPart().activateAsync(runtime.context);
+      unregisters.push(TerminalNew.provide(runtime.context, () => Promise.reject(new Error("The chat is closed."))));
+
+      expect(await runtime.context.commands[0]?.runAsync(null)).toBeNull();
+
+      expect([runtime.context.sent(TerminalNames.openMethod), runtime.context.opened]).toEqual([[], []]);
+      expect(runtime.context.logs).toEqual(["New Terminal opened no terminal: the app's terminal failed: Error: The chat is closed."]);
+    });
+
+    it("opens a tab from New Terminal again once the app removes its provider", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+      await createPart().activateAsync(runtime.context);
+      let calls: number = 0;
+      const unregister: () => void = TerminalNew.provide(runtime.context, () => void calls++);
+      unregisters.push(unregister);
+
+      await runtime.context.commands[0]?.runAsync(null);
+      unregister();
+      await runtime.context.commands[0]?.runAsync(null);
+
+      expect([calls, runtime.context.opened.map(t => t.instance)]).toEqual([1, ["opened-1"]]);
+    });
   });
 
   it("opens a new terminal in its own tab, in the group Noldova Desktop chooses", async () => {

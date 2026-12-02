@@ -97,6 +97,17 @@
       "group": "Terminal"
     },
     {
+      "name": "terminal.restoreTerminals",
+      "title": "Restore terminals at start",
+      "description": "Whether a window opens again the terminals you left open when the app last closed, and their tabs after a reload.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
       "name": "terminal.windowCommands",
       "title": "Window commands",
       "description": "Commands, by name, whose keys go to the window rather than the shell while a terminal has the focus, such as an app's command that maximizes its dock. None by default.",

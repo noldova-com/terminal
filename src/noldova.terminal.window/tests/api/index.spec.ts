@@ -22,6 +22,7 @@ import { TerminalEnd as AppTerminalEnd } from "../../src/app/models/terminal-end
 import { TerminalLaunch as AppTerminalLaunch } from "../../src/app/models/terminal-launch.ts";
 import { EmbeddedTerminal as AppEmbeddedTerminal } from "../../src/app/services/embedded-terminal.ts";
 import { TerminalLauncher as AppTerminalLauncher } from "../../src/app/services/terminal-launcher.ts";
+import { TerminalNew as AppTerminalNew } from "../../src/app/services/terminal-new.ts";
 import { TerminalOwners as AppTerminalOwners } from "../../src/app/services/terminal-owners.ts";
 import { TerminalStartFolder as AppTerminalStartFolder } from "../../src/app/services/terminal-start-folder.ts";
 import { TerminalToggle as AppTerminalToggle } from "../../src/app/services/terminal-toggle.ts";
@@ -31,9 +32,9 @@ describe("api", () => {
   it("exports exactly the declared names", () => {
     expect(Object.keys(api).sort()).toEqual([
       "EmbeddedRowsRefusedException", "EmbeddedTerminal", "LaunchArgumentRefusedException", "LaunchFolderMissingException", "LaunchPartInactiveException",
-      "LaunchRowsRefusedException", "LaunchRowsWithoutTabException", "LaunchTitleRefusedException", "LaunchedTab", "LaunchedTerminal", "OwnersProvidedException",
+      "LaunchRowsRefusedException", "LaunchRowsWithoutTabException", "LaunchTitleRefusedException", "LaunchedTab", "LaunchedTerminal", "NewTerminalProvidedException", "OwnersProvidedException",
       "RunArgumentRefusedException", "RunLinesRefusedException", "RunPartInactiveException", "RunShellKindsMissingException", "StartFolderProvidedException",
-      "TerminalEnd", "TerminalEndedException", "TerminalFolderNotFollowedException", "TerminalFolderRefusedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNotActiveException", "TerminalOwners",
+      "TerminalEnd", "TerminalEndedException", "TerminalFolderNotFollowedException", "TerminalFolderRefusedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNew", "TerminalNotActiveException", "TerminalOwners",
       "TerminalRun", "TerminalRunBusy", "TerminalRunEnd", "TerminalRunNotFoundException", "TerminalRunNotTypedException", "TerminalRunOutcome", "TerminalRunOutput",
       "TerminalRunRefusedException", "TerminalRunTarget", "TerminalShellKind", "TerminalStartFolder", "TerminalTextRun", "TerminalTextStyle", "TerminalToggle", "TerminalWindowException",
       "TerminalWithoutTabException", "ToggleProvidedException", "windowPart"
@@ -41,12 +42,12 @@ describe("api", () => {
     expect(Object.entries(api).filter(([, value]) => Object.isUndefined(value))).toEqual([]);
   });
 
-  it("exports the launcher, the owners, the start folder and the toggle, with what a launch takes, gives and ends with, and what providing them twice fails with", () => {
-    expect([api.TerminalLauncher, api.TerminalOwners, api.TerminalStartFolder, api.TerminalToggle, api.LaunchedTab, api.LaunchedTerminal, api.TerminalEnd, api.TerminalLaunch])
-      .toEqual([AppTerminalLauncher, AppTerminalOwners, AppTerminalStartFolder, AppTerminalToggle, AppLaunchedTab, AppLaunchedTerminal, AppTerminalEnd, AppTerminalLaunch]);
-    expect([new api.StartFolderProvidedException().name, new api.OwnersProvidedException().name, new api.ToggleProvidedException().name])
-      .toEqual(["StartFolderProvidedException", "OwnersProvidedException", "ToggleProvidedException"]);
-    expect([new api.StartFolderProvidedException(), new api.OwnersProvidedException(), new api.ToggleProvidedException()].every(t => t instanceof TerminalWindowException))
+  it("exports the launcher, the owners, the start folder, the toggle and New Terminal, with what a launch takes, gives and ends with, and what providing them twice fails with", () => {
+    expect([api.TerminalLauncher, api.TerminalOwners, api.TerminalStartFolder, api.TerminalToggle, api.TerminalNew, api.LaunchedTab, api.LaunchedTerminal, api.TerminalEnd, api.TerminalLaunch])
+      .toEqual([AppTerminalLauncher, AppTerminalOwners, AppTerminalStartFolder, AppTerminalToggle, AppTerminalNew, AppLaunchedTab, AppLaunchedTerminal, AppTerminalEnd, AppTerminalLaunch]);
+    expect([new api.StartFolderProvidedException().name, new api.OwnersProvidedException().name, new api.ToggleProvidedException().name, new api.NewTerminalProvidedException().name])
+      .toEqual(["StartFolderProvidedException", "OwnersProvidedException", "ToggleProvidedException", "NewTerminalProvidedException"]);
+    expect([new api.StartFolderProvidedException(), new api.OwnersProvidedException(), new api.ToggleProvidedException(), new api.NewTerminalProvidedException()].every(t => t instanceof TerminalWindowException))
       .toBe(true);
   });
 

@@ -76,7 +76,7 @@ await part.deactivateAsync();
 
 - Activation registers the `terminal.*` methods, declares the `terminal.*` events that `module.json` lists, and publishes the service `terminal.owners` ([Terminals tied to the app's own things](#terminals-tied-to-the-apps-own-things)).
 - Deactivation ends every shell, and calling it again does nothing.
-- The module's settings are on Settings' Terminal page: Default shell, `terminal.defaultShell`, for this device, where empty leaves the shell to the runtime's default, Output kept per terminal, `terminal.outputLimit`, in MB from 10 to 10,000, 100 by default, Font size, `terminal.fontSize`, for this device, in pixels from 8 to 32, 13 by default, which sizes every terminal; no text size under Appearance changes it, Suggest earlier commands, `terminal.suggestions`, on by default ([ARCHITECTURE.md](ARCHITECTURE.md#earlier-commands)), Color typed commands, `terminal.commandColors`, off by default ([ARCHITECTURE.md](ARCHITECTURE.md#command-colors)), Complete with a list, `terminal.completionList`, on by default ([ARCHITECTURE.md](ARCHITECTURE.md#completion-list)), Open clicked links, `terminal.linkClick`, In your browser by default, or In the app's browser, whatever the app's Links settings say, and Window commands, `terminal.windowCommands`, none by default.
+- The module's settings are on Settings' Terminal page: Default shell, `terminal.defaultShell`, for this device, where empty leaves the shell to the runtime's default, Output kept per terminal, `terminal.outputLimit`, in MB from 10 to 10,000, 100 by default, Font size, `terminal.fontSize`, for this device, in pixels from 8 to 32, 13 by default, which sizes every terminal; no text size under Appearance changes it, Suggest earlier commands, `terminal.suggestions`, on by default ([ARCHITECTURE.md](ARCHITECTURE.md#earlier-commands)), Color typed commands, `terminal.commandColors`, off by default ([ARCHITECTURE.md](ARCHITECTURE.md#command-colors)), Complete with a list, `terminal.completionList`, on by default ([ARCHITECTURE.md](ARCHITECTURE.md#completion-list)), Open clicked links, `terminal.linkClick`, In your browser by default, or In the app's browser, whatever the app's Links settings say, Restore terminals at start, `terminal.restoreTerminals`, on by default ([New Terminal and the app's own terminals](#new-terminal-and-the-apps-own-terminals)), and Window commands, `terminal.windowCommands`, none by default.
 - An app keeps a window key working while a terminal has the focus by naming its command in Window commands, through its defaults, as `{ "desktop": { "settingDefaults": { "terminal.windowCommands": ["<module>.<command>"] } } }` in its root `package.json` once desktop#450 ships. A key that `findWindowCommand` maps to a named command goes to the window, on every system, so the person's own binding of that command decides the key; every other key keeps its routing.
   Default shell and Output kept per terminal apply to terminals opened afterwards; Suggest earlier commands applies at once in the window, and leaves PowerShell's own predictions to the person's profile.
 
@@ -125,7 +125,7 @@ await owners.removeAsync();
 - The function gives the owner a terminal from Terminal's own + and Toggle Terminal's first open take, or `null` for none; Terminal asks it at each open.
   A blank or over-long owner, or a function that throws, opens a terminal without an owner, and the app's own log says so.
   The function gives the owner the window shows: a terminal for another opens without a tab, so the person sees nothing open, and the app's own log says so.
-- The shell menu's rows, Ctrl+Shift+\` and the View menu always open a terminal without an owner.
+- The shell menu's rows, Ctrl+Shift+\` and the View menu always open a terminal without an owner, unless the app takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)).
   The app's own entry opens one for an owner by running `terminal.new` with `{ owner, tabGroup }`; a terminal for an owner the window doesn't show opens without a tab until its owner shows.
 - `showAsync(null)` hides every owned terminal.
 - `closeAsync(owner)` ends the owner's terminals in every window, as closing their tabs does, and forgets them for the next run.
@@ -298,7 +298,31 @@ unregister();
 - Toggle Terminal runs the app's function first, at each press, and shows or opens a terminal in the Terminals panel only when it answers `false`.
   A function that throws, or whose promise fails, counts as `false`, and the app's log says why.
 - A window takes one provider, as for `TerminalStartFolder`: a second throws `ToggleProvidedException` until the first one's `unregister` runs.
-- New Terminal, `terminal.new` (Ctrl+Shift+\`), and the View menu's New Terminal always open a terminal in the panel.
+- New Terminal, `terminal.new` (Ctrl+Shift+\`), and the View menu's New Terminal open a terminal in a tab, unless the app takes New Terminal too, as below.
+
+### New Terminal and the app's own terminals
+
+An app that opens terminals of its own, such as with `TerminalLauncher`, can take New Terminal, `terminal.new` (Ctrl+Shift+\`), for them with `TerminalNew`:
+
+```ts
+import { TerminalNew } from "@noldova/terminal/window";
+
+const unregister = TerminalNew.provide(context, async () => {
+  await chat.openTerminalAsync();
+});
+// When the app stops opening its own terminals:
+unregister();
+```
+
+- New Terminal's key, the View menu's New Terminal, command search and the shell menu's default row call the app's function, at each use, and open no tab.
+  A function that throws, or whose promise fails, opens nothing, and the app's log says why.
+- A `terminal.new` whose arguments give a folder, shell, tab group or owner, a shell menu row's `terminal.newWithShell`, + and Toggle Terminal's first open still open a terminal in a tab.
+- A provider comes after Terminal's window part activates, so it doesn't keep the last run's terminals out of the window's start; the setting Restore terminals at start, `terminal.restoreTerminals`, does.
+  The person can turn it off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't turn it off for them.
+  Off, the window has the runtime open none of the terminals the last run left open and reopens no tabs for the terminals it still has, at activation and when the runtime starts again.
+- While a provider is in place, the runtime starting again opens no terminals or tabs either, whatever the setting says, so none comes back during the session.
+- A window takes one provider: a second throws `NewTerminalProvidedException` until the first one's `unregister` runs.
+- Without a provider, New Terminal opens a terminal in a tab, as before.
 
 ## Terminals the app launches
 

@@ -35,6 +35,7 @@ export { TerminalNotActiveException } from "../app/exceptions/terminal-not-activ
 export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not-found.exception.ts";
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";
 export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refused.exception.ts";
+export { NewTerminalProvidedException } from "../app/exceptions/new-terminal-provided.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
 export { ToggleProvidedException } from "../app/exceptions/toggle-provided.exception.ts";
 export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
@@ -50,6 +51,7 @@ export { TerminalRunTarget } from "../app/models/terminal-run-target.ts";
 export { EmbeddedTerminal } from "../app/services/embedded-terminal.ts";
 export { TerminalLauncher } from "../app/services/terminal-launcher.ts";
 export { TerminalListener } from "../app/services/terminal-listener.ts";
+export { TerminalNew } from "../app/services/terminal-new.ts";
 export { TerminalOwners } from "../app/services/terminal-owners.ts";
 export { TerminalStartFolder } from "../app/services/terminal-start-folder.ts";
 export { TerminalToggle } from "../app/services/terminal-toggle.ts";
