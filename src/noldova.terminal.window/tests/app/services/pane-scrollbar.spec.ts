@@ -157,6 +157,19 @@ describe("PaneScrollbar", () => {
     expect([terminal.buffer.active.viewportY, bar.scrollTop]).toEqual([10, 10 * 40]);
   });
 
+  it("follows a move of the bar whose scroll event hasn't come yet when its waiting sync runs, rather than moving the bar back", async () => {
+    await linesAsync(20);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+    await writeAsync("x");
+
+    bar.scrollTop = 4 * 40;
+    for (const frame of frames.splice(0))
+      frame(performance.now());
+
+    expect([terminal.buffer.active.viewportY, bar.scrollTop]).toEqual([4, 4 * 40]);
+  });
+
   it("measures its box a few times while output streams in, not once for each line", async () => {
     await linesAsync(20);
     const height: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
