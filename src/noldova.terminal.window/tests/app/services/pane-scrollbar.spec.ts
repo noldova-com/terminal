@@ -44,6 +44,7 @@ describe("PaneScrollbar", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     scrollbar.dispose();
     terminal.dispose();
     host.remove();
@@ -179,7 +180,6 @@ describe("PaneScrollbar", () => {
     scrollbar.dispose();
 
     expect([cancel.mock.calls.length, rangeOf()]).toEqual([1, 20 * 40]);
-    cancel.mockRestore();
   });
 
   it("gives a focus it gets back to the terminal", () => {
