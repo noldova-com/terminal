@@ -472,6 +472,20 @@ describe("TerminalLauncher", () => {
     expect(app.context.logs).toEqual([expect.stringMatching(/^The window dropped a terminal\.promptStarted event it could not read: \$/u)]);
   });
 
+  it("hears an attached terminal's first prompt that comes while the runtime lists it", async () => {
+    app.marksPrompts = true;
+    app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
+    const listing: HeldAnswer = app.holdListings();
+    const attaching: Promise<LaunchedTerminal> = TerminalLauncher.attachAsync(app.context, "kept-1");
+    await vi.waitFor(() => expect(app.context.sent(TerminalNames.sessionsMethod).length).toBe(1), { timeout: SpecWait.milliseconds });
+    app.startPrompt("other-1");
+    app.startPrompt("kept-1");
+    listing.resolve(null);
+
+    await expect((await attaching).firstPrompt).resolves.toBeUndefined();
+    expect(app.context.listenerCount(TerminalNames.promptStartedEvent)).toBe(0);
+  });
+
   it("resolves an attached terminal's firstPrompt at once when its shell has shown a prompt, and at its first prompt otherwise", async () => {
     app.marksPrompts = true;
     app.addSession("waiting-1", "bash", "/work", null, false, false, null, false);
@@ -521,7 +535,8 @@ describe("TerminalLauncher", () => {
     ]);
   });
 
-  it("passes on a failure to read an end or a command's end that isn't the payload's, and logs none", async () => {
+  it("passes on a failure to read an end, a command's end or a prompt's start that isn't the payload's, and logs none", async () => {
+    app.marksPrompts = true;
     await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, "npm test"));
     const failure: Error = new Error("The reader broke.");
     const exited: MockInstance<typeof TerminalExited.fromJson> = vi.spyOn(TerminalExited, "fromJson").mockImplementation(() => {
@@ -530,13 +545,18 @@ describe("TerminalLauncher", () => {
     const commandEnded: MockInstance<typeof TerminalCommandEnded.fromJson> = vi.spyOn(TerminalCommandEnded, "fromJson").mockImplementation(() => {
       throw failure;
     });
+    const prompted: MockInstance<typeof TerminalReference.fromJson> = vi.spyOn(TerminalReference, "fromJson").mockImplementation(() => {
+      throw failure;
+    });
     try {
       expect(() => app.context.emit(TerminalNames.exitedEvent, {})).toThrow(failure);
       expect(() => app.context.emit(TerminalNames.launchCommandEndedEvent, {})).toThrow(failure);
+      expect(() => app.context.emit(TerminalNames.promptStartedEvent, {})).toThrow(failure);
     }
     finally {
       exited.mockRestore();
       commandEnded.mockRestore();
+      prompted.mockRestore();
     }
 
     expect(app.context.logs).toEqual([]);
