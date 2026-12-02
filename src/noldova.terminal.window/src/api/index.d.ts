@@ -354,8 +354,8 @@ export declare class NewTerminalProvidedException extends TerminalWindowExceptio
  * terminal in a tab; the shell menu's default row and a `terminal.new` with an empty object do the same. A `terminal.new` whose arguments
  * give a folder, shell, tab group or owner, `terminal.newWithShell`, + and Toggle Terminal still open a terminal in a tab. A provider that
  * throws or whose promise fails opens nothing, which the providing app's log says. While a provider is in place, the window part opens none of
- * the last run's terminals again when the runtime starts again; an app that keeps them out from the start sets `terminal.restoreTerminals`
- * to `false` in its defaults. Without a provider, New Terminal opens a terminal in a new tab.
+ * the last run's terminals again when the runtime starts again; the setting `terminal.restoreTerminals` keeps them out at the window's start.
+ * Without a provider, New Terminal opens a terminal in a new tab.
  */
 export declare class TerminalNew {
   /**

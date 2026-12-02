@@ -316,7 +316,8 @@ unregister();
 - New Terminal's key, the View menu's New Terminal, command search and the shell menu's default row call the app's function, at each use, and open no tab.
   A function that throws, or whose promise fails, opens nothing, and the app's log says why.
 - A `terminal.new` whose arguments give a folder, shell, tab group or owner, a shell menu row's `terminal.newWithShell`, + and Toggle Terminal's first open still open a terminal in a tab.
-- A provider comes after Terminal's window part activates, so to keep the last run's terminals out of the window from the start, the app's defaults set Restore terminals at start, `terminal.restoreTerminals`, to `false`.
+- A provider comes after Terminal's window part activates, so it doesn't keep the last run's terminals out of the window's start; the setting Restore terminals at start, `terminal.restoreTerminals`, does.
+  The person can turn it off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't turn it off for them.
   Off, the window has the runtime open none of the terminals the last run left open and reopens no tabs for the terminals it still has, at activation and when the runtime starts again.
 - While a provider is in place, the runtime starting again opens no terminals or tabs either, whatever the setting says, so none comes back during the session.
 - A window takes one provider: a second throws `NewTerminalProvidedException` until the first one's `unregister` runs.
