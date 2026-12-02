@@ -9,7 +9,7 @@
 import { ApplicationRef, EnvironmentInjector, signal, type WritableSignal } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
-import { TerminalNames, TerminalReference, TerminalVisibilityParams } from "@noldova/terminal.protocol";
+import { TerminalNames, TerminalReference, TerminalResizeParams, TerminalVisibilityParams } from "@noldova/terminal.protocol";
 import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
@@ -121,6 +121,18 @@ describe("EmbeddedTerminal", () => {
   function bottomOf(embedded: EmbeddedTerminal, text: string): number {
     const row: Element | undefined = [...embedded.element.querySelectorAll(".xterm-rows > div")].find(t => (t.textContent ?? "").includes(text));
     return Object.isUndefined(row) ? Number.NaN : rem(row.getBoundingClientRect().bottom);
+  }
+
+  function viewChangedAsync(element: Element, isInView: boolean): Promise<void> {
+    return new Promise(resolve => {
+      const observer: IntersectionObserver = new IntersectionObserver(t => {
+        if (t.some(u => u.isIntersecting === isInView)) {
+          observer.disconnect();
+          resolve();
+        }
+      });
+      observer.observe(element);
+    });
   }
 
   function screenOf(embedded: EmbeddedTerminal): DOMRect {
@@ -326,6 +338,32 @@ describe("EmbeddedTerminal", () => {
     await expectRowsShownAsync(embedded, 3);
     host.style.blockSize = "10rem";
     await expectRowsShownAsync(embedded, 3);
+  });
+
+  it("fills its host with the rows that fit while it is out of view, where its pane stops drawing, and keeps them once it is in view", async () => {
+    const runtime: FakeRuntime = serve();
+    const embedded: EmbeddedTerminal = await openAsync(runtime);
+    const host: HTMLElement | null = embedded.element.parentElement;
+    const screen: Element | null = embedded.element.querySelector(".xterm-screen");
+    if (Object.isNull(host) || Object.isNull(screen))
+      throw new Error("The embedded terminal has no host or screen.");
+    host.style.blockSize = "10rem";
+    runtime.output("s1", 0, "one\r\ntwo\r\nthree");
+    await expectRowsShownAsync(embedded, 3);
+    const height: number = embedded.rowHeight();
+    host.style.marginBlockStart = "300vh";
+    await viewChangedAsync(screen, false);
+    const sent: number = runtime.context.sent(TerminalNames.resizeMethod).length;
+
+    embedded.fillHost();
+
+    const fitting: number = Math.floor((10 - 0.75) / rem(height));
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fitting}$`)), { timeout: SpecWait.milliseconds });
+    host.style.marginBlockStart = "0";
+    await viewChangedAsync(screen, true);
+    await vi.waitFor(() => expect(screenOf(embedded).height).toBeCloseTo(fitting * height, 1), { timeout: SpecWait.milliseconds });
+    expect([embedded.rowHeight(), embedded.rows()]).toEqual([height, fitting]);
+    expect(runtime.context.sent(TerminalNames.resizeMethod).slice(sent).map(t => TerminalResizeParams.fromJson(t).size.rows)).toEqual([fitting]);
   });
 
   it("gives a row's height without the element's inset, so its rows times it fall short of the element by that inset", async () => {

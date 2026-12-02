@@ -61,7 +61,7 @@ export class EmbeddedTerminal {
       element.style.contain = fills ? Resources.embeddedFilledContain : "";
     }, { injector: pane.injector });
     effect(() => {
-      if (this.fillsHost())
+      if (this.fillsHost() && this.height() > 0)
         this.pane.setInput(Resources.fixedRowsInput, this.fittingRows());
     }, { injector: pane.injector });
     this.heightObserver = new ResizeObserver(() => this.height.set(element.getBoundingClientRect().height));
