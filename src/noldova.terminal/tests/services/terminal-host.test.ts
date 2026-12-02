@@ -5626,13 +5626,13 @@ describe("TerminalHost", () => {
       fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
         Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
       fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\srv\\App\\Readme", "");
-      fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\home\\a\\notes.md", "");
+      fixture.fileSystem.files.set("\\\\wsl.localhost\\Ubuntu\\home\\b\\notes.md", "");
       const sessionId: string = await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu" });
       const completeAsync = async (line: string): Promise<readonly string[]> =>
         TerminalCompletion.fromJson(await fixture.host.handleAsync("terminal.complete", { sessionId, line, cursor: line.length }, APP)).items.map(t => t.label);
       fixture.reportCwd(fixture.process, "/srv/App");
       const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
-      fixture.process.emitData(`\u001b]6973;P;${nonce};Home=/home/a\u0007$ `);
+      fixture.process.emitData(`\u001b]6973;P;${nonce};Home=/home/b\u0007$ `);
 
       assert.deepEqual([await completeAsync("cat R"), await completeAsync("cat r"), await completeAsync("cat ~/")], [["Readme"], [], ["notes.md"]]);
     });

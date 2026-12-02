@@ -360,8 +360,11 @@ export class CompletionSource {
   }
 
   private homeOf(shell: IShellAdapter, environment: Readonly<Record<string, string>>): string | null {
+    if (shell.takesWindowsNames)
+      return this.homeFolder;
     const home: string | undefined = this.readVariable(environment, Resources.homeVariable);
-    return shell.takesWindowsNames || Object.isUndefined(home) || !path.posix.isAbsolute(home) ? this.homeFolder : shell.toLocalPath(home, null);
+    const folder: string = !Object.isUndefined(home) && path.posix.isAbsolute(home) ? home : this.homeFolder;
+    return path.posix.isAbsolute(folder) ? shell.toLocalPath(folder, null) : null;
   }
 
   private async toLongModulePathsAsync(variables: Readonly<Record<string, string>>): Promise<Readonly<Record<string, string>>> {

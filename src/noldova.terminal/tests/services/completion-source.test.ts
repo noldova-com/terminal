@@ -112,6 +112,13 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, kind), new Completion(5, []));
   });
 
+  it("lists no home for a WSL shell that reported none on Windows, rather than the Windows home", async () => {
+    const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+    fixture.fileSystem.files.set("C:\\Users\\a\\notes.md", "");
+
+    assert.deepEqual(await fixture.completeAsync("cat ~/", "/work", {}, TerminalShellKind.Wsl), new Completion(4, []));
+  });
+
   it("reads a shell's folder as it is when the shell has no adapter, and through its adapter otherwise", () => {
     const fixture: SourceFixture = new SourceFixture("win32", "C:/Users/a");
 
