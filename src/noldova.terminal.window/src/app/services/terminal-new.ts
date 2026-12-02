@@ -13,6 +13,7 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { Resources } from "../../resources.ts";
 import { NewTerminalProvidedException } from "../exceptions/new-terminal-provided.exception.ts";
 import type { INewTerminalProvider } from "../interfaces/i-new-terminal-provider.ts";
+import { NewTerminalProvider } from "../models/new-terminal-provider.ts";
 
 export class TerminalNew {
   private static provider: INewTerminalProvider | null = null;
@@ -24,7 +25,7 @@ export class TerminalNew {
   public static provide(context: IWindowPartContext, open: () => void | Promise<void>): () => void {
     if (!Object.isNull(TerminalNew.provider))
       throw new NewTerminalProvidedException();
-    const provider: INewTerminalProvider = { context, open };
+    const provider: INewTerminalProvider = new NewTerminalProvider(context, open);
     TerminalNew.provider = provider;
     return () => {
       if (TerminalNew.provider === provider)

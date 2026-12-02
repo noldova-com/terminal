@@ -552,6 +552,7 @@ describe("TerminalWindowPart", () => {
       await createPart().activateAsync(runtime.context);
       let calls: number = 0;
       const unregister: () => void = TerminalNew.provide(runtime.context, () => void calls++);
+      unregisters.push(unregister);
 
       await runtime.context.commands[0]?.runAsync(null);
       unregister();

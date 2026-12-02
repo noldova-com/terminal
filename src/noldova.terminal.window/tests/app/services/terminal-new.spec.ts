@@ -65,6 +65,7 @@ describe("TerminalNew", () => {
   it("refuses a second provider until the first is removed, and a removed provider's remover leaves a later one in place", async () => {
     const context: TerminalPartContext = new TerminalPartContext();
     const removeFirst: () => void = TerminalNew.provide(context, () => undefined);
+    unregisters.push(removeFirst);
 
     expect(() => TerminalNew.provide(context, () => undefined)).toThrow(NewTerminalProvidedException);
     removeFirst();
