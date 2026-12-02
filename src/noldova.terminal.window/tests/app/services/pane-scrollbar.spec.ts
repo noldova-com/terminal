@@ -8,9 +8,11 @@
 
 import { Terminal } from "@xterm/xterm";
 import type { IDisposable } from "@xterm/xterm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { MockInstance } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PaneScrollbar } from "../../../src/app/services/pane-scrollbar.ts";
+import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
 describe("PaneScrollbar", () => {
   let host: HTMLElement;
@@ -21,7 +23,14 @@ describe("PaneScrollbar", () => {
   const writeAsync = (data: string): Promise<void> => new Promise<void>(resolve => terminal.write(data, resolve));
   const scrolledAsync = (): Promise<unknown> => new Promise<unknown>(resolve => bar.addEventListener("scroll", resolve, { once: true }));
   const rangeOf = (): number => bar.scrollHeight;
-  const linesAsync = (count: number): Promise<void> => writeAsync(Array.from({ length: count }, (_, i) => `line ${i}`).join("\r\n"));
+  const settledAsync = (): Promise<void> => vi.waitFor(() => {
+    const row: number = bar.clientHeight / terminal.rows;
+    expect([Math.abs(rangeOf() - row * terminal.buffer.active.length) < 1, Math.round(bar.scrollTop / row)]).toEqual([true, terminal.buffer.active.viewportY]);
+  }, { timeout: SpecWait.milliseconds });
+  const linesAsync = async (count: number): Promise<void> => {
+    await writeAsync(Array.from({ length: count }, (_, i) => `line ${i}`).join("\r\n"));
+    await settledAsync();
+  };
 
   beforeEach(() => {
     host = document.body.appendChild(document.createElement("div"));
@@ -51,6 +60,7 @@ describe("PaneScrollbar", () => {
     await linesAsync(20);
 
     terminal.scrollToLine(3);
+    await settledAsync();
 
     expect(bar.scrollTop).toBe(3 * 40);
   });
@@ -73,9 +83,11 @@ describe("PaneScrollbar", () => {
     await linesAsync(20);
 
     terminal.resize(20, 10);
+    await settledAsync();
     const resizedRange: number = rangeOf();
     const resizedTop: number = bar.scrollTop;
     await writeAsync("\u001b[?1049h");
+    await settledAsync();
 
     expect([resizedRange, resizedTop]).toEqual([terminal.buffer.normal.length * 20, terminal.buffer.normal.baseY * 20]);
     expect([rangeOf(), bar.scrollTop]).toEqual([200, 0]);
@@ -111,6 +123,7 @@ describe("PaneScrollbar", () => {
     });
     terminal.resize(20, 3);
     await rendered;
+    await settledAsync();
     const scrolled: Promise<unknown> = scrolledAsync();
 
     bar.scrollTop = 4 * 200 / 3;
@@ -128,6 +141,45 @@ describe("PaneScrollbar", () => {
     bar.dispatchEvent(new Event("scroll"));
 
     expect([bar.querySelector<HTMLElement>("div")?.style.height, terminal.buffer.active.viewportY]).toEqual(["0px", 15]);
+  });
+
+  it("takes the scroll its own move makes for its own, leaving the terminal where it has gone since", async () => {
+    await linesAsync(20);
+    terminal.scrollToLine(3);
+    const scrolled: Promise<unknown> = scrolledAsync();
+
+    scrollbar.sync();
+    terminal.scrollToLine(10);
+    await scrolled;
+    await settledAsync();
+
+    expect([terminal.buffer.active.viewportY, bar.scrollTop]).toEqual([10, 10 * 40]);
+  });
+
+  it("measures its box a few times while output streams in, not once for each line", async () => {
+    await linesAsync(20);
+    const height: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
+    let reads: number = 0;
+    Object.defineProperty(bar, "clientHeight", { configurable: true, get: (): number => {
+      reads++;
+      return Number(height?.get?.call(bar));
+    } });
+
+    await Promise.all(Array.from({ length: 50 }, (_, i) => writeAsync(`more ${i}\r\n`)));
+    await vi.waitFor(() => expect([rangeOf(), bar.scrollTop]).toEqual([70 * 40, 65 * 40]), { timeout: SpecWait.milliseconds });
+
+    expect(reads).toBeLessThan(5);
+  });
+
+  it("drops the measure it has waiting when it's disposed", async () => {
+    await linesAsync(20);
+    const cancel: MockInstance<typeof cancelAnimationFrame> = vi.spyOn(window, "cancelAnimationFrame");
+    await writeAsync("more\r\n");
+
+    scrollbar.dispose();
+
+    expect([cancel.mock.calls.length, rangeOf()]).toEqual([1, 20 * 40]);
+    cancel.mockRestore();
   });
 
   it("gives a focus it gets back to the terminal", () => {
