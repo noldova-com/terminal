@@ -125,12 +125,20 @@ describe("PaneScrollbar", () => {
     terminal.resize(20, 3);
     await rendered;
     await settledAsync();
+    const log: string[] = [];
+    const state = (tag: string): string => `${tag}[top=${bar.scrollTop} h=${bar.clientHeight} len=${terminal.buffer.active.length} range=${rangeOf()} y=${terminal.buffer.active.viewportY} t=${performance.now().toFixed(1)}]`;
+    terminal.onScroll(() => log.push(state("term")));
+    terminal.onRender(() => log.push(state("render")));
+    terminal.onWriteParsed(() => log.push(state("parsed")));
+    bar.addEventListener("scroll", () => log.push(state("bar")));
     const scrolled: Promise<unknown> = scrolledAsync();
 
+    log.push(state("set"));
     bar.scrollTop = 4 * 200 / 3;
     await scrolled;
+    log.push(state("after"));
 
-    expect(terminal.buffer.active.viewportY).toBe(4);
+    expect(`${terminal.buffer.active.viewportY}`, `PROBE ${log.join(" ")}`).toBe("4");
     expect(bar.scrollTop).toBeCloseTo(4 * 200 / 3, 0);
   });
 
