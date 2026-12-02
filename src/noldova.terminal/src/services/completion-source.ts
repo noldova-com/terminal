@@ -233,9 +233,10 @@ export class CompletionSource {
     if (!Object.isNull(workFolder) && words.length === Resources.subcommandWordCount && words[0] === Resources.npmCommand && Resources.npmRunCommands.some(t => shellLine.words[1] === t))
       return this.listScriptsAsync(reads, workFolder);
     const paths: Promise<readonly CompletionCandidate[]> = this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome, temporaryFolder);
-    if (words.length !== 1 || this.isPath(shellLine.value))
+    const command: string | undefined = words.length === 1 ? words[0] : undefined;
+    if (Object.isUndefined(command) || this.isPath(shellLine.value))
       return paths;
-    return this.listToolWordsAsync(reads, words[0] ?? "", workFolder, paths);
+    return this.listToolWordsAsync(reads, command, workFolder, paths);
   }
 
   private async listToolWordsAsync(reads: BoundedReads, command: string, workFolder: string | null,

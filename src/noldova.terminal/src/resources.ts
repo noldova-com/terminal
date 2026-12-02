@@ -385,7 +385,7 @@ export class Resources {
   public static readonly describedSeparator: string = "\t";
   public static readonly whatisScript: string = "whatis \"$@\" 2>/dev/null; exit 0";
   public static readonly whatisScriptName: string = "describe";
-  public static readonly whatisLine: RegExp = /^(.+?)\s+-\s+(.+)$/u;
+  public static readonly whatisDash: RegExp = /\s+-\s+/u;
   public static readonly whatisEntry: RegExp = /^\s*([^\s(]+)\s*\(([^)]*)\)/u;
   public static readonly whatisEntrySeparator: string = ",";
   public static readonly whatisSections: readonly string[] = ["1", "8", "6"];

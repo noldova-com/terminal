@@ -97,11 +97,11 @@ export class CommandDescriber {
     const found: Map<string, string> = new Map<string, string>();
     const ranks: Map<string, number> = new Map<string, number>();
     for (const line of output.split(Resources.lineBreaks)) {
-      const parts: RegExpExecArray | null = Resources.whatisLine.exec(line);
-      const description: string | null = Object.isNull(parts) ? null : CommandDescriber.toLine(parts[2] ?? "");
-      if (Object.isNull(parts) || Object.isNull(description))
+      const dash: RegExpExecArray | null = Resources.whatisDash.exec(line);
+      const description: string | null = Object.isNull(dash) ? null : CommandDescriber.toLine(line.slice(dash.index + dash[0].length));
+      if (Object.isNull(dash) || Object.isNull(description))
         continue;
-      for (const [index, entry] of (parts[1] ?? "").split(Resources.whatisEntrySeparator).entries()) {
+      for (const [index, entry] of line.slice(0, dash.index).split(Resources.whatisEntrySeparator).entries()) {
         const page: RegExpExecArray | null = Resources.whatisEntry.exec(entry);
         const name: string = page?.[1] ?? "";
         const section: string = page?.[2] ?? "";
