@@ -18,7 +18,7 @@ An app pins the module's package exactly in its root `package.json` and lists it
 ```json
 {
   "dependencies": {
-    "@noldova/terminal": "0.0.11"
+    "@noldova/terminal": "0.0.12"
   },
   "desktop": {
     "modules": [

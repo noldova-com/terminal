@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.12
+
+- An app can take Toggle Terminal for its own terminal: `TerminalToggle.provide(context, toggle)` runs the app's toggle first when the person uses Toggle Terminal (`terminal.toggle`, Ctrl+\`), and opens or shows the Terminals panel only when the toggle answers `false`; a toggle that throws or fails counts as `false` and is logged, and a second provider in the same window throws the new `ToggleProvidedException` until the first is removed (#175).
+- An embedded terminal can fill its host and drop its inset (#175):
+  - `EmbeddedTerminal.fillHost()` makes it as tall as its host and gives the shell the rows that fit, following the host as it resizes, with the prompt's row at its bottom; `setMaximumRows` ends fill mode, and a terminal out of view keeps its rows until it shows again;
+  - `EmbeddedTerminal.setInsetShown(false)` drops the 0.375rem inset above its first row and below its last.
+- An app can wait for a launched terminal's first prompt: `LaunchedTerminal.firstPrompt` resolves at the shell's first prompt and rejects with `TerminalEndedException` when the shell ends first, and `marksPrompts` says whether the shell's integration marks prompts at all; the protocol's `TerminalLaunched.marksPrompts` and `TerminalSummary.marksPrompts` and `hasPrompted` carry them, read as `false` from an older runtime (#175).
+- Moving a launched terminal to a folder leaves no command in PowerShell and zsh: `LaunchedTerminal.changeFolderAsync(folder)` uses a hidden key binding that enters the folder and draws the prompt again, so no command line, history entry or output shows; bash, and a shell whose binding isn't in place, still get the typed `cd` line (#175).
+- A pane no longer freezes its window while a command floods it with output: its scrollbar follows the terminal once a frame rather than once a line, so a 300,000-line stream on Windows shows in 1.8 s instead of 5.5 s, with no long task (#177).
+- Tab lists a tool's own commands first after `npm`, `git`, `dotnet` and `docker`, script files first after `node`, and the nearest `node_modules/.bin` programs first after `npx`, each before paths (#172).
+- An app can ask for commands' one-line descriptions: the runtime's new `terminal.describe` method (`TerminalDescribeParams`) answers with `TerminalCommandDescriptions`, from PowerShell's help and program versions or from `whatis` in bash and zsh; `TerminalCompletionItem` has an optional `description` (#172).
+- A Windows pane that grows keeps the prompt on the cursor's row, with no lone prompt left behind: the pane's xterm no longer gets `windowsPty`, and a resize during a drag no longer logs a missing cursor request (#170).
+- The pane's scrollbar scrolls under Windows' classic scrollbar, which had left its range no width (#160).
+- Terminal needs Noldova Desktop 0.0.29 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.29 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.29 <0.1.0` (#165).
+
 ## 0.0.11
 
 - An app is told when a command first prints: `ITerminalSessionEvents.onOutputPrinted(reference)` and the runtime's new `terminal.outputPrinted` event come once per command, at its first text other than spaces, line breaks, control characters and escape sequences; a silent command reports none (#140).
