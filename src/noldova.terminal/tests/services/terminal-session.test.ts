@@ -44,8 +44,9 @@ function createSession(
   size: TerminalSize = new TerminalSize(80, 24),
   windowsPty: WindowsPty | null = null,
   nonce: string | null = null,
-  shellKind: TerminalShellKind = TerminalShellKind.Other): TerminalSession {
-  return new TerminalSession("s1", "bash", size, process, nonce, windowsPty, null, ProtocolResources.defaultStoredLimit, recorder,
+  shellKind: TerminalShellKind = TerminalShellKind.Other,
+  shellId: string = "bash"): TerminalSession {
+  return new TerminalSession("s1", shellId, size, process, nonce, windowsPty, null, ProtocolResources.defaultStoredLimit, recorder,
     Resources.maximumAgentTextLength, shellKind, false);
 }
 
@@ -762,7 +763,7 @@ describe("TerminalSession on ConPTY resized without a cursor request after it", 
     vi.useFakeTimers();
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();
-    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), new WindowsPty(26_100));
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), new WindowsPty(26_100), null, TerminalShellKind.Bash);
     process.emitData("$ ");
 
     session.resize(new TerminalSize(100, 24));
@@ -781,8 +782,8 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
   const STALL: string = "\u001b[6n\u001b[24;3H";
 
   function createWindowsBash(process: FakePtyProcess, shellKind: TerminalShellKind = TerminalShellKind.Bash,
-    windowsPty: WindowsPty | null = new WindowsPty(26_100)): TerminalSession {
-    return createSession(process, new SessionRecorder(), new TerminalSize(80, 24), windowsPty, "n1", shellKind);
+    windowsPty: WindowsPty | null = new WindowsPty(26_100), shellId: string = "git-bash"): TerminalSession {
+    return createSession(process, new SessionRecorder(), new TerminalSize(80, 24), windowsPty, "n1", shellKind, shellId);
   }
 
   function bellsOf(process: FakePtyProcess): readonly string[] {
@@ -956,6 +957,49 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     assert.deepEqual([held, keysOf(process.writes)], [[], ["e"]]);
     vi.useRealTimers();
     await session.disposeAsync();
+  });
+
+  it("writes a key typed after a resize of Windows PowerShell, PowerShell 7 or Command Prompt at once, since ConPTY asks them for no cursor after a resize", async () => {
+    vi.useFakeTimers();
+    const windows: FakePtyProcess = new FakePtyProcess();
+    const windowsSession: TerminalSession = createWindowsBash(windows, TerminalShellKind.PowerShell, new WindowsPty(26_100), Resources.windowsPowerShellId);
+    const seven: FakePtyProcess = new FakePtyProcess();
+    const sevenSession: TerminalSession = createWindowsBash(seven, TerminalShellKind.PowerShell, new WindowsPty(26_100), Resources.pwshId);
+    const cmd: FakePtyProcess = new FakePtyProcess();
+    const cmdSession: TerminalSession = createWindowsBash(cmd, TerminalShellKind.CommandPrompt, new WindowsPty(26_100), Resources.cmdId);
+    for (const process of [windows, seven, cmd])
+      process.emitData(PROMPT);
+    for (const session of [windowsSession, sevenSession, cmdSession])
+      session.resize(new TerminalSize(100, 24));
+
+    windowsSession.write("e");
+    sevenSession.write("f");
+    cmdSession.write("g");
+
+    assert.deepEqual([keysOf(windows.writes), keysOf(seven.writes), keysOf(cmd.writes)], [["e"], ["f"], ["g"]]);
+    vi.useRealTimers();
+    for (const session of [windowsSession, sevenSession, cmdSession])
+      await session.disposeAsync();
+  });
+
+  it("holds a key typed after a resize of WSL or a shell of the person's own, since ConPTY may ask them for the cursor", async () => {
+    vi.useFakeTimers();
+    const wsl: FakePtyProcess = new FakePtyProcess();
+    const wslSession: TerminalSession = createWindowsBash(wsl, TerminalShellKind.Other, new WindowsPty(26_100), "wsl-Ubuntu");
+    const own: FakePtyProcess = new FakePtyProcess();
+    const ownSession: TerminalSession = createWindowsBash(own, TerminalShellKind.Other, new WindowsPty(26_100), "nu");
+    for (const process of [wsl, own])
+      process.emitData(PROMPT);
+    for (const session of [wslSession, ownSession])
+      session.resize(new TerminalSize(100, 24));
+
+    wslSession.write("e");
+    ownSession.write("f");
+
+    assert.deepEqual([keysOf(wsl.writes), keysOf(own.writes)], [[], []]);
+    vi.useRealTimers();
+    await wslSession.disposeAsync();
+    await ownSession.disposeAsync();
   });
 
   it("sends nothing when, before the key, the shell is resized again, exits, restarts or the session is disposed", async () => {

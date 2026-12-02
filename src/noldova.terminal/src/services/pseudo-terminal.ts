@@ -20,19 +20,23 @@ export class PseudoTerminal {
   private readonly process: IPtyProcess;
   private readonly listener: IPseudoTerminalListener;
   private readonly isConPty: boolean;
+  private readonly asksAfterResize: boolean;
   private readonly heldKeys: string[] = [];
   private hasExited: boolean = false;
   private isEnding: boolean = false;
   private openRequests: number = 0;
   private isResizeAsking: boolean = false;
+  private isRequestShared: boolean = false;
+  private requestTime: number = Number.NEGATIVE_INFINITY;
   private hasOutput: boolean = false;
   private outputEnd: string = "";
   private answerLimit: NodeJS.Timeout | undefined = undefined;
 
-  public constructor(process: IPtyProcess, listener: IPseudoTerminalListener, isConPty: boolean = false) {
+  public constructor(process: IPtyProcess, listener: IPseudoTerminalListener, isConPty: boolean = false, asksAfterResize: boolean = isConPty) {
     this.process = process;
     this.listener = listener;
     this.isConPty = isConPty;
+    this.asksAfterResize = isConPty && asksAfterResize;
     this.process.onData(t => {
       this.hasOutput = true;
       if (this.isConPty)
@@ -80,9 +84,10 @@ export class PseudoTerminal {
     if (this.hasExited)
       return;
     this.process.resize(size.columns, size.rows);
-    if (!this.isConPty || !this.hasOutput || this.isResizeAsking)
+    if (!this.asksAfterResize || !this.hasOutput || this.isResizeAsking)
       return;
     this.isResizeAsking = true;
+    this.isRequestShared = Date.now() - this.requestTime < Resources.cursorRequestFrameMilliseconds;
     this.openRequests++;
     this.limitAnswers();
   }
@@ -113,6 +118,7 @@ export class PseudoTerminal {
     this.outputEnd = text.slice(1 - Resources.cursorRequest.length);
     if (requests === 0)
       return;
+    this.requestTime = Date.now();
     this.limitAnswers();
     this.openRequests += this.isResizeAsking ? requests - 1 : requests;
     this.isResizeAsking = false;
@@ -124,7 +130,7 @@ export class PseudoTerminal {
   }
 
   private releaseUnanswered(): void {
-    if (this.isResizeAsking)
+    if (this.isResizeAsking && !this.isRequestShared)
       this.listener.onResizeUnasked?.();
     this.releaseKeys();
   }

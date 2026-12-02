@@ -42,8 +42,7 @@ import {
   TerminalMissingCommands,
   TerminalNames,
   TerminalSize,
-  type TerminalInputStart,
-  type WindowsPty
+  type TerminalInputStart
 } from "@noldova/terminal.protocol";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, LinkOpenEvent, type LinkGesture } from "@noldova/ui.components.angular";
 import { FitAddon } from "@xterm/addon-fit";
@@ -390,7 +389,7 @@ export class TerminalPaneComponent {
       showLost: () => this.end(terminal, Resources.closed)
     };
     const connection: TerminalConnection = new TerminalConnection(this.context, sessionId, crypto.randomUUID(), sink);
-    const pager: TerminalPager = new TerminalPager(terminal, connection, (size, windowsPty) => this.reset(terminal, fitter, size, windowsPty),
+    const pager: TerminalPager = new TerminalPager(terminal, connection, size => this.reset(terminal, fitter, size),
       this.context.log.bind(this.context), Resources.storedPages);
     this.ended.set(null);
     connection.openAsync().catch(this.report);
@@ -398,10 +397,9 @@ export class TerminalPaneComponent {
     return pager;
   }
 
-  private reset(terminal: Terminal, fitter: PaneFitter, size: TerminalSize, windowsPty: WindowsPty | null): void {
+  private reset(terminal: Terminal, fitter: PaneFitter, size: TerminalSize): void {
     terminal.reset();
     terminal.options.disableStdin = false;
-    terminal.options.windowsPty = Object.isNull(windowsPty) ? {} : { backend: Resources.conptyBackend, buildNumber: windowsPty.buildNumber };
     terminal.resize(size.columns, size.rows);
     this.ended.set(null);
     fitter.requestReport();

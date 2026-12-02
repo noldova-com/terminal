@@ -12,6 +12,8 @@ import type { ForegroundProcess } from "@noldova/desktop.runtime";
 import { TerminalSize } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
+import type { IPseudoTerminalListener } from "../../src/interfaces/i-pseudo-terminal-listener.ts";
+import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import { Resources } from "../../src/resources.ts";
 import { DeferredPtyProcess } from "../../src/services/deferred-pty-process.ts";
 import { PseudoTerminal } from "../../src/services/pseudo-terminal.ts";
@@ -21,6 +23,14 @@ const REQUEST: string = "\u001b[6n";
 const ANSWER: string = "\u001b[4;3R";
 const PROMPT: string = "$ ";
 
+class QuietListener implements IPseudoTerminalListener {
+  public onData(): void {
+  }
+
+  public onExit(): void {
+  }
+}
+
 class Recorder {
   public readonly data: string[] = [];
   public readonly exits: (number | null)[] = [];
@@ -28,7 +38,7 @@ class Recorder {
   public releases: number = 0;
   public release: () => void = () => undefined;
 
-  public create(process: FakePtyProcess, isConPty: boolean = false): PseudoTerminal {
+  public create(process: IPtyProcess, isConPty: boolean = false, asksAfterResize: boolean = isConPty): PseudoTerminal {
     return new PseudoTerminal(process, {
       onData: t => this.data.push(t),
       onExit: t => this.exits.push(t),
@@ -37,7 +47,7 @@ class Recorder {
         this.releases++;
         this.release();
       }
-    }, isConPty);
+    }, isConPty, asksAfterResize);
   }
 }
 
@@ -269,11 +279,62 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
     assert.deepEqual([process.writes, recorder.unaskedResizes, vi.getTimerCount()], [["e", "c", "ho"], 1, 0]);
   });
 
+  it("reports no missing request for a resize within ConPTY's frame after its last request, which that request covers, and still holds keys to the limit", () => {
+    const recorder: Recorder = new Recorder();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = recorder.create(process, true);
+    process.emitData(PROMPT);
+    terminal.resize(new TerminalSize(90, 30));
+    process.emitData(REQUEST);
+    terminal.answer(ANSWER);
+
+    vi.advanceTimersByTime(Resources.cursorRequestFrameMilliseconds - 1);
+    terminal.resize(new TerminalSize(80, 30));
+    terminal.write("e");
+    vi.advanceTimersByTime(Resources.cursorAnswerMilliseconds - 1);
+    const held: readonly string[] = [...process.writes];
+    vi.advanceTimersByTime(1);
+
+    assert.deepEqual([held, process.writes, recorder.unaskedResizes, vi.getTimerCount()], [[ANSWER], [ANSWER, "e"], 0, 0]);
+  });
+
+  it("reports a missing request for a resize once ConPTY's frame after its last request has passed", () => {
+    const recorder: Recorder = new Recorder();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = recorder.create(process, true);
+    process.emitData(PROMPT);
+    terminal.resize(new TerminalSize(90, 30));
+    process.emitData(REQUEST);
+    terminal.answer(ANSWER);
+
+    vi.advanceTimersByTime(Resources.cursorRequestFrameMilliseconds);
+    terminal.resize(new TerminalSize(80, 30));
+    vi.advanceTimersByTime(Resources.cursorAnswerMilliseconds);
+
+    assert.deepEqual([recorder.unaskedResizes, vi.getTimerCount()], [1, 0]);
+  });
+
+  it("expects no cursor request after a resize of a ConPTY shell that asks for none then, and still holds keys for the shell's own requests", () => {
+    const recorder: Recorder = new Recorder();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = recorder.create(process, true, false);
+    process.emitData(PROMPT);
+
+    terminal.resize(new TerminalSize(80, 23));
+    terminal.write("e");
+    process.emitData(REQUEST);
+    terminal.write("c");
+    const held: readonly string[] = [...process.writes];
+    terminal.answer(ANSWER);
+
+    assert.deepEqual([held, process.writes, recorder.unaskedResizes, vi.getTimerCount()], [["e"], ["e", ANSWER, "c"], 0, 0]);
+  });
+
   it("expects no cursor request from the fit that starts a deferred shell", async () => {
     const recorder: Recorder = new Recorder();
     const shell: FakePtyProcess = new FakePtyProcess();
     const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(shell), 80, 24);
-    const terminal: PseudoTerminal = new PseudoTerminal(deferred, { onData: () => undefined, onExit: () => undefined, onResizeUnasked: () => recorder.unaskedResizes++ }, true);
+    const terminal: PseudoTerminal = recorder.create(deferred, true);
 
     terminal.resize(new TerminalSize(100, 30));
     deferred.start();
@@ -312,7 +373,7 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
 
   it("releases the keys at the limit after a resize ConPTY asks nothing after when no one listens for the missing request", () => {
     const process: FakePtyProcess = new FakePtyProcess();
-    const terminal: PseudoTerminal = new PseudoTerminal(process, { onData: () => undefined, onExit: () => undefined }, true);
+    const terminal: PseudoTerminal = new PseudoTerminal(process, new QuietListener(), true);
     process.emitData(PROMPT);
 
     terminal.resize(new TerminalSize(50, 9));
