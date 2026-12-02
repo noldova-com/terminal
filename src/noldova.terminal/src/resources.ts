@@ -390,6 +390,10 @@ export class Resources {
   public static readonly whatisEntrySeparator: string = ",";
   public static readonly whatisSections: readonly string[] = ["1", "8", "6"];
   public static readonly whatisRuns: number = 4;
+  public static readonly whatisNamesPerRun: number = 6;
+  public static readonly describeRetryMilliseconds: number = 300_000;
+  public static readonly zshNoStartupArgument: string = "-f";
+  public static readonly bashStartupVariable: string = "BASH_ENV";
   public static formatDescribeFailed(count: number, message: string): string {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
   }

@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { TerminalShellKind, type TerminalCommandDescriptions } from "@noldova/terminal.protocol";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { CommandTimedOutException } from "../../src/exceptions/command-timed-out.exception.ts";
 import { Resources } from "../../src/resources.ts";
@@ -28,8 +28,8 @@ class DescriberFixture {
   public readonly describer: CommandDescriber = new CommandDescriber(this.runner, this.log);
 
   public async describeAsync(names: readonly string[], kind: TerminalShellKind = TerminalShellKind.Bash,
-    program: string = BASH): Promise<readonly (readonly string[])[]> {
-    const descriptions: TerminalCommandDescriptions = await this.describer.describeAsync(kind, program, names, { PATH: "/usr/bin" });
+    program: string = BASH, environment: Readonly<Record<string, string>> = { PATH: "/usr/bin" }): Promise<readonly (readonly string[])[]> {
+    const descriptions: TerminalCommandDescriptions = await this.describer.describeAsync(kind, program, names, environment);
     return descriptions.items.map(t => [t.name, t.description]);
   }
 
@@ -40,7 +40,7 @@ class DescriberFixture {
 
 describe("CommandDescriber", () => {
   describe("for bash and zsh", () => {
-    it("gives each asked name's whatis line, from up to four runs at once, a section 1, 8 or 6 page over another and the name's own page over one listing it, in the order asked", async () => {
+    it("gives each asked name's whatis line, from one run of up to six names, a section 1, 8 or 6 page over another and the name's own page over one listing it, in the order asked", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
       fixture.runner.answers.set(BASH, [
         "builtin(1), cd(1), printf(1) - shell built-in commands",
@@ -60,11 +60,59 @@ describe("CommandDescriber", () => {
         ["systemctl", "Control the systemd system and service manager"],
         ["git-help", "the stupid content tracker"]
       ]);
-      assert.deepEqual(fixture.runner.runs.map(t => [t.file, t.args, t.timeoutMilliseconds]), [
-        [BASH, ["-c", Resources.whatisScript, Resources.whatisScriptName, "git", "ls"], Resources.describeMilliseconds],
-        [BASH, ["-c", Resources.whatisScript, Resources.whatisScriptName, "nope", "printf"], Resources.describeMilliseconds],
-        [BASH, ["-c", Resources.whatisScript, Resources.whatisScriptName, "systemctl", "git-help"], Resources.describeMilliseconds]]);
-      assert.deepEqual(fixture.runner.environments, [{ PATH: "/usr/bin" }, { PATH: "/usr/bin" }, { PATH: "/usr/bin" }]);
+      assert.deepEqual(fixture.runner.runs.map(t => [t.file, t.args, t.timeoutMilliseconds]), [[BASH,
+        ["-c", Resources.whatisScript, Resources.whatisScriptName, "git", "ls", "nope", "printf", "systemctl", "git-help"], Resources.describeMilliseconds]]);
+      assert.deepEqual(fixture.runner.environments, [{ PATH: "/usr/bin" }]);
+    });
+
+    it("splits more than six names into runs of six, four at once, and starts the next run when one ends", async () => {
+      const fixture: DescriberFixture = new DescriberFixture();
+      const answer: PromiseWithResolvers<string> = Promise.withResolvers<string>();
+      const names: readonly string[] = Array.from({ length: 27 }, (_t, i) => `tool${i}`);
+      fixture.runner.answers.set(BASH, answer.promise);
+
+      const described: Promise<readonly (readonly string[])[]> = fixture.describeAsync(names);
+      const started: number = fixture.runner.runs.length;
+      answer.resolve(names.map(t => `${t} (1) - the ${t} tool`).join("\n"));
+
+      assert.deepEqual([started, (await described).length, fixture.runner.runs.map(t => t.args.slice(3).length)], [4, 27, [6, 6, 6, 6, 3]]);
+    });
+
+    it("keeps the answers of the runs that finish when another times out, logs it, gives none for its names for five minutes, then asks them again", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const fixture: DescriberFixture = new DescriberFixture();
+        const names: readonly string[] = Array.from({ length: 12 }, (_t, i) => `tool${i}`);
+        const lines: string = names.map(t => `${t} (1) - the ${t} tool`).join("\n");
+        fixture.runner.answers.set(BASH, lines);
+        fixture.runner.answersByLastArgument.set("tool11", new CommandTimedOutException("bash", Resources.describeMilliseconds));
+
+        const described: readonly (readonly string[])[] = await fixture.describeAsync(names);
+        const cached: readonly (readonly string[])[] = await fixture.describeAsync(names);
+        vi.setSystemTime(Date.now() + Resources.describeRetryMilliseconds);
+        fixture.runner.answersByLastArgument.clear();
+        const again: readonly (readonly string[])[] = await fixture.describeAsync(names);
+
+        const first: readonly (readonly string[])[] = names.slice(0, 6).map(t => [t, `the ${t} tool`]);
+        assert.deepEqual([described, cached, again.length, fixture.runner.runs.map(t => t.args.slice(3)), fixture.log.callsOf("write").length],
+          [first, first, 12, [names.slice(0, 6), names.slice(6), names.slice(6)], 1]);
+        assert.match(String(fixture.log.callsOf("write")[0]?.[0]), /^The lookup of 6 commands' descriptions gave up, so they show none: /u);
+      }
+      finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("runs zsh with -f and bash without BASH_ENV, so neither reads a startup file", async () => {
+      const fixture: DescriberFixture = new DescriberFixture();
+      fixture.runner.answers.set(BASH, "");
+      fixture.runner.answers.set("/bin/zsh", "");
+
+      await fixture.describeAsync(["ls"], TerminalShellKind.Bash, BASH, { PATH: "/usr/bin", BASH_ENV: "/home/a/.bashrc" });
+      await fixture.describeAsync(["ls"], TerminalShellKind.Zsh, "/bin/zsh");
+
+      assert.deepEqual([fixture.runner.runs.map(t => t.args.slice(0, 2)), fixture.runner.environments],
+        [[["-c", Resources.whatisScript], ["-f", "-c"]], [{ PATH: "/usr/bin" }, { PATH: "/usr/bin" }]]);
     });
 
     it("gives none on a system without whatis or manual pages, as a minimized Ubuntu or Git Bash, and asks no more for those names", async () => {
@@ -74,7 +122,7 @@ describe("CommandDescriber", () => {
       const described: readonly (readonly string[])[] = await fixture.describeAsync(["ls", "git"]);
       await fixture.describeAsync(["ls", "git"]);
 
-      assert.deepEqual([described, fixture.runner.runs.length, fixture.log.callsOf("write")], [[], 2, []]);
+      assert.deepEqual([described, fixture.runner.runs.length, fixture.log.callsOf("write")], [[], 1, []]);
     });
 
     it("keeps a line to its first 200 characters", async () => {
@@ -93,8 +141,8 @@ describe("CommandDescriber", () => {
       const again: readonly (readonly string[])[] = await fixture.describeAsync(["nope", "ls"]);
       await fixture.describeAsync(["ls"], TerminalShellKind.Zsh, "/bin/zsh");
 
-      assert.deepEqual([again, fixture.runner.runs.map(t => [t.file, t.args.slice(3)])],
-        [[["ls", "list directory contents"]], [[BASH, ["ls"]], [BASH, ["nope"]], ["/bin/zsh", ["ls"]]]]);
+      assert.deepEqual([again, fixture.runner.runs.map(t => [t.file, t.args.slice(t.args.indexOf(Resources.whatisScriptName) + 1)])],
+        [[["ls", "list directory contents"]], [[BASH, ["ls", "nope"]], ["/bin/zsh", ["ls"]]]]);
     });
 
     it("joins a lookup still under way for the same name, and asks only the names it doesn't hold", async () => {
@@ -149,17 +197,6 @@ describe("CommandDescriber", () => {
     for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Other])
       assert.deepEqual(await fixture.describeAsync(["ls"], kind), []);
     assert.deepEqual(fixture.runner.runs, []);
-  });
-
-  it("gives none when the lookup fails, logs it, and asks again next time", async () => {
-    const fixture: DescriberFixture = new DescriberFixture();
-    fixture.runner.answers.set(BASH, new CommandTimedOutException("bash", Resources.describeMilliseconds));
-
-    const failed: readonly (readonly string[])[] = await fixture.describeAsync(["ls", "cat"]);
-    fixture.runner.answers.set(BASH, "ls (1) - list directory contents");
-
-    assert.deepEqual([failed, await fixture.describeAsync(["ls"]), fixture.runner.runs.length, fixture.log.callsOf("write").length], [[], [["ls", "list directory contents"]], 3, 1]);
-    assert.match(String(fixture.log.callsOf("write")[0]?.[0]), /^The lookup of 2 commands' descriptions gave up, so they show none: /u);
   });
 
   it("passes on an error other than a failed lookup, and asks again next time", async () => {

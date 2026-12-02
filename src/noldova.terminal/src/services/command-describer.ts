@@ -11,12 +11,14 @@ import { TerminalCommandDescription, TerminalCommandDescriptions, TerminalShellK
 
 import { CommandFailedException } from "../exceptions/command-failed.exception.ts";
 import type { ICommandRunner } from "../interfaces/i-command-runner.ts";
+import { DescribeGroup } from "../models/describe-group.ts";
+import { KnownDescription } from "../models/known-description.ts";
 import { Resources } from "../resources.ts";
 
 export class CommandDescriber {
   private readonly runner: ICommandRunner;
   private readonly log: IModuleLog;
-  private readonly known: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
+  private readonly known: Map<string, KnownDescription> = new Map<string, KnownDescription>();
 
   public constructor(runner: ICommandRunner, log: IModuleLog) {
     this.runner = runner;
@@ -29,53 +31,77 @@ export class CommandDescriber {
     const isPowerShell: boolean = kind === TerminalShellKind.PowerShell;
     if (!isPowerShell && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh)
       return new TerminalCommandDescriptions([]);
-    const keyOf: (name: string) => string = name => JSON.stringify([kind, program, isPowerShell ? name.toLowerCase() : name]);
-    const ownOf: (name: string) => string | undefined = name => isPowerShell ? Resources.powerShellDescriptions.get(name.toLowerCase()) : undefined;
-    let run: Promise<ReadonlyMap<string, string>> | null = null;
-    const describeAsync: (name: string) => Promise<string | null> = name => {
-      const own: string | undefined = ownOf(name);
+    const perRun: number = isPowerShell ? Number.POSITIVE_INFINITY : Resources.whatisNamesPerRun;
+    const now: number = Date.now();
+    const groups: DescribeGroup[] = [];
+    const describe: (name: string) => Promise<string | null> = name => {
+      const own: string | undefined = isPowerShell ? Resources.powerShellDescriptions.get(name.toLowerCase()) : undefined;
       if (!Object.isUndefined(own))
         return Promise.resolve(own);
-      const key: string = keyOf(name);
-      const known: Promise<string | null> | undefined = this.known.get(key);
-      if (!Object.isUndefined(known))
-        return known;
-      run ??= this.lookUpAsync(isPowerShell, program, asked.filter(t => Object.isUndefined(ownOf(t)) && !this.known.has(keyOf(t))), environment);
-      const description: Promise<string | null> = run.then(t => t.get(name) ?? null, (error: unknown) => {
+      const key: string = JSON.stringify([kind, program, isPowerShell ? name.toLowerCase() : name]);
+      const known: KnownDescription | undefined = this.known.get(key);
+      if (!Object.isUndefined(known) && known.isFresh(now))
+        return known.description;
+      let group: DescribeGroup | undefined = groups.at(-1);
+      if (Object.isUndefined(group) || group.names.length === perRun) {
+        group = new DescribeGroup();
+        groups.push(group);
+      }
+      group.names.push(name);
+      const entry: KnownDescription = new KnownDescription(group.answer.promise.then(t => {
+        if (!Object.isNull(t))
+          return t.get(name) ?? null;
+        entry.failedAt = Date.now();
+        return null;
+      }, (error: unknown) => {
         this.known.delete(key);
-        if (error instanceof CommandFailedException)
-          return null;
         throw error;
-      });
-      this.known.set(key, description);
-      return description;
+      }));
+      this.known.set(key, entry);
+      return entry.description;
     };
-    const items: readonly (TerminalCommandDescription | null)[] = await Promise.all(asked.map(async t => {
-      const description: string | null = await describeAsync(t);
-      return Object.isNull(description) ? null : new TerminalCommandDescription(t, description);
-    }));
+    const pending: readonly Promise<TerminalCommandDescription | null>[] = asked.map(async name => {
+      const description: string | null = await describe(name);
+      return Object.isNull(description) ? null : new TerminalCommandDescription(name, description);
+    });
+    const shellEnvironment: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(environment)
+      .filter(([t]) => t !== Resources.bashStartupVariable));
+    for (let lane: number = 0; lane < Resources.whatisRuns; lane++)
+      void this.runAsync(groups.filter((_t, i) => i % Resources.whatisRuns === lane), kind, program, shellEnvironment);
+    const items: readonly (TerminalCommandDescription | null)[] = await Promise.all(pending);
     return new TerminalCommandDescriptions(items.flatMap(t => Object.isNull(t) ? [] : [t]));
   }
 
-  private async lookUpAsync(isPowerShell: boolean, program: string, names: readonly string[],
-    environment: Readonly<Record<string, string>>): Promise<ReadonlyMap<string, string>> {
+  private async runAsync(groups: readonly DescribeGroup[], kind: TerminalShellKind, program: string,
+    environment: Readonly<Record<string, string>>): Promise<void> {
+    for (const group of groups) {
+      try {
+        group.answer.resolve(await this.lookUpAsync(kind, program, group.names, environment));
+      }
+      catch (error: unknown) {
+        group.answer.reject(error);
+      }
+    }
+  }
+
+  private async lookUpAsync(kind: TerminalShellKind, program: string, names: readonly string[],
+    environment: Readonly<Record<string, string>>): Promise<ReadonlyMap<string, string> | null> {
     try {
-      if (isPowerShell) {
+      if (kind === TerminalShellKind.PowerShell) {
         const output: string = await this.runner.runAsync(program, [...Resources.environmentReadArguments,
           Buffer.from(Resources.formatPowerShellDescribeScript(names), Resources.utf16Encoding).toString(Resources.base64Encoding)],
         Resources.describeMilliseconds, environment);
         return CommandDescriber.readPowerShell(output, names);
       }
-      const size: number = Math.ceil(names.length / Resources.whatisRuns);
-      const groups: readonly (readonly string[])[] = Array.from({ length: Math.ceil(names.length / size) }, (_t, i) => names.slice(i * size, (i + 1) * size));
-      const outputs: readonly string[] = await Promise.all(groups.map(t => this.runner.runAsync(program, [...Resources.posixOneShotArguments,
-        Resources.whatisScript, Resources.whatisScriptName, ...t], Resources.describeMilliseconds, environment)));
-      return CommandDescriber.readWhatis(outputs.join("\n"), names);
+      const output: string = await this.runner.runAsync(program, [...kind === TerminalShellKind.Zsh ? [Resources.zshNoStartupArgument] : [],
+        ...Resources.posixOneShotArguments, Resources.whatisScript, Resources.whatisScriptName, ...names], Resources.describeMilliseconds, environment);
+      return CommandDescriber.readWhatis(output, names);
     }
     catch (error: unknown) {
-      if (error instanceof CommandFailedException)
-        this.log.write(Resources.formatDescribeFailed(names.length, error.message));
-      throw error;
+      if (!(error instanceof CommandFailedException))
+        throw error;
+      this.log.write(Resources.formatDescribeFailed(names.length, error.message));
+      return null;
     }
   }
 
