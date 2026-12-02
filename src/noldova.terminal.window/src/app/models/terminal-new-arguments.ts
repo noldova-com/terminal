@@ -41,6 +41,10 @@ export class TerminalNewArguments {
     this.takesNewOwner = takesNewOwner;
   }
 
+  public get isPlain(): boolean {
+    return Object.isNull(this.folder) && Object.isNull(this.shellId) && Object.isNull(this.tabGroup) && Object.isNull(this.owner) && !this.takesNewOwner;
+  }
+
   public static forNewOwner(): TerminalNewArguments {
     return new TerminalNewArguments(null, null, null, null, true);
   }

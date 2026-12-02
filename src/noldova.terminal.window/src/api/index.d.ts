@@ -87,7 +87,9 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * the panel's, or the default shell it opens the first time it shows. xterm and the pane load with the first panel or tab that shows.
  * Closing a tab ends its terminal, unless an agent's session owns it; activation reopens a tab for each of the person's terminals the runtime
  * still has, but the panel's, so a reload keeps them. Before that it has the runtime open again, once a run, the terminals the last run left
- * open, so a new start of the app keeps them too.
+ * open, so a new start of the app keeps them too. With the setting Restore terminals at start, `terminal.restoreTerminals`, off, it does
+ * neither, at activation or when the runtime starts again. While an app provides New Terminal ({@link TerminalNew}), `terminal.new` without a folder,
+ * shell, tab group or owner calls the app instead, and a runtime that starts again restores nothing, whatever the setting says.
  * After the runtime starts again, the part has it open the last run's terminals again first, and every pane attaches again from a snapshot;
  * a pane whose terminal is gone keeps its last screen with a Restart action.
  * @example
@@ -263,7 +265,8 @@ export declare class ToggleProvidedException extends TerminalWindowException {
  * @remarks
  * While an app provides a toggle, Toggle Terminal runs it first and shows or opens a terminal in the Terminals panel only when it answers
  * `false`. A toggle that throws or whose promise fails counts as `false`, which the providing app's log says. Without a provider, Toggle
- * Terminal acts on the Terminals panel only. New Terminal, `terminal.new` (Ctrl+Shift+\`), always opens a terminal in the panel.
+ * Terminal acts on the Terminals panel only. New Terminal, `terminal.new` (Ctrl+Shift+\`), opens a terminal in a tab unless an app provides it
+ * ({@link TerminalNew}).
  */
 export declare class TerminalToggle {
   /**
@@ -300,6 +303,103 @@ export declare class TerminalToggle {
    * import { TerminalToggle } from "@noldova/terminal/window";
    *
    * console.log(await TerminalToggle.runAsync());
+   * ```
+   */
+  public static runAsync(): Promise<boolean>;
+}
+
+/**
+ * Thrown when a window that already has a New Terminal provider is given another.
+ *
+ * @example
+ * ```ts
+ * import type { IWindowPartContext } from "@noldova/desktop.window";
+ * import { NewTerminalProvidedException, TerminalNew } from "@noldova/terminal/window";
+ *
+ * export function provideNew(context: IWindowPartContext, open: () => void): void {
+ *   try {
+ *     TerminalNew.provide(context, open);
+ *   }
+ *   catch (error) {
+ *     console.log(error instanceof NewTerminalProvidedException);
+ *   }
+ * }
+ * ```
+ */
+export declare class NewTerminalProvidedException extends TerminalWindowException {
+  /**
+   * `"NewTerminalProvidedException"`.
+   */
+  public override readonly name: string;
+
+  /**
+   * Creates the exception, whose message says to remove the first provider before providing another.
+   *
+   * @example
+   * ```ts
+   * import { NewTerminalProvidedException } from "@noldova/terminal/window";
+   *
+   * console.log(new NewTerminalProvidedException().message);
+   * ```
+   */
+  public constructor();
+}
+
+/**
+ * What New Terminal, `terminal.new` (Ctrl+Shift+\`), does in a window whose app opens terminals of its own, such as with
+ * {@link TerminalLauncher}.
+ *
+ * @remarks
+ * While an app provides it, New Terminal run without arguments, by its key, the View menu or command search, calls the app and opens no
+ * terminal in a tab; the shell menu's default row and a `terminal.new` with an empty object do the same. A `terminal.new` whose arguments
+ * give a folder, shell, tab group or owner, `terminal.newWithShell`, + and Toggle Terminal still open a terminal in a tab. A provider that
+ * throws or whose promise fails opens nothing, which the providing app's log says. While a provider is in place, the window part opens none of
+ * the last run's terminals again when the runtime starts again; an app that keeps them out from the start sets `terminal.restoreTerminals`
+ * to `false` in its defaults. Without a provider, New Terminal opens a terminal in a new tab.
+ */
+export declare class TerminalNew {
+  /**
+   * Whether an app provides New Terminal in this window.
+   *
+   * @example
+   * ```ts
+   * import { TerminalNew } from "@noldova/terminal/window";
+   *
+   * console.log(TerminalNew.isProvided);
+   * ```
+   */
+  public static get isProvided(): boolean;
+
+  /**
+   * Provides the window's New Terminal.
+   *
+   * @param context The providing app part's context, whose log says when its New Terminal fails.
+   * @param open Opens the app's own new terminal; it is called at each New Terminal.
+   * @returns A function that removes the provider.
+   * @throws {@link NewTerminalProvidedException} Synchronously, when the window already has a provider.
+   *
+   * @example
+   * ```ts
+   * import type { IWindowPartContext } from "@noldova/desktop.window";
+   * import { TerminalNew } from "@noldova/terminal/window";
+   *
+   * export function provideNew(context: IWindowPartContext, open: () => Promise<void>): () => void {
+   *   return TerminalNew.provide(context, open);
+   * }
+   * ```
+   */
+  public static provide(context: IWindowPartContext, open: () => void | Promise<void>): () => void;
+
+  /**
+   * Calls the provided New Terminal as New Terminal does.
+   *
+   * @returns `true` when an app provides New Terminal, whether or not its call succeeded, or `false` when none does.
+   *
+   * @example
+   * ```ts
+   * import { TerminalNew } from "@noldova/terminal/window";
+   *
+   * console.log(await TerminalNew.runAsync());
    * ```
    */
   public static runAsync(): Promise<boolean>;
