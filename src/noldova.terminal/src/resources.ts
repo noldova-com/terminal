@@ -389,6 +389,7 @@ export class Resources {
   public static readonly whatisEntry: RegExp = /^\s*([^\s(]+)\s*\(([^)]*)\)/u;
   public static readonly whatisEntrySeparator: string = ",";
   public static readonly whatisSections: readonly string[] = ["1", "8", "6"];
+  public static readonly whatisRuns: number = 4;
   public static formatDescribeFailed(count: number, message: string): string {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
   }

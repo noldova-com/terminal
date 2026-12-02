@@ -40,9 +40,10 @@ class DescriberFixture {
 
 describe("CommandDescriber", () => {
   describe("for bash and zsh", () => {
-    it("gives each asked name's whatis line, a section 1, 8 or 6 page over another, in the order asked", async () => {
+    it("gives each asked name's whatis line, from up to four runs at once, a section 1, 8 or 6 page over another and the name's own page over one listing it, in the order asked", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
       fixture.runner.answers.set(BASH, [
+        "builtin(1), cd(1), printf(1) - shell built-in commands",
         "printf (3)           - formatted output conversion",
         "ls (1)               - list   directory" + String.fromCharCode(7) + "contents",
         "printf (1)           - format and print data",
@@ -59,9 +60,11 @@ describe("CommandDescriber", () => {
         ["systemctl", "Control the systemd system and service manager"],
         ["git-help", "the stupid content tracker"]
       ]);
-      assert.deepEqual(fixture.runner.runs.map(t => [t.file, t.args, t.timeoutMilliseconds]), [[BASH, ["-c", Resources.whatisScript,
-        Resources.whatisScriptName, "git", "ls", "nope", "printf", "systemctl", "git-help"], Resources.describeMilliseconds]]);
-      assert.deepEqual(fixture.runner.environments, [{ PATH: "/usr/bin" }]);
+      assert.deepEqual(fixture.runner.runs.map(t => [t.file, t.args, t.timeoutMilliseconds]), [
+        [BASH, ["-c", Resources.whatisScript, Resources.whatisScriptName, "git", "ls"], Resources.describeMilliseconds],
+        [BASH, ["-c", Resources.whatisScript, Resources.whatisScriptName, "nope", "printf"], Resources.describeMilliseconds],
+        [BASH, ["-c", Resources.whatisScript, Resources.whatisScriptName, "systemctl", "git-help"], Resources.describeMilliseconds]]);
+      assert.deepEqual(fixture.runner.environments, [{ PATH: "/usr/bin" }, { PATH: "/usr/bin" }, { PATH: "/usr/bin" }]);
     });
 
     it("keeps a line to its first 200 characters", async () => {
@@ -81,7 +84,7 @@ describe("CommandDescriber", () => {
       await fixture.describeAsync(["ls"], TerminalShellKind.Zsh, "/bin/zsh");
 
       assert.deepEqual([again, fixture.runner.runs.map(t => [t.file, t.args.slice(3)])],
-        [[["ls", "list directory contents"]], [[BASH, ["ls", "nope"]], ["/bin/zsh", ["ls"]]]]);
+        [[["ls", "list directory contents"]], [[BASH, ["ls"]], [BASH, ["nope"]], ["/bin/zsh", ["ls"]]]]);
     });
 
     it("joins a lookup still under way for the same name, and asks only the names it doesn't hold", async () => {
@@ -145,7 +148,7 @@ describe("CommandDescriber", () => {
     const failed: readonly (readonly string[])[] = await fixture.describeAsync(["ls", "cat"]);
     fixture.runner.answers.set(BASH, "ls (1) - list directory contents");
 
-    assert.deepEqual([failed, await fixture.describeAsync(["ls"]), fixture.runner.runs.length, fixture.log.callsOf("write").length], [[], [["ls", "list directory contents"]], 2, 1]);
+    assert.deepEqual([failed, await fixture.describeAsync(["ls"]), fixture.runner.runs.length, fixture.log.callsOf("write").length], [[], [["ls", "list directory contents"]], 3, 1]);
     assert.match(String(fixture.log.callsOf("write")[0]?.[0]), /^The lookup of 2 commands' descriptions gave up, so they show none: /u);
   });
 

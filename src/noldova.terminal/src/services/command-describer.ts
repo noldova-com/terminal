@@ -66,9 +66,11 @@ export class CommandDescriber {
         Resources.describeMilliseconds, environment);
         return CommandDescriber.readPowerShell(output, names);
       }
-      const output: string = await this.runner.runAsync(program, [...Resources.posixOneShotArguments, Resources.whatisScript, Resources.whatisScriptName,
-        ...names], Resources.describeMilliseconds, environment);
-      return CommandDescriber.readWhatis(output, names);
+      const size: number = Math.ceil(names.length / Resources.whatisRuns);
+      const groups: readonly (readonly string[])[] = Array.from({ length: Math.ceil(names.length / size) }, (_t, i) => names.slice(i * size, (i + 1) * size));
+      const outputs: readonly string[] = await Promise.all(groups.map(t => this.runner.runAsync(program, [...Resources.posixOneShotArguments,
+        Resources.whatisScript, Resources.whatisScriptName, ...t], Resources.describeMilliseconds, environment)));
+      return CommandDescriber.readWhatis(outputs.join("\n"), names);
     }
     catch (error: unknown) {
       if (error instanceof CommandFailedException)
@@ -99,12 +101,12 @@ export class CommandDescriber {
       const description: string | null = Object.isNull(parts) ? null : CommandDescriber.toLine(parts[2] ?? "");
       if (Object.isNull(parts) || Object.isNull(description))
         continue;
-      for (const entry of (parts[1] ?? "").split(Resources.whatisEntrySeparator)) {
+      for (const [index, entry] of (parts[1] ?? "").split(Resources.whatisEntrySeparator).entries()) {
         const page: RegExpExecArray | null = Resources.whatisEntry.exec(entry);
         const name: string = page?.[1] ?? "";
         const section: string = page?.[2] ?? "";
         const rank: number = Resources.whatisSections.findIndex(t => section.startsWith(t));
-        const order: number = rank < 0 ? Resources.whatisSections.length : rank;
+        const order: number = (rank < 0 ? Resources.whatisSections.length : rank) * 2 + (index === 0 ? 0 : 1);
         if (asked.has(name) && order < (ranks.get(name) ?? Number.POSITIVE_INFINITY)) {
           found.set(name, description);
           ranks.set(name, order);
