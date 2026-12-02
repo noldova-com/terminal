@@ -36,6 +36,7 @@ export { TerminalRunNotFoundException } from "../app/exceptions/terminal-run-not
 export { TerminalRunNotTypedException } from "../app/exceptions/terminal-run-not-typed.exception.ts";
 export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refused.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
+export { ToggleProvidedException } from "../app/exceptions/toggle-provided.exception.ts";
 export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
 export type { ITerminalShowOptions } from "../app/interfaces/i-terminal-show-options.ts";
 export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";
@@ -51,5 +52,6 @@ export { TerminalLauncher } from "../app/services/terminal-launcher.ts";
 export { TerminalListener } from "../app/services/terminal-listener.ts";
 export { TerminalOwners } from "../app/services/terminal-owners.ts";
 export { TerminalStartFolder } from "../app/services/terminal-start-folder.ts";
+export { TerminalToggle } from "../app/services/terminal-toggle.ts";
 
 export const windowPart: IWindowPart = new TerminalWindowPart();

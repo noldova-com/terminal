@@ -466,6 +466,27 @@ describe("the runtime part with real shells", () => {
     await fixture.part.deactivateAsync();
   });
 
+  it("tells a launched shell's first prompt, and puts text written without Enter on that prompt's line, which Enter then runs as the command",
+    async () => {
+    const fixture: RuntimeFixture = new RuntimeFixture();
+    await fixture.part.activateAsync(fixture.context);
+
+    const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch", { shellId: null, folder,
+      size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, environment: {}, notice: null, command: null, opensTab: false }));
+    const sessionId: string = launched.sessionId ?? "";
+    await fixture.waitForEventsAsync("terminal.promptStarted", 1);
+    await fixture.callAsync("terminal.write", { sessionId, text: "noldova-written-line", enter: false });
+    await fixture.waitForMatchAsync(sessionId, /noldova-written-line/u);
+
+    assert.deepEqual(fixture.published("terminal.promptStarted"), [{ sessionId }]);
+    assert.deepEqual(fixture.published("terminal.commandStarted"), []);
+    await fixture.callAsync("terminal.write", { sessionId, text: "", enter: true });
+    await fixture.waitForEventsAsync("terminal.commandStarted", 1);
+    assert.deepEqual(fixture.published("terminal.commandStarted"), [{ sessionId, command: "noldova-written-line" }]);
+    await fixture.callAsync("terminal.close", { sessionId });
+    await fixture.part.deactivateAsync();
+  });
+
   const subshellShells: readonly SubshellCase[] = [new SubshellCase("bash", process.platform === "darwin" ? "/bin/bash" : "bash"), new SubshellCase("zsh", "zsh")];
   for (const { shellId, file } of subshellShells)
     it(`[${shellId}] tells a launched subshell's end with its exit code, 3, never the person's next command's, in macOS's /bin/bash 3.2 too`, async context => {

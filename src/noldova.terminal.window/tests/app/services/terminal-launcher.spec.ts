@@ -418,6 +418,91 @@ describe("TerminalLauncher", () => {
     expect(app.context.listenerCount(TerminalNames.exitedEvent)).toBe(0);
   });
 
+  it("resolves firstPrompt at its shell's first prompt, not before and not at another terminal's, and tells that its shell marks prompts", async () => {
+    app.marksPrompts = true;
+    app.addSession("other-1", "bash", "/work");
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    let isPrompted: boolean = false;
+    void launched.firstPrompt.then(() => {
+      isPrompted = true;
+    });
+
+    app.startPrompt("other-1");
+    await Promise.resolve();
+    expect([launched.marksPrompts, isPrompted]).toEqual([true, false]);
+    app.startPrompt(launched.sessionId);
+
+    await expect(launched.firstPrompt).resolves.toBeUndefined();
+    expect(app.context.listenerCount(TerminalNames.promptStartedEvent)).toBe(0);
+  });
+
+  it("hears a first prompt that comes before the runtime's answer", async () => {
+    app.marksPrompts = true;
+    app.promptsBeforeLaunchAnswer = true;
+
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+
+    await expect(launched.firstPrompt).resolves.toBeUndefined();
+    expect(app.context.listenerCount(TerminalNames.promptStartedEvent)).toBe(0);
+  });
+
+  it("rejects firstPrompt with TerminalEndedException when its shell ends before a prompt, whether or not the shell marks prompts", async () => {
+    app.marksPrompts = true;
+    const marking: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    app.marksPrompts = false;
+    const plain: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+    expect([marking.marksPrompts, plain.marksPrompts, app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([true, false, 1]);
+
+    app.exitSession(marking.sessionId, 1);
+    app.exitSession(plain.sessionId, 1);
+
+    expect([(await rejectionAsync(marking.firstPrompt, TerminalEndedException)).sessionId, (await rejectionAsync(plain.firstPrompt, TerminalEndedException)).sessionId])
+      .toEqual([marking.sessionId, plain.sessionId]);
+    expect(app.context.listenerCount(TerminalNames.promptStartedEvent)).toBe(0);
+  });
+
+  it("logs a prompt's start it can't read, and keeps waiting for its terminal's own", async () => {
+    app.marksPrompts = true;
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
+
+    app.context.emit(TerminalNames.promptStartedEvent, { sessionId: 5 });
+    app.startPrompt(launched.sessionId);
+
+    await expect(launched.firstPrompt).resolves.toBeUndefined();
+    expect(app.context.logs).toEqual([expect.stringMatching(/^The window dropped a terminal\.promptStarted event it could not read: \$/u)]);
+  });
+
+  it("hears an attached terminal's first prompt that comes while the runtime lists it", async () => {
+    app.marksPrompts = true;
+    app.addSession("kept-1", "bash", "/work", null, false, false, null, false);
+    const listing: HeldAnswer = app.holdListings();
+    const attaching: Promise<LaunchedTerminal> = TerminalLauncher.attachAsync(app.context, "kept-1");
+    await vi.waitFor(() => expect(app.context.sent(TerminalNames.sessionsMethod).length).toBe(1), { timeout: SpecWait.milliseconds });
+    app.startPrompt("other-1");
+    app.startPrompt("kept-1");
+    listing.resolve(null);
+
+    await expect((await attaching).firstPrompt).resolves.toBeUndefined();
+    expect(app.context.listenerCount(TerminalNames.promptStartedEvent)).toBe(0);
+  });
+
+  it("resolves an attached terminal's firstPrompt at once when its shell has shown a prompt, and at its first prompt otherwise", async () => {
+    app.marksPrompts = true;
+    app.addSession("waiting-1", "bash", "/work", null, false, false, null, false);
+    app.prompted.add("shown-1");
+    app.addSession("shown-1", "bash", "/work", null, false, false, null, false);
+    app.marksPrompts = false;
+    app.addSession("plain-1", "bash", "/work", null, false, false, null, false);
+
+    const [waiting, shown, plain] = await Promise.all([TerminalLauncher.attachAsync(app.context, "waiting-1"), TerminalLauncher.attachAsync(app.context, "shown-1"),
+      TerminalLauncher.attachAsync(app.context, "plain-1")]);
+    await expect(shown.firstPrompt).resolves.toBeUndefined();
+    app.startPrompt("waiting-1");
+
+    await expect(waiting.firstPrompt).resolves.toBeUndefined();
+    expect([waiting.marksPrompts, shown.marksPrompts, plain.marksPrompts, app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([true, true, false, 0]);
+  });
+
   it("resolves commandEnded once with the launch's command's exit code while its terminal stays open, and ignores other terminals' ends, later ones and payloads it can't read", async () => {
     const passed: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Sign in", "tool auth login"));
     const failed: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, "npm test"));
@@ -450,7 +535,8 @@ describe("TerminalLauncher", () => {
     ]);
   });
 
-  it("passes on a failure to read an end or a command's end that isn't the payload's, and logs none", async () => {
+  it("passes on a failure to read an end, a command's end or a prompt's start that isn't the payload's, and logs none", async () => {
+    app.marksPrompts = true;
     await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, "npm test"));
     const failure: Error = new Error("The reader broke.");
     const exited: MockInstance<typeof TerminalExited.fromJson> = vi.spyOn(TerminalExited, "fromJson").mockImplementation(() => {
@@ -459,13 +545,18 @@ describe("TerminalLauncher", () => {
     const commandEnded: MockInstance<typeof TerminalCommandEnded.fromJson> = vi.spyOn(TerminalCommandEnded, "fromJson").mockImplementation(() => {
       throw failure;
     });
+    const prompted: MockInstance<typeof TerminalReference.fromJson> = vi.spyOn(TerminalReference, "fromJson").mockImplementation(() => {
+      throw failure;
+    });
     try {
       expect(() => app.context.emit(TerminalNames.exitedEvent, {})).toThrow(failure);
       expect(() => app.context.emit(TerminalNames.launchCommandEndedEvent, {})).toThrow(failure);
+      expect(() => app.context.emit(TerminalNames.promptStartedEvent, {})).toThrow(failure);
     }
     finally {
       exited.mockRestore();
       commandEnded.mockRestore();
+      prompted.mockRestore();
     }
 
     expect(app.context.logs).toEqual([]);
@@ -667,7 +758,8 @@ describe("TerminalLauncher", () => {
 
     expect([refusal.parameter, refusal.folder, refusal.message]).toEqual(["folder", "/gone", "The terminal wasn't launched, and nothing opened: folder /gone doesn't exist."]);
     expect(part.context.opened).toEqual([]);
-    expect([app.context.listenerCount(TerminalNames.exitedEvent), app.context.listenerCount(TerminalNames.launchCommandEndedEvent)]).toEqual([0, 0]);
+    expect([app.context.listenerCount(TerminalNames.exitedEvent), app.context.listenerCount(TerminalNames.launchCommandEndedEvent),
+      app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([0, 0, 0]);
   });
 
   it("passes on a launch the runtime fails, and stops listening", async () => {
@@ -675,7 +767,8 @@ describe("TerminalLauncher", () => {
 
     await expect(TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, "npm test"))).rejects.toThrow("The runtime is gone.");
     expect(part.context.opened).toEqual([]);
-    expect([app.context.listenerCount(TerminalNames.exitedEvent), app.context.listenerCount(TerminalNames.launchCommandEndedEvent)]).toEqual([0, 0]);
+    expect([app.context.listenerCount(TerminalNames.exitedEvent), app.context.listenerCount(TerminalNames.launchCommandEndedEvent),
+      app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([0, 0, 0]);
   });
 
   for (const { what, type, launch, parameter, message } of [

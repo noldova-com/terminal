@@ -80,6 +80,7 @@ import { UrlLinkProvider } from "../../services/url-link-provider.ts";
 export class TerminalPaneComponent {
   private readonly drawn: WritableSignal<number> = signal<number>(1);
   private readonly height: WritableSignal<number> = signal<number>(0);
+  private isScreenInView: boolean = true;
   private readonly fullScreen: WritableSignal<boolean> = signal<boolean>(false);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown);
@@ -243,6 +244,12 @@ export class TerminalPaneComponent {
       this.refit(terminal, fitter);
     });
     resizes.observe(this.screen().nativeElement);
+    const views: IntersectionObserver = new IntersectionObserver(t => {
+      for (const entry of t)
+        this.isScreenInView = entry.isIntersecting;
+    });
+    for (const screen of drawnScreens)
+      views.observe(screen);
     const themes: MutationObserver = new MutationObserver(() => this.restyle(terminal, fitter));
     this.restyleTerminal = () => this.restyle(terminal, fitter);
     themes.observe(document.documentElement, { attributeFilter: [...Resources.themeObservedAttributes] });
@@ -263,6 +270,7 @@ export class TerminalPaneComponent {
       () => fitter.dispose(),
       () => renderer.hide(),
       () => resizes.disconnect(),
+      () => views.disconnect(),
       () => themes.disconnect(),
       () => motion.removeEventListener(Resources.changeEvent, blink),
       () => contrast.removeEventListener(Resources.changeEvent, recolor),
@@ -431,7 +439,7 @@ export class TerminalPaneComponent {
     this.drawn.set(isFullScreen ? terminal.rows : Math.min(terminal.rows, buffer.baseY + buffer.cursorY + 1));
     for (const screen of drawnScreens) {
       const height: number = screen.getBoundingClientRect().height / terminal.rows;
-      if (height > 0)
+      if (height > 0 && this.isScreenInView)
         this.height.set(height);
     }
   }

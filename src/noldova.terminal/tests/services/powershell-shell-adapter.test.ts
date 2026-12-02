@@ -32,7 +32,7 @@ describe("PowerShellShellAdapter", () => {
     const linux: PowerShellShellAdapter = new PowerShellShellAdapter(false);
 
     assert.deepEqual([windows.listBuiltins(), windows.looksUpMissing, windows.ignoresCase, windows.toLocalPath("/c/work"), windows.separator, linux.separator,
-      windows.optionsKeys, windows.takesBareNames], [Resources.powerShellBuiltins, true, true, "/c/work", Resources.windowsSeparator, Resources.posixSeparator,
-      Resources.powerShellOptionsKeys, false]);
+      windows.optionsKeys, windows.folderKeys, windows.takesBareNames], [Resources.powerShellBuiltins, true, true, "/c/work", Resources.windowsSeparator,
+      Resources.posixSeparator, Resources.powerShellOptionsKeys, Resources.powerShellFolderKeys, false]);
   });
 });

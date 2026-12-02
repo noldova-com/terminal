@@ -143,6 +143,18 @@ describe("CommandTracker", () => {
     assert.deepEqual([before, bound, answered, tracker.hasOptionsBinding, tracker.isAtPrompt], [false, true, true, false, false]);
   });
 
+  it("knows whether the shell's hidden folder binding is in place from the last prompt that said so, and not before", () => {
+    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Cwd=/work", 5));
+    const before: boolean = tracker.hasFolderBinding;
+    tracker.apply(new ShellMark(MarkKind.Property, "FolderKeys=1", 10));
+    const bound: boolean = tracker.hasFolderBinding;
+    tracker.apply(new ShellMark(MarkKind.Property, "Options=0", 12));
+    const kept: boolean = tracker.hasFolderBinding;
+    tracker.apply(new ShellMark(MarkKind.Property, "FolderKeys=0", 15));
+
+    assert.deepEqual([before, bound, kept, tracker.hasFolderBinding, tracker.hasOptionsBinding], [false, true, true, false, false]);
+  });
+
   it("keeps the names a shell reports apart by spaces, none for an empty list, and forgets them at a reset, which it tells from none reported yet", () => {
     const unreported: boolean = new CommandTracker(() => "").isNamesReset;
     const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Names=ll  gs __git_ps1 ", 5));

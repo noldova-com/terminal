@@ -29,9 +29,12 @@ export class TerminalSummary {
   public readonly name: string | null;
   public readonly shellName: string | null;
   public readonly shellKind: TerminalShellKind;
+  public readonly marksPrompts: boolean;
+  public readonly hasPrompted: boolean;
 
   public constructor(sessionId: string, shellId: string, folder: string, title: string, exit: TerminalExit | null, isAgentTerminal: boolean,
-    isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind) {
+    isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind,
+    marksPrompts: boolean = false, hasPrompted: boolean = false) {
     ArgumentValidator.requireIdentifier(Resources.sessionIdField, sessionId);
     ArgumentValidator.requireIdentifier(Resources.shellIdField, shellId);
     ArgumentValidator.requireNonBlank(Resources.folderField, folder, Resources.maximumPathLength);
@@ -55,6 +58,8 @@ export class TerminalSummary {
     this.name = name;
     this.shellName = shellName;
     this.shellKind = shellKind;
+    this.marksPrompts = marksPrompts;
+    this.hasPrompted = hasPrompted;
   }
 
   public static fromJson(value: unknown): TerminalSummary {
@@ -74,7 +79,9 @@ export class TerminalSummary {
       Resources.opensTabField,
       Resources.nameField,
       Resources.shellNameField,
-      Resources.shellKindField
+      Resources.shellKindField,
+      Resources.marksPromptsField,
+      Resources.hasPromptedField
     ]);
     const exit: ProtocolReader | null = reader.readNullableObject(Resources.exitField);
     return reader.create(() => new TerminalSummary(
@@ -89,7 +96,9 @@ export class TerminalSummary {
       reader.readBoolean(Resources.opensTabField),
       reader.readNullableNonBlankString(Resources.nameField, Resources.maximumTitleLength),
       reader.readNullableNonBlankString(Resources.shellNameField, Resources.maximumTitleLength),
-      reader.readOneOf(Resources.shellKindField, Object.values(TerminalShellKind))));
+      reader.readOneOf(Resources.shellKindField, Object.values(TerminalShellKind)),
+      reader.readOptionalBoolean(Resources.marksPromptsField) ?? false,
+      reader.readOptionalBoolean(Resources.hasPromptedField) ?? false));
   }
 
   public toJson(): JsonObject {
@@ -105,7 +114,9 @@ export class TerminalSummary {
       opensTab: this.opensTab,
       name: this.name,
       shellName: this.shellName,
-      shellKind: this.shellKind
+      shellKind: this.shellKind,
+      marksPrompts: this.marksPrompts,
+      hasPrompted: this.hasPrompted
     };
   }
 }

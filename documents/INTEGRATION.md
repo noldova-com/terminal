@@ -260,6 +260,9 @@ embedded.dispose();
 - Its shell gets the element's width in columns and the rows the app asks for, from 1 to 1,000; other rows throw an `EmbeddedRowsRefusedException`.
   The element is only as tall as the rows drawn so far, from the screen's top to the cursor's row, up to those rows, and its terminal scrolls once they fill; `rows` gives how many it shows.
   `setMaximumRows(rows)` changes them, such as when the app's page changes height; fewer rows than are drawn shrink the element, and its terminal scrolls inside.
+  `fillHost()` makes the element as tall as its host instead, which needs a height of its own, such as a flex item's, and gives the shell the rows that fit there, following the host as it resizes, until the next `setMaximumRows`; the rows drawn end at the element's bottom, so the prompt's row stays there and earlier output shows above it.
+  So a one-line terminal under the app's content opens with 1 row, grows with `setMaximumRows(12)` and fills its part with `fillHost()`, with the prompt's row at its bottom each time.
+  `setInsetShown(false)` drops the element's inset, 0.375rem above its first row and below its last, so it is exactly as tall as its rows, such as a one-row terminal that centres its row in a line of the app's own height, and `setInsetShown(true)` brings it back.
   While a full-screen program, such as an editor, has the alternate screen, it shows all of them, and `isFullScreen` is `true`.
 - `rowHeight` gives a row's height in CSS pixels, 0 until the pane has shown, and follows the pane as it draws or resizes, such as when the font size changes.
   The element is taller than its rows by its inset, so an app counts the rows its page has room for from `rowHeight`, never from the element's height divided by `rows`, which overstates a row; each change of `setMaximumRows` resizes the shell, and an idle shell, such as Git Bash on Windows, may redraw over the person's next key.
@@ -273,6 +276,28 @@ embedded.dispose();
   Panes in different windows each size the shell when they change, as before.
 - The injector is the app's `EnvironmentInjector`, which gives the window's services, such as its clipboard.
   It throws `TerminalNotActiveException` while Terminal's window part isn't active in the window.
+
+### Toggle Terminal and the app's own terminal
+
+An app that shows a terminal of its own in its page, such as a line under its content, can take Toggle Terminal, `terminal.toggle` (Ctrl+\`), for it with `TerminalToggle`:
+
+```ts
+import { TerminalToggle } from "@noldova/terminal/window";
+
+const unregister = TerminalToggle.provide(context, () => {
+  if (!line.isShown)
+    return false;
+  line.toggleFocus();
+  return true;
+});
+// When the app stops showing its terminal:
+unregister();
+```
+
+- Toggle Terminal runs the app's function first, at each press, and shows or opens a terminal in the Terminals panel only when it answers `false`.
+  A function that throws, or whose promise fails, counts as `false`, and the app's log says why.
+- A window takes one provider, as for `TerminalStartFolder`: a second throws `ToggleProvidedException` until the first one's `unregister` runs.
+- New Terminal, `terminal.new` (Ctrl+Shift+\`), and the View menu's New Terminal always open a terminal in the panel.
 
 ## Terminals the app launches
 
@@ -316,11 +341,21 @@ const end = await launched.ended;
   if (exitCode === 0)
     await launched.closeAsync();
   ```
+- `firstPrompt` resolves once, at the shell's first prompt, which marks the shell ready for `writeAsync`, so an app that types into the line waits for it; it hears a prompt that comes before the launch's answer, and it rejects with `TerminalEndedException` when the terminal ends first.
+  `marksPrompts` tells whether the shell marks its prompts, which it does when the runtime started it with Terminal's integration: PowerShell, bash and zsh do, while Command Prompt, other shells and a shell whose integration couldn't be written don't, and for those `firstPrompt` never resolves, so the app waits on it only when `marksPrompts` is `true`.
+  `TerminalListener`'s `onPromptStarted` tells every prompt after it.
+
+  ```ts
+  const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(null, {}, null, null, null, false));
+  if (launched.marksPrompts)
+    await launched.firstPrompt;
+  await launched.writeAsync("git status");
+  ```
 - The launch's sixth argument, `opensTab`, is `false` for a terminal the app shows only in its own page, such as a sign-in under a provider's row: no tab opens, the app passes the launched terminal's `sessionId` to `EmbeddedTerminal.open`, and the terminal runs and ends as a tabbed one does, so `closeAsync` ends it.
   The runtime lists it without a tab, so a window that opens again doesn't give it one either.
   The runtime ends it when the window that launched it closes or reloads, as the app's connection closing ends every launched terminal, and the app closes it with `closeAsync` once it no longer shows it.
 - The launch's ninth argument, `keepsAlive`, is `true` for a terminal without a tab that should outlive a reload of the window that launched it, such as a long sign-in the person shouldn't lose to a reload: the runtime keeps it then, and still ends it when that window closes, so nothing outlives the window.
-  The app keeps the `sessionId`, for example in its page's state, and its next page calls `TerminalLauncher.attachAsync(context, sessionId)`, which gives a `LaunchedTerminal` for the same terminal: its `ended`, `writeAsync` and `closeAsync` work as the launch's did, and its `commandEnded` resolves with `null` at the end, since the launch's command belonged to the page before.
+  The app keeps the `sessionId`, for example in its page's state, and its next page calls `TerminalLauncher.attachAsync(context, sessionId)`, which gives a `LaunchedTerminal` for the same terminal: its `ended`, `writeAsync`, `closeAsync` and `marksPrompts` work as the launch's did, its `firstPrompt` resolves at once when the shell has already shown a prompt, and its `commandEnded` resolves with `null` at the end, since the launch's command belonged to the page before.
   `attachAsync` rejects with `TerminalEndedException` when no open terminal the app may reach has the session, such as one that ended during the reload, and with `LaunchPartInactiveException` while Terminal's window part isn't active.
 
   ```ts
@@ -348,12 +383,13 @@ const end = await launched.ended;
   const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(project.folder));
   await launched.writeAsync("npm test", { enter: true });
   ```
-- `launched.shellKind` is the kind of shell the terminal runs, and `launched.changeFolderAsync(folder)` moves that shell to a folder, as the person typing the command would: `Set-Location -LiteralPath '…'` for PowerShell and `cd -- '…'` for bash and zsh, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are.
+- `launched.shellKind` is the kind of shell the terminal runs, and `launched.changeFolderAsync(folder)` moves that shell to a folder.
+  PowerShell and zsh move quietly, through a hidden key binding that enters the folder and draws the prompt again, so no command line, history entry or command's output shows; bash, and a PowerShell or zsh whose last prompt reported the binding not in place, get the command typed as the person would: `Set-Location -LiteralPath '…'` for PowerShell and `cd -- '…'` for bash and zsh, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are.
   It resolves, once the shell's next prompt reports its folder, with that folder as the shell reports it.
   Only PowerShell, bash and zsh follow folders, since only their integration reports the folder; for Command Prompt, fish, WSL, other shells, and a PowerShell, bash or zsh whose integration didn't load, it rejects with `TerminalFolderNotFollowedException`, typing nothing, so an app checks `shellKind` first.
   PowerShell on Linux and macOS reads a backslash in a path as a separator, so it can't enter a folder whose name holds one, and the move is refused.
   It moves only a terminal that is free, as a run with `whenBusy: "Refuse"` checks it: while a command runs or the prompt is still drawing it rejects with `TerminalRunNotTypedException` whose `reason` is `Busy`, and while the prompt line holds text the person typed, with `Input`, typing nothing in both cases, so the line never lands in a running program or after a half-typed command.
-  It rejects with `TerminalFolderRefusedException` when the folder doesn't exist, typing nothing, when the shell's command failed, or when the shell's next prompt doesn't come within 30 seconds, as for a folder on a network share that doesn't answer, by when the line is already typed, so the shell may still enter the folder once the share answers, which `onCwdChanged` reports; with `TerminalEndedException` when the terminal ended, before or while it moves; and with an `ArgumentException` for a folder that isn't absolute on the runtime's system or holds a control character.
+  It rejects with `TerminalFolderRefusedException` when the folder doesn't exist, typing nothing, when the shell's command failed or, for a quiet move, its prompt came back in the folder it was in, or when the shell's next prompt doesn't come within 30 seconds, as for a folder on a network share that doesn't answer, by when the line is already typed, so the shell may still enter the folder once the share answers, which `onCwdChanged` reports; with `TerminalEndedException` when the terminal ended, before or while it moves; and with an `ArgumentException` for a folder that isn't absolute on the runtime's system or holds a control character.
 
   ```ts
   if (["PowerShell", "Bash", "Zsh"].includes(launched.shellKind))

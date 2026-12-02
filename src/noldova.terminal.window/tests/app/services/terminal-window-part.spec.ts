@@ -33,6 +33,7 @@ import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
 import { TerminalRestartTargets } from "../../../src/app/services/terminal-restart-targets.ts";
 import { TerminalRuntimeClient } from "../../../src/app/services/terminal-runtime-client.ts";
 import { TerminalStartFolder } from "../../../src/app/services/terminal-start-folder.ts";
+import { TerminalToggle } from "../../../src/app/services/terminal-toggle.ts";
 import { TerminalWindowPart } from "../../../src/app/services/terminal-window-part.ts";
 import { Resources } from "../../../src/resources.ts";
 import chatsMenus from "../../fixtures/chats-module/menus.json" with { type: "json" };
@@ -420,6 +421,37 @@ describe("TerminalWindowPart", () => {
     }
 
     expect(runtime.context.opened.map(t => [t.name, t.instance, t.title])).toEqual([["terminal.session", "opened-1", "Bash"]]);
+  });
+
+  it("runs the app's toggle from Toggle Terminal when it provides one, and shows or opens a terminal of the panel only when the app's declines", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    await createPart().activateAsync(runtime.context);
+    const toggle: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.toggle");
+    let handles: boolean = true;
+    let appToggles: number = 0;
+    let panelShows: number = 0;
+    const target: ITerminalFocusTarget = { contains: () => false, isFor: () => false, showAsync: async () => ++panelShows > 1, focusWhenShown: () => undefined,
+      hideDock: () => undefined };
+    const remove: () => void = TerminalFocus.add(target);
+    const unregister: () => void = TerminalToggle.provide(runtime.context, async () => {
+      appToggles++;
+      return handles;
+    });
+
+    try {
+      expect(await toggle?.runAsync(null)).toBeNull();
+      expect([appToggles, panelShows, runtime.context.opened.length]).toEqual([1, 0, 0]);
+      handles = false;
+      expect(await toggle?.runAsync(null)).toBeNull();
+      expect(await toggle?.runAsync(null)).toBeNull();
+    }
+    finally {
+      unregister();
+      remove();
+    }
+
+    expect([appToggles, panelShows]).toEqual([3, 2]);
+    expect(runtime.context.opened.map(t => [t.name, t.instance])).toEqual([["terminal.session", "opened-1"]]);
   });
 
   it("opens a new terminal in its own tab, in the group Noldova Desktop chooses", async () => {

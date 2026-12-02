@@ -94,6 +94,7 @@ export class Resources {
   public static readonly viewTabKind: string = "view";
   public static readonly startFolderName: string = "startFolder";
   public static readonly startFolderProvided: string = "This window already has a start folder provider; unregister it before providing another.";
+  public static readonly toggleProvided: string = "This window already has a toggle provider; unregister it before providing another.";
   public static readonly startAgain: string = "Start again";
   public static readonly restart: string = "Restart";
   public static readonly ended: string = "The shell exited without an exit code.";
@@ -298,6 +299,10 @@ export class Resources {
   public static readonly nonBlankPattern: RegExp = /\S/u;
   public static readonly embeddedDisplay: string = "block";
   public static readonly embeddedOverflow: string = "hidden";
+  public static readonly embeddedFilledHeight: string = "100%";
+  public static readonly embeddedFilledContain: string = "size";
+  public static readonly embeddedInsetRem: number = 0.75;
+  public static readonly embeddedFlushClass: string = "nol-terminal-pane-flush";
   public static readonly sessionIdInput: string = "sessionId";
   public static readonly isRestartableInput: string = "isRestartable";
   public static readonly fixedRowsInput: string = "fixedRows";
@@ -325,8 +330,8 @@ export class Resources {
   public static readonly probeVisibility: string = "hidden";
   public static readonly opaqueAlpha: number = 1;
 
-  public static formatEmbeddedHeight(rowsHeight: number): string {
-    return `calc(${rowsHeight}px + 0.75rem)`;
+  public static formatEmbeddedHeight(rowsHeight: number, insetRem: number): string {
+    return `calc(${rowsHeight}px + ${insetRem}rem)`;
   }
 
   public static formatEmbeddedRowsRefused(rows: number, minimum: number, maximum: number): string {
@@ -413,6 +418,10 @@ export class Resources {
 
   public static formatStartFolderFailed(reason: string): string {
     return `The terminal opened in the home folder instead of the app's start folder: ${reason}`;
+  }
+
+  public static formatToggleFailed(reason: string): string {
+    return `Toggle Terminal showed the Terminals panel instead of the app's terminal: ${reason}`;
   }
 
   public static formatDefaultShellRow(name: string): string {

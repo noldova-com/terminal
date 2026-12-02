@@ -17,11 +17,23 @@ export class TerminalSummaryTests {
   @TestMethod
   public writesAndReadsARunningTerminal(): void {
     const json: object = { sessionId: "s1", shellId: "bash", folder: "/work", title: "~", exit: null, isAgentTerminal: false,
-      isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other" };
+      isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false };
 
     Expect.same(json, TerminalSummary.fromJson(json).toJson());
     Assert.areEqual(null, TerminalSummary.fromJson(json).exit);
     Assert.areEqual(true, TerminalSummary.fromJson(json).isPanelTerminal);
+  }
+
+  @TestMethod
+  public writesAndReadsWhetherItsShellMarksPromptsAndHasShownOne(): void {
+    const json: Record<string, unknown> = { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false,
+      isPanelTerminal: false, owner: null, opensTab: false, name: null, shellName: null, shellKind: "Bash", marksPrompts: true, hasPrompted: true };
+
+    Expect.same(json, new TerminalSummary("s1", "bash", "/work", "", null, false, false, null, false, null, null, TerminalShellKind.Bash, true, true).toJson());
+    Expect.same([true, true], [TerminalSummary.fromJson(json).marksPrompts, TerminalSummary.fromJson(json).hasPrompted]);
+    const earlier: TerminalSummary = TerminalSummary.fromJson(Object.fromEntries(Object.entries(json).filter(([t]) => t !== "marksPrompts" && t !== "hasPrompted")));
+    Expect.same([false, false], [earlier.marksPrompts, earlier.hasPrompted]);
+    Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, hasPrompted: 1 }), { name: "JsonException", path: "$.hasPrompted" });
   }
 
   @TestMethod
@@ -37,7 +49,7 @@ export class TerminalSummaryTests {
       exit: { exitCode: 0, endedBy: "Exit" },
       isAgentTerminal: true,
       isPanelTerminal: false,
-      owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other"
+      owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false
     }, summary.toJson());
     Assert.areEqual(0, TerminalSummary.fromJson(summary.toJson()).exit?.exitCode);
     Assert.areEqual(true, TerminalSummary.fromJson(summary.toJson()).isAgentTerminal);
@@ -46,7 +58,7 @@ export class TerminalSummaryTests {
   @TestMethod
   public writesAndReadsItsOwner(): void {
     const json: object = { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false,
-      isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: null, shellKind: "Other" };
+      isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false };
 
     Assert.areEqual("example.chat/42", TerminalSummary.fromJson(json).owner);
     Expect.same(json, new TerminalSummary("s1", "bash", "/work", "", null, false, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
@@ -57,7 +69,7 @@ export class TerminalSummaryTests {
   @TestMethod
   public writesAndReadsThePersonsNameForIt(): void {
     const json: object = { sessionId: "s1", shellId: "bash", folder: "/work", title: "vim", exit: null, isAgentTerminal: false,
-      isPanelTerminal: false, owner: null, opensTab: true, name: "Server", shellName: null, shellKind: "Other" };
+      isPanelTerminal: false, owner: null, opensTab: true, name: "Server", shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false };
 
     Assert.areEqual("Server", TerminalSummary.fromJson(json).name);
     Expect.same(json, new TerminalSummary("s1", "bash", "/work", "vim", null, false, false, null, true, "Server", null, TerminalShellKind.Other).toJson());
@@ -68,7 +80,7 @@ export class TerminalSummaryTests {
   @TestMethod
   public writesAndReadsItsShellsNameAndKindWhichAWindowNamesANewTabBy(): void {
     const json: object = { sessionId: "s1", shellId: "pwsh", folder: "/work", title: "", exit: null, isAgentTerminal: false,
-      isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "PowerShell 7", shellKind: "PowerShell" };
+      isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "PowerShell 7", shellKind: "PowerShell", marksPrompts: false, hasPrompted: false };
 
     Expect.same(["PowerShell 7", "PowerShell"], [TerminalSummary.fromJson(json).shellName, TerminalSummary.fromJson(json).shellKind]);
     Expect.same(json, new TerminalSummary("s1", "pwsh", "/work", "", null, false, false, null, true, null, "PowerShell 7", TerminalShellKind.PowerShell).toJson());

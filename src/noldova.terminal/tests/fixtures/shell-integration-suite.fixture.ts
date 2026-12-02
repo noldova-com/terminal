@@ -528,8 +528,10 @@ function defineRealShellTests(covered: readonly string[]): void {
 
         const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, name) }));
 
-        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}.`);
+        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
         assert.equal(fixture.cwds(sessionId).at(-1), changed.cwd);
+        if (shellId === "zsh" || powerShells.includes(shellId))
+          assert.ok(!fixture.kinds(sessionId).includes("C"), `The move ran as a command. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
         if (name !== MOVED_FOLDER) {
           const refused: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, MOVED_FOLDER) }));
           assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true, notTyped: null });

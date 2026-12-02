@@ -21,6 +21,11 @@ import { TerminalPart } from "./terminal-part.ts";
 export class EmbeddedTerminal {
   private readonly shown: WritableSignal<boolean>;
   private readonly maximumRows: WritableSignal<number>;
+  private readonly fillsHost: WritableSignal<boolean> = signal<boolean>(false);
+  private readonly insetShown: WritableSignal<boolean> = signal<boolean>(true);
+  private readonly height: WritableSignal<number> = signal<number>(0);
+  private readonly fittingRows: Signal<number>;
+  private readonly heightObserver: ResizeObserver;
   private readonly pane: ComponentRef<TerminalPaneComponent>;
   private readonly application: ApplicationRef;
 
@@ -38,7 +43,8 @@ export class EmbeddedTerminal {
     this.pane = pane;
     this.application = application;
     const instance: TerminalPaneComponent = pane.instance;
-    this.rows = computed(() => Math.min(instance.drawnRows(), this.maximumRows()));
+    this.fittingRows = computed(() => EmbeddedTerminal.fit(this.height(), instance.rowHeight(), this.insetRem()));
+    this.rows = computed(() => this.fillsHost() ? this.fittingRows() : Math.min(instance.drawnRows(), this.maximumRows()));
     this.isFullScreen = instance.isFullScreen;
     this.hasEnded = instance.hasEnded;
     this.rowHeight = instance.rowHeight;
@@ -46,10 +52,19 @@ export class EmbeddedTerminal {
       const height: number = instance.rowHeight();
       const drawn: number = instance.drawnRows();
       const rows: number = this.rows();
-      paneElement.style.blockSize = Resources.formatEmbeddedHeight(Math.max(drawn, this.maximumRows()) * height);
-      paneElement.style.marginBlockStart = Resources.formatPixels(-(drawn - rows) * height);
-      element.style.blockSize = Resources.formatEmbeddedHeight(rows * height);
+      const fills: boolean = this.fillsHost();
+      const inset: number = this.insetRem();
+      paneElement.classList.toggle(Resources.embeddedFlushClass, inset === 0);
+      paneElement.style.blockSize = Resources.formatEmbeddedHeight(Math.max(drawn, fills ? rows : this.maximumRows()) * height, inset);
+      paneElement.style.marginBlockStart = Resources.formatPixels(fills ? this.height() - EmbeddedTerminal.pixelsOf(inset) - drawn * height : (rows - drawn) * height);
+      element.style.blockSize = fills ? Resources.embeddedFilledHeight : Resources.formatEmbeddedHeight(rows * height, inset);
+      element.style.contain = fills ? Resources.embeddedFilledContain : "";
     }, { injector: pane.injector });
+    effect(() => {
+      if (this.fillsHost() && this.height() > 0)
+        this.pane.setInput(Resources.fixedRowsInput, this.fittingRows());
+    }, { injector: pane.injector });
+    this.heightObserver = new ResizeObserver(() => this.height.set(element.getBoundingClientRect().height));
   }
 
   public static open(sessionId: string, injector: EnvironmentInjector, maximumRows: number): EmbeddedTerminal {
@@ -84,8 +99,19 @@ export class EmbeddedTerminal {
 
   public setMaximumRows(rows: number): void {
     EmbeddedTerminal.check(rows);
+    this.heightObserver.disconnect();
+    this.fillsHost.set(false);
     this.maximumRows.set(rows);
     this.pane.setInput(Resources.fixedRowsInput, rows);
+  }
+
+  public fillHost(): void {
+    this.fillsHost.set(true);
+    this.heightObserver.observe(this.element);
+  }
+
+  public setInsetShown(shown: boolean): void {
+    this.insetShown.set(shown);
   }
 
   public setShown(shown: boolean): void {
@@ -97,9 +123,23 @@ export class EmbeddedTerminal {
   }
 
   public dispose(): void {
+    this.heightObserver.disconnect();
     this.application.detachView(this.pane.hostView);
     this.pane.destroy();
     this.element.remove();
+  }
+
+  private insetRem(): number {
+    return this.insetShown() ? Resources.embeddedInsetRem : 0;
+  }
+
+  private static pixelsOf(rem: number): number {
+    return rem * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }
+
+  private static fit(height: number, rowHeight: number, insetRem: number): number {
+    const fitting: number = rowHeight > 0 ? Math.floor((height - EmbeddedTerminal.pixelsOf(insetRem)) / rowHeight) : ProtocolResources.minimumRows;
+    return Math.min(Math.max(fitting, ProtocolResources.minimumRows), ProtocolResources.maximumRows);
   }
 
   private static check(rows: number): void {

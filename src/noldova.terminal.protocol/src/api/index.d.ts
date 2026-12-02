@@ -1743,6 +1743,16 @@ export declare class Resources {
   public static readonly shellKindField: string;
 
   /**
+   * The name of a message's `marksPrompts` field.
+   */
+  public static readonly marksPromptsField: string;
+
+  /**
+   * The name of a message's `hasPrompted` field.
+   */
+  public static readonly hasPromptedField: string;
+
+  /**
    * The name of a message's `shellKinds` field.
    */
   public static readonly shellKindsField: string;
@@ -4923,11 +4933,18 @@ export declare class TerminalLaunched {
   public readonly shellKind: TerminalShellKind | null;
 
   /**
+   * Whether the launched terminal's shell marks its prompts, as it does when the runtime started it with Terminal's integration; `false`
+   * when nothing opened or an earlier runtime didn't say.
+   */
+  public readonly marksPrompts: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param sessionId The session's ID: `null`, or not blank and at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
    * @param missingFolder The missing folder: `null`, or an absolute path of at most {@link Resources.maximumPathLength} UTF-16 code units.
    * @param shellKind The kind of shell the terminal runs: `null`, the default, or one of {@link TerminalShellKind}, only with a session.
+   * @param marksPrompts Whether the shell marks its prompts; `false` when left out.
    * @throws {@link ArgumentException} Synchronously, when either breaks its rule, or both or neither are given, or a shell kind comes
    * without a session.
    *
@@ -4938,13 +4955,13 @@ export declare class TerminalLaunched {
    * console.log(new TerminalLaunched("session-1", null).sessionId);
    * ```
    */
-  public constructor(sessionId: string | null, missingFolder: string | null, shellKind?: TerminalShellKind | null);
+  public constructor(sessionId: string | null, missingFolder: string | null, shellKind?: TerminalShellKind | null, marksPrompts?: boolean);
 
   /**
    * Reads the answer from its wire form.
    *
    * @param value The wire form, untrusted: an object with the fields `sessionId` and `missingFolder`, each required and either `null`, and
-   * `shellKind`, which may be absent or `null`; no others.
+   * `shellKind`, which may be absent or `null`, and the boolean `marksPrompts`, which may be absent and then reads as `false`; no others.
    * @returns The answer.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or too
    * long; the exception's path names the field.
@@ -7426,6 +7443,16 @@ export declare class TerminalSummary {
   public readonly shellKind: TerminalShellKind;
 
   /**
+   * Whether the terminal's shell marks its prompts, as it does when the runtime started it with Terminal's integration.
+   */
+  public readonly marksPrompts: boolean;
+
+  /**
+   * Whether the terminal's shell has marked a prompt since it started, so a window that attaches to it knows the shell is ready.
+   */
+  public readonly hasPrompted: boolean;
+
+  /**
    * Creates a summary.
    *
    * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -7440,6 +7467,8 @@ export declare class TerminalSummary {
    * @param name The person's name for the terminal: `null`, or not blank and at most {@link Resources.maximumTitleLength} UTF-16 code units.
    * @param shellName The shell's name: `null`, or not blank and at most {@link Resources.maximumTitleLength} UTF-16 code units.
    * @param shellKind The shell's kind.
+   * @param marksPrompts Whether the shell marks its prompts; `false` when left out.
+   * @param hasPrompted Whether the shell has marked a prompt since it started; `false` when left out.
    * @throws {@link ArgumentException} Synchronously, when an ID, the folder, the owner, the name or the shell's name is blank or too long, or
    * the title is too long.
    *
@@ -7459,14 +7488,15 @@ export declare class TerminalSummary {
    * ```
    */
   public constructor(sessionId: string, shellId: string, folder: string, title: string, exit: TerminalExit | null, isAgentTerminal: boolean,
-    isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind);
+    isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind,
+    marksPrompts?: boolean, hasPrompted?: boolean);
 
   /**
    * Reads a summary from its wire form.
    *
    * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `shellId`, `folder`, `title`, `exit`, which may
    * be `null`, `isAgentTerminal`, `isPanelTerminal`, `owner`, which may be `null`, `opensTab`, `name` and `shellName`, which may be `null`,
-   * and `shellKind`.
+   * and `shellKind`, and the booleans `marksPrompts` and `hasPrompted`, which may be absent and then read as `false`.
    * @returns The summary.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `exit`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.

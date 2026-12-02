@@ -340,7 +340,7 @@ describe("TerminalHost", () => {
     assert.match(fixture.writer.nonceFor(fixture.spawner.environments[0]), /^[\da-f]{32}$/u);
     assert.deepEqual(shellEnvironment, { SHELL: "/bin/bash", HOME: "/home/a", TERM: "xterm-256color", COLORTERM: "truecolor", NOLDOVA_TERMINAL_LOGIN: "1" });
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
-      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }]
+      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
     });
   });
 
@@ -351,7 +351,7 @@ describe("TerminalHost", () => {
 
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
       sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: false,
-        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }]
+        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
     });
   });
 
@@ -361,7 +361,7 @@ describe("TerminalHost", () => {
     const sessionId: string = await fixture.openAsync({ shellId: null, folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true });
 
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
-      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }]
+      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
     });
   });
 
@@ -419,7 +419,7 @@ describe("TerminalHost", () => {
 
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
       sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false,
-        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }]
+        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
     });
   });
 
@@ -746,7 +746,7 @@ describe("TerminalHost", () => {
     await vi.waitFor(() => assert.equal(fixture.titleChanged.published.length, 1));
 
     assert.deepEqual(fixture.renamed.published, [{ sessionId, name: "Server" }]);
-    assert.deepEqual(await fixture.listAsync(), [new TerminalSummary(sessionId, "bash", "/work", "vim", null, false, false, null, true, "Server", "bash", TerminalShellKind.Bash)]);
+    assert.deepEqual(await fixture.listAsync(), [new TerminalSummary(sessionId, "bash", "/work", "vim", null, false, false, null, true, "Server", "bash", TerminalShellKind.Bash, true, false)]);
     assert.deepEqual(fixture.saved.list(), [new SavedTerminal(sessionId, "bash", "/work", false, null, true, "Server")]);
 
     await fixture.host.handleAsync("terminal.rename", { sessionId, name: null }, APP);
@@ -1361,7 +1361,7 @@ describe("TerminalHost", () => {
       ["example.chat/42", "example.chat/42", null]);
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
       sessions: [{ sessionId, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false,
-        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }]
+        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
     });
     assert.deepEqual(fixture.saved.list(), []);
     fixture.host.unbindAgentSession("agent-1");
@@ -1401,7 +1401,7 @@ describe("TerminalHost", () => {
     await fixture.host.handleAsync("terminal.close", { sessionId: persons }, APP);
 
     assert.deepEqual(fixture.opened.published, [
-      { sessionId: owned, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }
+      { sessionId: owned, shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }
     ]);
     assert.deepEqual(fixture.closed.published, [{ sessionId: owned }, { sessionId: persons }]);
   });
@@ -2108,9 +2108,9 @@ describe("TerminalHost", () => {
       assert.match(fixture.spawner.calls[1] ?? "", /^\/bin\/bash .* in \/work at 100x30$/u);
       assert.deepEqual(fixture.spawner.inheritsCursor, [false, false, false]);
       assert.deepEqual(await fixture.listAsync(), [
-        new TerminalSummary(tab, "bash", "/work/src", "", null, false, false, null, true, null, "bash", TerminalShellKind.Bash),
-        new TerminalSummary(panel, "bash", "/work", "", null, false, true, null, true, null, "bash", TerminalShellKind.Bash),
-        new TerminalSummary(owned, "bash", "/work", "", null, false, false, "example.chat/42", true, null, "bash", TerminalShellKind.Bash)
+        new TerminalSummary(tab, "bash", "/work/src", "", null, false, false, null, true, null, "bash", TerminalShellKind.Bash, true, false),
+        new TerminalSummary(panel, "bash", "/work", "", null, false, true, null, true, null, "bash", TerminalShellKind.Bash, true, false),
+        new TerminalSummary(owned, "bash", "/work", "", null, false, false, "example.chat/42", true, null, "bash", TerminalShellKind.Bash, true, false)
       ]);
       assert.deepEqual(fixture.log.messages, []);
       assert.deepEqual(fixture.saved.list(), [
@@ -2392,6 +2392,23 @@ describe("TerminalHost", () => {
       const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(process)]);
       process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007`);
     }
+
+    it("answers whether the launched shell marks its prompts: with its integration it does, and without it, when the scripts can't be written, it doesn't",
+      async () => {
+      const integrated: HostFixture = await HostFixture.createAsync();
+      const plain: HostFixture = await HostFixture.createAsync();
+      plain.writer.failure = "The disk is full.";
+
+      const launched: TerminalLaunched[] = [await launchAsync(integrated, { ...launch, opensTab: false }), await launchAsync(plain, { ...launch, opensTab: false })];
+
+      assert.deepEqual(launched.map(t => [t.shellKind, t.marksPrompts]), [[TerminalShellKind.Bash, true], [TerminalShellKind.Bash, false]]);
+      assert.deepEqual((await plain.listAsync()).map(t => [t.marksPrompts, t.hasPrompted]), [[false, false]]);
+      showPrompt(integrated, integrated.process);
+      await vi.waitFor(() => assert.equal(integrated.promptStarted.published.length, 1));
+      assert.deepEqual((await integrated.listAsync()).map(t => [t.marksPrompts, t.hasPrompted]), [[true, true]]);
+      await integrated.endAllAsync();
+      await plain.endAllAsync();
+    });
 
     it("types and enters a launch's command at its shell's first prompt, not before, and answers the launch at once", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
@@ -2770,8 +2787,8 @@ describe("TerminalHost", () => {
     it("answers a folder that no longer exists, the home folder too, and opens nothing", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
 
-      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: "/gone" })).toJson(), { sessionId: null, missingFolder: "/gone", shellKind: null });
-      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: null })).toJson(), { sessionId: null, missingFolder: "/home/a", shellKind: null });
+      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: "/gone" })).toJson(), { sessionId: null, missingFolder: "/gone", shellKind: null, marksPrompts: false });
+      assert.deepEqual((await launchAsync(fixture, { ...launch, folder: null })).toJson(), { sessionId: null, missingFolder: "/home/a", shellKind: null, marksPrompts: false });
       assert.deepEqual(fixture.spawner.calls, []);
       assert.deepEqual(await fixture.listAsync(), []);
       assert.deepEqual(fixture.log.messages, []);
@@ -3126,6 +3143,68 @@ describe("TerminalHost", () => {
 
       assert.deepEqual([launched.shellKind, (await changing).toJson()], ["PowerShell", { cwd: "C:\\it's here", followsFolders: true, notTyped: null }]);
       await fixture.endAllAsync();
+    });
+
+    async function launchZshAsync(fixture: HostFixture, ...marks: readonly string[]): Promise<TerminalLaunched> {
+      fixture.fileSystem.files.set("/bin/zsh", "");
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, shellId: "zsh" }, APP));
+      emitMarks(fixture, fixture.process, ...marks, "A;", "$ ", "B;");
+      return launched;
+    }
+
+    it("sends a shell whose prompt reports the hidden folder binding its keys and the folder in hex, which shows no command, and answers at the redrawn prompt", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      fixture.fileSystem.folders.add("/work/日本");
+      const launched: TerminalLaunched = await launchZshAsync(fixture, "P;FolderKeys=1");
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/work/日本");
+      await vi.waitFor(() => assert.deepEqual(fixture.process.writes, ["\u001b[23;7~2f776f726b2fe697a5e69cac\r"]));
+      emitMarks(fixture, fixture.process, "P;Cwd=/work/日本", "A;", "$ ");
+      await Promise.resolve();
+      let isAnswered: boolean = false;
+      void changing.then(() => {
+        isAnswered = true;
+      });
+      await vi.waitFor(() => assert.equal(fixture.cwdChanged.published.length, 1));
+      assert.equal(isAnswered, false);
+      emitMarks(fixture, fixture.process, "B;");
+
+      assert.deepEqual([(await changing).toJson(), fixture.cwdChanged.published],
+        [{ cwd: "/work/日本", followsFolders: true, notTyped: null }, [{ sessionId: launched.sessionId, cwd: "/work/日本" }]]);
+      await fixture.endAllAsync();
+    });
+
+    it("answers with no folder when the redrawn prompt reports the folder it was in, as when the move failed", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      fixture.fileSystem.folders.add("/locked");
+      const launched: TerminalLaunched = await launchZshAsync(fixture, "P;FolderKeys=1", "P;Cwd=/work");
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/locked");
+      await vi.waitFor(() => assert.equal(fixture.process.writes.length, 1));
+      emitMarks(fixture, fixture.process, "P;Cwd=/work", "A;", "$ ", "B;");
+
+      assert.deepEqual((await changing).toJson(), { cwd: null, followsFolders: true, notTyped: null });
+      await fixture.endAllAsync();
+    });
+
+    it("types the cd line where the prompt last said the folder binding isn't in place, and into bash, which has none, whatever its prompt says", async () => {
+      const zsh: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      zsh.fileSystem.folders.add("/work/src");
+      const unbound: TerminalLaunched = await launchZshAsync(zsh, "P;FolderKeys=1", "P;FolderKeys=0");
+      const bash: HostFixture = await HostFixture.createAsync();
+      bash.fileSystem.folders.add("/work/src");
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await bash.host.handleAsync("terminal.launch", launch, APP));
+      emitMarks(bash, bash.process, "P;FolderKeys=1", "A;", "$ ", "B;");
+
+      const moves: Promise<TerminalFolderChanged>[] = [changeAsync(zsh, unbound.sessionId, "/work/src"), changeAsync(bash, launched.sessionId, "/work/src")];
+
+      await vi.waitFor(() => assert.deepEqual([zsh.process.writes, bash.process.writes], [["cd -- '/work/src'\r"], ["cd -- '/work/src'\r"]]));
+      for (const fixture of [zsh, bash])
+        emitMarks(fixture, fixture.process, "C;", "D;0", "P;Cwd=/work/src", "A;", "$ ", "B;");
+
+      assert.deepEqual((await Promise.all(moves)).map(t => t.cwd), ["/work/src", "/work/src"]);
+      await zsh.endAllAsync();
+      await bash.endAllAsync();
     });
 
     it("answers with no folder, typing nothing, for a folder that doesn't exist, and with none when the shell's command fails", async () => {
@@ -3795,7 +3874,7 @@ describe("TerminalHost", () => {
         ["Typed", 0, true, [], ["\u001b[200~npm test\u001b[201~\r"]]);
       const [summary] = await fixture.listAsync();
       assert.deepEqual(fixture.opened.published, [{ sessionId, shellId: summary?.shellId, folder: summary?.folder, title: summary?.title,
-        exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: OWNER, opensTab: true, name: null, shellName: "bash", shellKind: "Bash" }]);
+        exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: OWNER, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]);
       await fixture.endAllAsync();
     });
 

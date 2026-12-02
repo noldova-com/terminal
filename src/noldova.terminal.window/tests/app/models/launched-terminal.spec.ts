@@ -39,6 +39,19 @@ describe("LaunchedTerminal", () => {
     expect(await launched.commandEnded).toBe(7);
   });
 
+  it("marks no prompts and rejects firstPrompt once the terminal ends when given no first prompt, and gives the first prompt it was given", async () => {
+    const end: HeldEnd = new HeldEnd();
+    const launched: LaunchedTerminal = new LaunchedTerminal("s1", end.promise);
+    const firstPrompt: Promise<void> = Promise.resolve();
+    const given: LaunchedTerminal = new LaunchedTerminal("s2", new HeldEnd().promise, undefined, undefined, undefined, undefined, null, undefined, firstPrompt, true);
+
+    end.resolve(new TerminalEnd(TerminalEndedBy.Exit, 0));
+
+    expect([launched.marksPrompts, (await launched.firstPrompt.then(() => null, (error: unknown) => error)) instanceof TerminalEndedException]).toEqual([false, true]);
+    expect(given.marksPrompts).toBe(true);
+    expect(given.firstPrompt).toBe(firstPrompt);
+  });
+
   it("closes its tab once while the terminal runs, however often it is asked", async () => {
     let closes: number = 0;
     const launched: LaunchedTerminal = new LaunchedTerminal("s1", new HeldEnd().promise, async () => {
