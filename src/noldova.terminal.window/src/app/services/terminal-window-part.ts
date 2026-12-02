@@ -21,6 +21,7 @@ import { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalLaunchEnds } from "./terminal-launch-ends.ts";
 import { TerminalListeners } from "./terminal-listeners.ts";
+import { TerminalNew } from "./terminal-new.ts";
 import { TerminalOwners } from "./terminal-owners.ts";
 import { TerminalPart } from "./terminal-part.ts";
 import { TerminalRestartTargets } from "./terminal-restart-targets.ts";
@@ -48,7 +49,8 @@ export class TerminalWindowPart implements IWindowPart {
     const shells: TerminalShellMenu = new TerminalShellMenu(context);
     this.rejoinAsync = async () => {
       await TerminalWindowPart.showOwnerAsync(context, client);
-      await TerminalWindowPart.restoreAsync(context, client);
+      if (TerminalWindowPart.restoresTerminals(context))
+        await TerminalWindowPart.restoreAsync(context, client);
       await client.nameTabsAsync();
     };
     context.registerView(new ViewContribution(Resources.panelView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
@@ -56,7 +58,9 @@ export class TerminalWindowPart implements IWindowPart {
     context.registerView(new ViewContribution(Resources.sessionView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
       () => TerminalWindowPart.loadSessionAsync(), ContentPadding.None, { hasInstances: true, tabRowPlace: Resources.tabRowPlace, isRenamable: true }));
     context.registerCommand(new CommandContribution(Resources.newCommand, Resources.newTitle, Resources.newIcon, Resources.newKey, async commandArguments => {
-      await TerminalWindowPart.openNewAsync(context, client, shells, TerminalNewArguments.fromJson(commandArguments));
+      const parsed: TerminalNewArguments = TerminalNewArguments.fromJson(commandArguments);
+      if (!parsed.isPlain || !await TerminalNew.runAsync())
+        await TerminalWindowPart.openNewAsync(context, client, shells, parsed);
       return null;
     }));
     context.registerCommand(new CommandContribution(Resources.newWithShellCommand, Resources.newWithShellTitle, Resources.newIcon, null, async commandArguments => {
@@ -147,6 +151,8 @@ export class TerminalWindowPart implements IWindowPart {
   }
 
   private static async reopenAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
+    if (!TerminalWindowPart.restoresTerminals(context))
+      return;
     await TerminalWindowPart.restoreAsync(context, client);
     try {
       await client.openTabsAsync(await client.listTabTerminalsAsync(TerminalOwners.shown));
@@ -154,6 +160,10 @@ export class TerminalWindowPart implements IWindowPart {
     catch (error) {
       context.log(Resources.formatReopenFailed(error));
     }
+  }
+
+  private static restoresTerminals(context: IWindowPartContext): boolean {
+    return context.readSetting(Resources.restoreTerminalsSetting) !== false && !TerminalNew.isProvided;
   }
 
   private static async startWindowAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {

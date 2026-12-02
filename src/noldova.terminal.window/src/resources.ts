@@ -96,6 +96,7 @@ export class Resources {
   public static readonly startFolderName: string = "startFolder";
   public static readonly startFolderProvided: string = "This window already has a start folder provider; unregister it before providing another.";
   public static readonly toggleProvided: string = "This window already has a toggle provider; unregister it before providing another.";
+  public static readonly newTerminalProvided: string = "This window already has a New Terminal provider; unregister it before providing another.";
   public static readonly startAgain: string = "Start again";
   public static readonly restart: string = "Restart";
   public static readonly ended: string = "The shell exited without an exit code.";
@@ -197,6 +198,7 @@ export class Resources {
   public static readonly commandColorsSetting: string = "terminal.commandColors";
   public static readonly completionListSetting: string = "terminal.completionList";
   public static readonly linkClickSetting: string = "terminal.linkClick";
+  public static readonly restoreTerminalsSetting: string = "terminal.restoreTerminals";
   public static readonly completeKey: string = "Tab";
   public static readonly completionMoveKeys: readonly string[] = ["ArrowUp", "ArrowDown"];
   public static readonly completionInsertKeys: readonly string[] = ["Tab", "Enter"];
@@ -424,6 +426,10 @@ export class Resources {
 
   public static formatToggleFailed(reason: string): string {
     return `Toggle Terminal showed the Terminals panel instead of the app's terminal: ${reason}`;
+  }
+
+  public static formatNewTerminalFailed(reason: string): string {
+    return `New Terminal opened no terminal: the app's terminal failed: ${reason}`;
   }
 
   public static formatDefaultShellRow(name: string): string {

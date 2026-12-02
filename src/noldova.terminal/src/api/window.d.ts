@@ -59,6 +59,33 @@ export { TerminalWindowException } from "@noldova/terminal.window";
 export { StartFolderProvidedException } from "@noldova/terminal.window";
 
 /**
+ * What New Terminal does in a window whose app opens terminals of its own, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import type { IWindowPartContext } from "@noldova/desktop.window";
+ * import { TerminalNew } from "@noldova/terminal/window";
+ *
+ * export function provideNew(context: IWindowPartContext, open: () => Promise<void>): () => void {
+ *   return TerminalNew.provide(context, open);
+ * }
+ * ```
+ */
+export { TerminalNew } from "@noldova/terminal.window";
+
+/**
+ * Thrown when a window that already has a New Terminal provider is given another, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { NewTerminalProvidedException } from "@noldova/terminal/window";
+ *
+ * console.log(new NewTerminalProvidedException().name);
+ * ```
+ */
+export { NewTerminalProvidedException } from "@noldova/terminal.window";
+
+/**
  * What Toggle Terminal does in a window whose app shows a terminal of its own, from `@noldova/terminal.window`.
  *
  * @example
