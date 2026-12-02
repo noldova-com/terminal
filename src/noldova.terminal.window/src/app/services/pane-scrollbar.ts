@@ -16,6 +16,12 @@ export class PaneScrollbar {
   private readonly range: HTMLElement;
   private readonly subscriptions: readonly IDisposable[];
   private height: number = Number.NaN;
+  private frame: number | null = null;
+  private moved: number | null = null;
+  private readonly scheduled = (): void => {
+    this.frame = null;
+    this.sync();
+  };
   private readonly scrolled = (): void => this.follow();
   private readonly focused = (): void => this.terminal.focus();
 
@@ -25,10 +31,10 @@ export class PaneScrollbar {
     this.range = document.createElement(Resources.scrollbarRangeTag);
     bar.replaceChildren(this.range);
     this.subscriptions = [
-      terminal.onScroll(() => this.sync()),
-      terminal.onResize(() => this.sync()),
-      terminal.onWriteParsed(() => this.sync()),
-      terminal.buffer.onBufferChange(() => this.sync())
+      terminal.onScroll(() => this.request()),
+      terminal.onResize(() => this.request()),
+      terminal.onWriteParsed(() => this.request()),
+      terminal.buffer.onBufferChange(() => this.request())
     ];
     bar.addEventListener(Resources.scrollEvent, this.scrolled, { passive: true });
     bar.addEventListener(Resources.focusEvent, this.focused);
@@ -43,15 +49,25 @@ export class PaneScrollbar {
       this.height = height;
       this.range.style.height = Resources.formatPixels(height);
     }
-    if (row > 0 && Math.round(this.bar.scrollTop / row) !== buffer.viewportY)
+    if (row > 0 && Math.round(this.bar.scrollTop / row) !== buffer.viewportY) {
       this.bar.scrollTop = buffer.viewportY * row;
+      this.moved = this.bar.scrollTop;
+    }
   }
 
   public dispose(): void {
+    if (!Object.isNull(this.frame))
+      cancelAnimationFrame(this.frame);
+    this.frame = null;
     for (const subscription of this.subscriptions)
       subscription.dispose();
     this.bar.removeEventListener(Resources.scrollEvent, this.scrolled);
     this.bar.removeEventListener(Resources.focusEvent, this.focused);
+  }
+
+  private request(): void {
+    if (Object.isNull(this.frame))
+      this.frame = requestAnimationFrame(this.scheduled);
   }
 
   private follow(): void {
@@ -60,6 +76,10 @@ export class PaneScrollbar {
       return;
     if (this.height !== row * this.terminal.buffer.active.length) {
       this.sync();
+      return;
+    }
+    if (this.bar.scrollTop === this.moved) {
+      this.moved = null;
       return;
     }
     const line: number = Math.round(this.bar.scrollTop / row);
