@@ -188,6 +188,24 @@ describe("RuntimePart", () => {
     assert.ok(module.contributes.settings.includes("terminal.linkClick"));
   });
 
+  it("declares Restore terminals at start in settings.json: on by default, shared, on the Terminal page", () => {
+    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
+    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+
+    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.restoreTerminals"), {
+      name: "terminal.restoreTerminals",
+      title: "Restore terminals at start",
+      description: "Whether a window opens again the terminals you left open when the app last closed, and their tabs after a reload.",
+      type: { kind: "Boolean" },
+      default: true,
+      locality: "Shared",
+      scopes: [],
+      page: "Terminal",
+      group: "Terminal"
+    });
+    assert.ok(module.contributes.settings.includes("terminal.restoreTerminals"));
+  });
+
   it("keeps the person's terminals in the module's database for the next run", async () => {
     const context: FakeRuntimePartContext = createContext();
     const part: RuntimePart = new RuntimePart();

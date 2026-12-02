@@ -33,6 +33,12 @@ describe("TerminalNewArguments", () => {
     expect(fields(TerminalNewArguments.fromJson({}))).toEqual([null, null, null, null, false]);
   });
 
+  it("is plain only with no folder, shell, group, owner or new owner", () => {
+    expect([new TerminalNewArguments(null, null), new TerminalNewArguments("/work", null), new TerminalNewArguments(null, "bash"),
+      new TerminalNewArguments(null, null, "g1"), new TerminalNewArguments(null, null, null, "example.chat/42"), TerminalNewArguments.forNewOwner()].map(t => t.isPlain))
+      .toEqual([true, false, false, false, false, false]);
+  });
+
   it("refuses a folder that isn't absolute, a blank shell, group or owner, and an owner with a new owner", () => {
     const refusals: readonly (() => TerminalNewArguments)[] = [
       () => new TerminalNewArguments("work", null),
