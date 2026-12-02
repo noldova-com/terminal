@@ -23,6 +23,7 @@ export class Resources {
   public static readonly absolutePathPattern: RegExp = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u;
   public static readonly maximumTitleLength: number = 4_096;
   public static readonly maximumNameLength: number = 200;
+  public static readonly maximumDescriptionLength: number = 500;
   public static readonly maximumOwnerLength: number = 256;
   public static readonly runtimeOwnersBrand: string = "@noldova/terminal.protocol/RuntimeTerminalOwners";
   public static readonly runtimeOwnersCopies: string = "The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: "
@@ -112,6 +113,7 @@ export class Resources {
   public static readonly cursorField: string = "cursor";
   public static readonly asksShellField: string = "asksShell";
   public static readonly labelField: string = "label";
+  public static readonly descriptionField: string = "description";
   public static readonly replaceFromField: string = "replaceFrom";
   public static readonly itemsField: string = "items";
   public static readonly isShellTabField: string = "isShellTab";
@@ -152,6 +154,7 @@ export class Resources {
   public static readonly renameMethod: string = "terminal.rename";
   public static readonly completeMethod: string = "terminal.complete";
   public static readonly findCommandsMethod: string = "terminal.findCommands";
+  public static readonly describeMethod: string = "terminal.describe";
   public static readonly writeMethod: string = "terminal.write";
   public static readonly changeFolderMethod: string = "terminal.changeFolder";
   public static readonly outputEvent: string = "terminal.output";

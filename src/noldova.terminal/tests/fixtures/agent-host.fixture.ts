@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import assert from "node:assert/strict";
 
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
+import { CommandDescriber } from "../../src/services/command-describer.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { InheritedEnvironment } from "../../src/services/inherited-environment.ts";
 import { LatestEnvironment } from "../../src/services/latest-environment.ts";
@@ -61,7 +62,8 @@ export class AgentHostFixture {
         this.commandAdded, new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
         new FakeEventChannel()),
       new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
-      new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log));
+      new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log),
+      new CommandDescriber(new FakeCommandRunner(), this.log));
   }
 
   public get process(): FakePtyProcess {

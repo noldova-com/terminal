@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import type { EventChannel, ForegroundProcess, IModuleLog } from "@noldova/desktop.runtime";
-import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalDescribeParams, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalCommandDescriptions, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
 import { SystemRequirement } from "../enums/system-requirement.ts";
@@ -43,6 +43,7 @@ import type { TerminalHistoryPaths } from "../models/terminal-history-paths.ts";
 import { TerminalOpening } from "../models/terminal-opening.ts";
 import { WaitingRun } from "../models/waiting-run.ts";
 import { Resources } from "../resources.ts";
+import type { CommandDescriber } from "./command-describer.ts";
 import { CommandHistory } from "./command-history.ts";
 import type { CommandTracker } from "./command-tracker.ts";
 import type { CompletionSource } from "./completion-source.ts";
@@ -72,6 +73,7 @@ export class TerminalHost {
   private readonly events: TerminalEvents;
   private readonly saved: SavedTerminals;
   private readonly completions: CompletionSource;
+  private readonly describer: CommandDescriber;
   private readonly folderKeys: WeakMap<HostedTerminal, TerminalFolderKey> = new WeakMap<HostedTerminal, TerminalFolderKey>();
   private readonly realFolderReads: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
   private readonly sessions: Map<string, HostedTerminal> = new Map<string, HostedTerminal>();
@@ -102,7 +104,8 @@ export class TerminalHost {
     log: IModuleLog,
     events: TerminalEvents,
     saved: SavedTerminals,
-    completions: CompletionSource) {
+    completions: CompletionSource,
+    describer: CommandDescriber) {
     this.spawner = spawner;
     this.fileSystem = fileSystem;
     this.integration = integration;
@@ -121,6 +124,7 @@ export class TerminalHost {
     this.events = events;
     this.saved = saved;
     this.completions = completions;
+    this.describer = describer;
   }
 
   public async handleAsync(method: string, payload: JsonValue, client: RequestClient): Promise<JsonValue> {
@@ -185,6 +189,8 @@ export class TerminalHost {
         return (await this.completeAsync(TerminalCompleteParams.fromJson(payload), client)).toJson();
       case TerminalNames.findCommandsMethod:
         return (await this.findCommandsAsync(TerminalFindCommandsParams.fromJson(payload), client)).toJson();
+      case TerminalNames.describeMethod:
+        return (await this.describeAsync(TerminalDescribeParams.fromJson(payload), client)).toJson();
       case TerminalNames.windowStartedMethod:
         if (!Object.isNull(client.window)) {
           this.detachLeftPanes(t => t.connection === client.connection && t.window === client.window && t.page !== client.page);
@@ -1004,6 +1010,11 @@ export class TerminalHost {
       ? this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment)
       : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell.kind,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);
+  }
+
+  private async describeAsync(params: TerminalDescribeParams, client: RequestClient): Promise<TerminalCommandDescriptions> {
+    const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    return await this.describer.describeAsync(terminal.shell.kind, terminal.shell.file, params.names, this.readCompletionEnvironment(terminal));
   }
 
   private readCompletionEnvironment(terminal: HostedTerminal): Readonly<Record<string, string>> {

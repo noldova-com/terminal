@@ -23,6 +23,7 @@ import { CompletionCandidate } from "../models/completion-candidate.ts";
 import type { FolderEntry } from "../models/folder-entry.ts";
 import { PowerShellLookup } from "../models/powershell-lookup.ts";
 import { ShellLine } from "../models/shell-line.ts";
+import type { ToolCommand } from "../models/tool-command.ts";
 import { Resources } from "../resources.ts";
 import { BoundedReads } from "./bounded-reads.ts";
 import type { CommandTracker } from "./command-tracker.ts";
@@ -209,12 +210,12 @@ export class CompletionSource {
     const candidates: readonly CompletionCandidate[] = (await this.listAsync(reads, shell, builtins, shellLine, folder, environment, expandsHome))
       .filter(t => (ignoresCase ? t.value.toLowerCase() : t.value).startsWith(prefix));
     const items: TerminalCompletionItem[] = [...new Map(candidates.map(t => [t.value, t])).values()]
-      .sort((a, b) => a.label.localeCompare(b.label, Resources.sortLocale))
+      .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, Resources.sortLocale))
       .flatMap(t => {
         const text: string = shell.writeWord(t.value, shellLine.quote, t.closesQuote,
           escapesWildcards && (t.kind === TerminalCompletionKind.File || t.kind === TerminalCompletionKind.Folder), keepsHome);
         return text.length <= ProtocolResources.maximumPathLength && !ProtocolResources.controlCharacters.test(text)
-          ? [new TerminalCompletionItem(text, t.label, t.kind)]
+          ? [new TerminalCompletionItem(text, t.label, t.kind, t.description)]
           : [];
       });
     return new TerminalCompletion(shellLine.start, items.slice(0, ProtocolResources.maximumCompletionItems));
@@ -231,7 +232,34 @@ export class CompletionSource {
       return this.listBranchesAsync(reads, workFolder, environment);
     if (!Object.isNull(workFolder) && words.length === Resources.subcommandWordCount && words[0] === Resources.npmCommand && Resources.npmRunCommands.some(t => shellLine.words[1] === t))
       return this.listScriptsAsync(reads, workFolder);
-    return this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome, temporaryFolder);
+    const paths: Promise<readonly CompletionCandidate[]> = this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome, temporaryFolder);
+    const command: string | undefined = words.length === 1 ? words[0] : undefined;
+    if (Object.isUndefined(command) || this.isPath(shellLine.value))
+      return paths;
+    return this.listToolWordsAsync(reads, command, workFolder, paths);
+  }
+
+  private async listToolWordsAsync(reads: BoundedReads, command: string, workFolder: string | null,
+    paths: Promise<readonly CompletionCandidate[]>): Promise<readonly CompletionCandidate[]> {
+    const tool: ToolCommand | undefined = Resources.toolCommands.find(t => t.name === command);
+    if (!Object.isUndefined(tool))
+      return [...tool.words.map(t => new CompletionCandidate(t.name, t.name, TerminalCompletionKind.Command, true, t.description)), ...(await paths).map(t => t.ranked(1))];
+    if (command === Resources.nodeCommand)
+      return (await paths).map(t => t.kind === TerminalCompletionKind.File && Resources.nodeScriptExtensions.includes(this.paths.extname(t.label).toLowerCase()) ? t : t.ranked(1));
+    if (command === Resources.npxCommand && !Object.isNull(workFolder))
+      return [...await this.listPackageBinsAsync(reads, workFolder), ...(await paths).map(t => t.ranked(1))];
+    return paths;
+  }
+
+  private async listPackageBinsAsync(reads: BoundedReads, folder: string): Promise<readonly CompletionCandidate[]> {
+    let current: string = folder;
+    for (;;) {
+      const entries: readonly FolderEntry[] = await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder));
+      const names: readonly string[] = [...new Set(entries.filter(t => !t.isFolder).map(t => this.isWindows ? t.name.replace(Resources.packageBinExtension, "") : t.name))];
+      if (names.length > 0 || this.paths.dirname(current) === current)
+        return names.map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Command, true));
+      current = this.paths.dirname(current);
+    }
   }
 
   private async listPathsAsync(reads: BoundedReads, shell: IShellAdapter, value: string, workFolder: string | null,

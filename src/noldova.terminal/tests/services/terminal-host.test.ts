@@ -17,7 +17,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { MethodFailureException, type ForegroundProcess } from "@noldova/desktop.runtime";
-import { TerminalAttachment, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
+import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
@@ -35,6 +35,7 @@ import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import { RequestClient } from "../../src/models/request-client.ts";
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
+import { CommandDescriber } from "../../src/services/command-describer.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { FileSystemWriter } from "../../src/services/file-system-writer.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
@@ -207,7 +208,8 @@ class HostFixture {
         this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
         this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
-      new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log));
+      new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log),
+      new CommandDescriber(this.runner, this.log));
   }
 
   public static async createAsync(...args: ConstructorParameters<typeof HostFixture>): Promise<HostFixture> {
@@ -1070,6 +1072,19 @@ describe("TerminalHost", () => {
     finally {
       vi.useRealTimers();
     }
+  });
+
+  it("describes the asked names with the terminal's shell program and the PATH its last prompt reported", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash", PATH: "/usr/bin" });
+    const sessionId: string = await fixture.openAsync();
+    fixture.reportPath(fixture.process, "/work/.venv/bin:/usr/bin");
+    fixture.runner.answers.set("/bin/bash", "ls (1) - list directory contents");
+
+    const described: TerminalCommandDescriptions = TerminalCommandDescriptions.fromJson(
+      await fixture.host.handleAsync("terminal.describe", { sessionId, names: ["ls", "gti"] }, APP));
+
+    assert.deepEqual([described.items.map(t => [t.name, t.description]), fixture.runner.runs.at(-1)?.file, fixture.runner.environments.at(-1)?.["PATH"]],
+      [[["ls", "list directory contents"]], "/bin/bash", "/work/.venv/bin:/usr/bin"]);
   });
 
   it("finds which typed names the shell wouldn't, from the names and PATH its last prompts reported, and none before, after a names reset or while its PATH is reset", async () => {

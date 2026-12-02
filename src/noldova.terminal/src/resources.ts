@@ -16,6 +16,8 @@ import { MarkKind } from "./enums/mark-kind.ts";
 import { SystemRequirement } from "./enums/system-requirement.ts";
 import { PowerShellCmdlet } from "./models/powershell-cmdlet.ts";
 import { PowerShellParameter } from "./models/powershell-parameter.ts";
+import { ToolCommand } from "./models/tool-command.ts";
+import { ToolWord } from "./models/tool-word.ts";
 
 export class Resources {
   public static readonly highWatermark: number = 1_048_576;
@@ -309,6 +311,60 @@ export class Resources {
   public static readonly npmCommand: string = "npm";
   public static readonly npmRunCommands: readonly string[] = ["run", "run-script"];
   public static readonly packageFile: string = "package.json";
+  public static readonly toolCommands: readonly ToolCommand[] = [
+    new ToolCommand("npm", [
+      new ToolWord("install", "Install a package and the packages it depends on"), new ToolWord("ci", "Install exactly what package-lock.json locks"),
+      new ToolWord("run", "Run a script from package.json"), new ToolWord("test", "Run the test script"), new ToolWord("start", "Run the start script"),
+      new ToolWord("stop", "Run the stop script"), new ToolWord("restart", "Run the restart script"), new ToolWord("exec", "Run a command from a package"),
+      new ToolWord("uninstall", "Remove a package"), new ToolWord("update", "Update packages to the newest versions their ranges allow"),
+      new ToolWord("outdated", "List packages with newer versions"), new ToolWord("ls", "List installed packages"),
+      new ToolWord("audit", "Check packages for known vulnerabilities"), new ToolWord("init", "Create a package.json"),
+      new ToolWord("pack", "Pack the package into an archive"), new ToolWord("publish", "Publish the package to the registry"),
+      new ToolWord("version", "Change the package's version"), new ToolWord("view", "Show a package's registry details"),
+      new ToolWord("link", "Link a package folder in place of an installed one"), new ToolWord("prune", "Remove packages nothing depends on"),
+      new ToolWord("dedupe", "Reduce duplicate packages"), new ToolWord("rebuild", "Rebuild installed packages"), new ToolWord("cache", "Manage the package cache"),
+      new ToolWord("config", "Manage npm's settings"), new ToolWord("explain", "Explain why a package is installed"),
+      new ToolWord("search", "Search the registry"), new ToolWord("login", "Sign in to the registry"), new ToolWord("logout", "Sign out of the registry"),
+      new ToolWord("whoami", "Show the signed-in user"), new ToolWord("doctor", "Check npm's environment"), new ToolWord("help", "Show npm's help")
+    ]),
+    new ToolCommand("git", [
+      new ToolWord("status", "Show the working tree's state"), new ToolWord("add", "Stage changes for the next commit"),
+      new ToolWord("commit", "Record the staged changes"), new ToolWord("push", "Send commits to a remote"), new ToolWord("pull", "Fetch and merge from a remote"),
+      new ToolWord("fetch", "Download from a remote without merging"), new ToolWord("checkout", "Switch branches or restore files"),
+      new ToolWord("switch", "Switch branches"), new ToolWord("branch", "List, create or delete branches"), new ToolWord("merge", "Join another branch into this one"),
+      new ToolWord("rebase", "Reapply commits on top of another base"), new ToolWord("log", "Show the commit history"), new ToolWord("diff", "Show changes"),
+      new ToolWord("show", "Show a commit or another object"), new ToolWord("restore", "Restore files in the working tree"),
+      new ToolWord("reset", "Move the branch to another commit"), new ToolWord("revert", "Record a commit that undoes another"),
+      new ToolWord("stash", "Set changes aside"), new ToolWord("tag", "List, create or delete tags"), new ToolWord("remote", "Manage remotes"),
+      new ToolWord("clone", "Copy a repository"), new ToolWord("init", "Create a repository"), new ToolWord("cherry-pick", "Apply another commit's changes"),
+      new ToolWord("blame", "Show who changed each line"), new ToolWord("clean", "Remove untracked files"), new ToolWord("rm", "Remove files from the index"),
+      new ToolWord("mv", "Move or rename a file"), new ToolWord("grep", "Search tracked files"), new ToolWord("bisect", "Find the commit that brought a bug"),
+      new ToolWord("reflog", "Show where references have been"), new ToolWord("worktree", "Manage more working trees"), new ToolWord("config", "Manage git's settings")
+    ]),
+    new ToolCommand("dotnet", [
+      new ToolWord("build", "Build a project"), new ToolWord("run", "Build and run a project"), new ToolWord("test", "Run a project's tests"),
+      new ToolWord("new", "Create a project from a template"), new ToolWord("restore", "Restore a project's dependencies"), new ToolWord("publish", "Publish a project for deployment"),
+      new ToolWord("pack", "Pack a project into a NuGet package"), new ToolWord("clean", "Remove a project's build output"), new ToolWord("add", "Add a package or reference"),
+      new ToolWord("remove", "Remove a package or reference"), new ToolWord("list", "List a project's packages or references"), new ToolWord("sln", "Manage a solution's projects"),
+      new ToolWord("format", "Format code to its style settings"), new ToolWord("watch", "Rebuild and rerun on file changes"), new ToolWord("tool", "Manage .NET tools"),
+      new ToolWord("workload", "Manage optional workloads"), new ToolWord("nuget", "Run NuGet commands")
+    ]),
+    new ToolCommand("docker", [
+      new ToolWord("run", "Create and start a container"), new ToolWord("ps", "List containers"), new ToolWord("build", "Build an image"),
+      new ToolWord("images", "List images"), new ToolWord("pull", "Download an image"), new ToolWord("push", "Upload an image"),
+      new ToolWord("exec", "Run a command in a running container"), new ToolWord("logs", "Show a container's logs"), new ToolWord("start", "Start a container"),
+      new ToolWord("stop", "Stop a container"), new ToolWord("restart", "Restart a container"), new ToolWord("rm", "Remove a container"),
+      new ToolWord("rmi", "Remove an image"), new ToolWord("compose", "Run multi-container applications"), new ToolWord("inspect", "Show an object's details"),
+      new ToolWord("cp", "Copy files to or from a container"), new ToolWord("kill", "Kill a running container"), new ToolWord("tag", "Name an image"),
+      new ToolWord("network", "Manage networks"), new ToolWord("volume", "Manage volumes"), new ToolWord("system", "Manage Docker itself"),
+      new ToolWord("login", "Sign in to a registry"), new ToolWord("logout", "Sign out of a registry")
+    ])
+  ];
+  public static readonly nodeScriptExtensions: readonly string[] = [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"];
+  public static readonly nodeCommand: string = "node";
+  public static readonly npxCommand: string = "npx";
+  public static readonly packageBinFolder: readonly string[] = ["node_modules", ".bin"];
+  public static readonly packageBinExtension: RegExp = /\.(?:cmd|ps1)$/iu;
   public static readonly completionCommandMilliseconds: number = 2_000;
   public static readonly completionReadMilliseconds: number = 1_000;
   public static readonly runFolderReadMilliseconds: number = 1_000;
@@ -324,6 +380,37 @@ export class Resources {
   public static readonly powerShellLookupModulePathReset: string = "the session's PSModulePath was reset";
   public static readonly powerShellLookupNamesTooLong: string = "the shell's last list of its names was too long to send";
   public static readonly powerShellLookupNamesUnreported: string = "the shell has sent no list of its names yet";
+  public static readonly describeMilliseconds: number = 10_000;
+  public static readonly maximumDescribedLength: number = 200;
+  public static readonly describedNamePattern: RegExp = /^[\p{L}\p{N}._+@%:,][\p{L}\p{N}._+@%:,-]*$/u;
+  public static readonly describedSeparator: string = "\t";
+  public static readonly whatisScript: string = "whatis \"$@\" 2>/dev/null; exit 0";
+  public static readonly whatisScriptName: string = "describe";
+  public static readonly whatisDash: RegExp = /\s+-\s+/u;
+  public static readonly whatisEntry: RegExp = /^\s*([^\s(]+)\s*\(([^)]*)\)/u;
+  public static readonly whatisEntrySeparator: string = ",";
+  public static readonly whatisSections: readonly string[] = ["1", "8", "6"];
+  public static readonly whatisRuns: number = 4;
+  public static readonly whatisNamesPerRun: number = 6;
+  public static readonly describeRetryMilliseconds: number = 300_000;
+  public static readonly zshNoStartupArgument: string = "-f";
+  public static readonly bashStartupVariable: string = "BASH_ENV";
+  public static formatDescribeFailed(count: number, message: string): string {
+    return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
+  }
+
+  public static formatPowerShellDescribeScript(names: readonly string[]): string {
+    return `$ErrorActionPreference = 'SilentlyContinue'
+$names = @(${names.map(t => `'${t}'`).join(", ")})
+for ($index = 0; $index -lt $names.Count; $index++) {
+  $command = Get-Command -Name $names[$index] | Select-Object -First 1
+  if ($command.CommandType -eq 'Alias') { $command = $command.ResolvedCommand }
+  if (-not $command) { continue }
+  $text = if ($command.CommandType -eq 'Application') { $command.FileVersionInfo.FileDescription } else { (Get-Help -Name $command.Name).Synopsis }
+  if ($text -and -not ([string]$text).Trim().StartsWith($command.Name, [StringComparison]::OrdinalIgnoreCase)) { [string]$index + [char]9 + ([string]$text -replace '[\r\n]+', ' ') }
+}`;
+  }
+
   public static readonly powerShellLookupNamePattern: RegExp = /^[\p{L}\p{N}._+@%:,-]+$/u;
   public static readonly powerShellImplicitVerb: string = "Get-";
   public static readonly powerShellBuiltins: readonly string[] = [
@@ -333,6 +420,59 @@ export class Resources {
     "Select-String", "Set-Content", "Set-Location", "Sort-Object", "Split-Path", "Start-Process", "Stop-Process", "Test-Path", "Where-Object",
     "Write-Host", "Write-Output", "cat", "cd", "cls", "copy", "del", "dir", "echo", "exit", "ls", "md", "move", "pwd", "ren", "rm", "type"
   ];
+  public static readonly powerShellDescriptions: ReadonlyMap<string, string> = new Map<string, string>([
+    ["clear-host", "Clear the screen"],
+    ["copy-item", "Copy files, folders or other items"],
+    ["foreach-object", "Run a script block for each object in the pipeline"],
+    ["get-childitem", "List the files and folders in a location"],
+    ["get-command", "List the commands PowerShell can run"],
+    ["get-content", "Read the content of a file"],
+    ["get-date", "Get the current date and time"],
+    ["get-help", "Show help about a command or a topic"],
+    ["get-item", "Get the file, folder or other item at a path"],
+    ["get-location", "Show the current folder"],
+    ["get-module", "List the modules loaded or available"],
+    ["get-process", "List the running processes"],
+    ["import-module", "Load a module into the session"],
+    ["invoke-restmethod", "Send a web request and read the response as data"],
+    ["invoke-webrequest", "Send a web request and get the response"],
+    ["join-path", "Join a path and a child path into one path"],
+    ["measure-object", "Count objects or measure their properties"],
+    ["move-item", "Move or rename files, folders or other items"],
+    ["new-item", "Create a file, folder or other item"],
+    ["out-file", "Write the output to a file"],
+    ["pop-location", "Go back to the folder last saved by Push-Location"],
+    ["push-location", "Save the current folder and go to another"],
+    ["remove-item", "Delete files, folders or other items"],
+    ["rename-item", "Rename an item"],
+    ["resolve-path", "Resolve wildcards in a path to full paths"],
+    ["select-object", "Pick properties or objects from the pipeline"],
+    ["select-string", "Find text in strings or files"],
+    ["set-content", "Write content to a file, replacing what it held"],
+    ["set-location", "Change the current folder"],
+    ["sort-object", "Sort objects by their property values"],
+    ["split-path", "Get part of a path, such as its parent folder or file name"],
+    ["start-process", "Start a program or open a file"],
+    ["stop-process", "Stop running processes"],
+    ["test-path", "Check whether a path exists"],
+    ["where-object", "Keep the objects that match a condition"],
+    ["write-host", "Write text to the screen"],
+    ["write-output", "Send objects down the pipeline"],
+    ["cat", "Read the content of a file"],
+    ["cd", "Change the current folder"],
+    ["cls", "Clear the screen"],
+    ["copy", "Copy files, folders or other items"],
+    ["del", "Delete files, folders or other items"],
+    ["dir", "List the files and folders in a location"],
+    ["echo", "Send objects down the pipeline"],
+    ["ls", "List the files and folders in a location"],
+    ["move", "Move or rename files, folders or other items"],
+    ["pwd", "Show the current folder"],
+    ["ren", "Rename an item"],
+    ["rm", "Delete files, folders or other items"],
+    ["type", "Read the content of a file"],
+    ["md", "Create a folder"]
+  ]);
   public static readonly programFilesVariable: string = "ProgramFiles";
   public static readonly programFilesX86Variable: string = "ProgramFiles(x86)";
   public static readonly localAppDataVariable: string = "LOCALAPPDATA";
