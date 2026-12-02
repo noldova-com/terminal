@@ -20,8 +20,9 @@ export class TerminalLaunched {
   public readonly sessionId: string | null;
   public readonly missingFolder: string | null;
   public readonly shellKind: TerminalShellKind | null;
+  public readonly marksPrompts: boolean;
 
-  public constructor(sessionId: string | null, missingFolder: string | null, shellKind: TerminalShellKind | null = null) {
+  public constructor(sessionId: string | null, missingFolder: string | null, shellKind: TerminalShellKind | null = null, marksPrompts: boolean = false) {
     if (!Object.isNull(sessionId))
       ArgumentValidator.requireIdentifier(Resources.sessionIdField, sessionId);
     if (!Object.isNull(missingFolder))
@@ -36,18 +37,20 @@ export class TerminalLaunched {
     this.sessionId = sessionId;
     this.missingFolder = missingFolder;
     this.shellKind = shellKind;
+    this.marksPrompts = marksPrompts;
   }
 
   public static fromJson(value: unknown): TerminalLaunched {
     const reader: ProtocolReader = ProtocolReader.fromValue(value);
-    reader.allowOnly([Resources.sessionIdField, Resources.missingFolderField, Resources.shellKindField]);
+    reader.allowOnly([Resources.sessionIdField, Resources.missingFolderField, Resources.shellKindField, Resources.marksPromptsField]);
     return reader.create(() => new TerminalLaunched(
       reader.readNullableNonBlankString(Resources.sessionIdField, Resources.maximumIdentifierLength),
       reader.readNullableNonBlankString(Resources.missingFolderField, Resources.maximumPathLength),
-      reader.readOptionalNullableOneOf(Resources.shellKindField, Object.values(TerminalShellKind))));
+      reader.readOptionalNullableOneOf(Resources.shellKindField, Object.values(TerminalShellKind)),
+      reader.readOptionalBoolean(Resources.marksPromptsField) ?? false));
   }
 
   public toJson(): JsonObject {
-    return { sessionId: this.sessionId, missingFolder: this.missingFolder, shellKind: this.shellKind };
+    return { sessionId: this.sessionId, missingFolder: this.missingFolder, shellKind: this.shellKind, marksPrompts: this.marksPrompts };
   }
 }

@@ -17,8 +17,8 @@ export class TerminalSessionsTests {
   public writesAndReadsItsSessionsInOrder(): void {
     const json: object = {
       sessions: [
-        { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other" },
-        { sessionId: "s2", shellId: "zsh", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other" }
+        { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false },
+        { sessionId: "s2", shellId: "zsh", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false }
       ]
     };
 

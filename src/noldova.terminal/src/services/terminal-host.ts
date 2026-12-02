@@ -499,7 +499,7 @@ export class TerminalHost {
         if (t !== TerminalRunOutcome.Typed || !terminal.session.commands.hasMarks || Object.isNull(terminal.session.commands.promptEndOffset) || terminal.keyCount !== 0)
           this.endLaunchCommand(terminal, null);
       }).catch((error: unknown) => this.log.write(Resources.formatLaunchCommandFailed(terminal.session.sessionId, FailureText.read(error))));
-    return new TerminalLaunched(terminal.session.sessionId, null, terminal.shell.kind);
+    return new TerminalLaunched(terminal.session.sessionId, null, terminal.shell.kind, terminal.session.hasIntegration);
   }
 
   private async typeCommandAsync(terminal: HostedTerminal, command: string, isPaste: boolean = false, waitsForFit: boolean = false,

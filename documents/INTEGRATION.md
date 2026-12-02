@@ -341,11 +341,21 @@ const end = await launched.ended;
   if (exitCode === 0)
     await launched.closeAsync();
   ```
+- `firstPrompt` resolves once, at the shell's first prompt, which marks the shell ready for `writeAsync`, so an app that types into the line waits for it; it hears a prompt that comes before the launch's answer, and it rejects with `TerminalEndedException` when the terminal ends first.
+  `marksPrompts` tells whether the shell marks its prompts, which it does when the runtime started it with Terminal's integration: PowerShell, bash and zsh do, while Command Prompt, other shells and a shell whose integration couldn't be written don't, and for those `firstPrompt` never resolves, so the app waits on it only when `marksPrompts` is `true`.
+  `TerminalListener`'s `onPromptStarted` tells every prompt after it.
+
+  ```ts
+  const launched = await TerminalLauncher.openAsync(context, new TerminalLaunch(null, {}, null, null, null, false));
+  if (launched.marksPrompts)
+    await launched.firstPrompt;
+  await launched.writeAsync("git status");
+  ```
 - The launch's sixth argument, `opensTab`, is `false` for a terminal the app shows only in its own page, such as a sign-in under a provider's row: no tab opens, the app passes the launched terminal's `sessionId` to `EmbeddedTerminal.open`, and the terminal runs and ends as a tabbed one does, so `closeAsync` ends it.
   The runtime lists it without a tab, so a window that opens again doesn't give it one either.
   The runtime ends it when the window that launched it closes or reloads, as the app's connection closing ends every launched terminal, and the app closes it with `closeAsync` once it no longer shows it.
 - The launch's ninth argument, `keepsAlive`, is `true` for a terminal without a tab that should outlive a reload of the window that launched it, such as a long sign-in the person shouldn't lose to a reload: the runtime keeps it then, and still ends it when that window closes, so nothing outlives the window.
-  The app keeps the `sessionId`, for example in its page's state, and its next page calls `TerminalLauncher.attachAsync(context, sessionId)`, which gives a `LaunchedTerminal` for the same terminal: its `ended`, `writeAsync` and `closeAsync` work as the launch's did, and its `commandEnded` resolves with `null` at the end, since the launch's command belonged to the page before.
+  The app keeps the `sessionId`, for example in its page's state, and its next page calls `TerminalLauncher.attachAsync(context, sessionId)`, which gives a `LaunchedTerminal` for the same terminal: its `ended`, `writeAsync`, `closeAsync` and `marksPrompts` work as the launch's did, its `firstPrompt` resolves at once when the shell has already shown a prompt, and its `commandEnded` resolves with `null` at the end, since the launch's command belonged to the page before.
   `attachAsync` rejects with `TerminalEndedException` when no open terminal the app may reach has the session, such as one that ended during the reload, and with `LaunchPartInactiveException` while Terminal's window part isn't active.
 
   ```ts

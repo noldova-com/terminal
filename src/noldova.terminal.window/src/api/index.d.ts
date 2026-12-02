@@ -1458,6 +1458,32 @@ export declare class LaunchedTerminal {
   public readonly isShown: Signal<boolean>;
 
   /**
+   * Resolves once, at the shell's first prompt, which marks it ready for {@link LaunchedTerminal.writeAsync}; it hears a prompt that comes
+   * before the launch's answer, and for an attached terminal whose shell has already shown one, it resolves at once. It rejects with
+   * {@link TerminalEndedException} when the terminal ends first. A shell that marks no prompts ({@link LaunchedTerminal.marksPrompts} is
+   * `false`) never resolves it, so an app waits on it only when that is `true`. `TerminalListener`'s `onPromptStarted` tells each prompt.
+   *
+   * @example
+   * ```ts
+   * import type { LaunchedTerminal } from "@noldova/terminal/window";
+   *
+   * export async function typeWhenReadyAsync(launched: LaunchedTerminal, text: string): Promise<void> {
+   *   if (launched.marksPrompts)
+   *     await launched.firstPrompt;
+   *   await launched.writeAsync(text);
+   * }
+   * ```
+   */
+  public readonly firstPrompt: Promise<void>;
+
+  /**
+   * Whether the shell marks its prompts, which it does when the runtime started it with Terminal's integration: PowerShell, bash and zsh
+   * do, while Command Prompt, other shells, and a shell whose integration couldn't be written don't. `false` for a terminal made without the
+   * runtime.
+   */
+  public readonly marksPrompts: boolean;
+
+  /**
    * Creates the launched terminal.
    *
    * @param sessionId The terminal's session.
@@ -1474,6 +1500,9 @@ export declare class LaunchedTerminal {
    * @param tab The terminal's tab, for {@link LaunchedTerminal.showAsync}, {@link LaunchedTerminal.hideDock} and
    * {@link LaunchedTerminal.isShown}; {@link TerminalLauncher.openAsync} gives it for a launch with a tab, and {@link LaunchedTab.none}, when
    * left out, has none.
+   * @param firstPrompt The shell's first prompt, for {@link LaunchedTerminal.firstPrompt}; {@link TerminalLauncher.openAsync} gives it, and a
+   * terminal made without one rejects it at its end.
+   * @param marksPrompts Whether the shell marks its prompts; `false` when left out.
    *
    * @example
    * ```ts
@@ -1484,7 +1513,7 @@ export declare class LaunchedTerminal {
    */
   public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync?: () => Promise<void>, commandEnded?: Promise<number | null>,
     writeTextAsync?: (text: string, isEnter: boolean) => Promise<void>, shellKind?: TerminalShellKind,
-    moveAsync?: ((folder: string) => Promise<TerminalFolderChanged>) | null, tab?: LaunchedTab);
+    moveAsync?: ((folder: string) => Promise<TerminalFolderChanged>) | null, tab?: LaunchedTab, firstPrompt?: Promise<void> | null, marksPrompts?: boolean);
 
   /**
    * Brings the terminal's tab to the front of its group and shows its dock, as Noldova Desktop's `openView` does for one of Terminal's tabs.

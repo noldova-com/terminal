@@ -33,11 +33,13 @@ export class LaunchedTerminal {
   public readonly commandEnded: Promise<number | null>;
   public readonly shellKind: TerminalShellKind;
   public readonly isShown: Signal<boolean>;
+  public readonly firstPrompt: Promise<void>;
+  public readonly marksPrompts: boolean;
 
   public constructor(sessionId: string, ended: Promise<TerminalEnd>, closeTabAsync: () => Promise<void> = () => Promise.resolve(),
     commandEnded: Promise<number | null> = ended.then(() => null), writeTextAsync: (text: string, isEnter: boolean) => Promise<void> = () => Promise.resolve(),
     shellKind: TerminalShellKind = TerminalShellKind.Other, moveAsync: ((folder: string) => Promise<TerminalFolderChanged>) | null = null,
-    tab: LaunchedTab = LaunchedTab.none) {
+    tab: LaunchedTab = LaunchedTab.none, firstPrompt: Promise<void> | null = null, marksPrompts: boolean = false) {
     this.sessionId = sessionId;
     this.ended = ended;
     this.commandEnded = commandEnded;
@@ -47,6 +49,11 @@ export class LaunchedTerminal {
     this.moveAsync = moveAsync ?? (() => Promise.reject(new TerminalFolderNotFollowedException(sessionId, shellKind)));
     this.tab = tab;
     this.isShown = computed(() => !this.hasEnded() && tab.isShown());
+    this.firstPrompt = firstPrompt ?? ended.then(() => {
+      throw new TerminalEndedException(sessionId);
+    });
+    this.marksPrompts = marksPrompts;
+    void this.firstPrompt.catch(() => undefined);
     void ended.then(() => {
       this.hasEnded.set(true);
     });

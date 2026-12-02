@@ -69,6 +69,7 @@ export class TerminalSession {
   public readonly text: OutputLog;
   public readonly changes: ChangeSignal = new ChangeSignal();
   public hasIntegration: boolean;
+  public hasPrompted: boolean = false;
   public promptLine: Promise<MirrorLine> | null = null;
 
   public constructor(
@@ -292,6 +293,7 @@ export class TerminalSession {
       this.terminal.pause();
     this.scanner = Object.isNull(nonce) ? null : new MarkScanner(nonce);
     this.hasIntegration = !Object.isNull(nonce);
+    this.hasPrompted = false;
     this.commands = this.trackCommands();
     this.options.reset();
     this.hasAnsweredOptions = false;
@@ -314,7 +316,7 @@ export class TerminalSession {
   public toSummary(folder: string, isAgentTerminal: boolean, isPanelTerminal: boolean, owner: string | null, opensTab: boolean,
     name: string | null, shellName: string | null): TerminalSummary {
     return new TerminalSummary(this.sessionId, this.shellId, folder, this.mirror.title, this.exit, isAgentTerminal, isPanelTerminal, owner, opensTab,
-      name, shellName, this.shellKind);
+      name, shellName, this.shellKind, this.hasIntegration, this.hasPrompted);
   }
 
   public disposeAsync(): Promise<readonly unknown[]> {
@@ -426,8 +428,10 @@ export class TerminalSession {
       this.listener.onCommandEnded(new TerminalCommandEnded(this.sessionId,
         !Object.isNull(exitCode) && exitCode >= ProtocolResources.minimumExitCode && exitCode <= ProtocolResources.maximumExitCode ? exitCode : null));
     }
-    else if (mark.kind === MarkKind.PromptStart)
+    else if (mark.kind === MarkKind.PromptStart) {
+      this.hasPrompted = true;
       this.listener.onPromptStarted(new TerminalReference(this.sessionId));
+    }
     const cwd: string | null = this.commands.cwd;
     if (Object.isNull(cwd) || cwd === this.reportedCwd || cwd.trim().length === 0 || cwd.length > ProtocolResources.maximumPathLength)
       return;

@@ -48,6 +48,9 @@ export class FakeRuntime {
   public input: TerminalInputStart | null = null;
   public commands: readonly string[] = [];
   public shellKind: TerminalShellKind = TerminalShellKind.Other;
+  public marksPrompts: boolean = false;
+  public promptsBeforeLaunchAnswer: boolean = false;
+  public readonly prompted: Set<string> = new Set<string>();
   public storedLines: TerminalLine[] = [];
   public linesFailure: Error | null = null;
   public attachFailure: Error | null = null;
@@ -109,7 +112,12 @@ export class FakeRuntime {
     isPanelTerminal: boolean = false, owner: string | null = null, opensTab: boolean = true, name: string | null = null): void {
     const shell: TerminalShell | undefined = this.shells.find(t => t.id === shellId);
     this.sessions.push(new TerminalSummary(sessionId, shellId, folder, "", exit, isAgentTerminal, isPanelTerminal, owner, opensTab, name,
-      shell?.name ?? null, shell?.kind ?? TerminalShellKind.Other));
+      shell?.name ?? null, shell?.kind ?? TerminalShellKind.Other, this.marksPrompts, this.prompted.has(sessionId)));
+  }
+
+  public startPrompt(sessionId: string): void {
+    this.prompted.add(sessionId);
+    this.context.emit(TerminalNames.promptStartedEvent, new TerminalReference(sessionId).toJson());
   }
 
   public rename(name: TerminalName): JsonValue {
@@ -117,7 +125,8 @@ export class FakeRuntime {
     const terminal: TerminalSummary | undefined = this.sessions[index];
     if (!Object.isUndefined(terminal))
       this.sessions[index] = new TerminalSummary(terminal.sessionId, terminal.shellId, terminal.folder, terminal.title, terminal.exit,
-        terminal.isAgentTerminal, terminal.isPanelTerminal, terminal.owner, terminal.opensTab, name.name, terminal.shellName, terminal.shellKind);
+        terminal.isAgentTerminal, terminal.isPanelTerminal, terminal.owner, terminal.opensTab, name.name, terminal.shellName, terminal.shellKind,
+        terminal.marksPrompts, terminal.hasPrompted);
     this.context.emit(TerminalNames.renamedEvent, name.toJson());
     return null;
   }
@@ -249,7 +258,9 @@ export class FakeRuntime {
       return new TerminalLaunched(null, folder).toJson();
     const sessionId: string = `launched-${++this.openedCount}`;
     this.addSession(sessionId, params.shellId ?? "bash", folder);
-    return new TerminalLaunched(sessionId, null, this.sessions.at(-1)?.shellKind ?? null).toJson();
+    if (this.promptsBeforeLaunchAnswer)
+      this.startPrompt(sessionId);
+    return new TerminalLaunched(sessionId, null, this.sessions.at(-1)?.shellKind ?? null, this.marksPrompts).toJson();
   }
 
   private changeFolder(params: TerminalChangeFolderParams): JsonValue {

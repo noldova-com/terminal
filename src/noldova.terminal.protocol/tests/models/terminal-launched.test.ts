@@ -15,13 +15,20 @@ import { Expect } from "../support/expect.ts";
 export class TerminalLaunchedTests {
   @TestMethod
   public writesAndReadsALaunchedTerminalAndAMissingFolder(): void {
-    for (const json of [{ sessionId: "session-1", missingFolder: null, shellKind: "Zsh" }, { sessionId: null, missingFolder: "/gone", shellKind: null }])
+    for (const json of [{ sessionId: "session-1", missingFolder: null, shellKind: "Zsh", marksPrompts: true }, { sessionId: null, missingFolder: "/gone", shellKind: null, marksPrompts: false }])
       Expect.same(json, TerminalLaunched.fromJson(json).toJson());
     Expect.same([null, null], [TerminalLaunched.fromJson({ sessionId: "session-1", missingFolder: null }).shellKind,
       new TerminalLaunched("session-1", null).shellKind]);
     Assert.areEqual("PowerShell", new TerminalLaunched("session-1", null, "PowerShell").shellKind);
     Assert.areEqual("session-1", new TerminalLaunched("session-1", null).sessionId);
     Assert.areEqual("C:\\gone", new TerminalLaunched(null, "C:\\gone").missingFolder);
+  }
+
+  @TestMethod
+  public readsWhetherTheShellMarksItsPromptsAsFalseWhenAnEarlierRuntimeLeavesItOut(): void {
+    Expect.same([false, false, true], [TerminalLaunched.fromJson({ sessionId: "session-1", missingFolder: null, shellKind: "Bash" }).marksPrompts,
+      new TerminalLaunched("session-1", null, "Bash").marksPrompts, new TerminalLaunched("session-1", null, "Bash", true).marksPrompts]);
+    Expect.throwsMatching(() => TerminalLaunched.fromJson({ sessionId: "session-1", missingFolder: null, marksPrompts: "yes" }), { name: "JsonException", path: "$.marksPrompts" });
   }
 
   @TestMethod

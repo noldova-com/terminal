@@ -340,6 +340,23 @@ describe("EmbeddedTerminal", () => {
       expect.closeTo(rem(rowHeight(embedded)), 2), expect.closeTo(0.75, 2)]);
   });
 
+  it("gives its shell 1 row while it fills its host before its pane has drawn a row, and the rows that fit once it has", async () => {
+    const runtime: FakeRuntime = serve();
+    const embedded: EmbeddedTerminal = open();
+    const host: HTMLElement | null = embedded.element.parentElement;
+    if (Object.isNull(host))
+      throw new Error("The embedded terminal has no host.");
+    host.style.blockSize = "10rem";
+
+    embedded.fillHost();
+
+    expect([embedded.rowHeight(), embedded.rows()]).toEqual([0, 1]);
+    await vi.waitFor(() => expect(embedded.rowHeight()).toBeGreaterThan(0), { timeout: SpecWait.milliseconds });
+    const fitting: number = Math.floor((10 - 0.75) / rem(embedded.rowHeight()));
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fitting}$`)), { timeout: SpecWait.milliseconds });
+    expect(embedded.rows()).toBe(fitting);
+  });
+
   it("drops its inset when asked, so its rows fill it from its top edge to its bottom edge, filling its host or not, and brings it back", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);

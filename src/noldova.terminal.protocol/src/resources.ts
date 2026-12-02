@@ -109,6 +109,8 @@ export class Resources {
   public static readonly windowsPtyField: string = "windowsPty";
   public static readonly inputField: string = "input";
   public static readonly shellKindField: string = "shellKind";
+  public static readonly marksPromptsField: string = "marksPrompts";
+  public static readonly hasPromptedField: string = "hasPrompted";
   public static readonly lineField: string = "line";
   public static readonly cursorField: string = "cursor";
   public static readonly asksShellField: string = "asksShell";

@@ -14,7 +14,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Resources as ProtocolResources, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalCommandStarted, type TerminalLinePage } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalCommandStarted, type TerminalLinePage, type TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { StoredLinesUnwritableException } from "../../src/exceptions/stored-lines-unwritable.exception.ts";
@@ -106,6 +106,27 @@ describe("TerminalSession", () => {
 
     assert.deepEqual(recorder.commandEnds.map(t => [t.sessionId, t.exitCode]), [["s1", 0], ["s1", -1], ["s1", null], ["s1", null]]);
     assert.deepEqual(recorder.promptStarts.map(t => t.sessionId), ["s1", "s1"]);
+    await session.disposeAsync();
+  });
+
+  it("tells in its summary that its shell marks prompts, and from its first prompt's mark on that it has shown one, until it restarts", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    const marks = (): boolean[] => {
+      const summary: TerminalSummary = session.toSummary("/work", false, false, null, false, null, null);
+      return [summary.marksPrompts, summary.hasPrompted];
+    };
+
+    process.emitData("\u001b]6973;P;n1;Cwd=/work\u0007");
+    await vi.waitFor(() => assert.equal(recorder.cwds.length, 1));
+    const beforePrompt: boolean[] = marks();
+    process.emitData("\u001b]6973;A;n1\u0007$ ");
+    await vi.waitFor(() => assert.equal(recorder.promptStarts.length, 1));
+
+    assert.deepEqual([beforePrompt, marks()], [[true, false], [true, true]]);
+    session.restart(new FakePtyProcess(), null, new TerminalSize(80, 24));
+    assert.deepEqual(marks(), [false, false]);
     await session.disposeAsync();
   });
 
@@ -335,7 +356,7 @@ describe("TerminalSession", () => {
       exit: { exitCode: 3, endedBy: "Exit" },
       isAgentTerminal: true,
       isPanelTerminal: false,
-      owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other"
+      owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false
     });
     await session.disposeAsync();
   });

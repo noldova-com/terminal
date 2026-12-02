@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { JsonException } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalShellKind, type TerminalFolderChanged, type TerminalLaunched, type TerminalSummary } from "@noldova/terminal.protocol";
+import { ArgumentValidator, type ArgumentProblem, Resources as ProtocolResources, TerminalCommandEnded, TerminalExited, TerminalNames, TerminalReference, TerminalShellKind, type TerminalFolderChanged, type TerminalLaunched, type TerminalSummary } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import { LaunchArgumentRefusedException } from "../exceptions/launch-argument-refused.exception.ts";
@@ -57,6 +57,11 @@ export class TerminalLauncher {
       }
       onCommandEnd(ended.sessionId, ended.exitCode);
     });
+    const prompted: Set<string> = new Set<string>();
+    let onPrompt: (sessionId: string) => void = sessionId => {
+      prompted.add(sessionId);
+    };
+    const stopPrompts: () => void = TerminalLauncher.onPromptStarted(context, sessionId => onPrompt(sessionId));
     let launched: TerminalLaunched;
     try {
       launched = await client.launchAsync(request.folder, request.environment, request.notice, request.command, request.opensTab, request.shellKinds,
@@ -65,12 +70,14 @@ export class TerminalLauncher {
     catch (error) {
       stopListening();
       stopCommands();
+      stopPrompts();
       throw error;
     }
     const sessionId: string | null = launched.sessionId;
     if (Object.isNull(sessionId)) {
       stopListening();
       stopCommands();
+      stopPrompts();
       throw new LaunchFolderMissingException(String(launched.missingFolder));
     }
     const ended: Promise<TerminalEnd> = new Promise<TerminalEnd>(resolve => {
@@ -102,13 +109,21 @@ export class TerminalLauncher {
       if (!Object.isUndefined(exitCode))
         finish(exitCode);
     });
+    const firstPrompt: Promise<void> = TerminalLauncher.firstPromptOf(sessionId, launched.marksPrompts, prompted.has(sessionId), ended, stopPrompts,
+      handle => {
+        onPrompt = id => {
+          if (id === sessionId)
+            handle();
+        };
+      });
     if (!Object.isNull(request.minimumRows))
       void ended.then(TerminalDockGrowths.ask(sessionId, request.minimumRows));
     if (request.opensTab)
       await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), launched.shellKind ?? TerminalShellKind.Other,
-      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), TerminalLauncher.tabOf(sessionId, request.opensTab, ended));
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), TerminalLauncher.tabOf(sessionId, request.opensTab, ended), firstPrompt,
+      launched.marksPrompts);
   }
 
   public static async attachAsync(context: IWindowPartContext, sessionId: string): Promise<LaunchedTerminal> {
@@ -123,16 +138,26 @@ export class TerminalLauncher {
       if (id === sessionId)
         onEnd(end);
     });
+    let isPrompted: boolean = false;
+    let onPrompt: () => void = () => {
+      isPrompted = true;
+    };
+    const stopPrompts: () => void = TerminalLauncher.onPromptStarted(context, id => {
+      if (id === sessionId)
+        onPrompt();
+    });
     let terminal: TerminalSummary | undefined;
     try {
       terminal = (await client.listAsync()).find(t => t.sessionId === sessionId);
     }
     catch (error) {
       stopListening();
+      stopPrompts();
       throw error;
     }
     if (Object.isUndefined(terminal)) {
       stopListening();
+      stopPrompts();
       throw new TerminalEndedException(sessionId);
     }
     const hasTab: boolean = terminal.opensTab;
@@ -148,9 +173,41 @@ export class TerminalLauncher {
       if (!Object.isUndefined(end))
         finish(end);
     });
+    const firstPrompt: Promise<void> = TerminalLauncher.firstPromptOf(sessionId, terminal.marksPrompts, isPrompted || terminal.hasPrompted, ended, stopPrompts,
+      handle => {
+        onPrompt = handle;
+      });
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, hasTab), ended.then(() => null),
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), terminal.shellKind,
-      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), TerminalLauncher.tabOf(sessionId, hasTab, ended));
+      folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), TerminalLauncher.tabOf(sessionId, hasTab, ended), firstPrompt,
+      terminal.marksPrompts);
+  }
+
+  private static firstPromptOf(sessionId: string, marksPrompts: boolean, isPrompted: boolean, ended: Promise<TerminalEnd>, stopPrompts: () => void,
+    listen: (handle: () => void) => void): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      let isSettled: boolean = false;
+      const settle: (hasPrompted: boolean) => void = hasPrompted => {
+        if (isSettled)
+          return;
+        isSettled = true;
+        stopPrompts();
+        if (hasPrompted)
+          resolve();
+        else
+          reject(new TerminalEndedException(sessionId));
+      };
+      void ended.then(() => settle(false));
+      if (!marksPrompts) {
+        stopPrompts();
+        return;
+      }
+      if (isPrompted) {
+        settle(true);
+        return;
+      }
+      listen(() => settle(true));
+    });
   }
 
   private static tabOf(sessionId: string, hasTab: boolean, ended: Promise<TerminalEnd>): LaunchedTab {
@@ -170,6 +227,22 @@ export class TerminalLauncher {
     await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, null, revealDock);
     if (isFocused)
       TerminalFocus.find(sessionId)?.focusWhenShown();
+  }
+
+  private static onPromptStarted(context: IWindowPartContext, handle: (sessionId: string) => void): () => void {
+    return context.onEvent(TerminalNames.promptStartedEvent, t => {
+      let reference: TerminalReference;
+      try {
+        reference = TerminalReference.fromJson(t);
+      }
+      catch (error) {
+        if (!(error instanceof JsonException))
+          throw error;
+        context.log(Resources.formatEventUnread(TerminalNames.promptStartedEvent, error));
+        return;
+      }
+      handle(reference.sessionId);
+    });
   }
 
   private static onExited(context: IWindowPartContext, handle: (sessionId: string, end: TerminalEnd) => void): () => void {
