@@ -193,6 +193,8 @@ export class Resources {
   public static readonly answeredSettingQuery: IFunctionIdentifier = { intermediates: "$", final: "q" };
   public static readonly colorReport: RegExp = /^\u001b\](?:4;\d+|1[0-2]);rgb:[0-9a-f]+\/[0-9a-f]+\/[0-9a-f]+(?:\u0007|\u001b\\)$/u;
   public static readonly commandColorsSetting: string = "terminal.commandColors";
+  public static readonly windowCommandsSetting: string = "terminal.windowCommands";
+  public static readonly escapeKey: string = "Escape";
   public static readonly completionListSetting: string = "terminal.completionList";
   public static readonly linkClickSetting: string = "terminal.linkClick";
   public static readonly completeKey: string = "Tab";
@@ -478,6 +480,10 @@ export class Resources {
 
   public static formatSuggestionsUnread(error: unknown): string {
     return `The terminal's Suggestions setting could not be read, so the terminal suggests earlier commands: ${Resources.describe(error)}`;
+  }
+
+  public static formatWindowCommandsUnread(error: unknown): string {
+    return `The terminal's Window commands setting could not be read, so the terminal leaves no further keys to the window: ${Resources.describe(error)}`;
   }
 
   public static formatCommandColorsUnread(error: unknown): string {

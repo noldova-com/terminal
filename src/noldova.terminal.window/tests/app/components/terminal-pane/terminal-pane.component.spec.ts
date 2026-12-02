@@ -386,6 +386,63 @@ describe("TerminalPaneComponent", () => {
     expect(reached).toEqual([new ReachedKey("j", false)]);
   });
 
+  it("leaves the keys of the window commands the Window commands setting names to the window, and gives the shell others, following the setting", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.attachedAsync();
+    host.runtime.context.changeSetting(Resources.windowCommandsSetting, ["chats.find", 3]);
+    host.runtime.context.answer("findWindowCommand", t => t.code === "KeyK" ? "chats.find" : t.code === "KeyL" ? "chats.list" : null);
+    const reached: ReachedKey[] = [];
+    const listener = (event: KeyboardEvent): void => void reached.push(ReachedKey.of(event));
+    document.addEventListener("keydown", listener);
+
+    host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
+    host.press({ key: "l", code: "KeyL", keyCode: 76, ctrlKey: true });
+    host.runtime.context.changeSetting(Resources.windowCommandsSetting, []);
+    host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
+    document.removeEventListener("keydown", listener);
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u000c", "\u000b"]), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual([new ReachedKey("k", false)]);
+  });
+
+  it("logs a Window commands setting it can't read, and gives the shell every other key", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.context.answer("readSettingAsync", () => Promise.reject(new Error("no settings")));
+    const host: PaneHost<TerminalPaneComponent> = createPane(false, runtime);
+    await host.attachedAsync();
+    host.runtime.context.answer("findWindowCommand", t => t.code === "KeyK" ? "chats.find" : null);
+
+    await vi.waitFor(() => expect(host.runtime.context.logs).toContain(Resources.formatWindowCommandsUnread(new Error("no settings"))), { timeout: SpecWait.milliseconds });
+    host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
+    await vi.waitFor(() => expect(host.inputs).toEqual([String.fromCharCode(11)]), { timeout: SpecWait.milliseconds });
+  });
+
+  it("leaves Esc to the window only while its dock is maximized and no full-screen program runs, and gives the shell Esc otherwise", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    const full: PaneHost<TerminalPaneComponent> = createPane();
+    full.runtime.snapshot = "\u001b[?1049hfull";
+    full.runtime.offset = full.runtime.snapshot.length;
+    await host.attachedAsync();
+    await full.attachedAsync();
+    const reached: ReachedKey[] = [];
+    const listener = (event: KeyboardEvent): void => void reached.push(ReachedKey.of(event));
+    document.addEventListener("keydown", listener);
+    const escape: KeyboardEventInit = { key: "Escape", code: "Escape", keyCode: 27 };
+
+    host.press(escape);
+    host.fixture.componentRef.setInput("isDockMaximized", true);
+    full.fixture.componentRef.setInput("isDockMaximized", true);
+    host.fixture.detectChanges();
+    full.fixture.detectChanges();
+    await vi.waitFor(() => expect(full.text).toContain("full"), { timeout: SpecWait.milliseconds });
+    host.press(escape);
+    full.press(escape);
+    document.removeEventListener("keydown", listener);
+
+    await vi.waitFor(() => expect([host.inputs, full.inputs]).toEqual([["\u001b"], ["\u001b"]]), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual([new ReachedKey("Escape", false)]);
+  });
+
   it("sends what an input method composes once, when the composition ends", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     await host.attachedAsync();

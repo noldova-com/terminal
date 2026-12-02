@@ -53,7 +53,8 @@ export class TerminalPartContext extends FakeWindowPartContext {
     ["terminal.suggestions", true],
     ["terminal.commandColors", false],
     ["terminal.completionList", true],
-    ["terminal.linkClick", "System"]
+    ["terminal.linkClick", "System"],
+    ["terminal.windowCommands", []]
   ]);
 
   public readonly views: ViewContribution[] = [];

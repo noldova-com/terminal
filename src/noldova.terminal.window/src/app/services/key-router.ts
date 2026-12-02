@@ -11,14 +11,21 @@ import { Resources } from "../../resources.ts";
 export class KeyRouter {
   private readonly isMac: boolean;
   private readonly isWindows: boolean;
+  private windowCommands: ReadonlySet<string> = new Set<string>();
 
   public constructor(isMac: boolean, isWindows: boolean) {
     this.isMac = isMac;
     this.isWindows = isWindows;
   }
 
-  public isForShell(event: KeyboardEvent, hasSelection: boolean, windowCommand: string | null): boolean {
-    if (windowCommand?.startsWith(Resources.commandPrefix) === true)
+  public leaveToWindow(commands: readonly string[]): void {
+    this.windowCommands = new Set<string>(commands);
+  }
+
+  public isForShell(event: KeyboardEvent, hasSelection: boolean, windowCommand: string | null, leavesEscape: boolean = false): boolean {
+    if (!Object.isNull(windowCommand) && (windowCommand.startsWith(Resources.commandPrefix) || this.windowCommands.has(windowCommand)))
+      return false;
+    if (leavesEscape && event.key === Resources.escapeKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey)
       return false;
     if (this.isMac)
       return !event.metaKey;

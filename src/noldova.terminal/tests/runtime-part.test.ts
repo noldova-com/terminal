@@ -116,6 +116,23 @@ describe("RuntimePart", () => {
     });
   });
 
+  it("declares Window commands in settings.json: none by default, a list of names, shared, on the Terminal page", () => {
+    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
+    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+
+    assert.deepEqual([declaration.settings.find(t => t.name === "terminal.windowCommands"), module.contributes.settings.includes("terminal.windowCommands")], [{
+      name: "terminal.windowCommands",
+      title: "Window commands",
+      description: "Commands, by name, whose keys go to the window rather than the shell while a terminal has the focus, such as an app's command that maximizes its dock. None by default.",
+      type: { kind: "List", maxLength: 200 },
+      default: [],
+      locality: "Shared",
+      scopes: [],
+      page: "Terminal",
+      group: "Terminal"
+    }, true]);
+  });
+
   it("declares Suggest earlier commands in settings.json: on by default, shared, since the runtime reads it, on the Terminal page", () => {
     const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
     const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
