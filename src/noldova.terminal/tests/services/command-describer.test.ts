@@ -67,6 +67,16 @@ describe("CommandDescriber", () => {
       assert.deepEqual(fixture.runner.environments, [{ PATH: "/usr/bin" }, { PATH: "/usr/bin" }, { PATH: "/usr/bin" }]);
     });
 
+    it("gives none on a system without whatis or manual pages, as a minimized Ubuntu or Git Bash, and asks no more for those names", async () => {
+      const fixture: DescriberFixture = new DescriberFixture();
+      fixture.runner.answers.set(BASH, "");
+
+      const described: readonly (readonly string[])[] = await fixture.describeAsync(["ls", "git"]);
+      await fixture.describeAsync(["ls", "git"]);
+
+      assert.deepEqual([described, fixture.runner.runs.length, fixture.log.callsOf("write")], [[], 2, []]);
+    });
+
     it("keeps a line to its first 200 characters", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
       fixture.runner.answers.set(BASH, `long (1) - ${"a".repeat(300)}`);
