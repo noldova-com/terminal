@@ -20,8 +20,8 @@ export class ShellAdapters {
   public constructor(isWindows: boolean) {
     this.adapters = new Map<TerminalShellKind, IShellAdapter>([
       [TerminalShellKind.PowerShell, new PowerShellShellAdapter(isWindows)],
-      [TerminalShellKind.Bash, new PosixShellAdapter(isWindows, null, true)],
-      [TerminalShellKind.Zsh, new PosixShellAdapter(isWindows, Resources.zshOptionsKeys, false)]
+      [TerminalShellKind.Bash, new PosixShellAdapter(isWindows, null, null, true)],
+      [TerminalShellKind.Zsh, new PosixShellAdapter(isWindows, Resources.zshOptionsKeys, Resources.zshFolderKeys, false)]
     ]);
   }
 

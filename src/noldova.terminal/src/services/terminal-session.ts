@@ -193,6 +193,12 @@ export class TerminalSession {
     this.terminal.write(data);
   }
 
+  public sendFolder(keys: string, folder: string): void {
+    this.options.cancel();
+    this.beforeInput();
+    this.terminal.write(`${keys}${Buffer.from(folder).toString(Resources.folderEncoding)}${Resources.enterKey}`);
+  }
+
   public typeLine(text: string): TypedLine {
     const line: TypedLine = new TypedLine(this.text.endOffset, text);
     this.typedLines.add(line);

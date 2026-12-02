@@ -38,6 +38,7 @@ export class CommandTracker {
   public isNamesReset: boolean = false;
   public builtins: ReadonlySet<string> | null = null;
   public hasOptionsBinding: boolean = false;
+  public hasFolderBinding: boolean = false;
   public isLoaded: boolean = false;
   public lastCommand: TrackedCommand | null = null;
   public prompts: number = 0;
@@ -140,6 +141,8 @@ export class CommandTracker {
           this.builtins = null;
         else if (mark.value?.startsWith(Resources.optionsProperty) === true)
           this.hasOptionsBinding = mark.value.slice(Resources.optionsProperty.length) === Resources.optionsBound;
+        else if (mark.value?.startsWith(Resources.folderKeysProperty) === true)
+          this.hasFolderBinding = mark.value.slice(Resources.folderKeysProperty.length) === Resources.folderKeysBound;
         break;
     }
   }

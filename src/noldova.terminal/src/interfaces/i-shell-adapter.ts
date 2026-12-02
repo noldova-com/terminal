@@ -12,6 +12,7 @@ export interface IShellAdapter {
   readonly separator: string;
   readonly takesBareNames: boolean;
   readonly optionsKeys: string | null;
+  readonly folderKeys: string | null;
   readonly looksUpMissing: boolean;
   readWords(line: string): ShellLine;
   writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean): string;

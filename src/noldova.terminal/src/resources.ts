@@ -84,6 +84,8 @@ export class Resources {
   public static readonly windowsPathListSeparator: string = ";";
   public static readonly optionsProperty: string = "Options=";
   public static readonly optionsBound: string = "1";
+  public static readonly folderKeysProperty: string = "FolderKeys=";
+  public static readonly folderKeysBound: string = "1";
   public static readonly autocdName: string = "*/";
   public static readonly suffixAliasNameStart: string = "*.";
   public static readonly suffixStart: string = ".";
@@ -371,6 +373,9 @@ export class Resources {
   public static readonly completionConcurrentReads: number = 2;
   public static readonly powerShellOptionsKeys: string = "\u001b[24~o";
   public static readonly zshOptionsKeys: string = "\u001b[24;7~";
+  public static readonly powerShellFolderKeys: string = "\u001b[24~d";
+  public static readonly zshFolderKeys: string = "\u001b[23;7~";
+  public static readonly folderEncoding: BufferEncoding = "hex";
   public static readonly optionsMilliseconds: number = 500;
   public static readonly firstOptionsMilliseconds: number = 3_500;
   public static readonly powerShellLookupMilliseconds: number = 10_000;
@@ -1638,6 +1643,10 @@ Remove-Variable -Name __NoldovaProfile -Scope Global -ErrorAction SilentlyContin
       $Global:__NoldovaOptionsSent = $Global:__NoldovaOptions
       $marks += __NoldovaMark 'P' "${Resources.optionsProperty}$(if ($Global:__NoldovaOptions) { '${Resources.optionsBound}' } else { '0' })"
     }
+    if ($Global:__NoldovaFolderKeys -ne $Global:__NoldovaFolderKeysSent) {
+      $Global:__NoldovaFolderKeysSent = $Global:__NoldovaFolderKeys
+      $marks += __NoldovaMark 'P' "${Resources.folderKeysProperty}$(if ($Global:__NoldovaFolderKeys) { '${Resources.folderKeysBound}' } else { '0' })"
+    }
     $Global:__NoldovaHistoryId = $historyId
     $Global:__NoldovaHasPrompted = $true
     $text = (& $Global:__NoldovaPrompt) -join ''
@@ -1690,15 +1699,59 @@ Remove-Variable -Name __NoldovaProfile -Scope Global -ErrorAction SilentlyContin
     [Console]::Write("$mark$([char] 0x07)")
   }
 
+  # The hidden folder binding reads the folder as UTF-8 in hex digits up to Enter, which nothing shows, moves there and draws the prompt
+  # again, so no command, history entry or echoed line comes of it. Any other key ends it where it is. The keys come from PSReadLine's own
+  # queue, which its reading thread fills, as Console's would race it for them.
+  function Global:__NoldovaChangeFolder {
+    $hex = ''
+    while ($true) {
+      $char = $Global:__NoldovaReadKey.Invoke($null, $null).KeyChar
+      if ([int] $char -in 10, 13) {
+        break
+      }
+      if ("$char" -cnotmatch '^[0-9a-f]$') {
+        return
+      }
+      $hex += $char
+    }
+    try {
+      $bytes = [byte[]] -split ($hex -replace '..', '0x$& ')
+      Set-Location -LiteralPath ([Text.Encoding]::UTF8.GetString($bytes)) -ErrorAction Stop
+    }
+    catch {
+    }
+    # PSReadLine draws the prompt again through Console, in the console's code page, which would turn the folder's name in the prompt and its
+    # mark into a best fit; the shell draws it through the host, in Unicode.
+    $encoding = [Console]::OutputEncoding
+    try {
+      [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+      [Microsoft.PowerShell.PSConsoleReadLine]::InvokePrompt()
+    }
+    finally {
+      [Console]::OutputEncoding = $encoding
+    }
+  }
+
   # Only where PSReadLine reads the line, and not where a profile bound F12 or a chord starting with it, which the chord would take over; each
   # prompt reports whether it is in place.
   $Global:__NoldovaOptions = $false
   $Global:__NoldovaOptionsSent = $false
+  $Global:__NoldovaFolderKeys = $false
+  $Global:__NoldovaFolderKeysSent = $false
+  $Global:__NoldovaReadKey = $null
   if (Get-Command -Name Set-PSReadLineKeyHandler -ErrorAction SilentlyContinue) {
     try {
       if (-not (Get-PSReadLineKeyHandler -Bound | Where-Object { $_.Key -eq 'F12' -or $_.Key -like 'F12,*' })) {
         Set-PSReadLineKeyHandler -Chord 'F12,o' -ScriptBlock { __NoldovaOptions } -ErrorAction Stop
         $Global:__NoldovaOptions = $true
+        # The folder binding reads keys through PSReadLine's own reader, which ConstrainedLanguage refuses and a version without it lacks.
+        if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') {
+          $Global:__NoldovaReadKey = [Microsoft.PowerShell.PSConsoleReadLine].GetMethod('ReadKey', [Reflection.BindingFlags] 'NonPublic, Static', $null, [Type[]] @(), $null)
+        }
+        if ($null -ne $Global:__NoldovaReadKey) {
+          Set-PSReadLineKeyHandler -Chord 'F12,d' -ScriptBlock { __NoldovaChangeFolder } -ErrorAction Stop
+          $Global:__NoldovaFolderKeys = $true
+        }
       }
     }
     catch {
@@ -1855,6 +1908,14 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
       __noldova_options_sent="$options"
       __noldova_mark P "${Resources.optionsProperty}$options"
     fi
+    builtin local folder_keys=0
+    if [[ -o zle ]] && (( \${+widgets[__noldova_change_folder]} )); then
+      folder_keys=${Resources.folderKeysBound}
+    fi
+    if [[ "$folder_keys" != "\${__noldova_folder_keys_sent-0}" ]]; then
+      __noldova_folder_keys_sent="$folder_keys"
+      __noldova_mark P "${Resources.folderKeysProperty}$folder_keys"
+    fi
     __noldova_escape "$PWD" escaped
     __noldova_mark P "Cwd=$escaped"
     if (( __noldova_in_command )); then
@@ -1943,6 +2004,28 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
     builtin printf '%s\\007' "$mark"
   }
 
+  # The hidden folder binding reads the folder as UTF-8 in hex digits up to Enter, which nothing shows, moves there, runs the prompt hooks and
+  # draws the prompt again, so no command, history entry or echoed line comes of it. Any other key ends it where it is.
+  __noldova_change_folder() {
+    builtin setopt local_options no_xtrace extended_glob
+    builtin local hex= key folder hook
+    while :; do
+      builtin read -k 1 key || builtin return 0
+      [[ "$key" == $'\\r' || "$key" == $'\\n' ]] && builtin break
+      [[ "$key" == [0-9a-f] ]] || builtin return 0
+      hex+="$key"
+    done
+    builtin printf -v folder '%b' "\${hex//(#m)??/\\\\x$MATCH}"
+    builtin cd -- "$folder" 2>/dev/null
+    if (( \${+functions[precmd]} )); then
+      precmd
+    fi
+    for hook in $precmd_functions; do
+      "$hook"
+    done
+    builtin zle reset-prompt
+  }
+
   # Not where the person's startup files bound Ctrl+Alt+F12 in one of the keymaps, which the binding would take over.
   if [[ -o zle ]]; then
     __noldova_options_free=1
@@ -1957,6 +2040,20 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
       done
     fi
     builtin unset __noldova_keymap __noldova_options_free
+  fi
+  # The folder binding is Ctrl+Alt+F11, on the same terms.
+  if [[ -o zle ]]; then
+    __noldova_folder_free=1
+    for __noldova_keymap in emacs viins vicmd; do
+      [[ "$(builtin bindkey -M "$__noldova_keymap" '\\e[23;7~' 2>/dev/null)" == *' undefined-key' ]] || __noldova_folder_free=0
+    done
+    if (( __noldova_folder_free )); then
+      builtin zle -N __noldova_change_folder
+      for __noldova_keymap in emacs viins vicmd; do
+        builtin bindkey -M "$__noldova_keymap" '\\e[23;7~' __noldova_change_folder
+      done
+    fi
+    builtin unset __noldova_keymap __noldova_folder_free
   fi
 
   precmd_functions=(__noldova_capture $precmd_functions __noldova_precmd)

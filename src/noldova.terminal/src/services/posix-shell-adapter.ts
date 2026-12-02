@@ -19,13 +19,15 @@ export class PosixShellAdapter implements IShellAdapter {
   public readonly separator: string = Resources.posixSeparator;
   public readonly takesBareNames: boolean;
   public readonly optionsKeys: string | null;
+  public readonly folderKeys: string | null;
   public readonly looksUpMissing: boolean = false;
 
   private readonly isGitBash: boolean;
 
-  public constructor(isWindows: boolean, optionsKeys: string | null, isBash: boolean) {
+  public constructor(isWindows: boolean, optionsKeys: string | null, folderKeys: string | null, isBash: boolean) {
     this.ignoresCase = isWindows;
     this.optionsKeys = optionsKeys;
+    this.folderKeys = folderKeys;
     this.isGitBash = isWindows && isBash;
     this.takesBareNames = this.isGitBash;
   }

@@ -3145,6 +3145,68 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    async function launchZshAsync(fixture: HostFixture, ...marks: readonly string[]): Promise<TerminalLaunched> {
+      fixture.fileSystem.files.set("/bin/zsh", "");
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, shellId: "zsh" }, APP));
+      emitMarks(fixture, fixture.process, ...marks, "A;", "$ ", "B;");
+      return launched;
+    }
+
+    it("sends a shell whose prompt reports the hidden folder binding its keys and the folder in hex, which shows no command, and answers at the redrawn prompt", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      fixture.fileSystem.folders.add("/work/日本");
+      const launched: TerminalLaunched = await launchZshAsync(fixture, "P;FolderKeys=1");
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/work/日本");
+      await vi.waitFor(() => assert.deepEqual(fixture.process.writes, ["\u001b[23;7~2f776f726b2fe697a5e69cac\r"]));
+      emitMarks(fixture, fixture.process, "P;Cwd=/work/日本", "A;", "$ ");
+      await Promise.resolve();
+      let isAnswered: boolean = false;
+      void changing.then(() => {
+        isAnswered = true;
+      });
+      await vi.waitFor(() => assert.equal(fixture.cwdChanged.published.length, 1));
+      assert.equal(isAnswered, false);
+      emitMarks(fixture, fixture.process, "B;");
+
+      assert.deepEqual([(await changing).toJson(), fixture.cwdChanged.published],
+        [{ cwd: "/work/日本", followsFolders: true, notTyped: null }, [{ sessionId: launched.sessionId, cwd: "/work/日本" }]]);
+      await fixture.endAllAsync();
+    });
+
+    it("answers with no folder when the redrawn prompt reports the folder it was in, as when the move failed", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      fixture.fileSystem.folders.add("/locked");
+      const launched: TerminalLaunched = await launchZshAsync(fixture, "P;FolderKeys=1", "P;Cwd=/work");
+
+      const changing: Promise<TerminalFolderChanged> = changeAsync(fixture, launched.sessionId, "/locked");
+      await vi.waitFor(() => assert.equal(fixture.process.writes.length, 1));
+      emitMarks(fixture, fixture.process, "P;Cwd=/work", "A;", "$ ", "B;");
+
+      assert.deepEqual((await changing).toJson(), { cwd: null, followsFolders: true, notTyped: null });
+      await fixture.endAllAsync();
+    });
+
+    it("types the cd line where the prompt last said the folder binding isn't in place, and into bash, which has none, whatever its prompt says", async () => {
+      const zsh: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      zsh.fileSystem.folders.add("/work/src");
+      const unbound: TerminalLaunched = await launchZshAsync(zsh, "P;FolderKeys=1", "P;FolderKeys=0");
+      const bash: HostFixture = await HostFixture.createAsync();
+      bash.fileSystem.folders.add("/work/src");
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await bash.host.handleAsync("terminal.launch", launch, APP));
+      emitMarks(bash, bash.process, "P;FolderKeys=1", "A;", "$ ", "B;");
+
+      const moves: Promise<TerminalFolderChanged>[] = [changeAsync(zsh, unbound.sessionId, "/work/src"), changeAsync(bash, launched.sessionId, "/work/src")];
+
+      await vi.waitFor(() => assert.deepEqual([zsh.process.writes, bash.process.writes], [["cd -- '/work/src'\r"], ["cd -- '/work/src'\r"]]));
+      for (const fixture of [zsh, bash])
+        emitMarks(fixture, fixture.process, "C;", "D;0", "P;Cwd=/work/src", "A;", "$ ", "B;");
+
+      assert.deepEqual((await Promise.all(moves)).map(t => t.cwd), ["/work/src", "/work/src"]);
+      await zsh.endAllAsync();
+      await bash.endAllAsync();
+    });
+
     it("answers with no folder, typing nothing, for a folder that doesn't exist, and with none when the shell's command fails", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       fixture.fileSystem.folders.add("/locked");

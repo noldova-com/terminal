@@ -18,6 +18,7 @@ export class PowerShellShellAdapter implements IShellAdapter {
   public readonly separator: string;
   public readonly takesBareNames: boolean = false;
   public readonly optionsKeys: string | null = Resources.powerShellOptionsKeys;
+  public readonly folderKeys: string | null = Resources.powerShellFolderKeys;
   public readonly looksUpMissing: boolean = true;
   private readonly binding: PowerShellBinding;
 

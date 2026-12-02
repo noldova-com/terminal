@@ -95,4 +95,11 @@ describe("ShellAdapters", () => {
     assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(t)?.optionsKeys),
       [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, null]);
   });
+
+  it("moves PowerShell and zsh to a folder with their own keys, and bash with none", () => {
+    const adapters: ShellAdapters = new ShellAdapters(false);
+
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(t)?.folderKeys),
+      [Resources.powerShellFolderKeys, Resources.zshFolderKeys, null]);
+  });
 });
