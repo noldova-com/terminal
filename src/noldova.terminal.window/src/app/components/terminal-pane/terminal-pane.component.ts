@@ -506,7 +506,10 @@ export class TerminalPaneComponent {
   }
 
   private chooseBackgroundOpacity(value: JsonValue): void {
-    this.backgroundOpacity = Object.isNumber(value) && value >= 0 && value <= Resources.fullBackgroundOpacity ? value : Resources.fullBackgroundOpacity;
+    const opacity: number = Object.isNumber(value) && value >= 0 && value <= Resources.fullBackgroundOpacity ? value : Resources.fullBackgroundOpacity;
+    if (opacity === this.backgroundOpacity)
+      return;
+    this.backgroundOpacity = opacity;
     this.restyleTerminal?.();
   }
 
