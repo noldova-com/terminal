@@ -424,7 +424,7 @@ const end = await launched.ended;
   ```
 - A launch with a tab opens it in front at once and expands a collapsed dock, as Noldova Desktop's `openView` does, and the focus stays where it is.
   `launched.showAsync()` brings the tab to the front of its group again and shows its dock, expanded; with `{ revealDock: false }` a hidden or collapsed dock stays as it is, as for a switch between the app's own tabs, and with `{ focus: true }` the terminal takes the focus once its tab shows, as for a full-screen program such as vim.
-  `launched.hideDock()` hides the dock that holds the tab, as Noldova Desktop's `hideViewDock` does: the dock keeps its tabs, and a focus inside it moves to the dock's strip.
+  `launched.hideDock()` hides the dock that holds the tab, as Noldova Desktop's `hideViewDock` does: the dock keeps its tabs, and a focus inside it goes back where it was before it entered the dock, or to the active document; a focus outside the dock stays where it is.
   `launched.isShown` is a signal that is `true` while the tab is in view: its dock is shown and expanded, and it is its group's front tab.
   `showAsync` rejects with `TerminalEndedException` once the terminal ended, since closing its tab ends it, and with `TerminalWithoutTabException` for a launch without a tab, whose `isShown` stays `false` and whose `hideDock` does nothing.
 

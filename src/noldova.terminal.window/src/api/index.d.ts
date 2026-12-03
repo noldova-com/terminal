@@ -1650,8 +1650,9 @@ export declare class LaunchedTerminal {
   public showAsync(options?: ITerminalShowOptions): Promise<void>;
 
   /**
-   * Hides the dock that holds the terminal's tab, as Noldova Desktop's `hideViewDock` does: the dock keeps its tabs, and a focus inside it
-   * moves to its strip. Nothing happens when the dock is already hidden, the tab is outside a dock, the terminal was launched without a tab,
+   * Hides the dock that holds the terminal's tab, as Noldova Desktop's `hideViewDock` does: the dock keeps its tabs, and a focus inside it,
+   * in the terminal or elsewhere in the dock, goes back where it was before it entered the dock, or to the active document; a focus outside
+   * the dock stays where it is. Nothing happens when the dock is already hidden, the tab is outside a dock, the terminal was launched without a tab,
    * or it ended.
    *
    * @example
