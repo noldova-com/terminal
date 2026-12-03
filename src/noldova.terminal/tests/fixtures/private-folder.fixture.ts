@@ -96,7 +96,7 @@ export class PrivateFolder {
   }
 
   public static isOwnedBy(owner: string, names: readonly string[]): boolean {
-    return owner !== "" && names.some(t => t.slice(0, PrivateFolder.ownerColumnWidth).toLowerCase() === owner.toLowerCase());
+    return owner !== "" && names.some(t => t.slice(0, PrivateFolder.ownerColumnWidth).trimEnd().toLowerCase() === owner.toLowerCase());
   }
 
   private static entryOf(system: string, path: string): string {

@@ -34,6 +34,12 @@ describe("PrivateFolder", () => {
     expect([owner, PrivateFolder.isOwnedBy(owner, ["runnervmadfh8\\runneradmin"])]).toEqual(["runnervmadfh8\\runneradm", true]);
   });
 
+  it("matches a name whose 23rd character is a space, which dir /q's column ends with and its trim drops", () => {
+    const owner: string = PrivateFolder.ownerOf(`${LEAD}DESKTOP-ABCDE\\Mary Ann ${FOLDER}`, FOLDER);
+
+    expect([owner, PrivateFolder.isOwnedBy(owner, ["DESKTOP-ABCDE\\Mary Ann Smith"])]).toEqual(["DESKTOP-ABCDE\\Mary Ann", true]);
+  });
+
   it("matches the administrators by the name Windows gives them in its own language, cut as dir /q cuts it", () => {
     const owner: string = PrivateFolder.ownerOf(`${LEAD}VORDEFINIERT\\Administra${FOLDER}`, FOLDER);
 
