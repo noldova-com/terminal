@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.14
+
+- An app can open a launched terminal's tab without taking the focus: `TerminalLaunch` takes an eleventh argument, `focuses`, `true` by default; with `false` the tab opens and the focus stays where it is until the person or `showAsync` with `focus` moves it, also when the tab first shows later behind a collapsed dock (#208).
+- Terminal needs Noldova Desktop 0.0.31 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.31 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.31 <0.1.0` (#210).
+
 ## 0.0.13
 
 - A WSL distribution's terminal suggests as bash does, from the distribution's own file system: commands, folders and files, `~`, and git's branches, with git run in the distribution; a Linux path whose name holds a backslash lists nothing (#191).
