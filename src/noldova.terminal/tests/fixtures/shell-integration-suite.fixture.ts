@@ -202,9 +202,16 @@ class RuntimeFixture {
   public async waitForCompletionsAsync(sessionId: string, isPowerShell: boolean): Promise<void> {
     const line: string = `${isPowerShell ? "Get-Item -Path " : "printf '[%s]\\n' "}${READY_FILE.slice(0, -1)}`;
     await vi.waitFor(async () => {
-      const labels: readonly string[] = TerminalCompletion.fromJson(await this.callAsync("terminal.complete", { sessionId, line, cursor: line.length }))
-        .items.map(t => t.label);
+      const labels: readonly string[] = (await this.completeAsync(sessionId, line)).items.map(t => t.label);
       assert.deepEqual(labels, [READY_FILE], `${JSON.stringify(line)} did not complete ${READY_FILE}, so a folder read may still be running.`);
+    }, { timeout: WAIT_MS, interval: TEXT_POLL_MS });
+  }
+
+  public async completeAsync(sessionId: string, line: string): Promise<TerminalCompletion> {
+    return vi.waitFor(async () => {
+      const completion: TerminalCompletion = TerminalCompletion.fromJson(await this.callAsync("terminal.complete", { sessionId, line, cursor: line.length }));
+      assert.ok(completion.items.length > 0, `${JSON.stringify(line)} completed nothing, so its folder read may have run past its limit.`);
+      return completion;
     }, { timeout: WAIT_MS, interval: TEXT_POLL_MS });
   }
 
@@ -728,7 +735,7 @@ function defineRealShellTests(covered: readonly string[]): void {
 
       for (const name of COMPLETED_NAMES) {
         const line: string = `${isPowerShell ? "Get-Item -Path " : "printf '[%s]\\n' "}${name.startsWith("~") ? "~r" : name.charAt(0)}`;
-        const completion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line, cursor: line.length }));
+        const completion: TerminalCompletion = await fixture.completeAsync(sessionId, line);
         assert.deepEqual(completion.items.map(t => t.label), [name]);
         const text: string = `${line.slice(0, completion.replaceFrom)}${completion.items[0]?.text ?? ""}`;
         const typed: number = fixture.kinds(sessionId).length;
@@ -740,10 +747,10 @@ function defineRealShellTests(covered: readonly string[]): void {
       await mkdir(join(names, "g[1]"));
       await writeFile(join(names, "g[1]", "in.txt"), "", "utf8");
       const folderLine: string = isPowerShell ? "Get-Item -Path g" : "printf '[%s]\\n' g";
-      const folderCompletion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line: folderLine, cursor: folderLine.length }));
+      const folderCompletion: TerminalCompletion = await fixture.completeAsync(sessionId, folderLine);
       assert.equal(folderCompletion.items.length, 1);
       const fileLine: string = `${folderLine.slice(0, folderCompletion.replaceFrom)}${folderCompletion.items[0]?.text ?? ""}i`;
-      const fileCompletion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line: fileLine, cursor: fileLine.length }));
+      const fileCompletion: TerminalCompletion = await fixture.completeAsync(sessionId, fileLine);
       assert.deepEqual(fileCompletion.items.map(t => t.label), ["in.txt"]);
       const fileText: string = `${fileLine.slice(0, fileCompletion.replaceFrom)}${fileCompletion.items[0]?.text ?? ""}`;
       const fileTyped: number = fixture.kinds(sessionId).length;
@@ -753,7 +760,7 @@ function defineRealShellTests(covered: readonly string[]): void {
 
       if (isPowerShell) {
         const nativeLine: string = `& '${process.execPath.replaceAll("'", "''")}' -e "console.log('<'+process.argv[1]+'>')" e`;
-        const nativeCompletion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line: nativeLine, cursor: nativeLine.length }));
+        const nativeCompletion: TerminalCompletion = await fixture.completeAsync(sessionId, nativeLine);
         assert.deepEqual(nativeCompletion.items.map(t => t.label), ["e[1]"]);
         const nativeText: string = `${nativeLine.slice(0, nativeCompletion.replaceFrom)}${nativeCompletion.items[0]?.text ?? ""}`;
         const nativeTyped: number = fixture.kinds(sessionId).length;
