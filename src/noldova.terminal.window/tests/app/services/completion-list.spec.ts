@@ -380,7 +380,9 @@ describe("CompletionList", () => {
     await writeAsync("\b\u001b[Kb");
     await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
     const enter: KeyboardEvent = key("Enter");
+    const released: KeyboardEvent = key("Enter", {}, "keyup");
 
+    expect([list.take(released), released.defaultPrevented, Object.isNull(listElement())]).toEqual([false, false, false]);
     expect([list.take(enter), enter.defaultPrevented, listElement()]).toEqual([false, false, null]);
     releases.shift()?.();
     await writeAsync("");
