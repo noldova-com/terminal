@@ -753,6 +753,7 @@ exit 0
   public static readonly regOverwriteArgument: string = "/y";
   public static readonly regQueryArgument: string = "query";
   public static readonly environmentExportRetryMilliseconds: number = 250;
+  public static readonly environmentKeptMilliseconds: number = 2_000;
   public static readonly machineEnvironmentKey: string = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
   public static readonly userEnvironmentKey: string = "HKCU\\Environment";
   public static readonly environmentFolderPrefix: string = "noldova-terminal-environment-";

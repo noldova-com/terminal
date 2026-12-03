@@ -53,6 +53,30 @@ describe("TerminalHistoryFolder", () => {
     assert.equal(fixture.writer.folders, 1);
   });
 
+  it("makes its folder at the start, before any terminal opens, and gives the first terminal that folder", async () => {
+    const fixture: FolderFixture = new FolderFixture();
+
+    fixture.folder.start();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const made: number = fixture.writer.folders;
+    const paths: TerminalHistoryPaths | null = await fixture.folder.pathsAsync("s1");
+
+    const folder: string = join(TEMP, "noldova-terminal-lines-400-1");
+    assert.deepEqual([made, paths, fixture.writer.folders], [1, new TerminalHistoryPaths(join(folder, "s1-1.jsonl"), join(folder, "s1-2.jsonl")), 1]);
+  });
+
+  it("fails the first open when the folder it made at the start failed, and tries again at the next", async () => {
+    const fixture: FolderFixture = new FolderFixture();
+    fixture.writer.failure = new Error("ENOSPC");
+
+    fixture.folder.start();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    fixture.writer.failure = null;
+
+    await assert.rejects(fixture.folder.pathsAsync("s1"), { message: "ENOSPC" });
+    assert.notEqual(await fixture.folder.pathsAsync("s2"), null);
+  });
+
   it("first removes the folders that runtimes no longer running left, and no other folder", async () => {
     const fixture: FolderFixture = new FolderFixture();
     for (const name of ["noldova-terminal-lines-17-Ab3dE9", "noldova-terminal-lines-18-xYz012", "noldova-terminal-lines-400-Qq1234",

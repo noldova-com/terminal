@@ -33,6 +33,9 @@ export class WindowsEnvironment implements IEnvironmentSource {
   private readonly ending: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private reading: Promise<Readonly<Record<string, string | undefined>> | null> | null = null;
   private folder: Promise<string> | null = null;
+  private kept: Readonly<Record<string, string | undefined>> | null = null;
+  private keptAt: number = 0;
+  private isStartShared: boolean = false;
   private readCount: number = 0;
   private ended: boolean = false;
 
@@ -45,20 +48,31 @@ export class WindowsEnvironment implements IEnvironmentSource {
   }
 
   public start(): void {
-    void this.readAsync();
+    void this.readAsync().then(environment => {
+      if (Object.isNull(environment) || this.isStartShared)
+        return;
+      this.kept = environment;
+      this.keptAt = Date.now();
+    });
   }
 
   public readAsync(): Promise<Readonly<Record<string, string | undefined>> | null> {
     if (this.ended)
       return Promise.resolve(this.environment);
-    if (Object.isNull(this.reading)) {
-      const reading: Promise<Readonly<Record<string, string | undefined>> | null> = Promise.race([this.readNowAsync(), this.ending.promise.then(() => this.environment)]);
-      this.reading = reading;
-      void reading.then(() => {
-        this.reading = null;
-      });
+    const kept: Readonly<Record<string, string | undefined>> | null = this.kept;
+    this.kept = null;
+    if (!Object.isNull(kept) && Date.now() - this.keptAt < Resources.environmentKeptMilliseconds)
+      return Promise.resolve(kept);
+    if (!Object.isNull(this.reading)) {
+      this.isStartShared = true;
+      return this.reading;
     }
-    return this.reading;
+    const reading: Promise<Readonly<Record<string, string | undefined>> | null> = Promise.race([this.readNowAsync(), this.ending.promise.then(() => this.environment)]);
+    this.reading = reading;
+    void reading.then(() => {
+      this.reading = null;
+    });
+    return reading;
   }
 
   public end(): void {
@@ -234,7 +248,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
   }
 
   private static expand(value: string, variables: ReadonlyMap<string, EnvironmentVariable>): string {
-    let text: string = "";
+    let text: string = String.empty;
     let index: number = 0;
     for (;;) {
       const start: number = value.indexOf(Resources.windowsEnvironmentVariableDelimiter, index);

@@ -210,11 +210,11 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
   `terminal.lines` reads a page in that range, and a page always matches the range it gives, as lines are dropped during the read.
 - After a write or a removal fails, the terminal stores nothing more and a read says its stored lines could not be written; a file that ends early reads as damaged.
 - Erasing the saved lines of the normal screen (`CSI 3 J` or `CSI ? 3 J`) or a full reset (`ESC c`) clears the stored lines; the numbering goes on.
-- The files are private to the person, in one private folder for the runtime, `noldova-terminal-lines-<process id>-<six characters>` in the system's temporary folder, made at the first open.
+- The files are private to the person, in one private folder for the runtime, `noldova-terminal-lines-<process id>-<six characters>` in the system's temporary folder, made when the runtime starts, so the first terminal doesn't wait for it, and removed when that start fails.
   Before it holds a terminal's files, the runtime makes it private as it does the shell integration's folder: on Windows icacls removes what it inherits and grants only its owner, SYSTEM and the Administrators, and on macOS `chmod -N` removes its ACL.
   When that fails, the runtime logs why and removes the folder, and the terminal opens without stored lines: a read says they could not be written.
-  Only a folder that can't be made at all fails the open; either way, the next open tries again.
-  That open first removes the folders whose runtime no longer runs, and never another running runtime's.
+  Only a folder that can't be made at all fails the open, the first open when the start's try failed; either way, the next open tries again.
+  Making it first removes the folders whose runtime no longer runs, and never another running runtime's.
   A crashed runtime's folder goes at the next start, unless another process has taken its process id by then: the folder then stays until a later start finds that id free.
   A runtime in another process namespace that shares the temporary folder, such as one in a Linux container, can't see this runtime's process, so it would remove this runtime's folder.
   Closing or forgetting a terminal removes its files, and ending the terminals removes the folder once every terminal has closed its files.
@@ -240,7 +240,8 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
     The runtime builds the variables as Windows does for a new process: each scope's plain values, then its expandable ones, expanded against what is set so far, so a value can name a variable set after the app started.
     Names match without regard to case, `Path` joins the machine's with the person's, and a variable deleted since the app started stays until it restarts.
     The files go into one folder, `noldova-terminal-environment-<six characters>` in the system's temporary folder, made at the first read, made again before a read that finds it gone, as after a temporary-file cleaner, so `reg.exe` never fails for want of it, and private to the person as the shell integration's folder is, since the variables can hold secrets; a folder that can't be made private is removed and nothing is exported. The runtime removes it when it ends, and again once an export under way then settles, since Windows refuses to remove a file `reg.exe` still holds; a read under way makes no folder after the end.
-    The runtime reads once when it starts; a shell that opens before that read ends waits for it, and shells that open together share one read. Each later shell reads again.
+    The runtime reads once when it starts; a shell that opens before that read ends waits for it, and shells that open together share one read.
+    The next read after that one ended, as for the terminal the app opens at its start, takes it without exporting again, when it ended under 2 seconds before and no shell shared it; this saves the two exports, which took a median of 167 milliseconds at an app's first terminal on a Windows test machine. Each later shell reads again.
     A person's key that `reg export` refuses, exiting with an error, and `reg query` doesn't find, as for a missing `HKCU\Environment`, counts as holding no variables, and nothing is logged: `reg.exe` says why only in the system's language. An export that doesn't start, doesn't finish within 5 seconds or can't be read starts the waiting shells with the inherited environment, and the module's log says why: when `reg.exe` doesn't start, doesn't finish or exits with an error, the log names the key, and for an error adds the last 1,000 characters `reg.exe` wrote to its errors, on one line; the next shell reads again.
     An export holds the key's subkeys after its own values; only the key's own values count.
   - On macOS and Linux it is the inherited environment; the shell's own startup files do the rest.
