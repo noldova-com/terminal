@@ -386,6 +386,36 @@ describe("TerminalPaneComponent", () => {
     expect(reached).toEqual([new ReachedKey("j", false)]);
   });
 
+  it("leaves the keys of Noldova Desktop's search, commands, tabs, docks, regions and shortcuts to the window, and gives the shell Ctrl+Z, Ctrl+W and Ctrl+E", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.attachedAsync();
+    const bound: ReadonlyMap<string, string> = new Map<string, string>([
+      ["KeyK", "desktop.search"], ["KeyP", "desktop.showCommands"], ["Tab", "desktop.nextTab"], ["KeyB", "desktop.toggleLeftDock"],
+      ["KeyJ", "desktop.toggleBottomDock"], ["F6", "desktop.focusNextRegion"], ["Slash", "desktop.showShortcuts"], ["KeyZ", "desktop.undo"],
+      ["KeyW", "desktop.closeTab"]
+    ]);
+    host.runtime.context.answer("findWindowCommand", t => bound.get(t.code) ?? null);
+    const reached: string[] = [];
+    const listener = (event: KeyboardEvent): void => void reached.push(`${event.ctrlKey ? "Ctrl+" : ""}${event.key}`);
+    document.addEventListener("keydown", listener);
+
+    host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
+    host.press({ key: "P", code: "KeyP", keyCode: 80, ctrlKey: true, shiftKey: true });
+    host.press({ key: "Tab", code: "Tab", keyCode: 9, ctrlKey: true });
+    host.press({ key: "b", code: "KeyB", keyCode: 66, ctrlKey: true });
+    host.press({ key: "j", code: "KeyJ", keyCode: 74, ctrlKey: true });
+    host.press({ key: "F6", code: "F6", keyCode: 117, ctrlKey: true });
+    host.press({ key: "/", code: "Slash", keyCode: 191, ctrlKey: true });
+    host.press({ key: "F6", code: "F6", keyCode: 117 });
+    host.press({ key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true });
+    host.press({ key: "w", code: "KeyW", keyCode: 87, ctrlKey: true });
+    host.press({ key: "e", code: "KeyE", keyCode: 69, ctrlKey: true });
+    document.removeEventListener("keydown", listener);
+
+    await vi.waitFor(() => expect(host.inputs.join("")).toBe(String.fromCharCode(26, 23, 5)), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual(["Ctrl+k", "Ctrl+P", "Ctrl+Tab", "Ctrl+b", "Ctrl+j", "Ctrl+F6", "Ctrl+/", "F6"]);
+  });
+
   it("sends what an input method composes once, when the composition ends", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     await host.attachedAsync();

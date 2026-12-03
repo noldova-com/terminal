@@ -37,6 +37,15 @@ describe("KeyRouter", () => {
     expect(mac.isForShell(key("k", { ctrlKey: true }), false, "chats.find")).toBe(true);
   });
 
+  it("gives the window a key it runs one of Noldova Desktop's shell commands for on every system, and the shell a key of its undo or close tab", () => {
+    for (const router of [mac, windows, linux]) {
+      expect(router.isForShell(key("k", { ctrlKey: true }), false, "desktop.search")).toBe(false);
+      expect(router.isForShell(key("F6"), false, "desktop.focusNextRegion")).toBe(false);
+      expect(router.isForShell(key("z", { ctrlKey: true }), false, "desktop.undo")).toBe(true);
+      expect(router.isForShell(key("w", { ctrlKey: true }), false, "desktop.closeTab")).toBe(true);
+    }
+  });
+
   it("keeps Ctrl+C for copying on Windows only while text is selected", () => {
     expect(windows.isForShell(key("c", { ctrlKey: true }), true, null)).toBe(false);
     expect(windows.isForShell(key("c", { ctrlKey: true, altKey: true }), true, null)).toBe(true);

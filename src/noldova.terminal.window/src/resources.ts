@@ -21,6 +21,19 @@ export class Resources {
   public static readonly followedShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.Bash, TerminalShellKind.Zsh];
   public static readonly moduleId: string = "terminal";
   public static readonly commandPrefix: string = `${Resources.moduleId}.`;
+  public static readonly desktopShellCommands: ReadonlySet<string> = new Set<string>([
+    "desktop.search",
+    "desktop.showCommands",
+    "desktop.nextTab",
+    "desktop.previousTab",
+    "desktop.toggleLeftDock",
+    "desktop.toggleBottomDock",
+    "desktop.toggleRightDock",
+    "desktop.maximizeDock",
+    "desktop.focusNextRegion",
+    "desktop.focusPreviousRegion",
+    "desktop.showShortcuts"
+  ]);
   public static readonly sessionView: string = "terminal.session";
   public static readonly panelView: string = "terminal.panel";
   public static readonly newCommand: string = "terminal.new";
