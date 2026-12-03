@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 export class PrivateFolder {
   private static readonly waitMilliseconds: number = 20_000;
-  private static readonly windowsPowerShellColdStartMilliseconds: number = 60_000;
+  private static readonly windowsReadAttempts: number = 3;
   private static readonly pathSeparator: string = "--noldova-path--";
   private static readonly windowsReaders: readonly string[] = ["S-1-3-4", "S-1-5-18", "S-1-5-32-544"];
   private static readonly windowsOwners: readonly string[] = ["S-1-5-32-544"];
@@ -72,7 +72,7 @@ export class PrivateFolder {
         ForEach-Object { $_.IdentityReference.Value }
       }`;
     const output: string = PrivateFolder.run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
-      PrivateFolder.windowsPowerShellColdStartMilliseconds);
+      PrivateFolder.waitMilliseconds, PrivateFolder.windowsReadAttempts);
     const blocks: readonly string[] = output.split(PrivateFolder.pathSeparator).slice(1);
     assert.equal(blocks.length, paths.length, `Get-Acl answered for ${blocks.length} of ${paths.length} folders: ${output}`);
     paths.forEach((path, index) => {
@@ -83,10 +83,12 @@ export class PrivateFolder {
     });
   }
 
-  private static run(file: string, args: readonly string[], timeoutMilliseconds: number = PrivateFolder.waitMilliseconds): string {
+  private static run(file: string, args: readonly string[], timeoutMilliseconds: number = PrivateFolder.waitMilliseconds, attempts: number = 1): string {
     const environment: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(t => t[0].toLowerCase() !== "psmodulepath"));
-    const result: SpawnSyncReturns<string> = spawnSync(file, args, { encoding: "utf8", timeout: timeoutMilliseconds, env: environment });
-    assert.equal(result.status, 0, `${file} ${args.join(" ")} failed: ${result.stdout}${result.stderr}`);
+    let result: SpawnSyncReturns<string> = spawnSync(file, args, { encoding: "utf8", timeout: timeoutMilliseconds, env: environment });
+    for (let attempt: number = 1; attempt < attempts && !Object.isNull(result.signal); attempt++)
+      result = spawnSync(file, args, { encoding: "utf8", timeout: timeoutMilliseconds, env: environment });
+    assert.equal(result.status, 0, `${file} ${args.join(" ")} failed${Object.isNull(result.signal) ? "" : `, ended by ${result.signal}`}: ${result.error?.message ?? ""}${result.stdout}${result.stderr}`);
     return result.stdout;
   }
 }
