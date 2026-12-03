@@ -75,11 +75,12 @@ export class PrivateFolder {
         const file: string = join(saved, `${index}.txt`);
         PrivateFolder.run(join(system, "icacls.exe"), [path, "/save", file]);
         const sddl: string = readFileSync(file, "utf16le").split(/\r?\n/u).filter(t => t !== "")[1] ?? "";
-        const owner: string = PrivateFolder.ownerOf(system, path);
+        const entry: string = PrivateFolder.entryOf(system, path);
+        const owner: string = entry.slice(0, entry.length - basename(path).length).trim().split(/\s+/u).at(-1)?.toLowerCase() ?? "";
         const readers: readonly string[] = [...sddl.slice(sddl.indexOf("D:")).matchAll(PrivateFolder.sddlEntry)].map(t => (t[1] ?? "").split(";"))
           .filter(t => t[0] === "A").map(t => PrivateFolder.sidOf(t[5] ?? ""));
         const isOwnedByAccount: boolean = owner === name.toLowerCase() || owner.length >= PrivateFolder.ownerColumnWidth && name.toLowerCase().startsWith(owner);
-        assert.ok(isOwnedByAccount || PrivateFolder.windowsOwners.includes(owner), `${path} is owned by ${owner}, not ${name}.`);
+        assert.ok(isOwnedByAccount || PrivateFolder.windowsOwners.includes(owner), `${path} is owned by ${owner}, not ${name}: ${entry}`);
         assert.ok(readers.includes(account) || readers.includes("S-1-3-4"), `${account} can't read ${path}: ${sddl}`);
         assert.deepEqual([...new Set(readers)].filter(t => t !== account && !PrivateFolder.windowsReaders.includes(t)), [], `Others can read ${path}: ${sddl}`);
       });
@@ -89,11 +90,10 @@ export class PrivateFolder {
     }
   }
 
-  private static ownerOf(system: string, path: string): string {
+  private static entryOf(system: string, path: string): string {
     const name: string = basename(path);
-    const line: string = PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u)
-      .find(t => t.endsWith(` ${name}`)) ?? "";
-    return line.slice(0, line.length - name.length).trim().split(/\s+/u).at(-1)?.toLowerCase() ?? "";
+    const lines: readonly string[] = PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u);
+    return lines.find(t => t.endsWith(` ${name}`)) ?? lines.find(t => t.endsWith(name)) ?? "";
   }
 
   private static sidOf(text: string): string {
