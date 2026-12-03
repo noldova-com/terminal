@@ -300,7 +300,7 @@ export class TerminalLauncher {
     const part: IWindowPartContext | null = TerminalPart.context;
     if (Object.isNull(part))
       throw new LaunchPartInactiveException();
-    if (!Object.isNull(request.title) && (request.title.trim() === "" || request.title.length > Resources.maximumTitleLength))
+    if (!Object.isNull(request.title) && (String.isNullOrWhitespace(request.title) || request.title.length > Resources.maximumTitleLength))
       throw new LaunchTitleRefusedException(Resources.maximumTitleLength);
     const rows: number | null = request.minimumRows;
     if (!Object.isNull(rows) && !(Number.isInteger(rows) && rows >= 1 && rows <= Resources.maximumMinimumRows))
