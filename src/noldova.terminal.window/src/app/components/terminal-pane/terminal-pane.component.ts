@@ -361,8 +361,8 @@ export class TerminalPaneComponent {
     coloring.endInput();
     coloring.setFinder(async names => TerminalMissingCommands.fromJson(
       await this.context.requestAsync(TerminalNames.findCommandsMethod, new TerminalFindCommandsParams(sessionId, names).toJson())).names);
-    completions.setCompleter(async (line, cursor) => TerminalCompletion.fromJson(
-      await this.context.requestAsync(TerminalNames.completeMethod, new TerminalCompleteParams(sessionId, line, cursor, true).toJson())));
+    completions.setCompleter(async (line, cursor, asksShell) => TerminalCompletion.fromJson(
+      await this.context.requestAsync(TerminalNames.completeMethod, new TerminalCompleteParams(sessionId, line, cursor, asksShell).toJson())));
     const sink: ITerminalSink = {
       drawAsync: async attachment => {
         await pager.drawAsync(attachment);
