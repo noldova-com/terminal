@@ -100,6 +100,13 @@ describe("TerminalLauncher", () => {
       new OpenedTab("terminal.session", "launched-2", "Shown", { icon: Resources.panelIcon })]);
   });
 
+  it("opens a launch's tab without taking the focus when the launch says so, and takes it when it says nothing", async () => {
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Quiet", null, true, null, [], false, true, false));
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Asked"));
+
+    expect([TerminalFocus.takeUnasked("launched-1"), TerminalFocus.takeUnasked("launched-2"), part.context.opened.length]).toEqual([true, false, 2]);
+  });
+
   it("brings a launched terminal's tab to the front through the terminal part, expanding its dock unless asked not to, and moves the focus into it only when asked", async () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Shell"));
     const focused: string[] = [];

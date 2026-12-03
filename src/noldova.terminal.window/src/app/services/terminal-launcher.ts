@@ -119,7 +119,7 @@ export class TerminalLauncher {
     if (!Object.isNull(request.minimumRows))
       void ended.then(TerminalDockGrowths.ask(sessionId, request.minimumRows));
     if (request.opensTab)
-      await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title,
+      await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, request.focuses, request.title,
         request.revealsDock);
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), launched.shellKind ?? TerminalShellKind.Other,
