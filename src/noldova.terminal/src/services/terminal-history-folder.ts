@@ -40,6 +40,11 @@ export class TerminalHistoryFolder {
     this.access = access;
   }
 
+  public start(): void {
+    this.folder = this.createAsync();
+    void this.folder.catch(() => undefined);
+  }
+
   public async pathsAsync(sessionId: string): Promise<TerminalHistoryPaths | null> {
     this.folder ??= this.createAsync();
     let folder: string | null;

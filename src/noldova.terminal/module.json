@@ -1,12 +1,12 @@
 {
   "id": "terminal",
-  "version": "0.0.12",
+  "version": "0.0.14",
   "displayName": "Terminal",
   "description": "Runs shells in terminal panes, and lets AI agents run commands in them through permission requests.",
   "parts": ["runtime", "window"],
   "pseudoTerminals": true,
   "dependencies": {},
-  "noldovaDesktop": ">=0.0.30 <0.1.0",
+  "noldovaDesktop": ">=0.0.31 <0.1.0",
   "contributes": {
     "methods": [
       "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.sessions", "terminal.attach", "terminal.input", "terminal.resize",
