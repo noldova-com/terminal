@@ -9,7 +9,6 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { release, tmpdir } from "node:os";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -29,6 +28,7 @@ import { TerminalHistoryFolder } from "../src/services/terminal-history-folder.t
 import { TerminalOwnerService } from "../src/services/terminal-owner.service.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
+import { type IModuleFile, type ISettingsFile, ModuleFiles } from "./fixtures/module-files.fixture.ts";
 import { RuntimePartContexts } from "./fixtures/runtime-part-contexts.fixture.ts";
 import { createBindings, SCOPE } from "./fixtures/tool-call-contexts.fixture.ts";
 
@@ -65,8 +65,7 @@ describe("RuntimePart", () => {
     const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
-    const declaration: { pseudoTerminals?: boolean; contributes: { methods: string[]; events: string[]; tools: string[] } } =
-      JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: IModuleFile = ModuleFiles.readModule();
 
     assert.equal(declaration.pseudoTerminals, true);
 
@@ -97,7 +96,7 @@ describe("RuntimePart", () => {
   });
 
   it("declares Font size in settings.json: 13 pixels by default, from 8 to 32 in steps of 1, for this device, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.fontSize"), {
       name: "terminal.fontSize",
@@ -113,8 +112,8 @@ describe("RuntimePart", () => {
   });
 
   it("declares Window commands in settings.json: none by default, a list of names, shared, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
-    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
 
     assert.deepEqual([declaration.settings.find(t => t.name === "terminal.windowCommands"), module.contributes.settings.includes("terminal.windowCommands")], [{
       name: "terminal.windowCommands",
@@ -130,8 +129,8 @@ describe("RuntimePart", () => {
   });
 
   it("declares Suggest earlier commands in settings.json: on by default, shared, since the runtime reads it, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
-    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.suggestions"), {
       name: "terminal.suggestions",
@@ -148,8 +147,8 @@ describe("RuntimePart", () => {
   });
 
   it("declares Color typed commands in settings.json: off by default, shared, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
-    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.commandColors"), {
       name: "terminal.commandColors",
@@ -166,8 +165,8 @@ describe("RuntimePart", () => {
   });
 
   it("declares Complete with a list in settings.json: on by default, shared, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
-    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.completionList"), {
       name: "terminal.completionList",
@@ -184,8 +183,8 @@ describe("RuntimePart", () => {
   });
 
   it("declares Open clicked links in settings.json: in the person's own browser by default, shared, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
-    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.linkClick"), {
       name: "terminal.linkClick",
@@ -202,8 +201,8 @@ describe("RuntimePart", () => {
   });
 
   it("declares Restore terminals at start in settings.json: on by default, shared, on the Terminal page", () => {
-    const declaration: { settings: { name: string }[] } = JSON.parse(readFileSync(new URL("../settings.json", import.meta.url), "utf8"));
-    const module: { contributes: { settings: string[] } } = JSON.parse(readFileSync(new URL("../module.json", import.meta.url), "utf8"));
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.restoreTerminals"), {
       name: "terminal.restoreTerminals",

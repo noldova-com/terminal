@@ -13,34 +13,18 @@ import { ErrorHandler } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
 import { JsonException } from "@noldova/context.json";
 import { DockSide } from "@noldova/desktop.window";
-import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalResizeParams, TerminalRestartParams } from "@noldova/terminal.protocol";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { EndedBy, TerminalExit, TerminalNames, TerminalResizeParams, TerminalRestartParams } from "@noldova/terminal.protocol";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
-import type { ITerminalRestartTarget } from "../../../../src/app/interfaces/i-terminal-restart-target.ts";
-import { TerminalTabKey } from "../../../../src/app/models/terminal-tab-key.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
-import { TerminalRestartTargets } from "../../../../src/app/services/terminal-restart-targets.ts";
-import { TerminalThemeReader } from "../../../../src/app/services/terminal-theme-reader.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
+import { PanelHost } from "../../../fixtures/panel-host.fixture.ts";
 import { ReachedKey } from "../../../fixtures/reached-key.fixture.ts";
 import { SpecWait } from "../../../fixtures/spec-wait.fixture.ts";
-
-function attachedSessions(host: PaneHost<TerminalPanelComponent>): readonly string[] {
-  return host.runtime.context.sent(TerminalNames.attachMethod).map(t => TerminalPaneReference.fromJson(t).sessionId);
-}
-
-function tabMenuTarget(): ITerminalRestartTarget | undefined {
-  return TerminalRestartTargets.find(TerminalTabKey.fromArguments({ tab: "view/terminal.panel" }));
-}
-
-function addField(): HTMLInputElement {
-  const field: HTMLInputElement = document.body.appendChild(document.createElement("input"));
-  onTestFinished(() => field.remove());
-  return field;
-}
+import { TestField } from "../../../fixtures/test-field.fixture.ts";
 
 describe("TerminalPanelComponent", () => {
   afterEach(() => {
@@ -63,11 +47,10 @@ describe("TerminalPanelComponent", () => {
         throw new Error("The panel shows no pane yet.");
       return element;
     }, { timeout: SpecWait.milliseconds });
-    const backgrounds = (): string[] => [getComputedStyle(host.element).backgroundColor, getComputedStyle(pane).backgroundColor, TerminalThemeReader.readBackground(pane)];
 
-    expect(backgrounds()).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(1, 2, 3)"]);
+    expect(PanelHost.backgrounds(host, pane)).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(1, 2, 3)"]);
     document.documentElement.style.setProperty("--nol-panel", "rgb(4, 5, 6)");
-    expect(backgrounds()).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(4, 5, 6)"]);
+    expect(PanelHost.backgrounds(host, pane)).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(4, 5, 6)"]);
     host.fixture.destroy();
     surface.remove();
   });
@@ -87,7 +70,7 @@ describe("TerminalPanelComponent", () => {
     host.shown.set(true);
     await host.settleAsync();
 
-    await vi.waitFor(() => expect(attachedSessions(host)).toEqual(["mine"]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PanelHost.attachedSessions(host)).toEqual(["mine"]), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.sent(TerminalNames.sessionsMethod)).toHaveLength(1);
     expect(host.runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
   });
@@ -99,7 +82,7 @@ describe("TerminalPanelComponent", () => {
 
     await host.startAsync();
 
-    await vi.waitFor(() => expect(attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PanelHost.attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.sent(TerminalNames.openMethod)).toEqual([
       { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null }
     ]);
@@ -119,7 +102,7 @@ describe("TerminalPanelComponent", () => {
 
     host.runtime.releaseOpens();
 
-    await vi.waitFor(() => expect(attachedSessions(host)).toEqual(["opened-1", "opened-1"]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PanelHost.attachedSessions(host)).toEqual(["opened-1", "opened-1"]), { timeout: SpecWait.milliseconds });
     expect(host.runtime.sessions.map(t => t.sessionId)).toEqual(["opened-1"]);
   });
 
@@ -132,7 +115,7 @@ describe("TerminalPanelComponent", () => {
     host.runtime.openFailure = null;
     host.element.querySelector<HTMLButtonElement>(".ended button")?.click();
 
-    await vi.waitFor(() => expect(attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PanelHost.attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.logs).toEqual(["The terminal could not start: no shell found"]);
     expect(host.element.querySelector(".ended")).toBeNull();
   });
@@ -181,16 +164,16 @@ describe("TerminalPanelComponent", () => {
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
     await host.startAsync();
     await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: SpecWait.milliseconds });
-    expect(tabMenuTarget()?.canRestart()).toBe(true);
+    expect(PanelHost.tabMenuTarget()?.canRestart()).toBe(true);
     host.textarea.blur();
 
-    await tabMenuTarget()?.restartAsync();
+    await PanelHost.tabMenuTarget()?.restartAsync();
 
     const resized: unknown = host.runtime.context.sent(TerminalNames.resizeMethod).at(-1);
     expect(host.runtime.context.sent(TerminalNames.restartMethod).map(t => TerminalRestartParams.fromJson(t)))
       .toEqual([new TerminalRestartParams("mine", TerminalResizeParams.fromJson(resized).size)]);
     expect(document.activeElement).toBe(host.textarea);
-    expect([attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
+    expect([PanelHost.attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
   });
 
   it("starts a shell from the tab menu after its shell could not start, as Start again does", async () => {
@@ -200,10 +183,10 @@ describe("TerminalPanelComponent", () => {
     await vi.waitFor(() => expect(host.element.querySelector(".ended")).not.toBeNull(), { timeout: SpecWait.milliseconds });
     host.runtime.openFailure = null;
 
-    expect(tabMenuTarget()?.canRestart()).toBe(true);
-    await tabMenuTarget()?.restartAsync();
+    expect(PanelHost.tabMenuTarget()?.canRestart()).toBe(true);
+    await PanelHost.tabMenuTarget()?.restartAsync();
 
-    await vi.waitFor(() => expect(attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PanelHost.attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.sent(TerminalNames.restartMethod)).toEqual([]);
   });
 
@@ -211,16 +194,16 @@ describe("TerminalPanelComponent", () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, false);
     host.fixture.detectChanges();
 
-    expect(tabMenuTarget()?.canRestart()).toBe(false);
+    expect(PanelHost.tabMenuTarget()?.canRestart()).toBe(false);
     host.fixture.destroy();
-    expect(tabMenuTarget()).toBeUndefined();
+    expect(PanelHost.tabMenuTarget()).toBeUndefined();
   });
 
   it("gives its pane the focus from Toggle Terminal, and from its pane gives the focus back and hides its dock", async () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
     await host.startAsync();
-    const field: HTMLInputElement = addField();
+    const field: HTMLInputElement = TestField.add();
     field.focus();
 
     expect(await TerminalFocus.toggleAsync()).toBe(true);
@@ -236,7 +219,7 @@ describe("TerminalPanelComponent", () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
     await host.startAsync();
-    const field: HTMLInputElement = addField();
+    const field: HTMLInputElement = TestField.add();
     field.focus();
     host.shown.set(false);
     await host.settleAsync();
@@ -253,7 +236,7 @@ describe("TerminalPanelComponent", () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
     await host.startAsync();
-    const field: HTMLInputElement = addField();
+    const field: HTMLInputElement = TestField.add();
     field.focus();
     host.shown.set(false);
     await host.settleAsync();
@@ -283,7 +266,7 @@ describe("TerminalPanelComponent", () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
     await host.startAsync();
-    const field: HTMLInputElement = addField();
+    const field: HTMLInputElement = TestField.add();
     field.focus();
 
     expect(await TerminalFocus.showAsync("tab")).toBe(false);
@@ -314,7 +297,7 @@ describe("TerminalPanelComponent", () => {
 
     await vi.waitFor(() => expect(host.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended")).toBeNull(), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.sent(TerminalNames.restartMethod)).toEqual([{ sessionId: "mine", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
-    expect([attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
+    expect([PanelHost.attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
   });
   it("leaves Esc to the window only while its own dock is maximized, and gives the shell Esc while another dock or none is", async () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
