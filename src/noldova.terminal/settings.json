@@ -47,6 +47,22 @@
       "group": "Terminal"
     },
     {
+      "name": "terminal.backgroundOpacity",
+      "title": "Background opacity",
+      "description": "How opaque the background of every terminal is, in percent. Below 100 the window shows through it; the text stays opaque.",
+      "type": {
+        "kind": "Number",
+        "minimum": 0,
+        "maximum": 100,
+        "step": 5
+      },
+      "default": 100,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
       "name": "terminal.suggestions",
       "title": "Suggest earlier commands",
       "description": "Whether a terminal shows the rest of an earlier command in grey as you type at a bash, zsh or PowerShell prompt. → or End at the line's end takes it.",

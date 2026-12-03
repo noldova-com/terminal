@@ -50,6 +50,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
     ["terminal.defaultShell", ""],
     ["terminal.outputLimit", 100],
     ["terminal.fontSize", 13],
+    ["terminal.backgroundOpacity", 100],
     ["terminal.suggestions", true],
     ["terminal.commandColors", false],
     ["terminal.completionList", true],

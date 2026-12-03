@@ -66,6 +66,7 @@ export class Resources {
   public static readonly defaultShellSetting: string = "terminal.defaultShell";
   public static readonly outputLimitSetting: string = "terminal.outputLimit";
   public static readonly fontSizeSetting: string = "terminal.fontSize";
+  public static readonly backgroundOpacitySetting: string = "terminal.backgroundOpacity";
   public static readonly systemDefaultShell: string = "System default";
   public static readonly folderArgument: string = "folder";
   public static readonly shellIdArgument: string = "shellId";
@@ -129,6 +130,7 @@ export class Resources {
   public static readonly hiddenColor: string = "#00000000";
   public static readonly unpaintedPattern: RegExp = /^rgba\((?:[^,]+,){3}\s*0\)$|\/\s*0\)$/;
   public static readonly defaultFontSize: number = 13;
+  public static readonly fullBackgroundOpacity: number = 100;
   public static readonly lineHeight: number = 1.3;
   public static readonly minimumContrastRatio: number = 4.5;
   public static readonly scrollback: number = 10_000;
@@ -517,6 +519,10 @@ export class Resources {
 
   public static formatCompletionFailed(error: unknown): string {
     return `The terminal could not list completions, so it sent Tab to the shell: ${Resources.describe(error)}`;
+  }
+
+  public static formatBackgroundOpacityUnread(error: unknown): string {
+    return `The terminal's Background opacity setting could not be read, so its background stays opaque: ${Resources.describe(error)}`;
   }
 
   public static formatFontSizeUnread(error: unknown): string {

@@ -15,7 +15,7 @@ import { TerminalAppearance } from "../models/terminal-appearance.ts";
 import type { AnsiKey } from "../types/ansi-key.ts";
 
 export class TerminalThemeReader {
-  public static read(element: HTMLElement, fontSize: number): TerminalAppearance {
+  public static read(element: HTMLElement, fontSize: number, backgroundOpacity: number = Resources.fullBackgroundOpacity): TerminalAppearance {
     const style: CSSStyleDeclaration = getComputedStyle(element);
     const isDark: boolean = style.colorScheme === Resources.darkScheme;
     const forced: boolean = matchMedia(Resources.forcedColorsQuery).matches;
@@ -27,6 +27,8 @@ export class TerminalThemeReader {
         colors[color.key] = system(value);
     }
     const background: string = TerminalThemeReader.readBackground(element);
+    const shown: string = forced || backgroundOpacity >= Resources.fullBackgroundOpacity ? background
+      : TerminalThemeReader.fade(background, backgroundOpacity / Resources.fullBackgroundOpacity);
     const foreground: string = style.color;
     const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, "");
     const selected: string = TerminalThemeReader.readToken(style, Resources.selectionToken, TerminalThemeReader.readToken(style, Resources.selectedToken,
@@ -34,7 +36,7 @@ export class TerminalThemeReader {
     const selection: string | null = selected.length > 0 ? system(selected) : null;
     return new TerminalAppearance(
       {
-        background,
+        background: shown,
         foreground,
         cursor: system(TerminalThemeReader.readToken(style, Resources.cursorToken, TerminalThemeReader.readToken(style, Resources.accentToken, foreground))),
         cursorAccent: forced ? background : isDark ? Resources.darkCursorAccent : Resources.lightCursorAccent,

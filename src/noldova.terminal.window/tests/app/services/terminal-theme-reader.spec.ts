@@ -99,6 +99,15 @@ describe("TerminalThemeReader", () => {
     expect(Object.hasOwn(appearance.theme, "selectionInactiveBackground")).toBe(false);
   });
 
+  it("draws its background at the opacity given, as a share of the painted background's own alpha, and opaque at 100", () => {
+    const solid: HTMLElement = createElement({ "background-color": "rgb(16, 32, 48)" });
+    const faint: HTMLElement = createElement({ "background-color": "rgba(16, 32, 48, 0.5)" });
+
+    expect([100, 55, 5, 0].map(t => TerminalThemeReader.read(solid, 13, t).theme.background))
+      .toEqual(["rgb(16, 32, 48)", "rgba(16, 32, 48, 0.55)", "rgba(16, 32, 48, 0.05)", "rgba(16, 32, 48, 0)"]);
+    expect(TerminalThemeReader.read(faint, 13, 50).theme.background).toBe("rgba(16, 32, 48, 0.25)");
+  });
+
   it("draws on the nearest background painted behind the pane, past those that paint nothing in either color form", () => {
     const host: HTMLElement = createElement({ "background-color": "#102030" });
     const clear: HTMLElement = createElement({ "background-color": "rgba(1, 2, 3, 0)" }, createElement({ "background-color": "color(srgb 1 0 0 / 0)" }, host));
