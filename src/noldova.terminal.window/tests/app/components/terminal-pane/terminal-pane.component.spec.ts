@@ -29,10 +29,13 @@ import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalConnection } from "../../../../src/app/services/terminal-connection.ts";
 import { TerminalPager } from "../../../../src/app/services/terminal-pager.ts";
 import { Resources } from "../../../../src/resources.ts";
+import { BoundKeys } from "../../../fixtures/bound-keys.fixture.ts";
 import { Contrast } from "../../../fixtures/contrast.fixture.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
+import { KeyBinding } from "../../../fixtures/key-binding.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
+import { ReachedKey } from "../../../fixtures/reached-key.fixture.ts";
 import { SpecWait } from "../../../fixtures/spec-wait.fixture.ts";
 
 const COPY: KeyboardEventInit = PaneHost.isMac ? { key: "c", metaKey: true } : { key: "C", ctrlKey: true, shiftKey: true };
@@ -44,20 +47,6 @@ class ScrollPlace {
   public constructor(top: number, rows: number) {
     this.top = top;
     this.rows = rows;
-  }
-}
-
-class ReachedKey {
-  public readonly key: string;
-  public readonly isPrevented: boolean;
-
-  public constructor(key: string, isPrevented: boolean) {
-    this.key = key;
-    this.isPrevented = isPrevented;
-  }
-
-  public static of(event: KeyboardEvent): ReachedKey {
-    return new ReachedKey(event.key, event.defaultPrevented);
   }
 }
 
@@ -374,16 +363,62 @@ describe("TerminalPaneComponent", () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     await host.attachedAsync();
     host.runtime.context.answer("findWindowCommand", t => t.code === "KeyJ" ? "terminal.toggle" : t.code === "KeyK" ? "chats.find" : null);
-    const reached: ReachedKey[] = [];
-    const listener = (event: KeyboardEvent): void => void reached.push(ReachedKey.of(event));
-    document.addEventListener("keydown", listener);
 
-    host.press({ key: "j", code: "KeyJ", keyCode: 74, ctrlKey: true });
-    host.press({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true });
-    document.removeEventListener("keydown", listener);
+    const reached: readonly ReachedKey[] = host.pressAll([{ key: "j", code: "KeyJ", keyCode: 74, ctrlKey: true }, { key: "k", code: "KeyK", keyCode: 75, ctrlKey: true }]);
 
-    await vi.waitFor(() => expect(host.inputs).toEqual(["\u000b"]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(host.inputs).toEqual([String.fromCharCode(11)]), { timeout: SpecWait.milliseconds });
     expect(reached).toEqual([new ReachedKey("j", false)]);
+  });
+
+  it("leaves the keys of each of Noldova Desktop's shell commands to the window, and gives the shell Ctrl+A, Ctrl+E and the keys of its undo and close tab", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.attachedAsync();
+    const windowKeys: readonly KeyBinding[] = [
+      new KeyBinding({ key: "k", code: "KeyK", keyCode: 75, ctrlKey: true }, "desktop.search"),
+      new KeyBinding({ key: "P", code: "KeyP", keyCode: 80, ctrlKey: true, shiftKey: true }, "desktop.showCommands"),
+      new KeyBinding({ key: "Tab", code: "Tab", keyCode: 9, ctrlKey: true }, "desktop.nextTab"),
+      new KeyBinding({ key: "Tab", code: "Tab", keyCode: 9, ctrlKey: true, shiftKey: true }, "desktop.previousTab"),
+      new KeyBinding({ key: "b", code: "KeyB", keyCode: 66, ctrlKey: true }, "desktop.toggleLeftDock"),
+      new KeyBinding({ key: "j", code: "KeyJ", keyCode: 74, ctrlKey: true }, "desktop.toggleBottomDock"),
+      new KeyBinding({ key: "b", code: "KeyB", keyCode: 66, ctrlKey: true, altKey: true }, "desktop.toggleRightDock"),
+      new KeyBinding({ key: "\"", code: "Quote", keyCode: 222, ctrlKey: true, shiftKey: true }, "desktop.maximizeDock"),
+      new KeyBinding({ key: "F6", code: "F6", keyCode: 117 }, "desktop.focusNextRegion"),
+      new KeyBinding({ key: "F6", code: "F6", keyCode: 117, shiftKey: true }, "desktop.focusPreviousRegion"),
+      new KeyBinding({ key: "PageDown", code: "PageDown", keyCode: 34, ctrlKey: true, altKey: true }, "desktop.focusNextGroup"),
+      new KeyBinding({ key: "PageUp", code: "PageUp", keyCode: 33, ctrlKey: true, altKey: true }, "desktop.focusPreviousGroup"),
+      new KeyBinding({ key: "F10", code: "F10", keyCode: 121, altKey: true }, "desktop.focusToolbars"),
+      new KeyBinding({ key: ",", code: "Comma", keyCode: 188, ctrlKey: true }, "desktop.openSettings"),
+      new KeyBinding({ key: "/", code: "Slash", keyCode: 191, ctrlKey: true }, "desktop.showShortcuts")
+    ];
+    const undo: KeyboardEventInit = { key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true };
+    const closeTab: KeyboardEventInit = { key: "w", code: "KeyW", keyCode: 87, ctrlKey: true };
+    const bound: BoundKeys = new BoundKeys([...windowKeys, new KeyBinding(undo, "desktop.undo"), new KeyBinding(closeTab, "desktop.closeTab")]);
+    host.runtime.context.answer("findWindowCommand", t => bound.commandOf(t));
+
+    const reached: readonly ReachedKey[] = host.pressAll([
+      ...windowKeys.map(t => t.key),
+      { key: "a", code: "KeyA", keyCode: 65, ctrlKey: true },
+      undo,
+      closeTab,
+      { key: "e", code: "KeyE", keyCode: 69, ctrlKey: true }
+    ]);
+
+    await vi.waitFor(() => expect(host.inputs.join("")).toBe(String.fromCharCode(1, 26, 23, 5)), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual(windowKeys.map(t => new ReachedKey(t.key.key ?? "", false)));
+    expect(new Set(windowKeys.map(t => t.command))).toEqual(Resources.desktopShellCommands);
+  });
+
+  it("leaves a key the person bound to one of Noldova Desktop's shell commands to the window, and gives the shell that command's default key once it's unbound", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.attachedAsync();
+    const search: KeyboardEventInit = { key: "s", code: "KeyS", keyCode: 83, altKey: true };
+    const bound: BoundKeys = new BoundKeys([new KeyBinding(search, "desktop.search")]);
+    host.runtime.context.answer("findWindowCommand", t => bound.commandOf(t));
+
+    const reached: readonly ReachedKey[] = host.pressAll([search, { key: "k", code: "KeyK", keyCode: 75, ctrlKey: true }]);
+
+    await vi.waitFor(() => expect(host.inputs).toEqual([String.fromCharCode(11)]), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual([new ReachedKey("s", false)]);
   });
 
   it("sends what an input method composes once, when the composition ends", async () => {

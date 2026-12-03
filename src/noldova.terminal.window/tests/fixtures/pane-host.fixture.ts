@@ -16,6 +16,8 @@ import { ClipboardWriter } from "@noldova/ui.components.angular";
 import { ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
 import { DrawnWait } from "./drawn-wait.fixture.ts";
 import { FakeRuntime } from "./fake-runtime.fixture.ts";
+import { KeyRecorder } from "./key-recorder.fixture.ts";
+import type { ReachedKey } from "./reached-key.fixture.ts";
 
 export class PaneHost<T> {
   public static readonly isMac: boolean = navigator.platform.startsWith("Mac");
@@ -180,6 +182,19 @@ export class PaneHost<T> {
   public press(init: KeyboardEventInit): void {
     for (const type of ["keydown", "keyup"])
       this.textarea.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
+  }
+
+  public pressAll(keys: readonly KeyboardEventInit[]): readonly ReachedKey[] {
+    const recorder: KeyRecorder = new KeyRecorder();
+    document.addEventListener("keydown", recorder);
+    try {
+      for (const key of keys)
+        this.press(key);
+    }
+    finally {
+      document.removeEventListener("keydown", recorder);
+    }
+    return recorder.reached;
   }
 
   public pointAt(type: string, column: number, row: number, init: MouseEventInit = {}): void {
