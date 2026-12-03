@@ -46,6 +46,11 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
 
   private readonly dock: Signal<Signal<DockSide | null>> = computed(() => this.context.viewDockOf(Resources.sessionView, this.instance()));
 
+  protected readonly isDockMaximized: Signal<boolean> = computed(() => {
+    const side: DockSide | null = this.context.maximizedDock();
+    return !Object.isNull(side) && side === this.dock()();
+  });
+
   public constructor() {
     effect(() => {
       const sessionId: string = this.instance();
