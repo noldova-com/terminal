@@ -53,7 +53,8 @@ export class TerminalPartContext extends FakeWindowPartContext {
     ["terminal.suggestions", true],
     ["terminal.commandColors", false],
     ["terminal.completionList", true],
-    ["terminal.linkClick", "System"]
+    ["terminal.linkClick", "System"],
+    ["terminal.windowCommands", []]
   ]);
 
   public readonly views: ViewContribution[] = [];
@@ -66,6 +67,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
   public readonly grownDocks: GrownDock[] = [];
   public readonly releasedDocks: string[] = [];
   public readonly dock: WritableSignal<DockSide | null> = signal<DockSide | null>(null);
+  public readonly maximized: WritableSignal<DockSide | null> = signal<DockSide | null>(null);
   public readonly updates: UpdatedView[] = [];
   public readonly logs: string[] = [];
   public readonly links: string[] = [];
@@ -123,6 +125,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
 
   public constructor() {
     super();
+    this.answer("maximizedDock", this.maximized.asReadonly());
     this.answer("registerView", view => void this.views.push(view));
     this.answer("registerCommand", command => void this.commands.push(command));
     this.answer("openView", (name, instance, title, options) => {

@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.15
+
+- Ctrl+V pastes in every shell on Windows: Ctrl+V with no other modifier is the window's paste there, as in Windows Terminal, so Git Bash and Command Prompt paste through the same path as Ctrl+Shift+V, bracketed when the shell asks for it, rather than getting ^V; with Alt, and on Linux and macOS, Ctrl+V still goes to the shell (#223).
+- An app can keep a window key working while a terminal has the focus by naming its command in the new Window commands setting, `terminal.windowCommands`, through its `desktop.settingDefaults`; and a plain Esc in a terminal reaches the window while the terminal's dock is maximized and no full-screen program runs, so the window can restore the dock (#190).
+- The first terminal on Windows starts sooner: the runtime reuses the environment it read at its start, and makes the stored lines' folder at the start (#207).
+- The window package takes `@noldova/ui.components.angular` at `>=0.0.57 <0.1.0` (#213).
+
 ## 0.0.14
 
 - An app can open a launched terminal's tab without taking the focus: `TerminalLaunch` takes an eleventh argument, `focuses`, `true` by default; with `false` the tab opens and the focus stays where it is until the person or `showAsync` with `focus` moves it, also when the tab first shows later behind a collapsed dock (#208).

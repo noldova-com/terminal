@@ -106,6 +106,17 @@
       "scopes": [],
       "page": "Terminal",
       "group": "Terminal"
+    },
+    {
+      "name": "terminal.windowCommands",
+      "title": "Window commands",
+      "description": "Commands, by name, whose keys go to the window rather than the shell while a terminal has the focus, such as an app's command that maximizes its dock. None by default.",
+      "type": { "kind": "List", "maxLength": 200 },
+      "default": [],
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
     }
   ]
 }

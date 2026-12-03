@@ -9,8 +9,8 @@
 import "@noldova/context.core";
 
 import { LiveAnnouncer } from "@angular/cdk/a11y";
-import { Component, DestroyRef, effect, ElementRef, ErrorHandler, inject, signal, untracked, viewChild, type Signal, type WritableSignal } from "@angular/core";
-import { WindowPartTokens, type IWindowPartContext } from "@noldova/desktop.window";
+import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, signal, untracked, viewChild, type Signal, type WritableSignal } from "@angular/core";
+import { WindowPartTokens, type DockSide, type IWindowPartContext } from "@noldova/desktop.window";
 import { TerminalSize } from "@noldova/terminal.protocol";
 import { ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
 
@@ -46,6 +46,11 @@ export class TerminalPanelComponent implements ITerminalRestartTarget, ITerminal
   protected readonly sessionId: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly failure: WritableSignal<string | null> = signal<string | null>(null);
   protected readonly openingSize: TerminalSize = new TerminalSize(Resources.openingColumns, Resources.openingRows);
+  private readonly dock: Signal<DockSide | null> = this.context.viewDockOf(Resources.panelView);
+  protected readonly isDockMaximized: Signal<boolean> = computed(() => {
+    const side: DockSide | null = this.context.maximizedDock();
+    return !Object.isNull(side) && side === this.dock();
+  });
 
   public constructor() {
     effect(() => {

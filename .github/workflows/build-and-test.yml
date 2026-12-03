@@ -120,7 +120,7 @@ jobs:
           if [ "$status" -eq 0 ]; then
             exit 0
           fi
-          code="$(grep -E '^npm error code (ECONNRESET|ECONNREFUSED|ETIMEDOUT|ESOCKETTIMEDOUT|ERR_SOCKET_TIMEOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|EPIPE)$' "$log" | head -n 1 | cut -d ' ' -f 4 || true)"
+          code="$(grep -E '^npm error code (ECONNRESET|ECONNREFUSED|ETIMEDOUT|EIDLETIMEOUT|ESOCKETTIMEDOUT|ERR_SOCKET_TIMEOUT|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|EPIPE)$' "$log" | head -n 1 | cut -d ' ' -f 4 || true)"
           if [ -z "$code" ]; then
             exit "$status"
           fi
