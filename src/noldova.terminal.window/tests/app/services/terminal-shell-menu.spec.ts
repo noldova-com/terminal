@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { computed, type Signal } from "@angular/core";
 import { TerminalNames, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
 import { describe, expect, it } from "vitest";
 
@@ -17,6 +18,16 @@ describe("TerminalShellMenu", () => {
     const menu: TerminalShellMenu = new TerminalShellMenu(new FakeRuntime().context);
 
     expect([menu.listRows(), menu.listOptions()]).toEqual([[], null]);
+  });
+
+  it("shows the shells in rows read before they were listed, once they are, with nothing else reading the rows again", async () => {
+    const menu: TerminalShellMenu = new TerminalShellMenu(new FakeRuntime().context);
+    const labels: Signal<readonly (string | null)[]> = computed(() => menu.listRows().map(t => t.label));
+    const before: readonly (string | null)[] = labels();
+
+    await menu.loadAsync();
+
+    expect([before, labels()]).toEqual([[], ["Bash (default)", "Zsh"]]);
   });
 
   it("offers a row that opens each shell, with its kind's icon, marking the runtime's default while no Default shell is set, whose row is New Terminal's own", async () => {
