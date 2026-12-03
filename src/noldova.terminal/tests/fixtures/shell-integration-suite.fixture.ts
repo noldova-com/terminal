@@ -54,12 +54,15 @@ const SCRIPT_FOLDER: string = "gone \u0219\u0434 '$(echo ran-a)' \"`echo ran-b`\
 const CMD_FOLDER: string = "gone \u0219\u0434 & echo ran-d | echo ran-e %PATH% !PATH! ^& echo ran-f (x) <y> \"z\" ;exit";
 const NOTE_STYLE: RegExp = /^\u001b\[(?:2;3|3;2)m/u;
 const STYLES: RegExp = /\u001b\[[\d;]*m/gu;
+const BRACKETED_PASTE_ON: string = "\u001b[?2004h";
+const BRACKETED_PASTE_OFF: string = "\u001b[?2004l";
 const MARK: RegExp = /\u001b\]6973;([A-Z]);([\da-f]{32})(?:;([^\u0007]*))?\u0007/gu;
 const START_TEMP: RegExp = /\[([A-Za-z]:\\[^\]\r\n]*)\]/u;
 const PRINTED_TEMP: RegExp = /<tmp=([A-Za-z]:\\[^>\r\n]*)>/u;
 const POSIX_SHELL_IDS: readonly string[] = ["bash", "git-bash", "zsh"];
 const POWERSHELL_IDS: readonly string[] = ["pwsh", "powershell"];
 const PLAIN_SHELL_IDS: readonly string[] = ["sh", "cmd"];
+const PASTE_SHELL_IDS: readonly string[] = ["cmd", "git-bash"];
 const SHELL_FILES: Map<string, string> = new Map<string, string>();
 const REDRAW_BINDINGS: ReadonlyMap<string, string> = new Map<string, string>([
   ["bash", "bind '\"\\C-g\": redraw-current-line'"],
@@ -177,6 +180,13 @@ class RuntimeFixture {
 
   public async typeAsync(sessionId: string, data: string): Promise<void> {
     await this.callAsync("terminal.input", { sessionId, data });
+  }
+
+  public async pasteAsync(sessionId: string, text: string): Promise<void> {
+    const output: string = this.text(sessionId);
+    const data: string = text.replace(/\r?\n/gu, "\r");
+    const isBracketed: boolean = output.lastIndexOf(BRACKETED_PASTE_ON) > output.lastIndexOf(BRACKETED_PASTE_OFF);
+    await this.typeAsync(sessionId, isBracketed ? `\u001b[200~${data}\u001b[201~` : data);
   }
 
   public exitOf(sessionId: string): TerminalExit | null {
@@ -1222,6 +1232,28 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, t => t.split("plain-shell").length > 2, "The shell did not echo.");
       assert.equal(fixture.text(sessionId).includes("\u001b]6973;"), false);
       assert.deepEqual(fixture.cwds(sessionId), []);
+      await fixture.callAsync("terminal.close", { sessionId });
+    });
+
+  for (const shellId of PASTE_SHELL_IDS.filter(t => covered.includes(t)))
+    it(`[${shellId}] runs one line and two lines pasted as the pane pastes them, bracketed when ${shellId} asks for it`, async context => {
+      context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+      const sessionId: string = await fixture.openAsync(shellId, workFolder);
+      const word: string = `pasted-${randomUUID().slice(0, 8)}`;
+      const echo = (name: string): string => `echo ${word}-${name.slice(0, -1)}${shellId === "cmd" ? "^" : "\"\""}${name.slice(-1)}`;
+      if (shellId === "cmd")
+        await fixture.waitForAsync(sessionId, t => t.includes(">"), "No prompt arrived.", SHELL_COLD_START_MS);
+      else
+        await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      await fixture.waitForQuietAsync(sessionId);
+
+      await fixture.pasteAsync(sessionId, echo("one"));
+      await fixture.typeAsync(sessionId, "\r");
+      await fixture.waitForAsync(sessionId, t => t.includes(`${word}-one`), "The pasted line did not run.");
+      await fixture.pasteAsync(sessionId, `${echo("two")}\n${echo("three")}`);
+      await fixture.typeAsync(sessionId, "\r");
+
+      await fixture.waitForAsync(sessionId, t => t.includes(`${word}-two`) && t.includes(`${word}-three`), "The two pasted lines did not both run.");
       await fixture.callAsync("terminal.close", { sessionId });
     });
 }

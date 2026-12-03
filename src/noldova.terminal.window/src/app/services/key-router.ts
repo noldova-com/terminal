@@ -24,6 +24,8 @@ export class KeyRouter {
       return !event.metaKey;
     if (event.ctrlKey && event.shiftKey)
       return false;
+    if (this.isWindows && event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === Resources.pasteKey)
+      return false;
     return !(this.isWindows && hasSelection && event.ctrlKey && !event.altKey && event.key.toLowerCase() === Resources.copyKey);
   }
 

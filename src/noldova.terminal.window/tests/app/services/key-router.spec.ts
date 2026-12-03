@@ -53,6 +53,12 @@ describe("KeyRouter", () => {
     expect(windows.isForShell(KeyDown.of("x", { ctrlKey: true }), true, null)).toBe(true);
   });
 
+  it("keeps Ctrl+V for pasting on Windows, as Windows Terminal does, and gives it to the shell elsewhere and with Alt", () => {
+    expect([windows.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), windows.isForShell(KeyDown.of("V", { ctrlKey: true }), true, null)]).toEqual([false, false]);
+    expect(windows.isForShell(KeyDown.of("v", { ctrlKey: true, altKey: true }), false, null)).toBe(true);
+    expect([linux.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), mac.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null)]).toEqual([true, true]);
+  });
+
   it("copies with Cmd+C on macOS", () => {
     expect(mac.isCopy(KeyDown.of("c", { metaKey: true }), false)).toBe(true);
     expect(mac.isCopy(KeyDown.of("c", { metaKey: true, shiftKey: true }), true)).toBe(false);
