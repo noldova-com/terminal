@@ -17,8 +17,8 @@ import { basename, dirname, join } from "node:path";
 export class PrivateFolder {
   private static readonly waitMilliseconds: number = 20_000;
   private static readonly windowsReaders: readonly string[] = ["S-1-3-4", "S-1-5-18", "S-1-5-32-544"];
-  private static readonly windowsOwners: readonly string[] = ["builtin\\administrators"];
-  private static readonly ownerColumnWidth: number = 22;
+  private static readonly administratorsSid: string = "S-1-5-32-544";
+  private static readonly ownerColumnWidth: number = 23;
   private static readonly sddlSids: ReadonlyMap<string, string> = new Map<string, string>([["SY", "S-1-5-18"], ["BA", "S-1-5-32-544"], ["OW", "S-1-3-4"],
     ["BU", "S-1-5-32-545"], ["WD", "S-1-1-0"], ["AU", "S-1-5-11"], ["CO", "S-1-3-0"], ["IU", "S-1-5-4"], ["LS", "S-1-5-19"], ["NS", "S-1-5-20"]]);
   private static readonly sddlEntry: RegExp = /\(([^)]*)\)/gu;
@@ -69,6 +69,8 @@ export class PrivateFolder {
     const system: string = join(process.env["SystemRoot"] ?? "", "System32");
     const [name = "", account = ""]: string[] = PrivateFolder.run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"]).trim().split(",")
       .map(t => t.replaceAll("\"", ""));
+    const administrators: string = PrivateFolder.run(join(system, "whoami.exe"), ["/groups", "/fo", "csv", "/nh"]).split(/\r?\n/u)
+      .map(t => t.split(",").map(column => column.replaceAll("\"", ""))).find(t => t[2] === PrivateFolder.administratorsSid)?.[0] ?? "";
     const saved: string = mkdtempSync(join(tmpdir(), "noldova-acl-"));
     try {
       paths.forEach((path, index) => {
@@ -76,11 +78,10 @@ export class PrivateFolder {
         PrivateFolder.run(join(system, "icacls.exe"), [path, "/save", file]);
         const sddl: string = readFileSync(file, "utf16le").split(/\r?\n/u).filter(t => t !== "")[1] ?? "";
         const entry: string = PrivateFolder.entryOf(system, path);
-        const owner: string = entry.slice(0, entry.length - basename(path).length).trim().split(/\s+/u).at(-1)?.toLowerCase() ?? "";
+        const owner: string = PrivateFolder.ownerOf(entry, basename(path));
         const readers: readonly string[] = [...sddl.slice(sddl.indexOf("D:")).matchAll(PrivateFolder.sddlEntry)].map(t => (t[1] ?? "").split(";"))
-          .filter(t => t[0] === "A").map(t => PrivateFolder.sidOf(t[5] ?? ""));
-        const isOwnedByAccount: boolean = owner === name.toLowerCase() || owner.length >= PrivateFolder.ownerColumnWidth && name.toLowerCase().startsWith(owner);
-        assert.ok(isOwnedByAccount || PrivateFolder.windowsOwners.includes(owner), `${path} is owned by ${owner}, not ${name}: ${entry}`);
+          .filter(t => t[0] === "A").map(t => PrivateFolder.sidOf(t[5] ?? "", account));
+        assert.ok(PrivateFolder.isOwnedBy(owner, [name, administrators]), `${path} is owned by ${owner}, not ${name}: ${entry}`);
         assert.ok(readers.includes(account) || readers.includes("S-1-3-4"), `${account} can't read ${path}: ${sddl}`);
         assert.deepEqual([...new Set(readers)].filter(t => t !== account && !PrivateFolder.windowsReaders.includes(t)), [], `Others can read ${path}: ${sddl}`);
       });
@@ -90,14 +91,22 @@ export class PrivateFolder {
     }
   }
 
-  private static entryOf(system: string, path: string): string {
-    const name: string = basename(path);
-    const lines: readonly string[] = PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u);
-    return lines.find(t => t.endsWith(` ${name}`)) ?? lines.find(t => t.endsWith(name)) ?? "";
+  public static ownerOf(entry: string, name: string): string {
+    return entry.slice(0, entry.length - name.length).slice(-PrivateFolder.ownerColumnWidth).trim();
   }
 
-  private static sidOf(text: string): string {
-    return PrivateFolder.sddlSids.get(text) ?? text;
+  public static isOwnedBy(owner: string, names: readonly string[]): boolean {
+    return owner !== "" && names.some(t => t.slice(0, PrivateFolder.ownerColumnWidth).toLowerCase() === owner.toLowerCase());
+  }
+
+  private static entryOf(system: string, path: string): string {
+    const name: string = basename(path);
+    return PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u)
+      .find(t => t.endsWith(name) && t.at(-(name.length + PrivateFolder.ownerColumnWidth + 1)) === " ") ?? "";
+  }
+
+  private static sidOf(text: string, account: string): string {
+    return text === "LA" && account.endsWith("-500") ? account : PrivateFolder.sddlSids.get(text) ?? text;
   }
 
   private static run(file: string, args: readonly string[], timeoutMilliseconds: number = PrivateFolder.waitMilliseconds): string {
