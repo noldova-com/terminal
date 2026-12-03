@@ -182,11 +182,18 @@ class RuntimeFixture {
     await this.callAsync("terminal.input", { sessionId, data });
   }
 
-  public async pasteAsync(sessionId: string, text: string): Promise<void> {
+  public async pasteAsync(sessionId: string, text: string): Promise<boolean> {
     const output: string = this.text(sessionId);
     const data: string = text.replace(/\r?\n/gu, "\r");
     const isBracketed: boolean = output.lastIndexOf(BRACKETED_PASTE_ON) > output.lastIndexOf(BRACKETED_PASTE_OFF);
     await this.typeAsync(sessionId, isBracketed ? `\u001b[200~${data}\u001b[201~` : data);
+    return isBracketed;
+  }
+
+  public async waitForPasteReadyAsync(sessionId: string, marked: number): Promise<void> {
+    if (marked >= 0)
+      await this.waitForPromptAsync(sessionId, marked, "No new prompt mark arrived.");
+    await this.waitForQuietAsync(sessionId);
   }
 
   public exitOf(sessionId: string): TerminalExit | null {
@@ -1240,20 +1247,24 @@ function defineRealShellTests(covered: readonly string[]): void {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
       const word: string = `pasted-${randomUUID().slice(0, 8)}`;
-      const echo = (name: string): string => `echo ${word}-${name.slice(0, -1)}${shellId === "cmd" ? "^" : "\"\""}${name.slice(-1)}`;
-      if (shellId === "cmd")
-        await fixture.waitForAsync(sessionId, t => t.includes(">"), "No prompt arrived.", SHELL_COLD_START_MS);
-      else
+      const isMarked: boolean = shellId !== "cmd";
+      const split: string = isMarked ? "\"\"" : "^";
+      if (isMarked)
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      else
+        await fixture.waitForAsync(sessionId, t => t.includes(">"), "No prompt arrived.", SHELL_COLD_START_MS);
       await fixture.waitForQuietAsync(sessionId);
 
-      await fixture.pasteAsync(sessionId, echo("one"));
+      const first: boolean = await fixture.pasteAsync(sessionId, `echo ${word}-o${split}ne`);
+      const marked: number = isMarked ? fixture.kinds(sessionId).length : -1;
       await fixture.typeAsync(sessionId, "\r");
       await fixture.waitForAsync(sessionId, t => t.includes(`${word}-one`), "The pasted line did not run.");
-      await fixture.pasteAsync(sessionId, `${echo("two")}\n${echo("three")}`);
+      await fixture.waitForPasteReadyAsync(sessionId, marked);
+      const second: boolean = await fixture.pasteAsync(sessionId, `echo ${word}-tw${split}o\necho ${word}-thre${split}e`);
       await fixture.typeAsync(sessionId, "\r");
 
       await fixture.waitForAsync(sessionId, t => t.includes(`${word}-two`) && t.includes(`${word}-three`), "The two pasted lines did not both run.");
+      assert.deepEqual([first, second], [isMarked, isMarked], "Git Bash's pastes went unbracketed, or Command Prompt's bracketed.");
       await fixture.callAsync("terminal.close", { sessionId });
     });
 }
