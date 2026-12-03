@@ -29,6 +29,7 @@ import { TerminalRuntimeClient } from "../../../../src/app/services/terminal-run
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
+import { ReachedKey } from "../../../fixtures/reached-key.fixture.ts";
 import { SpecWait } from "../../../fixtures/spec-wait.fixture.ts";
 
 class WaitOptions {
@@ -470,5 +471,21 @@ describe("TerminalSessionComponent", () => {
 
     await vi.waitFor(() => expect(host.runtime.context.logs).toEqual(["The terminal could not start: no shell found"]), SOON);
     expect(host.runtime.context.opened).toEqual([]);
+  });
+  it("leaves Esc to the window only while its own dock is maximized, and gives the shell Esc while another dock or none is, or once its tab moves out", async () => {
+    const host: PaneHost<TerminalSessionComponent> = createSession();
+    dock(host, DockSide.Bottom);
+    await host.attachedAsync();
+    const reached: ReachedKey[] = [];
+
+    for (const [own, maximized] of [[DockSide.Bottom, null], [DockSide.Bottom, DockSide.Left], [DockSide.Bottom, DockSide.Bottom], [DockSide.Right, DockSide.Bottom]] as const) {
+      dock(host, own);
+      host.runtime.context.maximized.set(maximized);
+      host.fixture.detectChanges();
+      reached.push(...host.pressAll([{ key: "Escape", code: "Escape", keyCode: 27 }]));
+    }
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u001b", "\u001b", "\u001b"]), SOON);
+    expect(reached).toEqual([new ReachedKey("Escape", false)]);
   });
 });

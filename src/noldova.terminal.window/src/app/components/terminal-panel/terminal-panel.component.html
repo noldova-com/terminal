@@ -13,5 +13,5 @@ LICENSE file in the root directory of this source tree.
   </div>
 }
 @else if (sessionId(); as id) {
-  <nol-terminal-pane [sessionId]="id" (restartRequested)="restartAtAsync($event)" />
+  <nol-terminal-pane [sessionId]="id" [isDockMaximized]="isDockMaximized()" (restartRequested)="restartAtAsync($event)" />
 }

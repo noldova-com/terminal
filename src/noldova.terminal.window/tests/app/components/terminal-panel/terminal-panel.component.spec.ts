@@ -12,6 +12,7 @@ import { FocusTrapFactory, LiveAnnouncer, type FocusTrap } from "@angular/cdk/a1
 import { ErrorHandler } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
 import { JsonException } from "@noldova/context.json";
+import { DockSide } from "@noldova/desktop.window";
 import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalResizeParams, TerminalRestartParams } from "@noldova/terminal.protocol";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -24,6 +25,7 @@ import { TerminalThemeReader } from "../../../../src/app/services/terminal-theme
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
+import { ReachedKey } from "../../../fixtures/reached-key.fixture.ts";
 import { SpecWait } from "../../../fixtures/spec-wait.fixture.ts";
 
 function attachedSessions(host: PaneHost<TerminalPanelComponent>): readonly string[] {
@@ -313,5 +315,20 @@ describe("TerminalPanelComponent", () => {
     await vi.waitFor(() => expect(host.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended")).toBeNull(), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.sent(TerminalNames.restartMethod)).toEqual([{ sessionId: "mine", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
     expect([attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
+  });
+  it("leaves Esc to the window only while its own dock is maximized, and gives the shell Esc while another dock or none is", async () => {
+    const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host.runtime.context.dock.set(DockSide.Bottom);
+    await host.attachedAsync();
+    const reached: ReachedKey[] = [];
+
+    for (const maximized of [null, DockSide.Left, DockSide.Bottom] as const) {
+      host.runtime.context.maximized.set(maximized);
+      host.fixture.detectChanges();
+      reached.push(...host.pressAll([{ key: "Escape", code: "Escape", keyCode: 27 }]));
+    }
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u001b", "\u001b"]), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual([new ReachedKey("Escape", false)]);
   });
 });
