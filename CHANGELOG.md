@@ -9,6 +9,7 @@ Each version's section is written by the pull request that changes the version, 
 - The completion list lists again after Backspace: when the word gets shorter than the one Tab asked for, as `cl` becoming `c`, the list asks again for the line as it is, so `calc` shows, and keeps its choices until the reply; while none of them starts with the word, Enter closes the list and goes to the shell, and Tab inserts nothing (#232).
 - The Choose a shell button shows on Windows once the shells arrive, also in a tab row that read the shell list before they did (#227).
 - Terminal needs Noldova Desktop 0.0.32 or later, which gives the focus back where it was when a dock that holds it hides: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.32 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.32 <0.1.0` (#222).
+- `LaunchedTerminal.hideDock` is documented as Noldova Desktop 0.0.32's `hideViewDock` now behaves: a focus inside the dock goes back where it was before it entered the dock, or to the active document, and a focus outside the dock stays where it is (#228).
 
 ## 0.0.15
 
