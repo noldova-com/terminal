@@ -12,15 +12,15 @@ import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 export class PrivateFolder {
   private static readonly waitMilliseconds: number = 20_000;
   private static readonly windowsReaders: readonly string[] = ["S-1-3-4", "S-1-5-18", "S-1-5-32-544"];
-  private static readonly windowsOwners: readonly string[] = ["S-1-5-32-544"];
+  private static readonly windowsOwners: readonly string[] = ["builtin\\administrators"];
+  private static readonly ownerColumnWidth: number = 22;
   private static readonly sddlSids: ReadonlyMap<string, string> = new Map<string, string>([["SY", "S-1-5-18"], ["BA", "S-1-5-32-544"], ["OW", "S-1-3-4"],
     ["BU", "S-1-5-32-545"], ["WD", "S-1-1-0"], ["AU", "S-1-5-11"], ["CO", "S-1-3-0"], ["IU", "S-1-5-4"], ["LS", "S-1-5-19"], ["NS", "S-1-5-20"]]);
-  private static readonly sddlOwner: RegExp = /^O:(.+?)(?:G:|D:|$)/u;
   private static readonly sddlEntry: RegExp = /\(([^)]*)\)/gu;
   private static readonly macEntry: RegExp = /^\s*\d+: /mu;
   public static readonly linuxAclMissing: string | null = process.platform === "linux" && !(PrivateFolder.has("setfacl") && PrivateFolder.has("getfacl"))
@@ -67,17 +67,19 @@ export class PrivateFolder {
 
   private static assertWindowsReaders(paths: readonly string[]): void {
     const system: string = join(process.env["SystemRoot"] ?? "", "System32");
-    const account: string = PrivateFolder.run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"]).trim().split(",").at(-1)?.replaceAll("\"", "") ?? "";
+    const [name = "", account = ""]: string[] = PrivateFolder.run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"]).trim().split(",")
+      .map(t => t.replaceAll("\"", ""));
     const saved: string = mkdtempSync(join(tmpdir(), "noldova-acl-"));
     try {
       paths.forEach((path, index) => {
         const file: string = join(saved, `${index}.txt`);
         PrivateFolder.run(join(system, "icacls.exe"), [path, "/save", file]);
         const sddl: string = readFileSync(file, "utf16le").split(/\r?\n/u).filter(t => t !== "")[1] ?? "";
-        const owner: string = PrivateFolder.sidOf(PrivateFolder.sddlOwner.exec(sddl)?.[1] ?? "");
+        const owner: string = PrivateFolder.ownerOf(system, path);
         const readers: readonly string[] = [...sddl.slice(sddl.indexOf("D:")).matchAll(PrivateFolder.sddlEntry)].map(t => (t[1] ?? "").split(";"))
           .filter(t => t[0] === "A").map(t => PrivateFolder.sidOf(t[5] ?? ""));
-        assert.ok([account, ...PrivateFolder.windowsOwners].includes(owner), `${path} is owned by ${owner}, not ${account}: ${sddl}`);
+        const isOwnedByAccount: boolean = owner === name.toLowerCase() || owner.length >= PrivateFolder.ownerColumnWidth && name.toLowerCase().startsWith(owner);
+        assert.ok(isOwnedByAccount || PrivateFolder.windowsOwners.includes(owner), `${path} is owned by ${owner}, not ${name}.`);
         assert.ok(readers.includes(account) || readers.includes("S-1-3-4"), `${account} can't read ${path}: ${sddl}`);
         assert.deepEqual([...new Set(readers)].filter(t => t !== account && !PrivateFolder.windowsReaders.includes(t)), [], `Others can read ${path}: ${sddl}`);
       });
@@ -85,6 +87,13 @@ export class PrivateFolder {
     finally {
       rmSync(saved, { recursive: true, force: true });
     }
+  }
+
+  private static ownerOf(system: string, path: string): string {
+    const name: string = basename(path);
+    const line: string = PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u)
+      .find(t => t.endsWith(` ${name}`)) ?? "";
+    return line.slice(0, line.length - name.length).trim().split(/\s+/u).at(-1)?.toLowerCase() ?? "";
   }
 
   private static sidOf(text: string): string {
