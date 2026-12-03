@@ -223,7 +223,9 @@ export class TerminalLauncher {
     const part: IWindowPartContext | null = TerminalPart.context;
     if (Object.isNull(part))
       throw new LaunchPartInactiveException();
-    if (!isFocused && Object.isUndefined(TerminalFocus.find(sessionId)))
+    if (isFocused)
+      TerminalFocus.takeUnasked(sessionId);
+    else if (Object.isUndefined(TerminalFocus.find(sessionId)))
       TerminalFocus.openUnasked(sessionId);
     await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, null, revealDock);
     if (isFocused)
