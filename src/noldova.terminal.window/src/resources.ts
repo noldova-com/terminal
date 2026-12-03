@@ -163,6 +163,7 @@ export class Resources {
   public static readonly openingRows: number = 24;
   public static readonly escape: string = "\u001b";
   public static readonly copyKey: string = "c";
+  public static readonly pasteKey: string = "v";
   public static readonly contextLost: string = "The terminal's WebGL context was lost, so it draws with the DOM renderer.";
   public static readonly allowedLinkProtocols: readonly string[] = ["http:", "https:", "mailto:"];
   public static readonly linkOpeningButton: number = 0;
