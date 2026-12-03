@@ -1303,6 +1303,12 @@ export declare class TerminalLaunch {
   public readonly keepsAlive: boolean;
 
   /**
+   * Whether the tab the launch opens shows its dock: `false` adds the tab where it belongs and leaves its dock as it is, hidden or minimized, such
+   * as for a terminal an app starts with its dock minimized; {@link LaunchedTerminal.showAsync} shows it later. A launch without a tab shows nothing either way.
+   */
+  public readonly revealsDock: boolean;
+
+  /**
    * Creates the launch, which {@link TerminalLauncher.openAsync} checks rather than the constructor.
    *
    * @param folder The starting folder: an absolute path of at most 4,096 UTF-16 code units, or `null` for the start folder.
@@ -1325,6 +1331,7 @@ export declare class TerminalLaunch {
    * none of them installed, {@link TerminalLauncher.openAsync} opens nothing and rejects with Noldova Desktop's request error, as for any
    * failure of the launch in the runtime, not with a {@link TerminalLaunchRefusedException}, since the runtime finds that out.
    * @param keepsAlive Whether a terminal launched without a tab outlives a reload of its window; `false` when left out.
+   * @param revealsDock Whether the tab the launch opens shows its dock; `true` when left out.
    *
    * @example
    * ```ts
@@ -1334,7 +1341,8 @@ export declare class TerminalLaunch {
    * ```
    */
   public constructor(folder: string | null, environment?: Readonly<Record<string, string>>, notice?: string | null, title?: string | null,
-    command?: string | null, opensTab?: boolean, minimumRows?: number | null, shellKinds?: readonly TerminalShellKind[], keepsAlive?: boolean);
+    command?: string | null, opensTab?: boolean, minimumRows?: number | null, shellKinds?: readonly TerminalShellKind[], keepsAlive?: boolean,
+    revealsDock?: boolean);
 }
 
 /**
