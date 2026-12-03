@@ -23,6 +23,7 @@ import { TerminalFolderRefusedException } from "../../../src/app/exceptions/term
 import { TerminalWithoutTabException } from "../../../src/app/exceptions/terminal-without-tab.exception.ts";
 import { TerminalLaunchRefusedException } from "../../../src/app/exceptions/terminal-launch-refused.exception.ts";
 import { TerminalRunNotTypedException } from "../../../src/app/exceptions/terminal-run-not-typed.exception.ts";
+import { TerminalPaneComponent } from "../../../src/app/components/terminal-pane/terminal-pane.component.ts";
 import { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
 import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
@@ -36,6 +37,7 @@ import { TerminalStartFolder } from "../../../src/app/services/terminal-start-fo
 import { Resources } from "../../../src/resources.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture.ts";
+import { PaneHost } from "../../fixtures/pane-host.fixture.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 import { OpenedTab } from "../../fixtures/terminal-part-context.fixture.ts";
 
@@ -98,6 +100,28 @@ describe("TerminalLauncher", () => {
 
     expect(part.context.opened).toEqual([new OpenedTab("terminal.session", "launched-1", "Quiet", { icon: Resources.panelIcon, revealDock: false }),
       new OpenedTab("terminal.session", "launched-2", "Shown", { icon: Resources.panelIcon })]);
+  });
+
+  it("opens a launch's tab without taking the focus when the launch says so, and takes it when it says nothing", async () => {
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Quiet", null, true, null, [], false, true, false));
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Asked"));
+
+    expect([TerminalFocus.takeUnasked("launched-1"), TerminalFocus.takeUnasked("launched-2"), part.context.opened.length]).toEqual([true, false, 2]);
+  });
+
+  it("moves the focus into a tab launched without the focus behind a collapsed dock once it is shown with the focus, before its pane is made", async () => {
+    const elsewhere: HTMLButtonElement = document.body.appendChild(document.createElement("button"));
+    onTestFinished(() => elsewhere.remove());
+    elsewhere.focus();
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context,
+      new TerminalLaunch("/work", {}, null, "Quiet", null, true, null, [], false, false, false));
+
+    await launched.showAsync({ focus: true });
+    const host: PaneHost<TerminalPaneComponent> = new PaneHost(TerminalPaneComponent, true, { sessionId: "launched-1" });
+    await host.startAsync();
+    await host.settleAsync();
+
+    expect(document.activeElement).toBe(host.textarea);
   });
 
   it("brings a launched terminal's tab to the front through the terminal part, expanding its dock unless asked not to, and moves the focus into it only when asked", async () => {
