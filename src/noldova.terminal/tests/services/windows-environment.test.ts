@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { ProcessExit } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { CommandExitedException } from "../../src/exceptions/command-exited.exception.ts";
 import { CommandNotStartedException } from "../../src/exceptions/command-not-started.exception.ts";
@@ -22,6 +22,7 @@ import type { ICommandRunner } from "../../src/interfaces/i-command-runner.ts";
 import { CommandRun } from "../../src/models/command-run.ts";
 import { EnvironmentTools } from "../../src/models/environment-tools.ts";
 import { RegistryValue } from "../../src/models/registry-value.ts";
+import { Resources } from "../../src/resources.ts";
 import { LatestEnvironment } from "../../src/services/latest-environment.ts";
 import { WindowsEnvironment } from "../../src/services/windows-environment.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
@@ -209,6 +210,14 @@ class EnvironmentFixture {
   }
 }
 
+async function startedAsync(fixture: EnvironmentFixture): Promise<void> {
+  const removed: number = fixture.writer.removedFiles.length + 2;
+  fixture.source.start();
+  while (fixture.writer.removedFiles.length < removed)
+    await new Promise<void>(resolve => setImmediate(resolve));
+  await new Promise<void>(resolve => setImmediate(resolve));
+}
+
 async function isWaitingAsync(promise: Promise<unknown>): Promise<boolean> {
   const waiting: unique symbol = Symbol("waiting");
   return await Promise.race([promise, Promise.resolve(waiting)]) === waiting;
@@ -390,6 +399,72 @@ describe("WindowsEnvironment", () => {
     assert.equal(await first, await second);
     assert.equal((await first)?.["FIRST"], "yes");
     assert.equal(fixture.runner.runs.length, 2);
+  });
+
+  it("gives the first shell the start's read while it is under 2 seconds old, and has each later shell read again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const fixture: EnvironmentFixture = new EnvironmentFixture();
+      fixture.answer({}, plain({ STEP: "start" }));
+      await startedAsync(fixture);
+      vi.setSystemTime(Date.now() + Resources.environmentKeptMilliseconds - 1);
+      fixture.answer({}, plain({ STEP: "later" }));
+
+      const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
+      const exportsAfterFirst: number = exportsOf(fixture.runner).length;
+      const second: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
+
+      assert.deepEqual([first?.["STEP"], exportsAfterFirst, second?.["STEP"], exportsOf(fixture.runner).length], ["start", 2, "later", 4]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has the first shell read again when the start's read is 2 seconds old", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const fixture: EnvironmentFixture = new EnvironmentFixture();
+      fixture.answer({}, plain({ STEP: "start" }));
+      await startedAsync(fixture);
+      vi.setSystemTime(Date.now() + Resources.environmentKeptMilliseconds);
+      fixture.answer({}, plain({ STEP: "later" }));
+
+      const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
+
+      assert.deepEqual([first?.["STEP"], exportsOf(fixture.runner).length], ["later", 4]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has the next shell read again after shells that opened during the start's read shared it", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture();
+    fixture.runner.held = Promise.withResolvers<void>();
+    fixture.answer({}, plain({ STEP: "start" }));
+    fixture.source.start();
+    const shared: Promise<Readonly<Record<string, string | undefined>> | null> = fixture.source.readAsync();
+    fixture.runner.held.resolve();
+    fixture.runner.held = null;
+    await shared;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    fixture.answer({}, plain({ STEP: "later" }));
+
+    const next: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
+
+    assert.deepEqual([(await shared)?.["STEP"], next?.["STEP"], exportsOf(fixture.runner).length], ["start", "later", 4]);
+  });
+
+  it("has the first shell read again when the start's read failed", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture();
+    fixture.answer({}, new CommandTimedOutException("reg.exe", 5_000));
+    await startedAsync(fixture);
+    fixture.answer({}, plain({ STEP: "later" }));
+
+    const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
+
+    assert.deepEqual([first?.["STEP"], exportsOf(fixture.runner).length], ["later", 4]);
   });
 
   it("gives no read when reg.exe fails or runs too long, and exports again for the next read", async () => {

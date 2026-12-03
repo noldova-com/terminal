@@ -65,6 +65,8 @@ export class RuntimePart implements IRuntimePart {
       new EnvironmentTools(new LineProcessStarter(context), runner, reader, writer, access, tmpdir(), signaller, process.pid), context.log,
       Intl.DateTimeFormat().resolvedOptions().locale, MacEnvironment.hasSystemLocaleAsync);
     environment.start();
+    const historyFolder: TerminalHistoryFolder = new TerminalHistoryFolder(writer, reader, signaller, tmpdir(), process.pid, context.log, access);
+    historyFolder.start();
     try {
       const events: TerminalEvents = new TerminalEvents(
         context.declareEvent(TerminalNames.outputEvent),
@@ -90,7 +92,7 @@ export class RuntimePart implements IRuntimePart {
         new ContextPtySpawner(context),
         reader,
         new ShellIntegration(writer, tmpdir(), context.log, access, context.settings, process.platform),
-        new TerminalHistoryFolder(writer, reader, signaller, tmpdir(), process.pid, context.log, access),
+        historyFolder,
         new ShellLocator(process.platform, process.arch, process.env, ShellLocator.readUserShell(), reader, runner, context.log),
         process.platform,
         release(),
@@ -113,6 +115,7 @@ export class RuntimePart implements IRuntimePart {
     }
     catch (error: unknown) {
       environment.end();
+      await historyFolder.removeAsync();
       throw error;
     }
   }

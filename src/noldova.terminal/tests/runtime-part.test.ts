@@ -25,6 +25,7 @@ import { InheritedEnvironment } from "../src/services/inherited-environment.ts";
 import { MacEnvironment } from "../src/services/mac-environment.ts";
 import { ShellEnvironment } from "../src/services/shell-environment.ts";
 import { SystemRequirements } from "../src/services/system-requirements.ts";
+import { TerminalHistoryFolder } from "../src/services/terminal-history-folder.ts";
 import { TerminalOwnerService } from "../src/services/terminal-owner.service.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
@@ -332,10 +333,22 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
 
     assert.deepEqual([start.mock.calls.length, end.mock.calls.length], [1, 1]);
-    assert.deepEqual(context.requests.map(t => t.program), [process.execPath]);
+    assert.deepEqual(context.requests.map(t => t.program).filter(t => t === process.execPath), [process.execPath]);
   });
 
-  it("ends the shells' environment when its activation fails after starting it", async () => {
+  it("makes the stored lines' folder when it activates, before any terminal opens, and removes it when it deactivates", async () => {
+    const start: MockInstance<() => void> = vi.spyOn(TerminalHistoryFolder.prototype, "start");
+    const remove: MockInstance<() => Promise<void>> = vi.spyOn(TerminalHistoryFolder.prototype, "removeAsync");
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(createContext());
+    const counts: readonly number[] = [start.mock.calls.length, remove.mock.calls.length];
+    await part.deactivateAsync();
+
+    assert.deepEqual([counts, remove.mock.calls.length], [[1, 0], 1]);
+  });
+
+  it("ends the shells' environment and removes the stored lines' folder when its activation fails after starting them", async () => {
     const context: FakeRuntimePartContext = createContext();
     context.answer("declareEvent", () => {
       throw new Error("No events here.");
@@ -343,12 +356,13 @@ describe("RuntimePart", () => {
     const environment: InheritedEnvironment = new InheritedEnvironment({});
     const start: MockInstance<() => void> = vi.spyOn(environment, "start");
     const end: MockInstance<() => void> = vi.spyOn(environment, "end");
+    const remove: MockInstance<() => Promise<void>> = vi.spyOn(TerminalHistoryFolder.prototype, "removeAsync");
     vi.spyOn(ShellEnvironment, "create").mockReturnValue(environment);
     const part: RuntimePart = new RuntimePart();
 
     await assert.rejects(part.activateAsync(context), { message: "No events here." });
 
-    assert.deepEqual([start.mock.calls.length, end.mock.calls.length], [1, 1]);
+    assert.deepEqual([start.mock.calls.length, end.mock.calls.length, remove.mock.calls.length], [1, 1, 1]);
     assert.deepEqual([...context.methods.keys()], []);
     await part.deactivateAsync();
     assert.equal(end.mock.calls.length, 1);
