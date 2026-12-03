@@ -47,6 +47,29 @@ describe("KeyRouter", () => {
     expect(Resources.desktopShellCommands.size).toBe(15);
   });
 
+  it("gives the window a key it runs a command for that the app named, on every system, until the names change", () => {
+    const routers: KeyRouter[] = [new KeyRouter(true, false), new KeyRouter(false, true), new KeyRouter(false, false)];
+    for (const router of routers)
+      router.leaveToWindow(["desk.maximizeDock"]);
+    const named: boolean[] = routers.map(t => t.isForShell(KeyDown.of("m", { ctrlKey: true }), false, "desk.maximizeDock"));
+    const other: boolean[] = routers.map(t => t.isForShell(KeyDown.of("k", { ctrlKey: true }), false, "chats.find"));
+    for (const router of routers)
+      router.leaveToWindow([]);
+
+    expect([named, other, routers.map(t => t.isForShell(KeyDown.of("m", { ctrlKey: true }), false, "desk.maximizeDock"))])
+      .toEqual([[false, false, false], [true, true, true], [true, true, true]]);
+  });
+
+  it("gives the window a plain Esc only when asked to, and the shell an Esc with a modifier", () => {
+    for (const router of [mac, windows, linux])
+      expect([
+        router.isForShell(KeyDown.of("Escape"), false, null, true),
+        router.isForShell(KeyDown.of("Escape"), false, null, false),
+        router.isForShell(KeyDown.of("Escape", { altKey: true }), false, null, true),
+        router.isForShell(KeyDown.of("Escape", { shiftKey: true }), false, null, true)
+      ]).toEqual([false, true, true, true]);
+  });
+
   it("keeps Ctrl+C for copying on Windows only while text is selected", () => {
     expect(windows.isForShell(KeyDown.of("c", { ctrlKey: true }), true, null)).toBe(false);
     expect(windows.isForShell(KeyDown.of("c", { ctrlKey: true, altKey: true }), true, null)).toBe(true);
