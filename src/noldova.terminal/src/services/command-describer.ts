@@ -29,7 +29,7 @@ export class CommandDescriber {
     environment: Readonly<Record<string, string>>): Promise<TerminalCommandDescriptions> {
     const asked: readonly string[] = [...new Set(names)].filter(t => Resources.describedNamePattern.test(t));
     const isPowerShell: boolean = kind === TerminalShellKind.PowerShell;
-    if (!isPowerShell && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh)
+    if (!isPowerShell && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh && kind !== TerminalShellKind.Fish)
       return new TerminalCommandDescriptions([]);
     const perRun: number = isPowerShell ? Number.POSITIVE_INFINITY : Resources.whatisNamesPerRun;
     const now: number = Date.now();
@@ -93,7 +93,7 @@ export class CommandDescriber {
         Resources.describeMilliseconds, environment);
         return CommandDescriber.readPowerShell(output, names);
       }
-      const output: string = await this.runner.runAsync(program, [...kind === TerminalShellKind.Zsh ? [Resources.zshNoStartupArgument] : [],
+      const output: string = await this.runner.runAsync(kind === TerminalShellKind.Fish ? Resources.describeShellProgram : program, [...kind === TerminalShellKind.Zsh ? [Resources.zshNoStartupArgument] : [],
         ...Resources.posixOneShotArguments, Resources.whatisScript, Resources.whatisScriptName, ...names], Resources.describeMilliseconds, environment);
       return CommandDescriber.readWhatis(output, names);
     }

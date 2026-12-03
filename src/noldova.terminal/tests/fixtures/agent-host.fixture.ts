@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import assert from "node:assert/strict";
 
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
+import { Resources } from "../../src/resources.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { InheritedEnvironment } from "../../src/services/inherited-environment.ts";
@@ -70,6 +71,17 @@ export class AgentHostFixture {
     const process: FakePtyProcess | undefined = this.spawner.spawned.at(-1);
     assert.ok(!Object.isUndefined(process), "Nothing was spawned.");
     return process;
+  }
+
+  public async withoutIntegrationAsync<T>(openAsync: () => Promise<T>): Promise<T> {
+    this.writer.writeFailure = "The nonce file could not be written.";
+    this.writer.writeFailurePath = Resources.nonceFilePrefix;
+    try {
+      return await openAsync();
+    }
+    finally {
+      this.writer.writeFailure = null;
+    }
   }
 
   public mark(kind: string, value?: string): string {

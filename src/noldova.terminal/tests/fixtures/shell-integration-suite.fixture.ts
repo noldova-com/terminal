@@ -61,8 +61,10 @@ const START_TEMP: RegExp = /\[([A-Za-z]:\\[^\]\r\n]*)\]/u;
 const PRINTED_TEMP: RegExp = /<tmp=([A-Za-z]:\\[^>\r\n]*)>/u;
 const POSIX_SHELL_IDS: readonly string[] = ["bash", "git-bash", "zsh"];
 const POWERSHELL_IDS: readonly string[] = ["pwsh", "powershell"];
-const PLAIN_SHELL_IDS: readonly string[] = ["sh", "cmd"];
+const PLAIN_SHELL_IDS: readonly string[] = ["cmd"];
+const UNOFFERED_SHELL_IDS: readonly string[] = ["sh"];
 const PASTE_SHELL_IDS: readonly string[] = ["cmd", "git-bash"];
+const FISH_IDS: readonly string[] = ["fish"];
 const SHELL_FILES: Map<string, string> = new Map<string, string>();
 const REDRAW_BINDINGS: ReadonlyMap<string, string> = new Map<string, string>([
   ["bash", "bind '\"\\C-g\": redraw-current-line'"],
@@ -75,6 +77,9 @@ const TEST_NONCE: string = "0123456789abcdef0123456789abcdef";
 const COMPLETED_NAMES: readonly string[] = ["a b", "it's", ...(process.platform === "win32" ? [] : ["say \"hi\""]), "d$x", "t`x", "e[1]", "f&g", "~root"];
 let terminals: SupervisedTerminals;
 const BASH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nPROMPT_COMMAND=(: :)\ntrap - DEBUG\nprintf '%s.%s' \"${BASH_VERSINFO[0]}\" \"${BASH_VERSINFO[1]}\" > ~/bash-version\n";
+const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_prompt; echo -n \"[st-$status]> \"; end\n"
+  + "function fish_right_prompt; echo -n \"[rt-$status]\"; end\n";
+const DATA_FOLDERS: string = "/usr/share";
 const ZSH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nprecmd_functions=()\npreexec_functions=()\n";
 const NONCE_SEARCH: string = "& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command { " +
   `foreach ($folder in Get-ChildItem -LiteralPath '${tmpdir().replaceAll("'", "''")}' -Directory -Filter 'noldova-terminal-*') { ` +
@@ -275,6 +280,7 @@ function defineRealShellTests(covered: readonly string[]): void {
   const posixShells: readonly string[] = POSIX_SHELL_IDS.filter(t => covered.includes(t));
   const powerShells: readonly string[] = POWERSHELL_IDS.filter(t => covered.includes(t));
   const plainShells: readonly string[] = PLAIN_SHELL_IDS.filter(t => covered.includes(t));
+  const fishShells: readonly string[] = FISH_IDS.filter(t => covered.includes(t));
   const fixture: RuntimeFixture = new RuntimeFixture();
   let folder: string = "";
   let workFolder: string = "";
@@ -309,9 +315,13 @@ function defineRealShellTests(covered: readonly string[]): void {
     await writeFile(join(home, ".bashrc"), BASH_STARTUP, "utf8");
     await writeFile(join(home, ".bash_profile"), ". ~/.bashrc\n", "utf8");
     await writeFile(join(home, ".zshrc"), ZSH_STARTUP, "utf8");
+    await mkdir(join(home, ".config", "fish"), { recursive: true });
+    await writeFile(join(home, ".config", "fish", "config.fish"), FISH_STARTUP, "utf8");
     await writeFile(join(home, ".profile"), `echo ran >> "$HOME/${PROFILE_RUNS_FILE}"\n`, "utf8");
     vi.stubEnv("HOME", home);
     vi.stubEnv("ZDOTDIR", undefined);
+    vi.stubEnv("XDG_CONFIG_HOME", undefined);
+    vi.stubEnv("XDG_DATA_DIRS", DATA_FOLDERS);
     vi.stubEnv(PROFILE_RUN_VARIABLE, PROFILE_RUN);
     vi.stubEnv(PROFILE_TIMES_VARIABLE, join(folder, PROFILE_TIMES_FILE));
     vi.stubEnv("PSExecutionPolicyPreference", "RemoteSigned");
@@ -540,7 +550,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.callAsync("terminal.close", { sessionId });
     });
 
-  for (const shellId of [...posixShells, ...powerShells])
+  for (const shellId of [...posixShells, ...powerShells, ...fishShells])
     it(`[${shellId}] moves ${shellId} to a folder whose name holds spaces, quotes, other scripts and its own special characters, and answers with it`,
       async context => {
         context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
@@ -563,20 +573,20 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.callAsync("terminal.close", { sessionId });
       });
 
-  for (const shellId of [...posixShells, ...powerShells])
+  for (const shellId of [...posixShells, ...powerShells, ...fishShells])
     it(`[${shellId}] reports ${shellId}'s working folder whole when its name holds U+009C`, async context => {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       await mkdir(join(workFolder, C1_FOLDER), { recursive: true });
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
 
-      await fixture.typeAsync(sessionId, POWERSHELL_IDS.includes(shellId) ? "cd \"c1-$([char] 0x9c)-folder\"\r" : "cd \"$(printf 'c1-\\302\\234-folder')\"\r");
+      await fixture.typeAsync(sessionId, POWERSHELL_IDS.includes(shellId) ? "cd \"c1-$([char] 0x9c)-folder\"\r" : fishShells.includes(shellId) ? "cd c1-\\u009c-folder\r" : "cd \"$(printf 'c1-\\302\\234-folder')\"\r");
 
       await fixture.waitForAsync(sessionId, () => fixture.cwds(sessionId).some(t => t.endsWith(C1_FOLDER)), "No working folder ended with the folder's whole name.", 2 * WAIT_MS);
       await fixture.callAsync("terminal.close", { sessionId });
     });
 
-  for (const shellId of posixShells)
+  for (const shellId of [...posixShells, ...fishShells])
     it(`[${shellId}] reports ${shellId}'s working folder whole when its name holds the mark's separator, and a backslash and a tab where the system allows them`,
       async context => {
         context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
@@ -1207,7 +1217,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         const right: string = "[right-317]";
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
         await fixture.typeAsync(sessionId, "RPROMPT=\"[right-$((300 + 17))]\"; bindkey '^G' reset-prompt\r");
-        await fixture.waitForAsync(sessionId, t => prompted() && fixture.kinds(sessionId).endsWith("BR") && t.slice(t.lastIndexOf("\u0007")).includes(right),
+        await fixture.waitForAsync(sessionId, t => prompted() && fixture.kinds(sessionId).endsWith("BRE") && t.slice(t.lastIndexOf("6973;B;")).includes(right),
           "No prompt with the right prompt after setting it.");
 
         await fixture.typeAsync(sessionId, "echo nol");
@@ -1225,9 +1235,72 @@ function defineRealShellTests(covered: readonly string[]): void {
         await vi.waitFor(() => assert.ok(fixture.commandsAdded(sessionId).includes("echo noldova-right"),
           `The commands kept were ${JSON.stringify(fixture.commandsAdded(sessionId))}.`), { timeout: WAIT_MS, interval: TEXT_POLL_MS });
         assert.deepEqual(fixture.commandsAdded(sessionId).filter(t => t.includes(right)), []);
+        await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).endsWith("BRE"), "No prompt with the right prompt after the command.");
+        const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: workFolder }));
+        assert.ok(changed.followsFolders && !Object.isNull(changed.cwd), `The shell reported ${JSON.stringify(changed.toJson())} at a prompt with a right prompt.`);
         await fixture.callAsync("terminal.close", { sessionId });
       });
   }
+
+  for (const shellId of fishShells)
+    it(`[${shellId}] marks ${shellId}'s prompts and commands after config.fish, keeps the person's prompts' status, and hands no nonce or folder on`,
+      async context => {
+        context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+        const sessionId: string = await fixture.openAsync(shellId, workFolder);
+        await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+        const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? "";
+        assert.deepEqual(await nonceFilesAsync(nonce), [], "The shell's nonce file stayed.");
+
+        await fixture.typeAsync(sessionId, "echo \"[startup-$NOLDOVA_TEST_STARTUP] [nonce-$NOLDOVA_TERMINAL_NONCE_FILE] [data-$XDG_DATA_DIRS]\"; false\r");
+
+        await fixture.waitForAsync(sessionId, () => /C.*D/u.test(fixture.kinds(sessionId)), "No command end mark arrived.", 2 * WAIT_MS);
+        assertMarks(fixture.marks(sessionId), "1");
+        await fixture.assertCwdAsync(sessionId);
+        const shown: string = `[startup-ran] [nonce-] [data-${DATA_FOLDERS}`;
+        await fixture.waitForAsync(sessionId, t => t.includes(shown) && !t.slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
+          .includes(Resources.integrationFolderPrefix), "config.fish did not run, or the nonce file's path or the integration's data folder stayed set.");
+        await fixture.waitForAsync(sessionId, t => t.includes("[st-1]> ") && t.includes("[rt-1]"), "The person's prompts lost the command's status.");
+        assert.ok(fixture.kinds(sessionId).includes("R"), `No right prompt mark arrived. Marks: ${fixture.kinds(sessionId)}.`);
+        await fixture.typeAsync(sessionId, `echo "[child-"(env | grep -c ${nonce})"]"\r`);
+        await fixture.waitForAsync(sessionId, t => t.includes("[child-0]"), "The shell's programs inherit its nonce.");
+        await fixture.callAsync("terminal.close", { sessionId });
+      });
+
+  for (const shellId of fishShells)
+    it(`[${shellId}] answers an ask for options with ${shellId}'s own completions that start with -, the screen unchanged and no other mark sent`, async context => {
+      context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+      const sessionId: string = await fixture.openAsync(shellId, workFolder);
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      const prompted: number = fixture.kinds(sessionId).length;
+      await fixture.typeAsync(sessionId, "complete -c noldovaprobe -l alpha; complete -c noldovaprobe -l beta; complete -c noldovaprobe -a gamma\r");
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).length > prompted && /B(?:RE)*$/u.test(fixture.kinds(sessionId)),
+        `${shellId} did not prompt again.`);
+      assert.equal(fixture.marks(sessionId).findLast(t => t.value?.startsWith("Options=") === true)?.value, "Options=1");
+      await fixture.typeAsync(sessionId, "noldovaprobe -");
+      await fixture.waitForQuietAsync(sessionId);
+      const screen = async (paneId: string): Promise<string> =>
+        TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId })).snapshot;
+      const before: string = await screen("p1");
+      const marked: string = fixture.kinds(sessionId);
+
+      const completion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete",
+        { sessionId, line: "noldovaprobe -", cursor: 14, asksShell: true }));
+      await fixture.waitForQuietAsync(sessionId);
+
+      const answer: string = `It answered ${JSON.stringify(completion.toJson())}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
+      assert.deepEqual([completion.isShellTab, completion.items.map(t => [t.label, t.kind])], [false, [["--alpha", "Option"], ["--beta", "Option"]]], answer);
+      assert.equal(await screen("p2"), before, "The binding changed the screen.");
+      assert.match(fixture.kinds(sessionId).slice(marked.length), /^(?:ABRE)?O$/u, "The binding sent marks other than its answer and fish's prompt drawn again.");
+      await fixture.callAsync("terminal.close", { sessionId });
+    });
+
+  for (const shellId of UNOFFERED_SHELL_IDS.filter(t => covered.includes(t)))
+    it(`[${shellId}] leaves ${shellId} out of the shells it offers, though the shells file lists it, since it can't integrate it`, async context => {
+      const listed: readonly string[] = (await readFile("/etc/shells", "utf8").catch(() => "")).split("\n").map(t => t.trim());
+      context.skip(!listed.some(t => t.endsWith(`/${shellId}`)), `The shells file doesn't list ${shellId}.`);
+
+      assert.deepEqual([shellIds.includes(shellId), shellIds.length > 0], [false, true]);
+    });
 
   for (const shellId of plainShells)
     it(`[${shellId}] starts ${shellId} without integration`, async context => {

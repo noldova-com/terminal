@@ -13,6 +13,7 @@ export const MarkKind = {
   CommandEnd: "CommandEnd",
   Property: "Property",
   RightPrompt: "RightPrompt",
+  RightPromptEnd: "RightPromptEnd",
   ContinuationEnd: "ContinuationEnd",
   Options: "Options",
   Loaded: "Loaded"

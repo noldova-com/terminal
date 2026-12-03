@@ -46,7 +46,7 @@ class TerminalsFixture extends AgentHostFixture {
   }
 
   public openFishAsync(): Promise<IAgentTerminal> {
-    return this.terminals.openAsync(new AgentTerminalOpening("session-1", "fish", "/work"), SIGNAL);
+    return this.withoutIntegrationAsync(() => this.terminals.openAsync(new AgentTerminalOpening("session-1", "fish", "/work"), SIGNAL));
   }
 
   public async spawnedAsync(count: number): Promise<void> {
@@ -100,9 +100,11 @@ describe("AgentTerminals", () => {
   it("opens a terminal with the owner the session's binding names, unless the app bound the session to another owner", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
 
-    const named: IAgentTerminal = await fixture.terminals.openAsync(new AgentTerminalOpening("session-1", "fish", "/work", "example.chat/7"), SIGNAL);
+    const named: IAgentTerminal = await fixture.withoutIntegrationAsync(() => fixture.terminals.openAsync(new AgentTerminalOpening("session-1", "fish", "/work",
+      "example.chat/7"), SIGNAL));
     fixture.host.bindAgentSession("session-1", "example.chat/42");
-    const bound: IAgentTerminal = await fixture.terminals.openAsync(new AgentTerminalOpening("session-1", "fish", "/work", "example.chat/7"), SIGNAL);
+    const bound: IAgentTerminal = await fixture.withoutIntegrationAsync(() => fixture.terminals.openAsync(new AgentTerminalOpening("session-1", "fish", "/work",
+      "example.chat/7"), SIGNAL));
 
     assert.deepEqual([named.owner, bound.owner], ["example.chat/7", "example.chat/42"]);
   });

@@ -15,8 +15,8 @@ import { Resources } from "../src/resources.ts";
 describe("Resources", () => {
   it("maps each shell integration mark's letter to its kind", () => {
     assert.deepEqual([...Resources.markKindLetters], [
-      ["A", "PromptStart"], ["B", "PromptEnd"], ["C", "OutputStart"], ["D", "CommandEnd"], ["P", "Property"], ["R", "RightPrompt"], ["F", "ContinuationEnd"],
-      ["O", "Options"], ["L", "Loaded"]]);
+      ["A", "PromptStart"], ["B", "PromptEnd"], ["C", "OutputStart"], ["D", "CommandEnd"], ["P", "Property"], ["R", "RightPrompt"], ["E", "RightPromptEnd"],
+      ["F", "ContinuationEnd"], ["O", "Options"], ["L", "Loaded"]]);
   });
 
   it("formats each message with its values", () => {

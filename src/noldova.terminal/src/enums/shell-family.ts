@@ -9,6 +9,7 @@
 export const ShellFamily = {
   Bash: "Bash",
   Zsh: "Zsh",
+  Fish: "Fish",
   PowerShell: "PowerShell",
   CommandPrompt: "CommandPrompt",
   Wsl: "Wsl",

@@ -145,8 +145,8 @@ describe("ShellAdapters", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
     assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
-      [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Other]);
-    assert.deepEqual(SHELLS.map(t => t.kind).sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t)))).sort());
+      [TerminalShellKind.CommandPrompt, TerminalShellKind.Other]);
+    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish].sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t)))).sort());
   });
 
   it("gives each WSL distribution an adapter of its own, the same one each time", () => {
@@ -156,11 +156,11 @@ describe("ShellAdapters", () => {
     assert.notEqual(adapters.of(ShellFixture.ofDistribution("Ubuntu")), adapters.of(ShellFixture.ofDistribution("Debian")));
   });
 
-  it("asks PowerShell and zsh for options with their own keys, and bash for none", () => {
+  it("asks PowerShell, zsh and fish for options with their own keys, and bash for none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
-      [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, null]);
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Fish, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
+      [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, Resources.fishOptionsKeys, null]);
   });
 
   it("moves PowerShell and zsh to a folder with their own keys, and bash with none", () => {

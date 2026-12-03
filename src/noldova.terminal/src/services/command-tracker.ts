@@ -23,6 +23,7 @@ export class CommandTracker {
   private redrawFrom: number | null = null;
   private current: TrackedCommand | null = null;
   private hasTypedAhead: boolean = false;
+  private rightPromptSpans: [number, number | null][] = [];
 
   public hasMarks: boolean = false;
   public isAtPrompt: boolean = false;
@@ -57,6 +58,10 @@ export class CommandTracker {
     return this.isAtPrompt ? this.lineOffset : null;
   }
 
+  public get rightPrompts(): readonly (readonly [number, number | null])[] {
+    return this.rightPromptSpans;
+  }
+
   public get promptIdentity(): number | null {
     return this.isAtPrompt ? this.promptOffset : null;
   }
@@ -85,8 +90,18 @@ export class CommandTracker {
         this.isAtPrompt = false;
         this.isDrawingPrompt = true;
         this.promptStart = mark.offset;
+        this.rightPromptSpans = [];
         this.prompts++;
         break;
+      case MarkKind.RightPrompt:
+        this.rightPromptSpans.push([mark.offset, null]);
+        break;
+      case MarkKind.RightPromptEnd: {
+        const last: [number, number | null] | undefined = this.rightPromptSpans.at(-1);
+        if (!Object.isUndefined(last) && Object.isNull(last[1]))
+          last[1] = mark.offset;
+        break;
+      }
       case MarkKind.PromptEnd:
         this.isDrawingPrompt = false;
         this.endPrompt(mark.offset);

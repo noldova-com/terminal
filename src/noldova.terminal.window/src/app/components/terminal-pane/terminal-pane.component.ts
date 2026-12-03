@@ -366,6 +366,7 @@ export class TerminalPaneComponent {
     const sink: ITerminalSink = {
       drawAsync: async attachment => {
         await pager.drawAsync(attachment);
+        suggestion.setShell(attachment.shellKind);
         suggestion.setCommands(attachment.commands);
         coloring.resumeFinder();
         coloring.setShell(attachment.shellKind);

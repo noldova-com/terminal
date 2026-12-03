@@ -144,6 +144,15 @@ export class ShellIntegration {
         ...noteVariables
       }, nonce, nonceFile, !Object.isNull(note));
     }
+    if (family === ShellFamily.Fish) {
+      const dataFolders: string = environment[Resources.dataFoldersVariable] ?? "";
+      return new ShellLaunch(shell.file, shell.args, {
+        [Resources.nonceFileVariable]: nonceFile,
+        [Resources.dataFoldersVariable]: [folder, dataFolders === "" ? Resources.defaultDataFolders : dataFolders].join(path.posix.delimiter),
+        [Resources.userDataFoldersVariable]: dataFolders,
+        ...noteVariables
+      }, nonce, nonceFile, !Object.isNull(note));
+    }
     const userFolder: string | undefined = environment[Resources.zdotdirVariable];
     return new ShellLaunch(shell.file, shell.args, {
       [Resources.nonceFileVariable]: nonceFile,
@@ -202,12 +211,15 @@ export class ShellIntegration {
     const folder: string = await this.writer.createPrivateFolderAsync(path.join(this.temporaryFolder, Resources.integrationFolderPrefix));
     try {
       await this.access?.restrictAsync(folder);
+      for (let depth: number = 1; depth <= Resources.fishScriptFolder.length; depth++)
+        await this.writer.createMissingFolderAsync(path.join(folder, ...Resources.fishScriptFolder.slice(0, depth)), Resources.integrationFolderMode);
       for (const script of [
         new IntegrationScript(Resources.bashScriptFile, Resources.shellIntegrationBashScript),
         new IntegrationScript(Resources.zshEnvironmentFile, Resources.shellIntegrationZshEnvironment),
         new IntegrationScript(Resources.zshProfileFile, Resources.shellIntegrationZshProfile),
         new IntegrationScript(Resources.zshInteractiveFile, Resources.shellIntegrationZshInteractive),
-        new IntegrationScript(Resources.zshLoginFile, Resources.shellIntegrationZshLogin)
+        new IntegrationScript(Resources.zshLoginFile, Resources.shellIntegrationZshLogin),
+        new IntegrationScript(path.join(...Resources.fishScriptFolder, Resources.fishScriptFile), Resources.shellIntegrationFishScript)
       ])
         await this.writer.writeTextAsync(path.join(folder, script.fileName), script.text);
     }
@@ -253,6 +265,8 @@ export class ShellIntegration {
         return ShellFamily.Bash;
       case Resources.zshExecutable:
         return ShellFamily.Zsh;
+      case Resources.fishExecutable:
+        return ShellFamily.Fish;
       case Resources.cmdExecutable:
         return ShellFamily.CommandPrompt;
       case Resources.wslExecutable:

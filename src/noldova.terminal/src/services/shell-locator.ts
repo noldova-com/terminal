@@ -123,15 +123,16 @@ export class ShellLocator {
     const listed: readonly string[] = (await this.fileSystem.readTextOrNullAsync(Resources.shellsFile) ?? "")
       .split(Resources.lineFeed)
       .map(t => t.trim())
-      .filter(t => t.startsWith(Resources.posixRoot) && !Resources.nonShellNames.includes(path.posix.basename(t)));
+      .filter(t => t.startsWith(Resources.posixRoot));
     const preferred: string | undefined = this.userShell ?? this.environment[Resources.shellVariable];
     const files: readonly string[] = Object.isUndefined(preferred) ? listed : [preferred, ...listed];
     const args: readonly string[] = [Resources.loginArgument];
     const shells: Shell[] = [];
     for (const file of files) {
       const id: string = path.posix.basename(file);
-      if (id.length > 0 && !shells.some(t => t.id === id) && await this.fileSystem.isFileAsync(file))
-        shells.push(new Shell(id, id, Resources.unixShellKinds.get(id) ?? TerminalShellKind.Other, file, args, shells.length === 0));
+      const kind: TerminalShellKind | undefined = Resources.unixShellKinds.get(id);
+      if (!Object.isUndefined(kind) && !shells.some(t => t.id === id) && await this.fileSystem.isFileAsync(file))
+        shells.push(new Shell(id, id, kind, file, args, shells.length === 0));
     }
     return shells;
   }

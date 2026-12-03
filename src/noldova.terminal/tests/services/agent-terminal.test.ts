@@ -254,7 +254,7 @@ describe("AgentTerminal", () => {
 
   it("waits for no prompt from a shell without integration, and reads its prompt without a folder or offset", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
-    const terminal: AgentTerminal = await fixture.openAsync("fish");
+    const terminal: AgentTerminal = await fixture.withoutIntegrationAsync(() => fixture.openAsync("fish"));
 
     await terminal.waitForIntegrationAsync(SIGNAL);
 
@@ -380,7 +380,7 @@ describe("AgentTerminal", () => {
 
   it("runs a command as a one-shot in a shell without integration, and sends keys to it only while it runs", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
-    const terminal: AgentTerminal = await fixture.openAsync("fish");
+    const terminal: AgentTerminal = await fixture.withoutIntegrationAsync(() => fixture.openAsync("fish"));
     const shell: FakePtyProcess = fixture.process;
     const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
 
@@ -407,7 +407,7 @@ describe("AgentTerminal", () => {
 
   it("ends a running one-shot when it closes", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
-    const terminal: AgentTerminal = await fixture.openAsync("fish");
+    const terminal: AgentTerminal = await fixture.withoutIntegrationAsync(() => fixture.openAsync("fish"));
     const shell: FakePtyProcess = fixture.process;
     const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
     terminal.run("sleep 100", terminal.readPrompt(), 0);

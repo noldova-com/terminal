@@ -35,8 +35,13 @@ describe("FolderChangeLine", () => {
     ]);
   });
 
+  it("quotes a folder for fish in single quotes, escaping each backslash and single quote", () => {
+    assert.deepEqual(["/work/my app", "/work/it's \\ \"q\" $x"].map(t => FolderChangeLine.format(TerminalShellKind.Fish, t)),
+      ["cd -- '/work/my app'", "cd -- '/work/it\\'s \\\\ \"q\" $x'"]);
+  });
+
   it("gives no line for a shell whose folder Terminal can't follow", () => {
-    for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Wsl, TerminalShellKind.Other])
+    for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Wsl, TerminalShellKind.Other])
       assert.equal(FolderChangeLine.format(kind, "/work"), null);
   });
 });

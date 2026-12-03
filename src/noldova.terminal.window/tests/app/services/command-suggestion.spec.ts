@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal, type IMarker, type ITheme } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -85,6 +86,18 @@ describe("CommandSuggestion", () => {
     expect(await restAsync()).toBe("tus");
     await writeAsync("tus");
     expect(await restAsync()).toBeNull();
+  });
+
+  it("shows nothing in fish, which suggests on its own, and the rest again once the terminal runs another shell", async () => {
+    open(40);
+    await promptAsync();
+    suggestion.setShell(TerminalShellKind.Fish);
+
+    await writeAsync("git st");
+
+    expect(await restAsync()).toBeNull();
+    suggestion.setShell(TerminalShellKind.Bash);
+    expect(await restAsync()).toBe("atus");
   });
 
   it("draws the rest in grey from the cursor's cell on the cursor's row, one cell a character", async () => {

@@ -24,6 +24,7 @@ export class CommandColoring {
   private readonly log: (message: string) => void;
   private readonly subscriptions: readonly IDisposable[];
   private isEnabled: boolean = false;
+  private isDrawnByShell: boolean = false;
   private isPowerShell: boolean = false;
   private isZsh: boolean = false;
   private asksNames: boolean = false;
@@ -62,6 +63,7 @@ export class CommandColoring {
   public setShell(kind: TerminalShellKind): void {
     this.isPowerShell = kind === TerminalShellKind.PowerShell;
     this.isZsh = kind === TerminalShellKind.Zsh;
+    this.isDrawnByShell = kind === TerminalShellKind.Fish;
     this.asksNames = kind === TerminalShellKind.Bash || kind === TerminalShellKind.Zsh || kind === TerminalShellKind.PowerShell;
     this.update();
   }
@@ -192,7 +194,7 @@ export class CommandColoring {
   private walk(visit: (row: number, x: number, width: number, isPlain: boolean, characters: string) => void): boolean {
     const start: IMarker | null = this.start;
     const buffer: IBuffer = this.terminal.buffer.active;
-    if (!this.isEnabled || Object.isNull(start) || start.isDisposed || buffer.type === Resources.alternateBuffer)
+    if (!this.isEnabled || this.isDrawnByShell || Object.isNull(start) || start.isDisposed || buffer.type === Resources.alternateBuffer)
       return false;
     for (const [index, { marker, column }] of [new CommandContinuation(start, this.startColumn), ...this.continuations].entries()) {
       if (index > 0)
