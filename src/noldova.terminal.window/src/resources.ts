@@ -32,6 +32,10 @@ export class Resources {
     "desktop.maximizeDock",
     "desktop.focusNextRegion",
     "desktop.focusPreviousRegion",
+    "desktop.focusNextGroup",
+    "desktop.focusPreviousGroup",
+    "desktop.focusToolbars",
+    "desktop.openSettings",
     "desktop.showShortcuts"
   ]);
   public static readonly sessionView: string = "terminal.session";

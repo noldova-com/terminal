@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { KeyRouter } from "../../../src/app/services/key-router.ts";
+import { Resources } from "../../../src/resources.ts";
 
 function key(text: string, init: KeyboardEventInit = {}): KeyboardEvent {
   return new KeyboardEvent("keydown", { key: text, ...init });
@@ -37,13 +38,16 @@ describe("KeyRouter", () => {
     expect(mac.isForShell(key("k", { ctrlKey: true }), false, "chats.find")).toBe(true);
   });
 
-  it("gives the window a key it runs one of Noldova Desktop's shell commands for on every system, and the shell a key of its undo or close tab", () => {
+  it("gives the window a key it runs any of Noldova Desktop's 15 shell commands for on every system, and the shell a key of its undo, close tab, back or forward", () => {
     for (const router of [mac, windows, linux]) {
-      expect(router.isForShell(key("k", { ctrlKey: true }), false, "desktop.search")).toBe(false);
-      expect(router.isForShell(key("F6"), false, "desktop.focusNextRegion")).toBe(false);
+      for (const command of Resources.desktopShellCommands)
+        expect(router.isForShell(key("k", { ctrlKey: true }), false, command)).toBe(false);
       expect(router.isForShell(key("z", { ctrlKey: true }), false, "desktop.undo")).toBe(true);
       expect(router.isForShell(key("w", { ctrlKey: true }), false, "desktop.closeTab")).toBe(true);
+      expect(router.isForShell(key("ArrowLeft", { altKey: true }), false, "desktop.goBack")).toBe(true);
+      expect(router.isForShell(key("ArrowRight", { altKey: true }), false, "desktop.goForward")).toBe(true);
     }
+    expect(Resources.desktopShellCommands.size).toBe(15);
   });
 
   it("keeps Ctrl+C for copying on Windows only while text is selected", () => {
