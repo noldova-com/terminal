@@ -10,15 +10,18 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { statSync } from "node:fs";
-import { join } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 
 export class PrivateFolder {
   private static readonly waitMilliseconds: number = 20_000;
-  private static readonly windowsPowerShellColdStartMilliseconds: number = 60_000;
-  private static readonly pathSeparator: string = "--noldova-path--";
   private static readonly windowsReaders: readonly string[] = ["S-1-3-4", "S-1-5-18", "S-1-5-32-544"];
-  private static readonly windowsOwners: readonly string[] = ["S-1-5-32-544"];
+  private static readonly administratorsSid: string = "S-1-5-32-544";
+  private static readonly ownerColumnWidth: number = 23;
+  private static readonly sddlSids: ReadonlyMap<string, string> = new Map<string, string>([["SY", "S-1-5-18"], ["BA", "S-1-5-32-544"], ["OW", "S-1-3-4"],
+    ["BU", "S-1-5-32-545"], ["WD", "S-1-1-0"], ["AU", "S-1-5-11"], ["CO", "S-1-3-0"], ["IU", "S-1-5-4"], ["LS", "S-1-5-19"], ["NS", "S-1-5-20"]]);
+  private static readonly sddlEntry: RegExp = /\(([^)]*)\)/gu;
   private static readonly macEntry: RegExp = /^\s*\d+: /mu;
   public static readonly linuxAclMissing: string | null = process.platform === "linux" && !(PrivateFolder.has("setfacl") && PrivateFolder.has("getfacl"))
     ? "setfacl and getfacl are not installed." : null;
@@ -63,30 +66,53 @@ export class PrivateFolder {
   }
 
   private static assertWindowsReaders(paths: readonly string[]): void {
-    const literals: string = paths.map(t => `'${t.replaceAll("'", "''")}'`).join(", ");
-    const script: string = `$account = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-      foreach ($path in @(${literals})) {
-        $acl = Get-Acl -LiteralPath $path; '${PrivateFolder.pathSeparator}'; $account
-        $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
-        $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | Where-Object AccessControlType -eq Allow |
-        ForEach-Object { $_.IdentityReference.Value }
-      }`;
-    const output: string = PrivateFolder.run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
-      PrivateFolder.windowsPowerShellColdStartMilliseconds);
-    const blocks: readonly string[] = output.split(PrivateFolder.pathSeparator).slice(1);
-    assert.equal(blocks.length, paths.length, `Get-Acl answered for ${blocks.length} of ${paths.length} folders: ${output}`);
-    paths.forEach((path, index) => {
-      const [account = "", owner = "", ...readers]: string[] = (blocks[index] ?? "").split(/\r?\n/u).filter(t => t !== "");
-      assert.ok([account, ...PrivateFolder.windowsOwners].includes(owner), `${path} is owned by ${owner}, not ${account}.`);
-      assert.ok(readers.includes(account) || readers.includes("S-1-3-4"), `${account} can't read ${path}: ${readers.join(", ")}.`);
-      assert.deepEqual([...new Set(readers)].filter(t => t !== account && !PrivateFolder.windowsReaders.includes(t)), [], `Others can read ${path}.`);
-    });
+    const system: string = join(process.env["SystemRoot"] ?? "", "System32");
+    const [name = "", account = ""]: string[] = PrivateFolder.run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"]).trim().split(",")
+      .map(t => t.replaceAll("\"", ""));
+    const administrators: string = PrivateFolder.run(join(system, "whoami.exe"), ["/groups", "/fo", "csv", "/nh"]).split(/\r?\n/u)
+      .map(t => t.split(",").map(column => column.replaceAll("\"", ""))).find(t => t[2] === PrivateFolder.administratorsSid)?.[0] ?? "";
+    const saved: string = mkdtempSync(join(tmpdir(), "noldova-acl-"));
+    try {
+      paths.forEach((path, index) => {
+        const file: string = join(saved, `${index}.txt`);
+        PrivateFolder.run(join(system, "icacls.exe"), [path, "/save", file]);
+        const sddl: string = readFileSync(file, "utf16le").split(/\r?\n/u).filter(t => t !== "")[1] ?? "";
+        const entry: string = PrivateFolder.entryOf(system, path);
+        const owner: string = PrivateFolder.ownerOf(entry, basename(path));
+        const readers: readonly string[] = [...sddl.slice(sddl.indexOf("D:")).matchAll(PrivateFolder.sddlEntry)].map(t => (t[1] ?? "").split(";"))
+          .filter(t => t[0] === "A").map(t => PrivateFolder.sidOf(t[5] ?? "", account));
+        assert.ok(PrivateFolder.isOwnedBy(owner, [name, administrators]), `${path} is owned by ${owner}, not ${name}: ${entry}`);
+        assert.ok(readers.includes(account) || readers.includes("S-1-3-4"), `${account} can't read ${path}: ${sddl}`);
+        assert.deepEqual([...new Set(readers)].filter(t => t !== account && !PrivateFolder.windowsReaders.includes(t)), [], `Others can read ${path}: ${sddl}`);
+      });
+    }
+    finally {
+      rmSync(saved, { recursive: true, force: true });
+    }
+  }
+
+  public static ownerOf(entry: string, name: string): string {
+    return entry.slice(0, entry.length - name.length).slice(-PrivateFolder.ownerColumnWidth).trim();
+  }
+
+  public static isOwnedBy(owner: string, names: readonly string[]): boolean {
+    return owner !== "" && names.some(t => t.slice(0, PrivateFolder.ownerColumnWidth).trimEnd().toLowerCase() === owner.toLowerCase());
+  }
+
+  private static entryOf(system: string, path: string): string {
+    const name: string = basename(path);
+    return PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u)
+      .find(t => t.endsWith(name) && t.at(-(name.length + PrivateFolder.ownerColumnWidth + 1)) === " ") ?? "";
+  }
+
+  private static sidOf(text: string, account: string): string {
+    return text === "LA" && account.endsWith("-500") ? account : PrivateFolder.sddlSids.get(text) ?? text;
   }
 
   private static run(file: string, args: readonly string[], timeoutMilliseconds: number = PrivateFolder.waitMilliseconds): string {
     const environment: Record<string, string | undefined> = Object.fromEntries(Object.entries(process.env).filter(t => t[0].toLowerCase() !== "psmodulepath"));
     const result: SpawnSyncReturns<string> = spawnSync(file, args, { encoding: "utf8", timeout: timeoutMilliseconds, env: environment });
-    assert.equal(result.status, 0, `${file} ${args.join(" ")} failed: ${result.stdout}${result.stderr}`);
+    assert.equal(result.status, 0, `${file} ${args.join(" ")} failed${Object.isNull(result.signal) ? "" : `, ended by ${result.signal}`}: ${result.error?.message ?? ""}${result.stdout}${result.stderr}`);
     return result.stdout;
   }
 }

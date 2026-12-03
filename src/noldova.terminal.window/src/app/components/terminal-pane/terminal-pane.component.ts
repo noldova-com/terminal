@@ -119,6 +119,7 @@ export class TerminalPaneComponent {
   public readonly isRestartable: InputSignal<boolean> = input<boolean>(true);
   public readonly fixedRows: InputSignal<number | null> = input<number | null>(null);
   public readonly isFocusedOnOpen: InputSignal<boolean> = input<boolean>(true);
+  public readonly isDockMaximized: InputSignal<boolean> = input<boolean>(false);
   public readonly titleChanged: OutputEmitterRef<string> = output<string>();
   public readonly cwdChanged: OutputEmitterRef<string> = output<string>();
   public readonly restartRequested: OutputEmitterRef<TerminalSize> = output<TerminalSize>();
@@ -134,6 +135,7 @@ export class TerminalPaneComponent {
     this.followSetting(destroyRef, Resources.fontSizeSetting, t => this.chooseFontSize(t), t => Resources.formatFontSizeUnread(t));
     this.followSetting(destroyRef, ProtocolResources.suggestionsSetting, t => this.chooseSuggesting(t), t => Resources.formatSuggestionsUnread(t));
     this.followSetting(destroyRef, Resources.commandColorsSetting, t => this.chooseColoring(t), t => Resources.formatCommandColorsUnread(t));
+    this.followSetting(destroyRef, Resources.windowCommandsSetting, t => this.chooseWindowCommands(t), t => Resources.formatWindowCommandsUnread(t));
     this.followSetting(destroyRef, Resources.completionListSetting, t => this.chooseCompleting(t), t => Resources.formatCompletionListUnread(t));
   }
 
@@ -359,8 +361,8 @@ export class TerminalPaneComponent {
     coloring.endInput();
     coloring.setFinder(async names => TerminalMissingCommands.fromJson(
       await this.context.requestAsync(TerminalNames.findCommandsMethod, new TerminalFindCommandsParams(sessionId, names).toJson())).names);
-    completions.setCompleter(async (line, cursor) => TerminalCompletion.fromJson(
-      await this.context.requestAsync(TerminalNames.completeMethod, new TerminalCompleteParams(sessionId, line, cursor, true).toJson())));
+    completions.setCompleter(async (line, cursor, asksShell) => TerminalCompletion.fromJson(
+      await this.context.requestAsync(TerminalNames.completeMethod, new TerminalCompleteParams(sessionId, line, cursor, asksShell).toJson())));
     const sink: ITerminalSink = {
       drawAsync: async attachment => {
         await pager.drawAsync(attachment);
@@ -487,6 +489,10 @@ export class TerminalPaneComponent {
     this.suggestion?.enable(this.isSuggesting);
   }
 
+  private chooseWindowCommands(value: JsonValue): void {
+    this.keys.leaveToWindow(Array.isArray(value) ? value.flatMap(t => Object.isString(t) ? [t] : []) : []);
+  }
+
   private chooseColoring(value: JsonValue): void {
     this.isColoring = value === true;
     this.coloring?.enable(this.isColoring);
@@ -521,7 +527,8 @@ export class TerminalPaneComponent {
     }
     const hasSelection: boolean = terminal.hasSelection();
     if (event.type !== Resources.keyDownEvent || !this.keys.isCopy(event, hasSelection))
-      return this.keys.isForShell(event, hasSelection, this.context.findWindowCommand(event));
+      return this.keys.isForShell(event, hasSelection, this.context.findWindowCommand(event),
+        untracked(this.isDockMaximized) && terminal.buffer.active.type !== Resources.alternateBuffer);
     event.preventDefault();
     if (hasSelection)
       void this.copyAsync(terminal.getSelection());

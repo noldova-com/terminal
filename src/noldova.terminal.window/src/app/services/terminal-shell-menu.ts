@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { signal, type WritableSignal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { SettingOption } from "@noldova/desktop.protocol";
 import { MenuRowContribution, type IWindowPartContext } from "@noldova/desktop.window";
@@ -17,7 +18,7 @@ import { Resources } from "../../resources.ts";
 
 export class TerminalShellMenu {
   private readonly context: IWindowPartContext;
-  private shells: readonly TerminalShell[] | null = null;
+  private readonly shells: WritableSignal<readonly TerminalShell[] | null> = signal<readonly TerminalShell[] | null>(null);
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
@@ -25,10 +26,10 @@ export class TerminalShellMenu {
 
   public async loadAsync(): Promise<void> {
     try {
-      this.shells = TerminalShells.fromJson(await this.context.requestAsync(TerminalNames.shellsMethod, null)).shells;
+      this.shells.set(TerminalShells.fromJson(await this.context.requestAsync(TerminalNames.shellsMethod, null)).shells);
     }
     catch (error) {
-      this.shells = [];
+      this.shells.set([]);
       this.context.log(Resources.formatShellsFailed(error));
     }
     this.context.refreshSettingOptions(Resources.defaultShellSetting);
@@ -36,7 +37,7 @@ export class TerminalShellMenu {
 
   public listRows(): readonly MenuRowContribution[] {
     const chosen: TerminalShell | undefined = this.findDefault();
-    return (this.shells ?? []).map(t => t === chosen
+    return (this.shells() ?? []).map(t => t === chosen
       ? new MenuRowContribution(Resources.newCommand, {}, Resources.formatDefaultShellRow(t.name),
         Resources.shellKindIcons[t.kind])
       : new MenuRowContribution(Resources.newWithShellCommand, { [Resources.shellIdArgument]: t.id }, t.name,
@@ -44,17 +45,19 @@ export class TerminalShellMenu {
   }
 
   public listOptions(): readonly SettingOption[] | null {
-    if (Object.isNull(this.shells))
+    const shells: readonly TerminalShell[] | null = this.shells();
+    if (Object.isNull(shells))
       return null;
-    const systemDefault: TerminalShell | undefined = this.shells.find(t => t.isDefault);
+    const systemDefault: TerminalShell | undefined = shells.find(t => t.isDefault);
     return [
       new SettingOption("", Object.isUndefined(systemDefault) ? Resources.systemDefaultShell : Resources.formatSystemDefaultShell(systemDefault.name)),
-      ...this.shells.map(t => new SettingOption(t.id, t.name))
+      ...shells.map(t => new SettingOption(t.id, t.name))
     ];
   }
 
   private findDefault(): TerminalShell | undefined {
     const chosen: JsonValue | undefined = this.context.readSetting(Resources.defaultShellSetting);
-    return this.shells?.find(t => t.id === chosen) ?? this.shells?.find(t => t.isDefault);
+    const shells: readonly TerminalShell[] = this.shells() ?? [];
+    return shells.find(t => t.id === chosen) ?? shells.find(t => t.isDefault);
   }
 }

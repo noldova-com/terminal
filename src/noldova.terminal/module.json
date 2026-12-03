@@ -1,6 +1,6 @@
 {
   "id": "terminal",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "displayName": "Terminal",
   "description": "Runs shells in terminal panes, and lets AI agents run commands in them through permission requests.",
   "parts": ["runtime", "window"],
@@ -22,7 +22,7 @@
     ],
     "commands": ["terminal.new", "terminal.newWithShell", "terminal.toggle", "terminal.restartShell"],
     "menus": ["terminal.tabRow", "terminal.shellMenu"],
-    "settings": ["terminal.defaultShell", "terminal.outputLimit", "terminal.fontSize", "terminal.suggestions", "terminal.commandColors", "terminal.completionList", "terminal.linkClick", "terminal.restoreTerminals"],
+    "settings": ["terminal.defaultShell", "terminal.outputLimit", "terminal.fontSize", "terminal.suggestions", "terminal.commandColors", "terminal.completionList", "terminal.linkClick", "terminal.restoreTerminals", "terminal.windowCommands"],
     "views": ["terminal.panel", "terminal.session"],
     "tools": ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write", "terminal_interrupt", "terminal_close"]
   }

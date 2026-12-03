@@ -24,10 +24,13 @@ export class CompletionList {
   private readonly injector: EnvironmentInjector;
   private readonly subscriptions: readonly IDisposable[];
   private readonly listId: string = crypto.randomUUID();
-  private completer: ((line: string, cursor: number) => Promise<TerminalCompletion>) | null = null;
+  private completer: ((line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>) | null = null;
   private isEnabled: boolean = true;
   private asked: number = 0;
   private isAsking: boolean = false;
+  private isRefreshing: boolean = false;
+  private isMatching: boolean = true;
+  private askedLine: string = "";
   private prefix: string = "";
   private items: readonly TerminalCompletionItem[] = [];
   private shown: readonly TerminalCompletionItem[] = [];
@@ -59,7 +62,7 @@ export class CompletionList {
       this.close();
   }
 
-  public setCompleter(completer: (line: string, cursor: number) => Promise<TerminalCompletion>): void {
+  public setCompleter(completer: (line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>): void {
     this.completer = completer;
     this.close();
   }
@@ -73,6 +76,15 @@ export class CompletionList {
     if (isDown && this.isAsking && !isTab && !Resources.modifierKeys.includes(event.key))
       this.close();
     if (!Object.isNull(this.list)) {
+      if (isPlain && !this.isMatching && Resources.completionInsertKeys.includes(event.key)) {
+        if (event.key === Resources.completeKey) {
+          event.preventDefault();
+          return true;
+        }
+        if (isDown)
+          this.close();
+        return false;
+      }
       if (isPlain && (Resources.completionMoveKeys.includes(event.key) || Resources.completionInsertKeys.includes(event.key)
         || event.key === Resources.completionCloseKey)) {
         event.preventDefault();
@@ -98,6 +110,8 @@ export class CompletionList {
   public close(): void {
     this.asked++;
     this.isAsking = false;
+    this.isRefreshing = false;
+    this.isMatching = true;
     this.items = [];
     this.shown = [];
     for (const name of [Resources.activeDescendantAttribute, Resources.controlsAttribute, Resources.expandedAttribute, Resources.autocompleteAttribute])
@@ -114,12 +128,12 @@ export class CompletionList {
     this.close();
   }
 
-  private async askAsync(completer: (line: string, cursor: number) => Promise<TerminalCompletion>, line: string): Promise<void> {
+  private async askAsync(completer: (line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>, line: string): Promise<void> {
     const asked: number = ++this.asked;
     this.isAsking = true;
     let completion: TerminalCompletion | null = null;
     try {
-      completion = await completer(line, line.length);
+      completion = await completer(line, line.length, true);
     }
     catch (error) {
       this.log(Resources.formatCompletionFailed(error));
@@ -133,6 +147,32 @@ export class CompletionList {
       this.terminal.input(Resources.tabInput);
       return;
     }
+    this.show(line, completion);
+  }
+
+  private async refreshAsync(completer: (line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>, line: string): Promise<void> {
+    const asked: number = ++this.asked;
+    this.isRefreshing = true;
+    this.askedLine = line;
+    let completion: TerminalCompletion | null = null;
+    try {
+      completion = await completer(line, line.length, false);
+    }
+    catch (error) {
+      this.log(Resources.formatCompletionRefreshFailed(error));
+    }
+    if (asked !== this.asked)
+      return;
+    this.isRefreshing = false;
+    if (Object.isNull(completion) || completion.items.length === 0) {
+      this.close();
+      return;
+    }
+    this.show(line, completion);
+  }
+
+  private show(line: string, completion: TerminalCompletion): void {
+    this.askedLine = line;
     this.prefix = line.slice(0, completion.replaceFrom);
     this.items = completion.items;
     this.active = 0;
@@ -173,11 +213,15 @@ export class CompletionList {
       this.close();
       return;
     }
+    if (!line.startsWith(this.askedLine) && !Object.isNull(this.completer))
+      void this.refreshAsync(this.completer, line);
     const word: string = line.slice(this.prefix.length).toLocaleLowerCase();
     const current: TerminalCompletionItem | undefined = this.shown[this.active];
     const shown: readonly TerminalCompletionItem[] = this.items.filter(t => t.text.toLocaleLowerCase().startsWith(word));
+    this.isMatching = shown.length > 0;
     if (shown.length === 0) {
-      this.close();
+      if (!this.isRefreshing)
+        this.close();
       return;
     }
     this.shown = shown;

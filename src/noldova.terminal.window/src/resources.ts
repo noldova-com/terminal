@@ -163,6 +163,7 @@ export class Resources {
   public static readonly openingRows: number = 24;
   public static readonly escape: string = "\u001b";
   public static readonly copyKey: string = "c";
+  public static readonly pasteKey: string = "v";
   public static readonly contextLost: string = "The terminal's WebGL context was lost, so it draws with the DOM renderer.";
   public static readonly allowedLinkProtocols: readonly string[] = ["http:", "https:", "mailto:"];
   public static readonly linkOpeningButton: number = 0;
@@ -211,6 +212,8 @@ export class Resources {
   public static readonly answeredSettingQuery: IFunctionIdentifier = { intermediates: "$", final: "q" };
   public static readonly colorReport: RegExp = /^\u001b\](?:4;\d+|1[0-2]);rgb:[0-9a-f]+\/[0-9a-f]+\/[0-9a-f]+(?:\u0007|\u001b\\)$/u;
   public static readonly commandColorsSetting: string = "terminal.commandColors";
+  public static readonly windowCommandsSetting: string = "terminal.windowCommands";
+  public static readonly escapeKey: string = "Escape";
   public static readonly completionListSetting: string = "terminal.completionList";
   public static readonly linkClickSetting: string = "terminal.linkClick";
   public static readonly restoreTerminalsSetting: string = "terminal.restoreTerminals";
@@ -503,6 +506,10 @@ export class Resources {
     return `The terminal's Suggestions setting could not be read, so the terminal suggests earlier commands: ${Resources.describe(error)}`;
   }
 
+  public static formatWindowCommandsUnread(error: unknown): string {
+    return `The terminal's Window commands setting could not be read, so the terminal leaves no further keys to the window: ${Resources.describe(error)}`;
+  }
+
   public static formatCommandColorsUnread(error: unknown): string {
     return `The terminal's Command colors setting could not be read, so the terminal leaves typed commands uncolored: ${Resources.describe(error)}`;
   }
@@ -517,6 +524,10 @@ export class Resources {
 
   public static formatCompletionFailed(error: unknown): string {
     return `The terminal could not list completions, so it sent Tab to the shell: ${Resources.describe(error)}`;
+  }
+
+  public static formatCompletionRefreshFailed(error: unknown): string {
+    return `The terminal could not list completions again for a shorter word, so it closed the list: ${Resources.describe(error)}`;
   }
 
   public static formatFontSizeUnread(error: unknown): string {
