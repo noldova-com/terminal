@@ -629,7 +629,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         `$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'\n${Resources.shellIntegrationPowerShellNote}\n"[gone-$env:NOLDOVA_TERMINAL_NOTE]"`;
 
       const result: SpawnSyncReturns<string> = spawnSync(executableOf(shellId), ["-NoProfile", "-NonInteractive", "-Command",
-        script], { encoding: "utf8", timeout: WAIT_MS, env: { ...process.env, NOLDOVA_TERMINAL_NOTE: "a terminal's note" } });
+        script], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true, env: { ...process.env, NOLDOVA_TERMINAL_NOTE: "a terminal's note" } });
 
       assert.equal(result.stderr, "");
       assert.equal(result.stdout.trim(), "a terminal's note[gone-]");
@@ -1375,8 +1375,8 @@ function defineReadProfileTests(): void {
   it("replaces an ended run's profile once the other PowerShell lets it go", async context => {
     context.skip(process.platform !== "win32", "Only Windows keeps a file that another program has open from being removed or written.");
     const profile: string = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$PROFILE.CurrentUserAllHosts"],
-      { encoding: "utf8", timeout: WAIT_MS }).stdout.trim();
-    const ended: SpawnSyncReturns<string> = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit"], { encoding: "utf8", timeout: WAIT_MS });
+      { encoding: "utf8", timeout: WAIT_MS, windowsHide: true }).stdout.trim();
+    const ended: SpawnSyncReturns<string> = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true });
     await mkdir(dirname(profile), { recursive: true });
     const isNew: boolean = await writeFile(profile, `if ($env:${PROFILE_RUN_VARIABLE} -ne '${ended.pid}-${randomUUID()}') { return }\n${POLICY_PROFILE}`,
       { encoding: "utf8", flag: "wx" }).then(() => true, () => false);
@@ -1444,7 +1444,7 @@ function describeProgramLookups(lookups: readonly ProcessRequest[]): string {
     const hasExe: boolean = extensions.split(";").some(t => t.toUpperCase() === ".EXE");
     const replaced: ReadonlySet<string> = new Set(Object.keys(lookup.environment).map(t => t.toUpperCase()));
     const again: SpawnSyncReturns<string> = spawnSync(lookup.program, ["-NoProfile", "-NonInteractive", "-Command",
-      "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS,
+      "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
       env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
     const cause: string = !hasSystemFolder ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : ""}, had no ${systemFolder}`
       : !hasExe ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
@@ -1457,7 +1457,7 @@ function describeProgramLookups(lookups: readonly ProcessRequest[]): string {
 
 async function withProfilesAsync(context: TestContext, shellId: string, texts: readonly string[], check: (profiles: readonly string[]) => Promise<void>): Promise<void> {
   const result: SpawnSyncReturns<string> = spawnSync(executableOf(shellId), ["-NoProfile", "-NonInteractive", "-Command",
-    "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost"], { encoding: "utf8", timeout: WAIT_MS });
+    "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true });
   assert.equal(result.status, 0, `Reading ${shellId}'s profiles failed: ${result.stderr}`);
   const profiles: readonly string[] = result.stdout.split(/\r?\n/u).filter(t => t !== "");
   const written: WrittenProfile[] = [];
@@ -1491,7 +1491,7 @@ async function withProfilesAsync(context: TestContext, shellId: string, texts: r
 async function holdAsync(file: string): Promise<void> {
   const reader: ChildProcess = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
     "$file = [System.IO.File]::Open($env:NOLDOVA_TEST_HELD, 'Open', 'Read', 'Read'); '[held]'; Start-Sleep -Milliseconds 1500; $file.Close()"],
-    { env: { ...process.env, NOLDOVA_TEST_HELD: file }, stdio: ["ignore", "pipe", "ignore"] });
+    { env: { ...process.env, NOLDOVA_TEST_HELD: file }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
   const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   let output: string = "";
   reader.stdout?.on("data", (data: Buffer) => {
