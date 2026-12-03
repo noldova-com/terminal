@@ -18,10 +18,11 @@ export class TerminalLaunch {
   public readonly minimumRows: number | null;
   public readonly shellKinds: readonly TerminalShellKind[];
   public readonly keepsAlive: boolean;
+  public readonly revealsDock: boolean;
 
   public constructor(folder: string | null, environment: Readonly<Record<string, string>> = {}, notice: string | null = null,
     title: string | null = null, command: string | null = null, opensTab: boolean = true, minimumRows: number | null = null,
-    shellKinds: readonly TerminalShellKind[] = [], keepsAlive: boolean = false) {
+    shellKinds: readonly TerminalShellKind[] = [], keepsAlive: boolean = false, revealsDock: boolean = true) {
     this.folder = folder;
     this.environment = environment;
     this.notice = notice;
@@ -31,5 +32,6 @@ export class TerminalLaunch {
     this.minimumRows = minimumRows;
     this.shellKinds = [...shellKinds];
     this.keepsAlive = keepsAlive;
+    this.revealsDock = revealsDock;
   }
 }

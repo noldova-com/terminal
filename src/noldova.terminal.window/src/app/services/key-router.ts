@@ -18,7 +18,7 @@ export class KeyRouter {
   }
 
   public isForShell(event: KeyboardEvent, hasSelection: boolean, windowCommand: string | null): boolean {
-    if (windowCommand?.startsWith(Resources.commandPrefix) === true)
+    if (!Object.isNull(windowCommand) && (windowCommand.startsWith(Resources.commandPrefix) || Resources.desktopShellCommands.has(windowCommand)))
       return false;
     if (this.isMac)
       return !event.metaKey;

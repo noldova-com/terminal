@@ -92,6 +92,14 @@ describe("TerminalLauncher", () => {
     expect([...app.context.logs, ...part.context.logs].join("\n")).not.toContain("secret-value");
   });
 
+  it("opens a launch's tab without showing its dock when the launch says so, and shows the dock when it says nothing", async () => {
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Quiet", null, true, null, [], false, false));
+    await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Shown"));
+
+    expect(part.context.opened).toEqual([new OpenedTab("terminal.session", "launched-1", "Quiet", { icon: Resources.panelIcon, revealDock: false }),
+      new OpenedTab("terminal.session", "launched-2", "Shown", { icon: Resources.panelIcon })]);
+  });
+
   it("brings a launched terminal's tab to the front through the terminal part, expanding its dock unless asked not to, and moves the focus into it only when asked", async () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, "Shell"));
     const focused: string[] = [];
