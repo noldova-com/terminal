@@ -372,6 +372,41 @@ describe("CompletionList", () => {
     await vi.waitFor(() => expect(labels()).toEqual(["--block-size"]), { timeout: SpecWait.milliseconds });
   });
 
+  it("closes the list and leaves Enter to the shell while the reply for its line waits and none of its choices starts with the word", async () => {
+    const releases: (() => void)[] = [];
+    await openAsync();
+    await listAsync();
+    answerAsync = () => new Promise<TerminalCompletion>(resolve => releases.push(() => resolve(new TerminalCompletion(3, options))));
+    await writeAsync("\b\u001b[Kb");
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    const enter: KeyboardEvent = key("Enter");
+
+    expect([list.take(enter), enter.defaultPrevented, listElement()]).toEqual([false, false, null]);
+    releases.shift()?.();
+    await writeAsync("");
+
+    expect([listElement(), inputs]).toEqual([null, []]);
+  });
+
+  it("takes Tab and inserts nothing while the reply for its line waits and none of its choices starts with the word, then lists that reply's choices", async () => {
+    const releases: (() => void)[] = [];
+    await openAsync();
+    await listAsync();
+    answerAsync = () => new Promise<TerminalCompletion>(resolve =>
+      releases.push(() => resolve(new TerminalCompletion(3, [new TerminalCompletionItem("--block-size", "--block-size", TerminalCompletionKind.Option)]))));
+    await writeAsync("\b\u001b[Kb");
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    const tabs: readonly KeyboardEvent[] = [key("Tab"), key("Tab", {}, "keyup")];
+
+    expect(tabs.map(t => [list.take(t), t.defaultPrevented])).toEqual([[true, true], [true, true]]);
+    expect([Object.isNull(listElement()), inputs, asked]).toEqual([false, [], [new CompletionAsk("ls --a", 6), new CompletionAsk("ls --b", 6)]]);
+    releases.shift()?.();
+    await vi.waitFor(() => expect(labels()).toEqual(["--block-size"]), { timeout: SpecWait.milliseconds });
+    list.take(key("Enter"));
+
+    expect(inputs).toEqual(["lock-size"]);
+  });
+
   it("drops a reply for a shorter word once the word changed again or the list closed, and lists the reply for the line as it is", async () => {
     const releases: ((items: readonly TerminalCompletionItem[]) => void)[] = [];
     const later: TerminalCompletionItem = new TerminalCompletionItem("-l", "-l", TerminalCompletionKind.Option);

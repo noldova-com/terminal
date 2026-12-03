@@ -29,6 +29,7 @@ export class CompletionList {
   private asked: number = 0;
   private isAsking: boolean = false;
   private isRefreshing: boolean = false;
+  private isMatching: boolean = true;
   private askedLine: string = "";
   private prefix: string = "";
   private items: readonly TerminalCompletionItem[] = [];
@@ -75,6 +76,15 @@ export class CompletionList {
     if (isDown && this.isAsking && !isTab && !Resources.modifierKeys.includes(event.key))
       this.close();
     if (!Object.isNull(this.list)) {
+      if (isPlain && !this.isMatching && Resources.completionInsertKeys.includes(event.key)) {
+        if (event.key === Resources.completeKey) {
+          event.preventDefault();
+          return true;
+        }
+        if (isDown)
+          this.close();
+        return false;
+      }
       if (isPlain && (Resources.completionMoveKeys.includes(event.key) || Resources.completionInsertKeys.includes(event.key)
         || event.key === Resources.completionCloseKey)) {
         event.preventDefault();
@@ -101,6 +111,7 @@ export class CompletionList {
     this.asked++;
     this.isAsking = false;
     this.isRefreshing = false;
+    this.isMatching = true;
     this.items = [];
     this.shown = [];
     for (const name of [Resources.activeDescendantAttribute, Resources.controlsAttribute, Resources.expandedAttribute, Resources.autocompleteAttribute])
@@ -207,6 +218,7 @@ export class CompletionList {
     const word: string = line.slice(this.prefix.length).toLocaleLowerCase();
     const current: TerminalCompletionItem | undefined = this.shown[this.active];
     const shown: readonly TerminalCompletionItem[] = this.items.filter(t => t.text.toLocaleLowerCase().startsWith(word));
+    this.isMatching = shown.length > 0;
     if (shown.length === 0) {
       if (!this.isRefreshing)
         this.close();
