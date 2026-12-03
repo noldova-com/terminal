@@ -248,7 +248,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
   }
 
   private static expand(value: string, variables: ReadonlyMap<string, EnvironmentVariable>): string {
-    let text: string = "";
+    let text: string = String.empty;
     let index: number = 0;
     for (;;) {
       const start: number = value.indexOf(Resources.windowsEnvironmentVariableDelimiter, index);

@@ -29,24 +29,19 @@ import { TerminalHistoryFolder } from "../src/services/terminal-history-folder.t
 import { TerminalOwnerService } from "../src/services/terminal-owner.service.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
+import { RuntimePartContexts } from "./fixtures/runtime-part-contexts.fixture.ts";
 import { createBindings, SCOPE } from "./fixtures/tool-call-contexts.fixture.ts";
 
-const contexts: FakeRuntimePartContext[] = [];
-
-function createContext(): FakeRuntimePartContext {
-  const context: FakeRuntimePartContext = new FakeRuntimePartContext();
-  contexts.push(context);
-  return context;
-}
-
 describe("RuntimePart", () => {
+  const contexts: RuntimePartContexts = new RuntimePartContexts();
+
   afterEach(async () => {
     vi.restoreAllMocks();
-    await Promise.all(contexts.splice(0).map(t => t.endAsync()));
+    await contexts.endAsync();
   });
 
   it("registers every terminal method and declares every terminal event", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
 
     await part.activateAsync(context);
@@ -67,7 +62,7 @@ describe("RuntimePart", () => {
   });
 
   it("declares in module.json exactly the methods it registers, the events it declares and the tools it registers, its pseudo-terminals, and withdraws the tools at deactivation", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
     const declaration: { pseudoTerminals?: boolean; contributes: { methods: string[]; events: string[]; tools: string[] } } =
@@ -84,7 +79,7 @@ describe("RuntimePart", () => {
   });
 
   it("asks the app's answerer through Noldova Desktop before a tool acts, acts on none it denies, and lists terminals without asking", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const permissions: FakePermissionRequests = new FakePermissionRequests();
     context.registry.permissions.registerAnswerer("app", permissions, new FakeModuleLog());
     permissions.answerNext(PermissionDecision.Denied);
@@ -208,7 +203,7 @@ describe("RuntimePart", () => {
   });
 
   it("keeps the person's terminals in the module's database for the next run", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
     const handler: IMethodHandler | undefined = context.methods.get("terminal.restore");
@@ -221,7 +216,7 @@ describe("RuntimePart", () => {
   });
 
   it("publishes the owners service, which forgets an owner's kept terminals with no window open", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     context.database.run("INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, position) VALUES ('s1', 'bash', '/work', 0, 'example.chat/42', 1)");
     context.database.run("INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, position) VALUES ('s2', 'bash', '/work', 0, NULL, 2)");
     const part: RuntimePart = new RuntimePart();
@@ -240,7 +235,7 @@ describe("RuntimePart", () => {
   });
 
   it("publishes the owners service as the RuntimeTerminalOwners contract an app's runtime part checks it against, from the copy of terminal-protocol both load", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
     const service: object | undefined = context.services.get("terminal.owners");
@@ -261,7 +256,7 @@ describe("RuntimePart", () => {
   });
 
   it("answers a method through its handler", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
     const handler: IMethodHandler | undefined = context.methods.get("terminal.sessions");
@@ -272,7 +267,7 @@ describe("RuntimePart", () => {
   });
 
   it("hears Noldova Desktop's closures of windows and connections", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
 
@@ -284,7 +279,7 @@ describe("RuntimePart", () => {
   });
 
   it("checks this system's minimums, and reads the shells' environment for this process's platform, variables and locale", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const shortfall: MockInstance<typeof SystemRequirements.findShortfall> = vi.spyOn(SystemRequirements, "findShortfall");
     const environment: MockInstance<typeof ShellEnvironment.create> = vi.spyOn(ShellEnvironment, "create");
     const part: RuntimePart = new RuntimePart();
@@ -292,13 +287,13 @@ describe("RuntimePart", () => {
     await part.activateAsync(context);
     await part.deactivateAsync();
 
-    assert.deepEqual(shortfall.mock.calls.map(t => [t[0], t[1], typeof t[2]]), [[process.platform, release(), "object"]]);
+    assert.deepEqual(shortfall.mock.calls.map(t => [t[0], t[1], Object.isObject(t[2])]), [[process.platform, release(), true]]);
     assert.deepEqual(environment.mock.calls.map(t => [t[0], t[1], t[3], t[4], t[5]]),
       [[process.platform, process.env, context.log, Intl.DateTimeFormat().resolvedOptions().locale, MacEnvironment.hasSystemLocaleAsync]]);
   });
 
   it("refuses to start on a system below its minimums, and logs why", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     vi.spyOn(SystemRequirements, "findShortfall").mockReturnValue(new SystemShortfall(SystemRequirement.Glibc, "2.27"));
     const part: RuntimePart = new RuntimePart();
     const message: string = "The terminal module needs glibc 2.28 or later for its pseudo-terminal library; this system has glibc 2.27.";
@@ -315,7 +310,7 @@ describe("RuntimePart", () => {
   });
 
   it("starts the shells' environment, whose programs start through the part's context, when it activates and ends it when it deactivates", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     const environment: InheritedEnvironment = new InheritedEnvironment({});
     const start: MockInstance<() => void> = vi.spyOn(environment, "start");
     const end: MockInstance<() => void> = vi.spyOn(environment, "end");
@@ -341,7 +336,7 @@ describe("RuntimePart", () => {
     const remove: MockInstance<() => Promise<void>> = vi.spyOn(TerminalHistoryFolder.prototype, "removeAsync");
     const part: RuntimePart = new RuntimePart();
 
-    await part.activateAsync(createContext());
+    await part.activateAsync(contexts.create());
     const counts: readonly number[] = [start.mock.calls.length, remove.mock.calls.length];
     await part.deactivateAsync();
 
@@ -349,7 +344,7 @@ describe("RuntimePart", () => {
   });
 
   it("ends the shells' environment and removes the stored lines' folder when its activation fails after starting them", async () => {
-    const context: FakeRuntimePartContext = createContext();
+    const context: FakeRuntimePartContext = contexts.create();
     context.answer("declareEvent", () => {
       throw new Error("No events here.");
     });
@@ -372,7 +367,7 @@ describe("RuntimePart", () => {
     const part: RuntimePart = new RuntimePart();
 
     await part.deactivateAsync();
-    await part.activateAsync(createContext());
+    await part.activateAsync(contexts.create());
     await part.deactivateAsync();
     await part.deactivateAsync();
   });

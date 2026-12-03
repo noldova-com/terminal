@@ -204,18 +204,18 @@ class EnvironmentFixture {
     return await this.source.readAsync();
   }
 
+  public async startedAsync(): Promise<void> {
+    const removed: number = this.writer.removedFiles.length + 2;
+    this.source.start();
+    while (this.writer.removedFiles.length < removed)
+      await new Promise<void>(resolve => setImmediate(resolve));
+    await new Promise<void>(resolve => setImmediate(resolve));
+  }
+
   public answer(machine: Scope | Error, user: Scope | Error): void {
     this.runner.answers.set(MACHINE_KEY, machine);
     this.runner.answers.set(USER_KEY, user);
   }
-}
-
-async function startedAsync(fixture: EnvironmentFixture): Promise<void> {
-  const removed: number = fixture.writer.removedFiles.length + 2;
-  fixture.source.start();
-  while (fixture.writer.removedFiles.length < removed)
-    await new Promise<void>(resolve => setImmediate(resolve));
-  await new Promise<void>(resolve => setImmediate(resolve));
 }
 
 async function isWaitingAsync(promise: Promise<unknown>): Promise<boolean> {
@@ -406,7 +406,7 @@ describe("WindowsEnvironment", () => {
     try {
       const fixture: EnvironmentFixture = new EnvironmentFixture();
       fixture.answer({}, plain({ STEP: "start" }));
-      await startedAsync(fixture);
+      await fixture.startedAsync();
       vi.setSystemTime(Date.now() + Resources.environmentKeptMilliseconds - 1);
       fixture.answer({}, plain({ STEP: "later" }));
 
@@ -426,7 +426,7 @@ describe("WindowsEnvironment", () => {
     try {
       const fixture: EnvironmentFixture = new EnvironmentFixture();
       fixture.answer({}, plain({ STEP: "start" }));
-      await startedAsync(fixture);
+      await fixture.startedAsync();
       vi.setSystemTime(Date.now() + Resources.environmentKeptMilliseconds);
       fixture.answer({}, plain({ STEP: "later" }));
 
@@ -459,7 +459,7 @@ describe("WindowsEnvironment", () => {
   it("has the first shell read again when the start's read failed", async () => {
     const fixture: EnvironmentFixture = new EnvironmentFixture();
     fixture.answer({}, new CommandTimedOutException("reg.exe", 5_000));
-    await startedAsync(fixture);
+    await fixture.startedAsync();
     fixture.answer({}, plain({ STEP: "later" }));
 
     const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
