@@ -526,6 +526,10 @@ export class Resources {
     return `The terminal could not list completions, so it sent Tab to the shell: ${Resources.describe(error)}`;
   }
 
+  public static formatCompletionRefreshFailed(error: unknown): string {
+    return `The terminal could not list completions again for a shorter word, so it closed the list: ${Resources.describe(error)}`;
+  }
+
   public static formatFontSizeUnread(error: unknown): string {
     return `The terminal's Font size setting could not be read, so the terminal draws at its default ${Resources.defaultFontSize} pixels: ${Resources.describe(error)}`;
   }

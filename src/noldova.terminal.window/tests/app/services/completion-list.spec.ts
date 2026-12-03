@@ -46,6 +46,7 @@ describe("CompletionList", () => {
   let inputs: string[];
   let logs: string[];
   let asked: CompletionAsk[];
+  let shellAsks: boolean[];
   let answerAsync: (line: string) => Promise<TerminalCompletion>;
 
   const writeAsync = (data: string): Promise<void> => new Promise<void>(resolve => terminal.write(data, resolve));
@@ -68,8 +69,9 @@ describe("CompletionList", () => {
     suggestion = new CommandSuggestion(terminal);
     list = new CompletionList(terminal, host, suggestion, t => logs.push(t), TestBed.inject(EnvironmentInjector));
     terminal.onData(t => inputs.push(t));
-    list.setCompleter(async (line, cursor) => {
+    list.setCompleter(async (line, cursor, asksShell) => {
       asked.push(new CompletionAsk(line, cursor));
+      shellAsks.push(asksShell);
       return answerAsync(line);
     });
     await writeAsync("$ ");
@@ -95,6 +97,7 @@ describe("CompletionList", () => {
     inputs = [];
     logs = [];
     asked = [];
+    shellAsks = [];
     answerAsync = async line => new TerminalCompletion(line.length - 3, options);
   });
 
@@ -336,6 +339,82 @@ describe("CompletionList", () => {
     await vi.waitFor(() => expect(labels()).toEqual(["--all", "--almost-all"]), { timeout: SpecWait.milliseconds });
     expect(asked).toEqual([new CompletionAsk("ls --a", 6), new CompletionAsk("ls --al", 7)]);
     expect(inputs).toEqual([]);
+  });
+
+  it("asks again, without the shell, for the line once its word is shorter than the one asked for, keeping the list until the reply", async () => {
+    const wider: readonly TerminalCompletionItem[] = [...options, new TerminalCompletionItem("--block-size", "--block-size", TerminalCompletionKind.Option)];
+    const releases: (() => void)[] = [];
+    await openAsync();
+    await listAsync();
+    answerAsync = () => new Promise<TerminalCompletion>(resolve => releases.push(() => resolve(new TerminalCompletion(3, wider))));
+
+    await writeAsync("\b\u001b[K");
+    await vi.waitFor(() => expect(asked).toEqual([new CompletionAsk("ls --a", 6), new CompletionAsk("ls --", 5)]), { timeout: SpecWait.milliseconds });
+    expect([labels(), shellAsks]).toEqual([options.map(t => t.text), [true, false]]);
+    releases.shift()?.();
+
+    await vi.waitFor(() => expect(labels()).toEqual(wider.map(t => t.text)), { timeout: SpecWait.milliseconds });
+    expect([active(), inputs]).toEqual(["--all", []]);
+  });
+
+  it("keeps the list while a word none of its choices starts with waits for the reply for its line, then lists that reply's choices", async () => {
+    const releases: (() => void)[] = [];
+    await openAsync();
+    await listAsync();
+    answerAsync = () => new Promise<TerminalCompletion>(resolve =>
+      releases.push(() => resolve(new TerminalCompletion(3, [new TerminalCompletionItem("--block-size", "--block-size", TerminalCompletionKind.Option)]))));
+
+    await writeAsync("\b\u001b[Kb");
+    await vi.waitFor(() => expect(asked).toEqual([new CompletionAsk("ls --a", 6), new CompletionAsk("ls --b", 6)]), { timeout: SpecWait.milliseconds });
+    expect(labels()).toEqual(options.map(t => t.text));
+    releases.shift()?.();
+
+    await vi.waitFor(() => expect(labels()).toEqual(["--block-size"]), { timeout: SpecWait.milliseconds });
+  });
+
+  it("drops a reply for a shorter word once the word changed again or the list closed, and lists the reply for the line as it is", async () => {
+    const releases: ((items: readonly TerminalCompletionItem[]) => void)[] = [];
+    const later: TerminalCompletionItem = new TerminalCompletionItem("-l", "-l", TerminalCompletionKind.Option);
+    await openAsync();
+    await listAsync();
+    answerAsync = () => new Promise<TerminalCompletion>(resolve => releases.push(items => resolve(new TerminalCompletion(3, items))));
+
+    await writeAsync("\b\u001b[K");
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    await writeAsync("\b\u001b[K");
+    await vi.waitFor(() => expect(asked).toHaveLength(3), { timeout: SpecWait.milliseconds });
+    releases.shift()?.([new TerminalCompletionItem("--stale", "--stale", TerminalCompletionKind.Option)]);
+    releases.shift()?.([...options, later]);
+    await vi.waitFor(() => expect(labels()).toEqual([...options, later].map(t => t.text)), { timeout: SpecWait.milliseconds });
+    await writeAsync("\b\u001b[K");
+    await vi.waitFor(() => expect(asked).toHaveLength(4), { timeout: SpecWait.milliseconds });
+    list.take(key("Escape"));
+    releases.shift()?.(options);
+    await writeAsync("");
+
+    expect([listElement(), inputs, asked.map(t => t.line)]).toEqual([null, [], ["ls --a", "ls --", "ls -", "ls "]]);
+  });
+
+  it("closes the list when the reply for a shorter word has nothing or the request fails, which it logs, and gives the shell no Tab", async () => {
+    await openAsync();
+    const answers: (() => Promise<TerminalCompletion>)[] = [
+      async () => new TerminalCompletion(3, []),
+      async () => {
+        throw new Error("The runtime is gone.");
+      }
+    ];
+    for (const answer of answers) {
+      answerAsync = async () => new TerminalCompletion(3, options);
+      await writeAsync("\r\n$ ");
+      suggestion.startInput();
+      await writeAsync("ls --a");
+      await listAsync();
+      answerAsync = answer;
+      await writeAsync("\b\u001b[K");
+      await vi.waitFor(() => expect(listElement()).toBeNull(), { timeout: SpecWait.milliseconds });
+    }
+
+    expect([logs, inputs]).toEqual([["The terminal could not list completions again for a shorter word, so it closed the list: The runtime is gone."], []]);
   });
 
   it("leaves the keys an input method composes with to it, with the list open or not", async () => {

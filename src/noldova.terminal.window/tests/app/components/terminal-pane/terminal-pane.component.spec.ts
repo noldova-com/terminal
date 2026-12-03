@@ -1160,6 +1160,28 @@ describe("TerminalPaneComponent", () => {
     expect(host.element.querySelector(`.${Resources.completionListClass}`)).toBeNull();
   });
 
+  it("asks the runtime again, without the shell, for the line once the shell erased part of the word it asked for", async () => {
+    const style: HTMLStyleElement = document.createElement("style");
+    style.textContent = `.${Resources.completionListClass} { position: absolute; }`;
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
+      new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
+      new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
+    ]).toJson());
+    await openTypedAsync(host);
+    host.press({ key: "Tab", code: "Tab", keyCode: 9 });
+    await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+
+    host.runtime.output("s1", host.runtime.offset, "\b\u001b[K");
+
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.completeMethod)).toEqual([
+      { sessionId: "s1", line: "git st", cursor: 6, asksShell: true },
+      { sessionId: "s1", line: "git s", cursor: 5, asksShell: false }
+    ]), { timeout: SpecWait.milliseconds });
+  });
+
   it("logs a Complete with a list setting it can't read, and lists", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.context.answer("readSettingAsync", () => Promise.reject(new Error("no settings")));
