@@ -119,7 +119,8 @@ export class TerminalLauncher {
     if (!Object.isNull(request.minimumRows))
       void ended.then(TerminalDockGrowths.ask(sessionId, request.minimumRows));
     if (request.opensTab)
-      await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title);
+      await new TerminalRuntimeClient(part).openTabsAsync([sessionId], null, () => TerminalPart.context === part, true, request.title,
+        request.revealsDock);
     return new LaunchedTerminal(sessionId, ended, () => TerminalLauncher.closeAsync(client, sessionId, request.opensTab), commandEnded,
       (text, isEnter) => TerminalLauncher.writeAsync(client, sessionId, text, isEnter), launched.shellKind ?? TerminalShellKind.Other,
       folder => TerminalLauncher.changeFolderAsync(client, sessionId, folder), TerminalLauncher.tabOf(sessionId, request.opensTab, ended), firstPrompt,
@@ -299,7 +300,7 @@ export class TerminalLauncher {
     const part: IWindowPartContext | null = TerminalPart.context;
     if (Object.isNull(part))
       throw new LaunchPartInactiveException();
-    if (!Object.isNull(request.title) && (request.title.trim() === "" || request.title.length > Resources.maximumTitleLength))
+    if (!Object.isNull(request.title) && (String.isNullOrWhitespace(request.title) || request.title.length > Resources.maximumTitleLength))
       throw new LaunchTitleRefusedException(Resources.maximumTitleLength);
     const rows: number | null = request.minimumRows;
     if (!Object.isNull(rows) && !(Number.isInteger(rows) && rows >= 1 && rows <= Resources.maximumMinimumRows))
