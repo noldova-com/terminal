@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.13
+
+- A WSL distribution's terminal suggests as bash does, from the distribution's own file system: commands, folders and files, `~`, and git's branches, with git run in the distribution; a Linux path whose name holds a backslash lists nothing (#191).
+- A WSL distribution gets the shell integration when its login shell is bash or zsh, so its terminal reports its folder and home; it starts as `wsl.exe -d <name> --exec /bin/sh -c <start script>`, and `WSLENV` passes the integration's files after the person's own entries. A distribution whose login shell is neither starts as a login shell without it, after the terminal's note (#191).
+- A terminal's saved folder moves only to a folder that is absolute on the host, so a WSL or Git Bash terminal comes back in the folder it started in rather than the home folder (#191).
+- The launch's environment variables replace the shell's by name, ignoring case on Windows, so a person's `WslEnv` gives way to the launch's `WSLENV` (#191).
+- An app can take New Terminal for terminals of its own: `TerminalNew.provide(context, open)` makes a plain `terminal.new` (Ctrl+Shift+\`, the View menu, command search and the shell menu's default row) call the app instead of opening a tab, while a `terminal.new` with a folder, shell, tab group or owner, a shell's row, + and Toggle Terminal's first open still open one; a second provider in the same window throws the new `NewTerminalProvidedException` until the first is removed, and a provider that throws or fails opens nothing and is logged (#182).
+- The new setting Restore terminals at start, `terminal.restoreTerminals`, on by default, keeps the last run's terminals out of a window when off; while New Terminal is provided, a runtime that starts again restores nothing (#182).
+- A move of a pane's scrollbar whose scroll event hasn't arrived when a waiting sync runs now scrolls the terminal, rather than the bar going back to the terminal's row (#185).
+- Terminal needs Noldova Desktop 0.0.30 or later and `@noldova/ui.components.angular` 0.0.56 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.30 <0.1.0`, `module.json`'s `noldovaDesktop` is `>=0.0.30 <0.1.0`, and the window package takes `@angular/cdk` at `>=22.3.2 <23.0.0` and the kit at `>=0.0.56 <0.1.0` (#194).
+
 ## 0.0.12
 
 - An app can take Toggle Terminal for its own terminal: `TerminalToggle.provide(context, toggle)` runs the app's toggle first when the person uses Toggle Terminal (`terminal.toggle`, Ctrl+\`), and opens or shows the Terminals panel only when the toggle answers `false`; a toggle that throws or fails counts as `false` and is logged, and a second provider in the same window throws the new `ToggleProvidedException` until the first is removed (#175).
