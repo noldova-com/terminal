@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.16
+
+- The completion list lists again after Backspace: when the word gets shorter than the one Tab asked for, as `cl` becoming `c`, the list asks again for the line as it is, so `calc` shows, and keeps its choices until the reply; while none of them starts with the word, Enter closes the list and goes to the shell, and Tab inserts nothing (#232).
+- The Choose a shell button shows on Windows once the shells arrive, also in a tab row that read the shell list before they did (#227).
+
 ## 0.0.15
 
 - Ctrl+V pastes in every shell on Windows: Ctrl+V with no other modifier is the window's paste there, as in Windows Terminal, so Git Bash and Command Prompt paste through the same path as Ctrl+Shift+V, bracketed when the shell asks for it, rather than getting ^V; with Alt, and on Linux and macOS, Ctrl+V still goes to the shell (#223).
