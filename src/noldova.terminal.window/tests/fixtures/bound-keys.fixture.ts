@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { KeyBinding } from "./key-binding.fixture.ts";
+
 export class BoundKeys {
   private readonly commands: ReadonlyMap<string, string>;
 
-  public constructor(bindings: readonly (readonly [KeyboardEventInit, string])[]) {
-    this.commands = new Map<string, string>(bindings.map(t => [BoundKeys.chordOf(t[0]), t[1]]));
+  public constructor(bindings: readonly KeyBinding[]) {
+    this.commands = new Map<string, string>(bindings.map(t => [BoundKeys.chordOf(t.key), t.command]));
   }
 
   public static chordOf(key: KeyboardEventInit): string {
