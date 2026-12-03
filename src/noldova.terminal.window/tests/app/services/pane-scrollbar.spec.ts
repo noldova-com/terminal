@@ -170,19 +170,26 @@ describe("PaneScrollbar", () => {
     expect([terminal.buffer.active.viewportY, bar.scrollTop]).toEqual([4, 4 * 40]);
   });
 
-  it("measures its box a few times while output streams in, not once for each line", async () => {
+  it("measures its box once in the frame after output streams in, and once for the scroll it makes, not once for each line", async () => {
+    const shown: Promise<unknown> = scrolledAsync();
     await linesAsync(20);
+    await shown;
     const height: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight");
     let reads: number = 0;
     Object.defineProperty(bar, "clientHeight", { configurable: true, get: (): number => {
       reads++;
       return Number(height?.get?.call(bar));
     } });
-
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
     await Promise.all(Array.from({ length: 50 }, (_, i) => writeAsync(`more ${i}\r\n`)));
-    await vi.waitFor(() => expect([rangeOf(), bar.scrollTop]).toEqual([70 * 40, 65 * 40]), { timeout: SpecWait.milliseconds });
+    const scrolled: Promise<unknown> = scrolledAsync();
 
-    expect(reads).toBeLessThan(5);
+    for (const frame of frames.splice(0))
+      frame(performance.now());
+    await scrolled;
+
+    expect([reads, rangeOf(), bar.scrollTop]).toEqual([2, 70 * 40, 65 * 40]);
   });
 
   it("drops the measure it has waiting when it's disposed", async () => {
