@@ -189,6 +189,12 @@ class RuntimeFixture {
   }
 
   public describeTerminals(): string {
+    const processIds: readonly number[] = terminals.processIdsOf(this.context);
+    const shells: string = processIds.length === 0 ? "No shell started." : `Shells: ${processIds.map(t => ProcessState.describe(t)).join("; ")}.`;
+    return `${this.describeOutputs()}\n${shells}`;
+  }
+
+  private describeOutputs(): string {
     const sessionIds: readonly string[] = [...new Set(this.outputs.map(t => t.sessionId))];
     if (sessionIds.length === 0)
       return "No terminal sent output.";
@@ -739,6 +745,21 @@ describe("the runtime part with real shells", () => {
 
     assert.deepEqual(fixture.exits.map(t => t.sessionId).sort(), [first, second].sort());
     assert.deepEqual(fixture.logged, []);
+  });
+
+  it("names each shell it started in what it says when a run doesn't answer: running, with its CPU time and children, or ended", async () => {
+    const fixture: RuntimeFixture = new RuntimeFixture();
+    await fixture.part.activateAsync(fixture.context);
+    const sessionId: string = await fixture.openAsync(folder);
+    const pid: number = await fixture.readPidAsync(sessionId);
+    const child: RegExp = IS_WINDOWS ? /, children (?:.*, )?\d+ PING\.EXE/iu : /, children (?:.*, )?\d+ (?:\S*\/)?sleep/u;
+
+    await fixture.typeAsync(sessionId, IS_WINDOWS ? "ping -n 30 127.0.0.1\r" : "sleep 30\r");
+
+    await vi.waitFor(() => assert.match(fixture.describeTerminals(), child), { timeout: WAIT_MS, interval: POLL_MS });
+    assert.match(fixture.describeTerminals(), new RegExp(`\\nShells: process ${pid}: running, CPU time [^,]*\\d, children `, "u"));
+    await fixture.callAsync("terminal.close", { sessionId });
+    await vi.waitFor(() => assert.match(fixture.describeTerminals(), new RegExp(`\\nShells: process ${pid}: ended\\.$`, "u")), { timeout: WAIT_MS, interval: POLL_MS });
   });
 
   it("restarts a running shell in the same terminal, ending the old one without sending its end and keeping its output above the new one's",
