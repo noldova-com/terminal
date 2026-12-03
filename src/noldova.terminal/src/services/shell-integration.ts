@@ -119,6 +119,15 @@ export class ShellIntegration {
     if (Object.isNull(folder) || Object.isNull(nonceFile))
       return ShellIntegration.toPlainLaunch(shell, family);
     const noteVariables: Readonly<Record<string, string>> = Object.isNull(note) ? {} : { [Resources.noteVariable]: note };
+    if (family === ShellFamily.Wsl)
+      return new ShellLaunch(shell.file, [...shell.args, Resources.wslExecArgument, Resources.wslStartShell, Resources.wslStartArgument,
+        Resources.shellIntegrationWslStart], {
+        [Resources.nonceFileVariable]: nonceFile,
+        [Resources.integrationFolderVariable]: folder,
+        [Resources.loginVariable]: Resources.shellIntegrationLoginValue,
+        ...noteVariables,
+        [Resources.wslEnvironmentVariable]: ShellIntegration.toWslEnvironment(environment, !Object.isNull(note))
+      }, nonce, nonceFile, !Object.isNull(note));
     if (family === ShellFamily.PowerShell)
       return new ShellLaunch(shell.file, [...shell.args, ...Resources.powerShellIntegrationArguments, ShellIntegration.encode(
         [Resources.shellIntegrationPowerShellNonce, Resources.shellIntegrationPowerShellNote, Resources.shellIntegrationPowerShellProfiles, shell.startCommand,
@@ -246,12 +255,21 @@ export class ShellIntegration {
         return ShellFamily.Zsh;
       case Resources.cmdExecutable:
         return ShellFamily.CommandPrompt;
+      case Resources.wslExecutable:
+        return ShellFamily.Wsl;
       case Resources.pwshExecutable:
       case Resources.windowsPowerShellExecutable:
         return ShellFamily.PowerShell;
       default:
         return ShellFamily.Other;
     }
+  }
+
+  private static toWslEnvironment(environment: Readonly<Record<string, string | undefined>>, hasNote: boolean): string {
+    const passed: string | undefined = Object.entries(environment).find(([t]) => t.toUpperCase() === Resources.wslEnvironmentVariable)?.[1];
+    return [...Object.isUndefined(passed) || passed === "" ? [] : [passed], `${Resources.nonceFileVariable}${Resources.wslPathFlag}`,
+      `${Resources.integrationFolderVariable}${Resources.wslPathFlag}`, Resources.loginVariable, ...hasNote ? [Resources.noteVariable] : []]
+      .join(Resources.wslEnvironmentSeparator);
   }
 
   private static encode(script: string): string {

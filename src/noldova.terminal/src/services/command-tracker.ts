@@ -32,6 +32,7 @@ export class CommandTracker {
   public path: string | null = null;
   public isPathReset: boolean = false;
   public temporaryFolder: string | null = null;
+  public home: string | null = null;
   public modulePath: string | null = null;
   public isModulePathReset: boolean = false;
   public names: ReadonlySet<string> | null = null;
@@ -119,6 +120,10 @@ export class CommandTracker {
           this.temporaryFolder = mark.value.slice(Resources.temporaryFolderProperty.length);
         else if (mark.value === Resources.temporaryFolderReset)
           this.temporaryFolder = null;
+        else if (mark.value?.startsWith(Resources.homeProperty) === true)
+          this.home = mark.value.slice(Resources.homeProperty.length);
+        else if (mark.value === Resources.homeReset)
+          this.home = null;
         else if (mark.value?.startsWith(Resources.modulePathProperty) === true) {
           this.modulePath = mark.value.slice(Resources.modulePathProperty.length);
           this.isModulePathReset = false;

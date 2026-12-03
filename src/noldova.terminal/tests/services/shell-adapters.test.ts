@@ -11,47 +11,76 @@ import assert from "node:assert/strict";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { TerminalCompletion, TerminalCompletionKind, TerminalShellKind } from "@noldova/terminal.protocol";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
+import { Shell } from "../../src/models/shell.ts";
 import { Resources } from "../../src/resources.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { ShellAdapters } from "../../src/services/shell-adapters.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
+import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
+import { ShellFixture } from "../fixtures/shell.fixture.ts";
 
 class ShellCase {
-  public readonly kind: TerminalShellKind;
+  public readonly shell: Shell;
+  public readonly platform: string;
   public readonly ownName: string;
   public readonly shellNames: ReadonlySet<string> | null;
+  public readonly root: string;
 
-  public constructor(kind: TerminalShellKind, ownName: string, shellNames: ReadonlySet<string> | null) {
-    this.kind = kind;
+  public constructor(shell: Shell, platform: string, ownName: string, shellNames: ReadonlySet<string> | null, root: string = "") {
+    this.shell = shell;
+    this.platform = platform;
     this.ownName = ownName;
     this.shellNames = shellNames;
+    this.root = root;
+  }
+
+  public get kind(): TerminalShellKind {
+    return this.shell.kind;
+  }
+
+  public toLocal(value: string): string {
+    return this.root === "" ? value : `${this.root}${value.replaceAll("/", "\\")}`;
+  }
+
+  public toRun(file: string, args: readonly string[]): RecordedRun {
+    return this.root === "" ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
+      : new RecordedRun(this.shell.file, [...this.shell.args, "--exec", file, ...args], Resources.completionCommandMilliseconds);
   }
 }
 
+const WSL_ROOT: string = "\\\\wsl.localhost\\Ubuntu";
+
 const SHELLS: readonly ShellCase[] = [
-  new ShellCase(TerminalShellKind.PowerShell, "Get-ChildItem", null),
-  new ShellCase(TerminalShellKind.Bash, "mkcd", new Set<string>(["mkcd"])),
-  new ShellCase(TerminalShellKind.Zsh, "mkcd", new Set<string>(["mkcd"]))
+  new ShellCase(new Shell("pwsh", "PowerShell", TerminalShellKind.PowerShell, "/usr/bin/pwsh", [], false), "linux", "Get-ChildItem", null),
+  new ShellCase(new Shell("bash", "Bash", TerminalShellKind.Bash, "/bin/bash", [], false), "linux", "mkcd", new Set<string>(["mkcd"])),
+  new ShellCase(new Shell("zsh", "Zsh", TerminalShellKind.Zsh, "/bin/zsh", [], false), "linux", "mkcd", new Set<string>(["mkcd"])),
+  new ShellCase(new Shell("wsl-Ubuntu", "Ubuntu", TerminalShellKind.Wsl, "C:\\Windows\\System32\\wsl.exe", ["-d", "Ubuntu"], false), "win32", "mkcd",
+    new Set<string>(["mkcd"]), WSL_ROOT)
 ];
 
-const ENVIRONMENT: Readonly<Record<string, string>> = { PATH: "/usr/bin" };
+const ENVIRONMENT: Readonly<Record<string, string>> = { PATH: "/usr/bin", HOME: "/home/a" };
 
 class CaseFixture {
   public readonly fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-  public readonly source: CompletionSource = new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", new FakeModuleLog());
+  public readonly runner: FakeCommandRunner = new FakeCommandRunner();
+  public readonly source: CompletionSource;
+  private readonly shell: ShellCase;
 
-  public constructor() {
-    this.fileSystem.files.set("/work/setup.sh", "");
-    this.fileSystem.folders.add("/work/src");
-    this.fileSystem.files.set("/work/src/main.ts", "");
-    this.fileSystem.files.set("/usr/bin/git", "");
+  public constructor(shell: ShellCase) {
+    this.shell = shell;
+    this.source = new CompletionSource(this.fileSystem, this.runner, shell.platform, "/home/a", new FakeModuleLog());
+    this.fileSystem.files.set(shell.toLocal("/work/setup.sh"), "");
+    this.fileSystem.folders.add(shell.toLocal("/work/src"));
+    this.fileSystem.files.set(shell.toLocal("/work/src/main.ts"), "");
+    this.fileSystem.files.set(shell.toLocal("/usr/bin/git"), "");
+    this.fileSystem.files.set(shell.toLocal("/home/a/notes.md"), "");
   }
 
-  public async labelsAsync(shell: ShellCase, line: string): Promise<readonly string[]> {
-    const completion: TerminalCompletion = await this.source.completeAsync("s1", shell.kind, line, line.length, "/work", ENVIRONMENT, shell.shellNames, null);
+  public async labelsAsync(line: string): Promise<readonly string[]> {
+    const completion: TerminalCompletion = await this.source.completeAsync("s1", this.shell.shell, line, line.length, "/work", ENVIRONMENT, this.shell.shellNames, null);
     return completion.items.map(t => `${t.kind} ${t.label}`);
   }
 }
@@ -59,47 +88,85 @@ class CaseFixture {
 describe("ShellAdapters", () => {
   describe.each(SHELLS)("gives a $kind shell the same suggestions", shell => {
     it("lists the folders and files of the folder being typed", async () => {
-      const fixture: CaseFixture = new CaseFixture();
+      const fixture: CaseFixture = new CaseFixture(shell);
 
-      assert.deepEqual([await fixture.labelsAsync(shell, "cat s"), await fixture.labelsAsync(shell, "cat src/")],
+      assert.deepEqual([await fixture.labelsAsync("cat s"), await fixture.labelsAsync("cat src/")],
         [[`${TerminalCompletionKind.File} setup.sh`, `${TerminalCompletionKind.Folder} src/`], [`${TerminalCompletionKind.File} main.ts`]]);
     });
 
     it("lists the programs on PATH and the names only the shell knows for a command's first word", async () => {
-      const fixture: CaseFixture = new CaseFixture();
+      const fixture: CaseFixture = new CaseFixture(shell);
 
-      assert.deepEqual([await fixture.labelsAsync(shell, "gi"), await fixture.labelsAsync(shell, shell.ownName.slice(0, -2))],
+      assert.deepEqual([await fixture.labelsAsync("gi"), await fixture.labelsAsync(shell.ownName.slice(0, -2))],
         [[`${TerminalCompletionKind.Command} git`], [`${TerminalCompletionKind.Command} ${shell.ownName}`]]);
     });
 
     it("adds the options the shell gives for a command, after the files", async () => {
-      const fixture: CaseFixture = new CaseFixture();
+      const fixture: CaseFixture = new CaseFixture(shell);
       const line: string = "ls -";
-      const completion: TerminalCompletion = await fixture.source.completeAsync("s1", shell.kind, line, line.length, "/work", ENVIRONMENT, shell.shellNames, null);
+      const completion: TerminalCompletion = await fixture.source.completeAsync("s1", shell.shell, line, line.length, "/work", ENVIRONMENT, shell.shellNames, null);
 
-      assert.deepEqual(fixture.source.addOptions(completion, shell.kind, line, line.length, ["-a", "--all"]).items.map(t => t.label), ["--all", "-a"]);
+      assert.deepEqual(fixture.source.addOptions(completion, shell.shell, line, line.length, ["-a", "--all"]).items.map(t => t.label), ["--all", "-a"]);
+    });
+
+    it("lists the home folder's files after ~/", async () => {
+      const fixture: CaseFixture = new CaseFixture(shell);
+
+      assert.deepEqual(await fixture.labelsAsync("cat ~/"), [`${TerminalCompletionKind.File} notes.md`]);
+    });
+
+    it("lists git's branches, running git where the shell runs it", async () => {
+      const fixture: CaseFixture = new CaseFixture(shell);
+      const run: RecordedRun = shell.toRun("/usr/bin/git", ["-C", "/work", ...Resources.gitBranchArguments]);
+      fixture.runner.answers.set(run.file, "refs/heads/main\n");
+
+      assert.deepEqual([await fixture.labelsAsync("git switch "), fixture.runner.runs], [[`${TerminalCompletionKind.Branch} main`], [run]]);
+    });
+
+    it("lists nothing for a folder that doesn't answer by the deadline, rather than waiting for it", async () => {
+      vi.useFakeTimers();
+      try {
+        const fixture: CaseFixture = new CaseFixture(shell);
+        const stalled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        fixture.fileSystem.stalled.set(shell.toLocal("/work/src"), stalled.promise);
+        const listing: Promise<readonly string[]> = fixture.labelsAsync("cat src/");
+        await vi.advanceTimersByTimeAsync(Resources.completionReadMilliseconds);
+
+        assert.deepEqual(await listing, []);
+        stalled.resolve();
+      }
+      finally {
+        vi.useRealTimers();
+      }
     });
   });
 
   it("has an adapter for every shell kind but those still waiting for theirs", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(t))),
-      [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Wsl, TerminalShellKind.Other]);
-    assert.deepEqual(SHELLS.map(t => t.kind).sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(t))).sort());
+    assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
+      [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Other]);
+    assert.deepEqual(SHELLS.map(t => t.kind).sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t)))).sort());
+  });
+
+  it("gives each WSL distribution an adapter of its own, the same one each time", () => {
+    const adapters: ShellAdapters = new ShellAdapters(true);
+
+    assert.equal(adapters.of(ShellFixture.ofDistribution("Ubuntu")), adapters.of(ShellFixture.ofDistribution("Ubuntu")));
+    assert.notEqual(adapters.of(ShellFixture.ofDistribution("Ubuntu")), adapters.of(ShellFixture.ofDistribution("Debian")));
   });
 
   it("asks PowerShell and zsh for options with their own keys, and bash for none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(t)?.optionsKeys),
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
       [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, null]);
   });
 
   it("moves PowerShell and zsh to a folder with their own keys, and bash with none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(t)?.folderKeys),
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.folderKeys),
       [Resources.powerShellFolderKeys, Resources.zshFolderKeys, null]);
   });
 });

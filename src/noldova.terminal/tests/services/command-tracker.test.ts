@@ -15,22 +15,56 @@ import { ShellMark } from "../../src/models/shell-mark.ts";
 import type { TrackedCommand } from "../../src/models/tracked-command.ts";
 import { CommandTracker } from "../../src/services/command-tracker.ts";
 
-function trackText(text: string, ...marks: readonly ShellMark[]): CommandTracker {
-  const tracker: CommandTracker = new CommandTracker((start, end) => text.slice(start, end));
-  for (const mark of marks)
-    tracker.apply(mark);
-  return tracker;
+class TrackedText {
+  private readonly text: string;
+
+  public constructor(text: string = "") {
+    this.text = text;
+  }
+
+  public track(...marks: readonly ShellMark[]): CommandTracker {
+    const tracker: CommandTracker = new CommandTracker((start, end) => this.text.slice(start, end));
+    for (const mark of marks)
+      tracker.apply(mark);
+    return tracker;
+  }
 }
 
-function track(...marks: readonly ShellMark[]): CommandTracker {
-  return trackText("", ...marks);
+class PromptCycle {
+  private readonly tracker: CommandTracker;
+
+  public constructor(tracker: CommandTracker) {
+    this.tracker = tracker;
+  }
+
+  public drawPrompt(offset: number): void {
+    this.tracker.apply(new ShellMark(MarkKind.PromptStart, null, offset));
+    this.tracker.apply(new ShellMark(MarkKind.PromptEnd, null, offset + 8));
+  }
+
+  public runCommand(offset: number): void {
+    this.tracker.apply(new ShellMark(MarkKind.OutputStart, null, offset));
+    this.tracker.apply(new ShellMark(MarkKind.CommandEnd, "0", offset + 10));
+  }
+}
+
+class NewPromptCase {
+  public readonly description: string;
+  public readonly text: string;
+  public readonly between: readonly ShellMark[];
+
+  public constructor(description: string, text: string, between: readonly ShellMark[]) {
+    this.description = description;
+    this.text = text;
+    this.between = between;
+  }
 }
 
 const PROMPT: string = "~/work$ ";
 
 describe("CommandTracker", () => {
   it("knows nothing before the first mark", () => {
-    const tracker: CommandTracker = track();
+    const tracker: CommandTracker = new TrackedText().track();
 
     assert.equal(tracker.hasMarks, false);
     assert.equal(tracker.isAtPrompt, false);
@@ -41,7 +75,7 @@ describe("CommandTracker", () => {
   });
 
   it("draws a prompt from a command's end or a prompt's start until the prompt's end, and not once a command starts", () => {
-    const tracker: CommandTracker = track();
+    const tracker: CommandTracker = new TrackedText().track();
     const drawing: boolean[] = [tracker.isDrawingPrompt];
     for (const kind of [MarkKind.PromptStart, MarkKind.PromptEnd, MarkKind.OutputStart, MarkKind.CommandEnd, MarkKind.Property, MarkKind.PromptStart,
       MarkKind.PromptEnd, MarkKind.CommandEnd, MarkKind.OutputStart]) {
@@ -53,43 +87,36 @@ describe("CommandTracker", () => {
   });
 
   it("knows the integration loaded from its loaded mark, which counts as no shell mark", () => {
-    const before: CommandTracker = track();
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Loaded, null, 0));
+    const before: CommandTracker = new TrackedText().track();
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Loaded, null, 0));
 
     assert.deepEqual([before.isLoaded, tracker.isLoaded, tracker.hasMarks, tracker.isAtPrompt], [false, true, false, false]);
   });
 
   it("stops waiting at the prompt once a line is entered there, until the next prompt ends, which keeps a line typed ahead of it", () => {
-    const tracker: CommandTracker = track();
-    const prompt = (offset: number): void => {
-      tracker.apply(new ShellMark(MarkKind.PromptStart, null, offset));
-      tracker.apply(new ShellMark(MarkKind.PromptEnd, null, offset + 8));
-    };
-    const command = (offset: number): void => {
-      tracker.apply(new ShellMark(MarkKind.OutputStart, null, offset));
-      tracker.apply(new ShellMark(MarkKind.CommandEnd, "0", offset + 10));
-    };
+    const tracker: CommandTracker = new TrackedText().track();
+    const cycle: PromptCycle = new PromptCycle(tracker);
     tracker.enterLine();
-    prompt(0);
+    cycle.drawPrompt(0);
     const typedFirst: boolean = tracker.isWaitingAtPrompt;
-    command(10);
-    prompt(20);
+    cycle.runCommand(10);
+    cycle.drawPrompt(20);
     const waiting: boolean = tracker.isWaitingAtPrompt;
     tracker.enterLine();
     const entered: readonly boolean[] = [tracker.isAtPrompt, tracker.isWaitingAtPrompt];
     tracker.apply(new ShellMark(MarkKind.OutputStart, null, 30));
     tracker.enterLine();
     tracker.apply(new ShellMark(MarkKind.CommandEnd, "0", 40));
-    prompt(40);
+    cycle.drawPrompt(40);
     const typedDuringCommand: boolean = tracker.isWaitingAtPrompt;
-    command(50);
-    prompt(60);
+    cycle.runCommand(50);
+    cycle.drawPrompt(60);
 
     assert.deepEqual([typedFirst, waiting, entered, typedDuringCommand, tracker.isWaitingAtPrompt], [false, true, [true, false], false, true]);
   });
 
   it("keeps a second line entered at the prompt before its first's command starts for the next prompt", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.PromptStart, null, 0), new ShellMark(MarkKind.PromptEnd, null, 8));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.PromptStart, null, 0), new ShellMark(MarkKind.PromptEnd, null, 8));
     tracker.enterLine();
     tracker.enterLine();
     tracker.apply(new ShellMark(MarkKind.OutputStart, null, 10));
@@ -101,7 +128,7 @@ describe("CommandTracker", () => {
   });
 
   it("follows a prompt, a command's output and its end, with the folder it ended in", () => {
-    const tracker: CommandTracker = track(
+    const tracker: CommandTracker = new TrackedText().track(
       new ShellMark(MarkKind.Property, "Cwd=/work", 5),
       new ShellMark(MarkKind.PromptStart, null, 10),
       new ShellMark(MarkKind.PromptEnd, null, 20));
@@ -132,7 +159,7 @@ describe("CommandTracker", () => {
   });
 
   it("knows whether the shell's hidden completion binding is in place from the last prompt that said so, and not before", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Cwd=/work", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Cwd=/work", 5));
     const before: boolean = tracker.hasOptionsBinding;
     tracker.apply(new ShellMark(MarkKind.Property, "Options=1", 10));
     const bound: boolean = tracker.hasOptionsBinding;
@@ -144,7 +171,7 @@ describe("CommandTracker", () => {
   });
 
   it("knows whether the shell's hidden folder binding is in place from the last prompt that said so, and not before", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Cwd=/work", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Cwd=/work", 5));
     const before: boolean = tracker.hasFolderBinding;
     tracker.apply(new ShellMark(MarkKind.Property, "FolderKeys=1", 10));
     const bound: boolean = tracker.hasFolderBinding;
@@ -157,7 +184,7 @@ describe("CommandTracker", () => {
 
   it("keeps the names a shell reports apart by spaces, none for an empty list, and forgets them at a reset, which it tells from none reported yet", () => {
     const unreported: boolean = new CommandTracker(() => "").isNamesReset;
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Names=ll  gs __git_ps1 ", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Names=ll  gs __git_ps1 ", 5));
     const reported: readonly string[] = [...tracker.names ?? []];
     tracker.apply(new ShellMark(MarkKind.Property, "Names=", 10));
     const emptied: readonly string[] = [...tracker.names ?? ["unset"]];
@@ -171,7 +198,7 @@ describe("CommandTracker", () => {
   });
 
   it("keeps the builtins a shell reports apart from its names, so a names reset leaves them, and forgets them at their own reset", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Builtins=cd if  export", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Builtins=cd if  export", 5));
     tracker.apply(new ShellMark(MarkKind.Property, "Names", 10));
     const kept: readonly string[] = [...tracker.builtins ?? []];
     tracker.apply(new ShellMark(MarkKind.Property, "Builtins", 15));
@@ -180,7 +207,7 @@ describe("CommandTracker", () => {
   });
 
   it("keeps an empty PATH a shell reports, and forgets its PATH at a reset, back to none, until the next PATH it reports", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Path=/usr/bin", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Path=/usr/bin", 5));
     const reported: readonly (string | boolean | null)[] = [tracker.path, tracker.isPathReset];
     tracker.apply(new ShellMark(MarkKind.Property, "Path=", 10));
     const emptied: string | null = tracker.path;
@@ -192,15 +219,23 @@ describe("CommandTracker", () => {
   });
 
   it("keeps the temporary folder Git Bash reports for its /tmp apart from its PATH, and forgets it at a reset", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "Temp=C:\\Users\\a\\tmp", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Temp=C:\\Users\\a\\tmp", 5));
     const reported: readonly (string | boolean | null)[] = [tracker.temporaryFolder, tracker.path, tracker.isPathReset];
     tracker.apply(new ShellMark(MarkKind.Property, "Temp", 10));
 
     assert.deepEqual([...reported, tracker.temporaryFolder], ["C:\\Users\\a\\tmp", null, false, null]);
   });
 
+  it("keeps the home a WSL shell reports apart from its folder, and forgets it at a reset", () => {
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Home=/home/a", 5));
+    const reported: readonly (string | null)[] = [tracker.home, tracker.cwd, tracker.temporaryFolder];
+    tracker.apply(new ShellMark(MarkKind.Property, "Home", 10));
+
+    assert.deepEqual([...reported, tracker.home], ["/home/a", null, null, null]);
+  });
+
   it("keeps the PSModulePath PowerShell reports apart from its PATH, forgets it at a reset, which it marks, and takes the next one again", () => {
-    const tracker: CommandTracker = track(new ShellMark(MarkKind.Property, "ModulePath=C:\\Modules", 5));
+    const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "ModulePath=C:\\Modules", 5));
     const reported: readonly (string | boolean | null)[] = [tracker.modulePath, tracker.path, tracker.isModulePathReset];
     tracker.apply(new ShellMark(MarkKind.Property, "ModulePath", 10));
     const reset: readonly (string | boolean | null)[] = [tracker.modulePath, tracker.isModulePathReset, tracker.isPathReset];
@@ -210,7 +245,7 @@ describe("CommandTracker", () => {
   });
 
   it("counts each prompt the shell starts, a redraw's start too", () => {
-    const tracker: CommandTracker = track();
+    const tracker: CommandTracker = new TrackedText().track();
     const before: number = tracker.prompts;
     tracker.apply(new ShellMark(MarkKind.PromptStart, null, 0));
     tracker.apply(new ShellMark(MarkKind.PromptEnd, null, 2));
@@ -220,7 +255,7 @@ describe("CommandTracker", () => {
   });
 
   it("starts a command's output at the prompt's end when the shell gives no output mark", () => {
-    const command: TrackedCommand | null = track(
+    const command: TrackedCommand | null = new TrackedText().track(
       new ShellMark(MarkKind.PromptEnd, null, 20),
       new ShellMark(MarkKind.CommandEnd, "-1073741510", 70)).lastCommand;
 
@@ -228,22 +263,22 @@ describe("CommandTracker", () => {
   });
 
   it("starts it at the end mark when no prompt came first", () => {
-    assert.equal(track(new ShellMark(MarkKind.CommandEnd, "0", 70)).lastCommand?.outputStart, 70);
+    assert.equal(new TrackedText().track(new ShellMark(MarkKind.CommandEnd, "0", 70)).lastCommand?.outputStart, 70);
   });
 
   for (const value of [null, "", "x", "1.5", "12345678901"])
     it(`has no exit code for the end value ${JSON.stringify(value)}`, () => {
-      assert.equal(track(new ShellMark(MarkKind.CommandEnd, value, 70)).lastCommand?.exitCode, null);
+      assert.equal(new TrackedText().track(new ShellMark(MarkKind.CommandEnd, value, 70)).lastCommand?.exitCode, null);
     });
 
   for (const value of [null, "Title=x"])
     it(`ignores the property ${JSON.stringify(value)}`, () => {
-      assert.equal(track(new ShellMark(MarkKind.Property, value, 5)).cwd, null);
+      assert.equal(new TrackedText().track(new ShellMark(MarkKind.Property, value, 5)).cwd, null);
     });
 
   it("keeps a prompt drawn again whole, and starts the person's line after the new drawing", () => {
     const end: number = PROMPT.length;
-    const tracker: CommandTracker = trackText(`${PROMPT}\n${PROMPT}`,
+    const tracker: CommandTracker = new TrackedText(`${PROMPT}\n${PROMPT}`).track(
       new ShellMark(MarkKind.Property, "Cwd=/work", 0),
       new ShellMark(MarkKind.PromptStart, null, 0),
       new ShellMark(MarkKind.PromptEnd, null, end),
@@ -255,7 +290,7 @@ describe("CommandTracker", () => {
 
   it("keeps a prompt of several lines whose last line alone is drawn again, without its start mark", () => {
     const prompt: string = `[main] ~/work\n${PROMPT}`;
-    const tracker: CommandTracker = trackText(`${prompt}\n${PROMPT}`,
+    const tracker: CommandTracker = new TrackedText(`${prompt}\n${PROMPT}`).track(
       new ShellMark(MarkKind.PromptStart, null, 0),
       new ShellMark(MarkKind.PromptEnd, null, prompt.length),
       new ShellMark(MarkKind.PromptEnd, null, prompt.length + 1 + PROMPT.length));
@@ -266,7 +301,7 @@ describe("CommandTracker", () => {
   it("takes a prompt of several lines as new when a print of its first line came before its last line's drawing", () => {
     const prompt: string = `[main] ~/work\n${PROMPT}`;
     const text: string = `${prompt}\n[main] ~/work\n${PROMPT}`;
-    const tracker: CommandTracker = trackText(text,
+    const tracker: CommandTracker = new TrackedText(text).track(
       new ShellMark(MarkKind.PromptStart, null, 0),
       new ShellMark(MarkKind.PromptEnd, null, prompt.length),
       new ShellMark(MarkKind.PromptEnd, null, text.length));
@@ -277,7 +312,7 @@ describe("CommandTracker", () => {
   it("takes a prompt whose last line is empty as new when a line end alone came before its drawing", () => {
     const prompt: string = "[main] ~/work\n";
     const text: string = `${prompt}\n`;
-    const tracker: CommandTracker = trackText(text,
+    const tracker: CommandTracker = new TrackedText(text).track(
       new ShellMark(MarkKind.PromptStart, null, 0),
       new ShellMark(MarkKind.PromptEnd, null, prompt.length),
       new ShellMark(MarkKind.PromptEnd, null, text.length));
@@ -287,7 +322,7 @@ describe("CommandTracker", () => {
 
   it("takes every end of a prompt whose start never came as a new prompt", () => {
     const text: string = `${PROMPT}\n`;
-    const tracker: CommandTracker = trackText(text, new ShellMark(MarkKind.PromptEnd, null, PROMPT.length), new ShellMark(MarkKind.PromptEnd, null, text.length));
+    const tracker: CommandTracker = new TrackedText(text).track(new ShellMark(MarkKind.PromptEnd, null, PROMPT.length), new ShellMark(MarkKind.PromptEnd, null, text.length));
 
     assert.deepEqual([tracker.promptIdentity, tracker.promptEndOffset], [text.length, text.length]);
   });
@@ -298,27 +333,27 @@ describe("CommandTracker", () => {
     for (let drawing: number = 1; drawing <= 3; drawing++)
       marks.push(new ShellMark(MarkKind.PromptStart, null, drawing * (end + 1) - 1), new ShellMark(MarkKind.PromptEnd, null, (drawing + 1) * (end + 1) - 1));
 
-    assert.equal(trackText(PROMPT + `\n${PROMPT}`.repeat(3), ...marks).promptIdentity, end);
+    assert.equal(new TrackedText(PROMPT + `\n${PROMPT}`.repeat(3)).track(...marks).promptIdentity, end);
   });
 
-  for (const [description, text, between] of [
-    ["another prompt's text", `${PROMPT}\n# `, []],
-    ["a folder report between, even of the same folder", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.Property, "Cwd=/work", PROMPT.length)]],
-    ["a command's end between", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.CommandEnd, "0", PROMPT.length)]],
-    ["a command's start between", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.OutputStart, null, PROMPT.length)]],
-    ["other output between", `${PROMPT}done\n${PROMPT}`, []],
-    ["only line ends between", `${PROMPT}\n\n${PROMPT}`, []],
-    ["only spaces between", `${PROMPT}\t \u3000\n${PROMPT}`, []],
-    ["a second prompt start between", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.PromptStart, null, PROMPT.length)]]
-  ] as const)
-    it(`takes a prompt end after ${description} as a new prompt`, () => {
-      const end: number = text.length;
-      const tracker: CommandTracker = trackText(text,
+  for (const row of [
+    new NewPromptCase("another prompt's text", `${PROMPT}\n# `, []),
+    new NewPromptCase("a folder report between, even of the same folder", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.Property, "Cwd=/work", PROMPT.length)]),
+    new NewPromptCase("a command's end between", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.CommandEnd, "0", PROMPT.length)]),
+    new NewPromptCase("a command's start between", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.OutputStart, null, PROMPT.length)]),
+    new NewPromptCase("other output between", `${PROMPT}done\n${PROMPT}`, []),
+    new NewPromptCase("only line ends between", `${PROMPT}\n\n${PROMPT}`, []),
+    new NewPromptCase("only spaces between", `${PROMPT}\t \u3000\n${PROMPT}`, []),
+    new NewPromptCase("a second prompt start between", `${PROMPT}\n${PROMPT}`, [new ShellMark(MarkKind.PromptStart, null, PROMPT.length)])
+  ])
+    it(`takes a prompt end after ${row.description} as a new prompt`, () => {
+      const end: number = row.text.length;
+      const tracker: CommandTracker = new TrackedText(row.text).track(
         new ShellMark(MarkKind.Property, "Cwd=/work", 0),
         new ShellMark(MarkKind.PromptStart, null, 0),
         new ShellMark(MarkKind.PromptEnd, null, PROMPT.length),
-        ...between,
-        new ShellMark(MarkKind.PromptStart, null, text.lastIndexOf("\n")),
+        ...row.between,
+        new ShellMark(MarkKind.PromptStart, null, row.text.lastIndexOf("\n")),
         new ShellMark(MarkKind.PromptEnd, null, end));
 
       assert.deepEqual([tracker.isAtPrompt, tracker.promptIdentity, tracker.promptEndOffset], [true, end, end]);

@@ -26,6 +26,7 @@ import { CodedError } from "../fixtures/coded-error.fixture.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
+import { ShellFixture } from "../fixtures/shell.fixture.ts";
 
 class Choice {
   public readonly text: string;
@@ -65,14 +66,14 @@ class SourceFixture {
   public async completeAsync(line: string, folder: string = "/work", environment: Readonly<Record<string, string>> = {},
     kind: TerminalShellKind = TerminalShellKind.Bash, key: string = "s1", shellNames: ReadonlySet<string> | null = null,
     shellBuiltins: ReadonlySet<string> | null = null): Promise<Completion> {
-    const completion: TerminalCompletion = await this.source.completeAsync(key, kind, line, line.length, folder, environment, shellNames, shellBuiltins);
+    const completion: TerminalCompletion = await this.source.completeAsync(key, ShellFixture.ofKind(kind), line, line.length, folder, environment, shellNames, shellBuiltins);
     return new Completion(completion.replaceFrom, completion.items.map(t => new Choice(t.text, t.label, t.kind)));
   }
 
   public async missingAsync(names: readonly string[], shellNames: readonly string[] | null = [], environment: Readonly<Record<string, string>> = {},
     kind: TerminalShellKind = TerminalShellKind.Bash, key: string = "s1", prompt: number = 1, shell: CommandTracker = this.shellOf(key),
     folder: string = "/work"): Promise<readonly string[]> {
-    const missing: TerminalMissingCommands = await this.source.findMissingAsync(key, shell, prompt, kind, folder, names,
+    const missing: TerminalMissingCommands = await this.source.findMissingAsync(key, shell, prompt, ShellFixture.ofKind(kind), folder, names,
       Object.isNull(shellNames) ? null : new Set(shellNames), environment);
     return missing.names;
   }
@@ -103,14 +104,21 @@ describe("CompletionSource", () => {
     const fixture: SourceFixture = new SourceFixture();
     fixture.fileSystem.files.set("/work/setup.sh", "");
 
-    for (const kind of [TerminalShellKind.Fish, TerminalShellKind.CommandPrompt, TerminalShellKind.Wsl, TerminalShellKind.Other])
+    for (const kind of [TerminalShellKind.Fish, TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
       assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, kind), new Completion(5, []));
+  });
+
+  it("lists no home for a WSL shell that reported none on Windows, rather than the Windows home", async () => {
+    const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+    fixture.fileSystem.files.set("C:\\Users\\a\\notes.md", "");
+
+    assert.deepEqual(await fixture.completeAsync("cat ~/", "/work", {}, TerminalShellKind.Wsl), new Completion(4, []));
   });
 
   it("reads a shell's folder as it is when the shell has no adapter, and through its adapter otherwise", () => {
     const fixture: SourceFixture = new SourceFixture("win32", "C:/Users/a");
 
-    assert.deepEqual([fixture.source.toLocalFolder("/c/work", TerminalShellKind.Fish, {}), fixture.source.toLocalFolder("/c/work", TerminalShellKind.Bash, {})],
+    assert.deepEqual([fixture.source.toLocalFolder("/c/work", ShellFixture.ofKind(TerminalShellKind.Fish), {}), fixture.source.toLocalFolder("/c/work", ShellFixture.ofKind(TerminalShellKind.Bash), {})],
       ["/c/work", "C:/work".replace("/", Resources.windowsSeparator)]);
   });
 
@@ -363,17 +371,17 @@ describe("CompletionSource", () => {
     it("knows a word after the command's name, past a pipe or a semicolon, from the command's name itself", () => {
       const source: CompletionSource = new SourceFixture().source;
 
-      assert.deepEqual(["", "gi", "git ", "git -", "ls | gr", "ls | grep -", "a; b -"].map(t => source.followsCommand(TerminalShellKind.Bash, t, t.length)),
+      assert.deepEqual(["", "gi", "git ", "git -", "ls | gr", "ls | grep -", "a; b -"].map(t => source.followsCommand(ShellFixture.ofKind(TerminalShellKind.Bash), t, t.length)),
         [false, false, true, true, false, true, true]);
-      assert.equal(source.followsCommand(TerminalShellKind.PowerShell, "Get-ChildItem -R", 16), true);
+      assert.equal(source.followsCommand(ShellFixture.ofKind(TerminalShellKind.PowerShell), "Get-ChildItem -R", 16), true);
     });
 
     it("adds the options that start with the cursor's word among the choices, sorted, without repeats, PowerShell's ignoring case", () => {
       const source: CompletionSource = new SourceFixture().source;
       const files: TerminalCompletion = new TerminalCompletion(14, [new TerminalCompletionItem("-readme.md", "-readme.md", TerminalCompletionKind.File)]);
-      const bash: TerminalCompletion = source.addOptions(new TerminalCompletion(3, []), TerminalShellKind.Bash, "ls --a", 6,
+      const bash: TerminalCompletion = source.addOptions(new TerminalCompletion(3, []), ShellFixture.ofKind(TerminalShellKind.Bash), "ls --a", 6,
         ["--all", "--All", "--author", "--all", "-x", " ", "--a\u0015ll", "--a\u009bll"]);
-      const powerShell: TerminalCompletion = source.addOptions(files, TerminalShellKind.PowerShell, "Get-ChildItem -R", 16,
+      const powerShell: TerminalCompletion = source.addOptions(files, ShellFixture.ofKind(TerminalShellKind.PowerShell), "Get-ChildItem -R", 16,
         ["-Recurse", "-ReadOnly", "-Path", "-readme.md"]);
 
       assert.deepEqual(bash, new TerminalCompletion(3, [new TerminalCompletionItem("--all", "--all", TerminalCompletionKind.Option),
@@ -387,10 +395,10 @@ describe("CompletionSource", () => {
       const files: TerminalCompletion = new TerminalCompletion(3, Array.from({ length: 500 },
         (_, index) => new TerminalCompletionItem(`-f${String(index).padStart(3, "0")}`, `-f${String(index).padStart(3, "0")}`, TerminalCompletionKind.File)));
 
-      const full: TerminalCompletion = source.addOptions(files, TerminalShellKind.Bash, "ls -", 4, ["--all"]);
+      const full: TerminalCompletion = source.addOptions(files, ShellFixture.ofKind(TerminalShellKind.Bash), "ls -", 4, ["--all"]);
 
       assert.deepEqual([full.items.length, full.items[0]?.label, full.items[499]?.label], [500, "--all", "-f498"]);
-      assert.equal(source.addOptions(files, TerminalShellKind.Bash, "ls -", 4, ["+x"]), files);
+      assert.equal(source.addOptions(files, ShellFixture.ofKind(TerminalShellKind.Bash), "ls -", 4, ["+x"]), files);
     });
   });
 
@@ -804,7 +812,7 @@ describe("CompletionSource", () => {
         [new Choice("stash", "stash", "Command"), new Choice("status", "status", "Command"), new Choice("status.md", "status.md", "File")]);
       assert.deepEqual((await fixture.choicesAsync("dotnet b", "/work")).map(t => t.label), ["build"]);
       assert.deepEqual((await fixture.choicesAsync("docker r", "/work")).map(t => t.label), ["restart", "rm", "rmi", "run"]);
-      const completion: TerminalCompletion = await fixture.source.completeAsync("s1", TerminalShellKind.Bash, "npm ci", 6, "/work", {}, null, null);
+      const completion: TerminalCompletion = await fixture.source.completeAsync("s1", ShellFixture.ofKind(TerminalShellKind.Bash), "npm ci", 6, "/work", {}, null, null);
       assert.deepEqual(completion.items.map(t => [t.label, t.description]), [["ci", "Install exactly what package-lock.json locks"]]);
     });
 

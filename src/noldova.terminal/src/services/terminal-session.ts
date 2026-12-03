@@ -142,6 +142,10 @@ export class TerminalSession {
     return this.commands.temporaryFolder;
   }
 
+  public get shellHome(): string | null {
+    return this.commands.home;
+  }
+
   public get shellModulePath(): string | null {
     return this.commands.modulePath;
   }

@@ -7,7 +7,10 @@
  */
 import "@noldova/context.core";
 
+import path from "node:path";
+
 import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
+import { ProgramCall } from "../models/program-call.ts";
 import type { ShellLine } from "../models/shell-line.ts";
 import { Resources } from "../resources.ts";
 import { PowerShellBinding } from "./powershell-binding.ts";
@@ -19,12 +22,17 @@ export class PowerShellShellAdapter implements IShellAdapter {
   public readonly takesBareNames: boolean = false;
   public readonly optionsKeys: string | null = Resources.powerShellOptionsKeys;
   public readonly folderKeys: string | null = Resources.powerShellFolderKeys;
+  public readonly takesWindowsNames: boolean;
   public readonly looksUpMissing: boolean = true;
   private readonly binding: PowerShellBinding;
+
+  private readonly paths: typeof path;
 
   public constructor(isWindows: boolean) {
     this.separator = isWindows ? Resources.windowsSeparator : Resources.posixSeparator;
     this.binding = new PowerShellBinding(isWindows);
+    this.takesWindowsNames = isWindows;
+    this.paths = isWindows ? path.win32 : path.posix;
   }
 
   public readWords(line: string): ShellLine {
@@ -49,5 +57,13 @@ export class PowerShellShellAdapter implements IShellAdapter {
 
   public toLocalPath(value: string): string | null {
     return value;
+  }
+
+  public readSearchFolders(value: string): readonly string[] {
+    return value.split(this.paths.delimiter).filter(t => this.paths.isAbsolute(t));
+  }
+
+  public toProgramCall(file: string, args: readonly string[]): ProgramCall {
+    return new ProgramCall(file, args);
   }
 }
