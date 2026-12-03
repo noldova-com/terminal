@@ -23,7 +23,8 @@ export class KeyRouter {
   }
 
   public isForShell(event: KeyboardEvent, hasSelection: boolean, windowCommand: string | null, leavesEscape: boolean = false): boolean {
-    if (!Object.isNull(windowCommand) && (windowCommand.startsWith(Resources.commandPrefix) || this.windowCommands.has(windowCommand)))
+    if (!Object.isNull(windowCommand) && (windowCommand.startsWith(Resources.commandPrefix) || Resources.desktopShellCommands.has(windowCommand)
+      || this.windowCommands.has(windowCommand)))
       return false;
     if (leavesEscape && event.key === Resources.escapeKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey)
       return false;

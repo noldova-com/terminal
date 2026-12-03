@@ -11,6 +11,7 @@ export const ShellFamily = {
   Zsh: "Zsh",
   PowerShell: "PowerShell",
   CommandPrompt: "CommandPrompt",
+  Wsl: "Wsl",
   Other: "Other"
 } as const;
 

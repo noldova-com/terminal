@@ -14,18 +14,19 @@ import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
 describe("TerminalLaunch", () => {
   it("holds each field it is given", () => {
     const launch: TerminalLaunch = new TerminalLaunch("/work", { API_URL: "https://example.com" }, "Run login to sign in.", "Sign in",
-      "npm run login", false, 8, [TerminalShellKind.Bash, TerminalShellKind.Zsh]);
+      "npm run login", false, 8, [TerminalShellKind.Bash, TerminalShellKind.Zsh], true, false);
 
     expect([launch.folder, launch.environment, launch.notice, launch.title, launch.command, launch.opensTab, launch.minimumRows,
-      launch.shellKinds]).toEqual(["/work", { API_URL: "https://example.com" }, "Run login to sign in.", "Sign in", "npm run login", false, 8,
-      ["Bash", "Zsh"]]);
+      launch.shellKinds, launch.keepsAlive, launch.revealsDock]).toEqual(["/work", { API_URL: "https://example.com" }, "Run login to sign in.",
+      "Sign in", "npm run login", false, 8,
+      ["Bash", "Zsh"], true, false]);
   });
 
-  it("opens a tab with no variables, notice, title, command, minimum rows or shell kinds by default", () => {
+  it("opens a tab that shows its dock, with no variables, notice, title, command, minimum rows or shell kinds, by default", () => {
     const launch: TerminalLaunch = new TerminalLaunch(null);
 
     expect([launch.folder, launch.environment, launch.notice, launch.title, launch.command, launch.opensTab, launch.minimumRows,
-      launch.shellKinds]).toEqual([null, {}, null, null, null, true, null, []]);
+      launch.shellKinds, launch.keepsAlive, launch.revealsDock]).toEqual([null, {}, null, null, null, true, null, [], false, true]);
   });
 
   it("keeps its own copy of the shell kinds", () => {

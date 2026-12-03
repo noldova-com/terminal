@@ -69,6 +69,8 @@ export class Resources {
   public static readonly pathReset: string = "Path";
   public static readonly temporaryFolderProperty: string = "Temp=";
   public static readonly temporaryFolderReset: string = "Temp";
+  public static readonly homeProperty: string = "Home=";
+  public static readonly homeReset: string = "Home";
   public static readonly maximumPathValueLength: number = 19_456;
   public static readonly namesProperty: string = "Names=";
   public static readonly namesReset: string = "Names";
@@ -169,6 +171,7 @@ export class Resources {
   public static readonly loginArgument: string = "-l";
   public static readonly shellVariable: string = "SHELL";
   public static readonly pathVariable: string = "PATH";
+  public static readonly homeVariable: string = "HOME";
   public static readonly pathExtensionsVariable: string = "PATHEXT";
   public static readonly defaultPathExtensions: string = ".COM;.EXE;.BAT;.CMD";
   public static readonly windowsProgramExtension: RegExp = /\.(?:com|exe|bat|cmd|ps1)$/u;
@@ -517,6 +520,8 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly wslIdPrefix: string = "wsl-";
   public static readonly wslPath: readonly string[] = ["System32", "wsl.exe"];
   public static readonly wslDistributionArgument: string = "-d";
+  public static readonly wslExecArgument: string = "--exec";
+  public static readonly wslShareRoot: string = "\\\\wsl.localhost\\";
   public static readonly wslDockerPrefix: string = "docker-desktop";
   public static readonly wslDefaultFlag: string = "1";
   public static readonly wslOtherFlag: string = "0";
@@ -660,6 +665,24 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly commandHasControls: string = "The value must be one line, without control characters.";
   public static readonly noKeys: string = "The value must not be empty.";
   public static readonly bashExecutable: string = "bash";
+  public static readonly wslExecutable: string = "wsl";
+  public static readonly wslEnvironmentVariable: string = "WSLENV";
+  public static readonly wslEnvironmentSeparator: string = ":";
+  public static readonly wslPathFlag: string = "/p";
+  public static readonly wslStartShell: string = "/bin/sh";
+  public static readonly wslStartArgument: string = "-c";
+  public static readonly integrationFolderVariable: string = "NOLDOVA_TERMINAL_FOLDER";
+  public static readonly shellIntegrationWslStart: string = `f="$NOLDOVA_TERMINAL_FOLDER"
+unset NOLDOVA_TERMINAL_FOLDER
+s="$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)"
+[ -n "$s" ] || s="\${SHELL:-/bin/sh}"
+case "\${s##*/}" in
+  bash) if [ -r "$f/noldova.bash" ]; then exec "$s" --init-file "$f/noldova.bash" -i; fi ;;
+  zsh) if [ -r "$f/.zshenv" ]; then unset NOLDOVA_TERMINAL_LOGIN; ZDOTDIR="$f" exec "$s" -l; fi ;;
+esac
+if [ -n "\${NOLDOVA_TERMINAL_NOTE-}" ]; then printf '%s' "$NOLDOVA_TERMINAL_NOTE"; fi
+unset NOLDOVA_TERMINAL_NONCE_FILE NOLDOVA_TERMINAL_LOGIN NOLDOVA_TERMINAL_NOTE
+exec "$s" -l`;
   public static readonly zshExecutable: string = "zsh";
   public static readonly pwshExecutable: string = "pwsh";
   public static readonly windowsPowerShellExecutable: string = "powershell";
@@ -1400,6 +1423,12 @@ if [ -n "\${__noldova_nonce_read-}" ] && [ -z "\${__noldova_nonce-}" ]; then
         __noldova_capped_mark "$__noldova_temp" ${Resources.maximumPathValueLength} ${Resources.temporaryFolderProperty} ${Resources.temporaryFolderReset}
       fi
     fi
+    # The distribution's home, once at the first prompt, in a WSL shell, so the terminal reads ~ in the distribution's own file system.
+    if [ -n "\${WSL_DISTRO_NAME-}" ] && [ -z "\${__noldova_home+set}" ]; then
+      __noldova_home="$HOME"
+      builtin export -n __noldova_home
+      __noldova_capped_mark "$__noldova_home" ${Resources.maximumPathValueLength} ${Resources.homeProperty} ${Resources.homeReset}
+    fi
     # bash 5.3's compgen -V lists the names into a variable, with no subshell. An older bash lists them in a subshell, a few milliseconds on
     # Linux or macOS, but over 50 in Git Bash, whose fork is slow, so an older Git Bash sends no names and no command shows as missing there.
     # Functions starting with _, as bash-completion's hundreds are, are left out; the terminal never shows such a name as missing.
@@ -1878,6 +1907,12 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
       __noldova_path="$PATH"
       builtin typeset -g +x __noldova_path
       __noldova_capped_mark "$PATH" ${Resources.maximumPathValueLength} ${Resources.pathProperty} ${Resources.pathReset}
+    fi
+    # The distribution's home, once at the first prompt, in a WSL shell, so the terminal reads ~ in the distribution's own file system.
+    if [[ -n "\${WSL_DISTRO_NAME-}" && -z "\${__noldova_home+set}" ]]; then
+      __noldova_home="$HOME"
+      builtin typeset -g +x __noldova_home
+      __noldova_capped_mark "$HOME" ${Resources.maximumPathValueLength} ${Resources.homeProperty} ${Resources.homeReset}
     fi
     # The aliases, functions, builtins and keywords, apart by spaces, so the terminal can tell a typed command the shell wouldn't find.
     # Functions starting with _, as compinit's completion functions are, are left out; the terminal never shows such a name as missing. Each

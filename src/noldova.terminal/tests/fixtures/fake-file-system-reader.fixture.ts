@@ -81,10 +81,10 @@ export class FakeFileSystemReader implements IFileSystemReader {
   }
 
   private parentOf(path: string): string {
-    return /^[A-Za-z]:\\/u.test(path) ? win32.dirname(path) : dirname(path);
+    return /^(?:[A-Za-z]:\\|\\\\)/u.test(path) ? win32.dirname(path) : dirname(path);
   }
 
   private nameOf(path: string): string {
-    return /^[A-Za-z]:\\/u.test(path) ? win32.basename(path) : basename(path);
+    return /^(?:[A-Za-z]:\\|\\\\)/u.test(path) ? win32.basename(path) : basename(path);
   }
 }
