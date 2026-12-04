@@ -158,10 +158,13 @@ export class AgentTerminal implements IAgentTerminal {
   }
 
   public async waitForIntegrationAsync(signal: AbortSignal): Promise<void> {
-    const isReady = (): boolean => !this.session.hasIntegration || this.session.hasExited || !Object.isNull(this.session.commands.promptEndOffset);
-    await this.session.waitForStartAsync(() => isReady() || this.session.commands.isLoaded, signal);
+    await this.session.waitForStartAsync(() => this.isIntegrationReady || this.session.commands.isLoaded, signal);
     if (this.session.commands.isLoaded)
-      await this.session.changes.waitUntilAsync(isReady, Resources.shellStartMilliseconds, signal);
+      await this.session.changes.waitUntilAsync(() => this.isIntegrationReady, Resources.shellStartMilliseconds, signal);
+  }
+
+  private get isIntegrationReady(): boolean {
+    return !this.session.hasIntegration || this.session.hasExited || !Object.isNull(this.session.commands.promptEndOffset);
   }
 
   private send(data: string): void {

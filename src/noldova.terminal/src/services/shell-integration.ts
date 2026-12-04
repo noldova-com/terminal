@@ -56,16 +56,17 @@ export class ShellIntegration {
     const { nonce, nonceFile } = launch;
     if (Object.isNull(nonce) || Object.isNull(nonceFile))
       return;
-    const remove = (): void => {
-      data.dispose();
-      exit.dispose();
-      void this.removeNonceFileAsync(nonceFile);
-    };
-    const data: IDisposable = process.onData(t => {
+    const watchers: IDisposable[] = [];
+    watchers.push(process.onData(t => {
       if (t.includes(nonce))
-        remove();
-    });
-    const exit: IDisposable = process.onExit(() => remove());
+        this.endWatch(watchers, nonceFile);
+    }), process.onExit(() => this.endWatch(watchers, nonceFile)));
+  }
+
+  private endWatch(watchers: readonly IDisposable[], nonceFile: string): void {
+    for (const watcher of watchers)
+      watcher.dispose();
+    void this.removeNonceFileAsync(nonceFile);
   }
 
   public async removeNonceFileAsync(nonceFile: string | null): Promise<void> {

@@ -72,19 +72,22 @@ export class ShellLocator {
   }
 
   public async findAsync(shellId: string | null): Promise<Shell | undefined> {
-    const isMatch = (shell: Shell): boolean => Object.isNull(shellId) ? shell.isDefault : shell.id === shellId;
     if (this.platform !== Resources.windowsPlatform)
-      return (await this.locateOnUnixAsync()).find(isMatch);
+      return (await this.locateOnUnixAsync()).find(t => ShellLocator.isMatch(t, shellId));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return installed.find(isMatch) ?? (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(isMatch));
+    return installed.find(t => ShellLocator.isMatch(t, shellId))
+      ?? (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(t => ShellLocator.isMatch(t, shellId)));
   }
 
   public async findKindAsync(kinds: readonly TerminalShellKind[]): Promise<Shell | undefined> {
-    const isMatch = (shell: Shell): boolean => kinds.includes(shell.kind);
     if (this.platform !== Resources.windowsPlatform)
-      return (await this.locateOnUnixAsync()).find(isMatch);
+      return (await this.locateOnUnixAsync()).find(t => kinds.includes(t.kind));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return installed.find(isMatch) ?? (await this.locateListedAsync(installed)).find(isMatch);
+    return installed.find(t => kinds.includes(t.kind)) ?? (await this.locateListedAsync(installed)).find(t => kinds.includes(t.kind));
+  }
+
+  private static isMatch(shell: Shell, shellId: string | null): boolean {
+    return Object.isNull(shellId) ? shell.isDefault : shell.id === shellId;
   }
 
   private async locateOnWindowsAsync(): Promise<readonly Shell[]> {

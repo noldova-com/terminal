@@ -83,12 +83,11 @@ export class CompletionSource {
 
   public addOptions(completion: TerminalCompletion, target: Shell, line: string, cursor: number, options: readonly string[]): TerminalCompletion {
     const ignoresCase: boolean = this.adapters.of(target)?.ignoresCase === true;
-    const toKey = (text: string): string => ignoresCase ? text.toLowerCase() : text;
-    const prefix: string = toKey(line.slice(completion.replaceFrom, cursor));
+    const prefix: string = CompletionSource.keyOf(line.slice(completion.replaceFrom, cursor), ignoresCase);
     const labels: ReadonlySet<string> = new Set(completion.items.map(t => t.label));
     const added: readonly TerminalCompletionItem[] = [...new Set(options)]
       .filter(t => t.trim().length > 0 && t.length <= ProtocolResources.maximumPathLength && !ProtocolResources.controlCharacters.test(t) && !labels.has(t)
-        && toKey(t).startsWith(prefix))
+        && CompletionSource.keyOf(t, ignoresCase).startsWith(prefix))
       .map(t => new TerminalCompletionItem(t, t, TerminalCompletionKind.Option));
     if (added.length === 0)
       return completion;
@@ -403,5 +402,9 @@ export class CompletionSource {
   private isPath(shell: IShellAdapter | null, value: string): boolean {
     return value.includes(Resources.posixSeparator) || ((shell?.takesWindowsNames ?? this.isWindows) && value.includes(Resources.windowsSeparator))
       || value.startsWith(Resources.hiddenPrefix) || value.startsWith(Resources.homeWord);
+  }
+
+  private static keyOf(text: string, ignoresCase: boolean): string {
+    return ignoresCase ? text.toLowerCase() : text;
   }
 }

@@ -33,37 +33,10 @@ export class CommandDescriber {
     const isPowerShell: boolean = kind === TerminalShellKind.PowerShell;
     if (!isPowerShell && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh && kind !== TerminalShellKind.Fish)
       return new TerminalCommandDescriptions([]);
-    const perRun: number = isPowerShell ? Number.POSITIVE_INFINITY : Resources.whatisNamesPerRun;
     const now: number = Date.now();
     const groups: DescribeGroup[] = [];
-    const describe: (name: string) => Promise<string | null> = name => {
-      const own: string | undefined = isPowerShell ? Resources.powerShellDescriptions.get(name.toLowerCase()) : undefined;
-      if (!Object.isUndefined(own))
-        return Promise.resolve(own);
-      const key: string = JSON.stringify([kind, program, isPowerShell ? name.toLowerCase() : name]);
-      const known: KnownDescription | undefined = this.known.get(key);
-      if (!Object.isUndefined(known) && known.isFresh(now))
-        return known.description;
-      let group: DescribeGroup | undefined = groups.at(-1);
-      if (Object.isUndefined(group) || group.names.length === perRun) {
-        group = new DescribeGroup();
-        groups.push(group);
-      }
-      group.names.push(name);
-      const entry: KnownDescription = new KnownDescription(group.answer.promise.then(t => {
-        if (!Object.isNull(t))
-          return t.get(name) ?? null;
-        entry.failedAt = Date.now();
-        return null;
-      }, (error: unknown) => {
-        this.known.delete(key);
-        throw error;
-      }));
-      this.known.set(key, entry);
-      return entry.description;
-    };
     const pending: readonly Promise<TerminalCommandDescription | null>[] = asked.map(async name => {
-      const description: string | null = await describe(name);
+      const description: string | null = await this.describeOneAsync(kind, program, now, groups, name);
       return Object.isNull(description) ? null : new TerminalCommandDescription(name, description);
     });
     const shellEnvironment: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(environment)
@@ -72,6 +45,35 @@ export class CommandDescriber {
       void this.runAsync(groups.filter((_t, i) => i % Resources.whatisRuns === lane), kind, program, shellEnvironment);
     const items: readonly (TerminalCommandDescription | null)[] = await Promise.all(pending);
     return new TerminalCommandDescriptions(items.flatMap(t => Object.isNull(t) ? [] : [t]));
+  }
+
+  private describeOneAsync(kind: TerminalShellKind, program: string, now: number, groups: DescribeGroup[], name: string): Promise<string | null> {
+    const isPowerShell: boolean = kind === TerminalShellKind.PowerShell;
+    const perRun: number = isPowerShell ? Number.POSITIVE_INFINITY : Resources.whatisNamesPerRun;
+    const own: string | undefined = isPowerShell ? Resources.powerShellDescriptions.get(name.toLowerCase()) : undefined;
+    if (!Object.isUndefined(own))
+      return Promise.resolve(own);
+    const key: string = JSON.stringify([kind, program, isPowerShell ? name.toLowerCase() : name]);
+    const known: KnownDescription | undefined = this.known.get(key);
+    if (!Object.isUndefined(known) && known.isFresh(now))
+      return known.description;
+    let group: DescribeGroup | undefined = groups.at(-1);
+    if (Object.isUndefined(group) || group.names.length === perRun) {
+      group = new DescribeGroup();
+      groups.push(group);
+    }
+    group.names.push(name);
+    const entry: KnownDescription = new KnownDescription(group.answer.promise.then(t => {
+      if (!Object.isNull(t))
+        return t.get(name) ?? null;
+      entry.failedAt = Date.now();
+      return null;
+    }, (error: unknown) => {
+      this.known.delete(key);
+      throw error;
+    }));
+    this.known.set(key, entry);
+    return entry.description;
   }
 
   private async runAsync(groups: readonly DescribeGroup[], kind: TerminalShellKind, program: string,
