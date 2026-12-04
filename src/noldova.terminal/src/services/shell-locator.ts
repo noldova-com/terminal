@@ -86,10 +86,6 @@ export class ShellLocator {
     return installed.find(t => kinds.includes(t.kind)) ?? (await this.locateListedAsync(installed)).find(t => kinds.includes(t.kind));
   }
 
-  private static isMatch(shell: Shell, shellId: string | null): boolean {
-    return Object.isNull(shellId) ? shell.isDefault : shell.id === shellId;
-  }
-
   private async locateOnWindowsAsync(): Promise<readonly Shell[]> {
     const programFiles: string | undefined = this.environment[Resources.programFilesVariable];
     const localAppData: string | undefined = this.environment[Resources.localAppDataVariable];
@@ -215,6 +211,10 @@ export class ShellLocator {
         folders.push(path.win32.dirname(folder));
     }
     return folders;
+  }
+
+  private static isMatch(shell: Shell, shellId: string | null): boolean {
+    return Object.isNull(shellId) ? shell.isDefault : shell.id === shellId;
   }
 
   private static joinIfSet(folder: string | undefined, names: readonly string[]): readonly string[] {

@@ -108,6 +108,10 @@ export class AgentTerminal implements IAgentTerminal {
     return !this.hasShellIntegration || this.hosted.hasUnreadInput;
   }
 
+  private get isIntegrationReady(): boolean {
+    return !this.session.hasIntegration || this.session.hasExited || !Object.isNull(this.session.commands.promptEndOffset);
+  }
+
   private get session(): TerminalSession {
     return this.hosted.session;
   }
@@ -161,10 +165,6 @@ export class AgentTerminal implements IAgentTerminal {
     await this.session.waitForStartAsync(() => this.isIntegrationReady || this.session.commands.isLoaded, signal);
     if (this.session.commands.isLoaded)
       await this.session.changes.waitUntilAsync(() => this.isIntegrationReady, Resources.shellStartMilliseconds, signal);
-  }
-
-  private get isIntegrationReady(): boolean {
-    return !this.session.hasIntegration || this.session.hasExited || !Object.isNull(this.session.commands.promptEndOffset);
   }
 
   private send(data: string): void {

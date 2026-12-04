@@ -63,12 +63,6 @@ export class ShellIntegration {
     }), process.onExit(() => this.endWatch(watchers, nonceFile)));
   }
 
-  private endWatch(watchers: readonly IDisposable[], nonceFile: string): void {
-    for (const watcher of watchers)
-      watcher.dispose();
-    void this.removeNonceFileAsync(nonceFile);
-  }
-
   public async removeNonceFileAsync(nonceFile: string | null): Promise<void> {
     if (Object.isNull(nonceFile))
       return;
@@ -104,6 +98,12 @@ export class ShellIntegration {
     catch (error: unknown) {
       this.log.write(Resources.formatSuggestionsUnwatched(FailureText.read(error)));
     }
+  }
+
+  private endWatch(watchers: readonly IDisposable[], nonceFile: string): void {
+    for (const watcher of watchers)
+      watcher.dispose();
+    void this.removeNonceFileAsync(nonceFile);
   }
 
   private async prepareShellAsync(shell: Shell, nonce: string, environment: Readonly<Record<string, string | undefined>>,
