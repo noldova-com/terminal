@@ -58,7 +58,7 @@ export class EmbeddedTerminal {
       paneElement.style.blockSize = Resources.formatEmbeddedHeight(Math.max(drawn, fills ? rows : this.maximumRows()) * height, inset);
       paneElement.style.marginBlockStart = Resources.formatPixels(fills ? this.height() - EmbeddedTerminal.pixelsOf(inset) - drawn * height : (rows - drawn) * height);
       element.style.blockSize = fills ? Resources.embeddedFilledHeight : Resources.formatEmbeddedHeight(rows * height, inset);
-      element.style.contain = fills ? Resources.embeddedFilledContain : "";
+      element.style.contain = fills ? Resources.embeddedFilledContain : String.empty;
     }, { injector: pane.injector });
     effect(() => {
       if (this.fillsHost() && this.height() > 0)

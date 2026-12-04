@@ -210,9 +210,9 @@ describe("TerminalWindowPart", () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.addSession("s1", "bash", "/work");
     runtime.saved.push(
-      new TerminalSummary("r1", "bash", "/work/src", "", null, false, false, null, true, null, null, TerminalShellKind.Other),
-      new TerminalSummary("r2", "bash", "/work", "", null, false, true, null, true, null, null, TerminalShellKind.Other),
-      new TerminalSummary("r3", "zsh", "/home/a", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+      new TerminalSummary("r1", "bash", "/work/src", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other),
+      new TerminalSummary("r2", "bash", "/work", String.empty, null, false, true, null, true, null, null, TerminalShellKind.Other),
+      new TerminalSummary("r3", "zsh", "/home/a", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other));
 
     await createPart().activateAsync(runtime.context);
 
@@ -337,7 +337,7 @@ describe("TerminalWindowPart", () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.context.settings.set("terminal.restoreTerminals", false);
     runtime.addSession("s1", "bash", "/work");
-    runtime.saved.push(new TerminalSummary("r1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+    runtime.saved.push(new TerminalSummary("r1", "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other));
     const part: TerminalWindowPart = createPart();
 
     await part.activateAsync(runtime.context);
@@ -517,7 +517,7 @@ describe("TerminalWindowPart", () => {
       runtime.context.settings.set("terminal.restoreTerminals", true);
       const part: TerminalWindowPart = createPart();
       await part.activateAsync(runtime.context);
-      runtime.saved.push(new TerminalSummary("r1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+      runtime.saved.push(new TerminalSummary("r1", "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other));
       unregisters.push(TerminalNew.provide(runtime.context, () => undefined));
 
       expect(await part.reconnectAsync()).toBe(true);
@@ -528,7 +528,7 @@ describe("TerminalWindowPart", () => {
     it("has the runtime open none of the last run's terminals and reopens no tab when the app provides New Terminal before the part activates", async () => {
       const runtime: FakeRuntime = new FakeRuntime();
       runtime.addSession("s1", "bash", "/work");
-      runtime.saved.push(new TerminalSummary("r1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+      runtime.saved.push(new TerminalSummary("r1", "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other));
       unregisters.push(TerminalNew.provide(runtime.context, () => undefined));
 
       await createPart().activateAsync(runtime.context);
@@ -655,7 +655,7 @@ describe("TerminalWindowPart", () => {
 
     await createPart().activateAsync(runtime.context);
 
-    await vi.waitFor(() => expect(runtime.context.settingOptions.get("terminal.defaultShell")?.({})?.map(t => t.value)).toEqual(["", "bash", "zsh"]),
+    await vi.waitFor(() => expect(runtime.context.settingOptions.get("terminal.defaultShell")?.({})?.map(t => t.value)).toEqual([String.empty, "bash", "zsh"]),
       { timeout: SpecWait.milliseconds });
   });
 
@@ -875,7 +875,7 @@ describe("TerminalWindowPart", () => {
       await owners.showAsync("example.chat/42");
 
       await owners.closeAsync("example.chat/42");
-      runtime.context.emit(TerminalNames.closedEvent, { sessionId: "" });
+      runtime.context.emit(TerminalNames.closedEvent, { sessionId: String.empty });
 
       expect(runtime.context.closed).toEqual(["c42"]);
       expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
@@ -889,11 +889,11 @@ describe("TerminalWindowPart", () => {
       await provide(runtime, () => null).showAsync("example.chat/42");
       runtime.addSession("a42", "bash", "/work", null, true, false, "example.chat/42");
 
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a7", "bash", "/work", "", null, true, false, "example.chat/7", true, null, null, TerminalShellKind.Other).toJson());
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a1", "bash", "/work", "", null, true, false, null, true, null, null, TerminalShellKind.Other).toJson());
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("r42", "bash", "/work", "", null, false, false, "example.chat/42", false, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a7", "bash", "/work", String.empty, null, true, false, "example.chat/7", true, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a1", "bash", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("r42", "bash", "/work", String.empty, null, false, false, "example.chat/42", false, null, null, TerminalShellKind.Other).toJson());
       runtime.context.emit(TerminalNames.openedEvent, { sessionId: 7 });
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", "", null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
 
       await vi.waitFor(() => expect(runtime.context.opened.map(t => [t.instance, t.title])).toEqual([["a42", "Bash"]]), { timeout: SpecWait.milliseconds });
       expect([TerminalFocus.takeUnasked("a42"), TerminalFocus.takeUnasked("a7"), TerminalFocus.takeUnasked("r42")]).toEqual([true, false, false]);
@@ -909,7 +909,7 @@ describe("TerminalWindowPart", () => {
       const remove: () => void = TerminalRestartTargets.add("terminal.session", "a42", { canRestart: () => false, restartAsync: async () => undefined });
 
       try {
-        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", "", null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
         await vi.waitFor(() => expect(runtime.context.opened.map(t => t.instance)).toEqual(["a42"]), { timeout: SpecWait.milliseconds });
       }
       finally {
@@ -928,7 +928,7 @@ describe("TerminalWindowPart", () => {
       const openTabs: MockInstance<TerminalRuntimeClient["openTabsAsync"]> = vi.spyOn(TerminalRuntimeClient.prototype, "openTabsAsync");
 
       try {
-        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", "", null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
         await vi.waitFor(() => expect(held.isAsked()).toBe(true), { timeout: SpecWait.milliseconds });
         await owners.showAsync("example.chat/7");
         held.listing.resolve(null);
@@ -997,7 +997,7 @@ describe("TerminalWindowPart", () => {
     const runtime: FakeRuntime = new FakeRuntime();
     const part: TerminalWindowPart = createPart();
     await part.activateAsync(runtime.context);
-    runtime.saved.push(new TerminalSummary("s1", "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other));
+    runtime.saved.push(new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other));
     const order: string[] = [];
     const reattach = vi.spyOn(TerminalConnection, "reattachAll").mockImplementation(() => void order.push(`reattach with ${runtime.sessions.map(t => t.sessionId).join(",")}`));
 
@@ -1079,7 +1079,7 @@ describe("TerminalWindowPart", () => {
 
     runtime.context.renameTab("terminal.session", "s1", "Server");
     await vi.waitFor(() => expect(runtime.context.updates).toHaveLength(1), { timeout: SpecWait.milliseconds });
-    runtime.context.renameTab("terminal.session", "s1", "");
+    runtime.context.renameTab("terminal.session", "s1", String.empty);
     await vi.waitFor(() => expect(runtime.context.updates).toHaveLength(2), { timeout: SpecWait.milliseconds });
 
     expect(runtime.context.sent(TerminalNames.renameMethod)).toEqual([{ sessionId: "s1", name: "Server" }, { sessionId: "s1", name: null }]);

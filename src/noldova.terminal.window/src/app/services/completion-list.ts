@@ -30,8 +30,8 @@ export class CompletionList {
   private isAsking: boolean = false;
   private isRefreshing: boolean = false;
   private isMatching: boolean = true;
-  private askedLine: string = "";
-  private prefix: string = "";
+  private askedLine: string = String.empty;
+  private prefix: string = String.empty;
   private items: readonly TerminalCompletionItem[] = [];
   private shown: readonly TerminalCompletionItem[] = [];
   private active: number = 0;

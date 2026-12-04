@@ -122,7 +122,7 @@ export class TerminalPager {
       }
     }
     this.isLoaded = false;
-    await this.writeAsync("");
+    await this.writeAsync(String.empty);
     this.window.reset(attachment.stored);
     this.onReset(attachment.size);
     this.restoreModes(attachment);
@@ -240,7 +240,7 @@ export class TerminalPager {
   }
 
   private async rebuildAsync(attachment: TerminalAttachment | null, anchor: number, offset: number): Promise<void> {
-    await this.writeAsync("");
+    await this.writeAsync(String.empty);
     if (Object.isNull(attachment)) {
       const modes: string = this.keyModes();
       this.terminal.reset();
@@ -277,7 +277,7 @@ export class TerminalPager {
 
   private restoreModes(attachment: TerminalAttachment): void {
     const tail: string = attachment.snapshot.slice(attachment.snapshot.search(Resources.modesTail));
-    this.writeModes((tail.match(Resources.inputModes) ?? []).join(""));
+    this.writeModes((tail.match(Resources.inputModes) ?? []).join(String.empty));
   }
 
   private sendWaiting(): void {
@@ -296,8 +296,8 @@ export class TerminalPager {
 
   private keyModes(): string {
     const modes: IModes = this.terminal.modes;
-    return (modes.applicationCursorKeysMode ? Resources.applicationCursorKeysOn : "") + (modes.applicationKeypadMode ? Resources.applicationKeypadOn : "")
-      + (modes.bracketedPasteMode ? Resources.bracketedPasteOn : "");
+    return (modes.applicationCursorKeysMode ? Resources.applicationCursorKeysOn : String.empty) + (modes.applicationKeypadMode ? Resources.applicationKeypadOn : String.empty)
+      + (modes.bracketedPasteMode ? Resources.bracketedPasteOn : String.empty);
   }
 
   private writeModes(modes: string): void {

@@ -63,9 +63,9 @@ class FitHarness {
   }
 
   public hide(isHidden: boolean): void {
-    this.host.style.display = isHidden ? "none" : "";
-    this.host.style.width = isHidden ? "" : "40rem";
-    this.host.style.height = isHidden ? "" : this.height;
+    this.host.style.display = isHidden ? "none" : String.empty;
+    this.host.style.width = isHidden ? String.empty : "40rem";
+    this.host.style.height = isHidden ? String.empty : this.height;
   }
 
   public runFrame(): void {

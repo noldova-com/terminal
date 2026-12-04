@@ -336,7 +336,7 @@ describe("TerminalConnection", () => {
     harness.runtime.releaseAttaches();
     await opening;
 
-    harness.connection.input("");
+    harness.connection.input(String.empty);
     harness.connection.input("ls\r");
     harness.connection.resize(new TerminalSize(120, 40));
     harness.connection.setVisible(true);

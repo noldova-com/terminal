@@ -370,7 +370,7 @@ export class Resources {
 
   public static formatNoShellOfKinds(kinds: readonly TerminalShellKind[]): string {
     const names: readonly string[] = kinds.map(t => Resources.shellKindNames[t]);
-    const listed: string = names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.slice(-1).join("")}`;
+    const listed: string = names.length < 2 ? names.join(String.empty) : `${names.slice(0, -1).join(", ")} or ${names.slice(-1).join(String.empty)}`;
     return `no shell of the kinds they need is installed (${listed}).`;
   }
 

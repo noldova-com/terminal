@@ -370,7 +370,7 @@ export class TerminalPaneComponent {
         suggestion.setCommands(attachment.commands);
         coloring.resumeFinder();
         coloring.setShell(attachment.shellKind);
-        terminal.write("", () => this.startInput(suggestion, coloring, attachment.input));
+        terminal.write(String.empty, () => this.startInput(suggestion, coloring, attachment.input));
       },
       write: (data, written) => pager.write(data, written),
       addCommand: command => suggestion.remember(command),
@@ -549,8 +549,8 @@ export class TerminalPaneComponent {
   private paste(pager: TerminalPager, event: ClipboardEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    const text: string = event.clipboardData?.getData(Resources.plainTextType) ?? "";
-    if (text !== "")
+    const text: string = event.clipboardData?.getData(Resources.plainTextType) ?? String.empty;
+    if (text !== String.empty)
       pager.paste(PasteFilter.clean(text));
   }
 

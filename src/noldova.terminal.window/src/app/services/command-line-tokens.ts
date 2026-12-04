@@ -91,7 +91,7 @@ export class CommandLineTokens {
         if (expectsDelimiter) {
           const isIndented: boolean = word.startsWith(Resources.hereDocumentTabsOption);
           const delimiter: string = isIndented ? word.slice(Resources.hereDocumentTabsOption.length) : word;
-          delimiters.push(new HereDocument(delimiter.replace(Resources.delimiterQuotingPattern, ""), isIndented));
+          delimiters.push(new HereDocument(delimiter.replace(Resources.delimiterQuotingPattern, String.empty), isIndented));
           expectsDelimiter = false;
         }
         else if (expectsTarget || expectsOptionValue)
@@ -138,7 +138,7 @@ export class CommandLineTokens {
       const found: number = text.indexOf(Resources.commandLineBreak, lineStart);
       const lineEnd: number = found === -1 ? text.length : found;
       const line: string = text.slice(lineStart, lineEnd);
-      if ((open.stripsTabs ? line.replace(Resources.hereDocumentIndentPattern, "") : line) === open.delimiter)
+      if ((open.stripsTabs ? line.replace(Resources.hereDocumentIndentPattern, String.empty) : line) === open.delimiter)
         delimiters.shift();
       lineStart = lineEnd + 1;
     }

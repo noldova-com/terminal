@@ -22,15 +22,15 @@ export class TerminalThemeReader {
     const system = (value: string): string => forced ? TerminalThemeReader.compute(element, value) : value;
     const colors: Partial<Record<AnsiKey, string>> = {};
     for (const color of Resources.ansiColors) {
-      const value: string = TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + color.name, "");
+      const value: string = TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + color.name, String.empty);
       if (value.length > 0)
         colors[color.key] = system(value);
     }
     const background: string = TerminalThemeReader.readBackground(element);
     const foreground: string = style.color;
-    const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, "");
+    const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, String.empty);
     const selected: string = TerminalThemeReader.readToken(style, Resources.selectionToken, TerminalThemeReader.readToken(style, Resources.selectedToken,
-      TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + Resources.brightBlackColor, "")));
+      TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + Resources.brightBlackColor, String.empty)));
     const selection: string | null = selected.length > 0 ? system(selected) : null;
     return new TerminalAppearance(
       {

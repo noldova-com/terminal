@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,11 +66,11 @@ describe("CommandColoring", () => {
       const count: number = Math.round(box.width / cellWidth);
       letters.length = Math.max(letters.length, first + count);
       letters.fill(LETTERS[getComputedStyle(node instanceof Element ? node : line ?? host).color] ?? "?", first, first + count);
-      const text: string = node.textContent ?? "";
+      const text: string = node.textContent ?? String.empty;
       if (text.trim().length > 0)
         end = Math.max(end, first + count - (text.length - text.trimEnd().length));
     }
-    return Array.from({ length: end }, (_, index) => letters[index] ?? ".").join("");
+    return Array.from({ length: end }, (_, index) => letters[index] ?? ".").join(String.empty);
   };
 
   function open(columns: number): void {

@@ -61,7 +61,7 @@ describe("TerminalPaneComponent's completion list", () => {
   };
   const listOf = (shown: PaneHost<TerminalPanelComponent>): HTMLElement | null => shown.element.querySelector<HTMLElement>(`.${Resources.completionListClass}`);
   const rowsOf = (shown: PaneHost<TerminalPanelComponent>): HTMLElement[] => [...shown.element.querySelectorAll<HTMLElement>(`.${Resources.completionClass}`)];
-  const labelsOf = (shown: PaneHost<TerminalPanelComponent>): string[] => rowsOf(shown).map(t => t.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? "");
+  const labelsOf = (shown: PaneHost<TerminalPanelComponent>): string[] => rowsOf(shown).map(t => t.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? String.empty);
   const resolve = (color: string): string => {
     const probe: HTMLElement = document.createElement("span");
     probe.style.forcedColorAdjust = "none";

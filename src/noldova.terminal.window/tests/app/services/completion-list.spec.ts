@@ -59,7 +59,7 @@ describe("CompletionList", () => {
     new KeyboardEvent(type, { key: name, cancelable: true, ...init });
   const listElement = (): HTMLElement | null => host.querySelector<HTMLElement>(`.${Resources.completionListClass}`);
   const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(`.${Resources.completionClass}`)];
-  const labels = (): string[] => rows().map(t => t.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? "");
+  const labels = (): string[] => rows().map(t => t.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? String.empty);
   const active = (): string | undefined => rows().find(t => t.ariaSelected === "true")?.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? undefined;
 
   async function openAsync(rowCount: number = 5, isOpened: boolean = true): Promise<void> {
@@ -150,7 +150,7 @@ describe("CompletionList", () => {
     expect(list.take(key("Tab", {}, "keyup"))).toBe(true);
     expect(asked).toEqual([]);
     expect([list.take(key("Tab")), list.take(key("Tab"))]).toEqual([true, true]);
-    expect(asked).toEqual([new CompletionAsk("", 0)]);
+    expect(asked).toEqual([new CompletionAsk(String.empty, 0)]);
   });
 
   it("leaves Tab to the shell for a line longer than a request takes", async () => {
@@ -315,7 +315,7 @@ describe("CompletionList", () => {
     expect(suggestion.readLine()).toBe("ls --a");
     list.take(key("Tab"));
     await vi.waitFor(() => expect(asked).toHaveLength(3), { timeout: SpecWait.milliseconds });
-    await writeFakedAsync("");
+    await writeFakedAsync(String.empty);
 
     expect(logs).toEqual(["The terminal could not list completions, so it sent Tab to the shell: The runtime is gone."]);
     expect(inputs).toEqual(["\t", "\t"]);
@@ -385,7 +385,7 @@ describe("CompletionList", () => {
     expect([list.take(released), released.defaultPrevented, Object.isNull(listElement())]).toEqual([false, false, false]);
     expect([list.take(enter), enter.defaultPrevented, listElement()]).toEqual([false, false, null]);
     releases.shift()?.();
-    await writeAsync("");
+    await writeAsync(String.empty);
 
     expect([listElement(), inputs]).toEqual([null, []]);
   });
@@ -427,7 +427,7 @@ describe("CompletionList", () => {
     await vi.waitFor(() => expect(asked).toHaveLength(4), { timeout: SpecWait.milliseconds });
     list.take(key("Escape"));
     releases.shift()?.(options);
-    await writeAsync("");
+    await writeAsync(String.empty);
 
     expect([listElement(), inputs, asked.map(t => t.line)]).toEqual([null, [], ["ls --a", "ls --", "ls -", "ls "]]);
   });
@@ -483,7 +483,7 @@ describe("CompletionList", () => {
     }, { timeout: SpecWait.milliseconds });
     list.close();
     releases.shift()?.();
-    await writeAsync("");
+    await writeAsync(String.empty);
 
     expect([listElement(), inputs, asked]).toEqual([null, ["l"], [new CompletionAsk("ls --a", 6), new CompletionAsk("ls --al", 7)]]);
   });

@@ -50,7 +50,7 @@ export class TerminalShellMenu {
       return null;
     const systemDefault: TerminalShell | undefined = shells.find(t => t.isDefault);
     return [
-      new SettingOption("", Object.isUndefined(systemDefault) ? Resources.systemDefaultShell : Resources.formatSystemDefaultShell(systemDefault.name)),
+      new SettingOption(String.empty, Object.isUndefined(systemDefault) ? Resources.systemDefaultShell : Resources.formatSystemDefaultShell(systemDefault.name)),
       ...shells.map(t => new SettingOption(t.id, t.name))
     ];
   }

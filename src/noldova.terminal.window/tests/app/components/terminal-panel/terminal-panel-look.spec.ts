@@ -516,7 +516,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
       await shown.attachedAsync();
       await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
       const ansi: readonly string[] = [...colors, ...colors.map(t => `bright ${t}`)];
-      const glyphs: string = `${ansi.map((_, i) => `\u001b[${i < 8 ? 30 + i : 82 + i}mM`).join("")}\u001b[0m`;
+      const glyphs: string = `${ansi.map((_, i) => `\u001b[${i < 8 ? 30 + i : 82 + i}mM`).join(String.empty)}\u001b[0m`;
       shown.runtime.output("mine", 0, glyphs);
       await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: glyphs.length }),
         { timeout: DrawnWait.milliseconds });
@@ -571,7 +571,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
 
       const selectedText: string | undefined = Object.isUndefined(theme.selectionForeground) ? undefined : resolve(theme.selectionForeground);
 
-      expect([getComputedStyle(paneElement).color, resolve(theme.cursor ?? ""), resolve(theme.selectionBackground ?? ""), selectedText])
+      expect([getComputedStyle(paneElement).color, resolve(theme.cursor ?? String.empty), resolve(theme.selectionBackground ?? String.empty), selectedText])
         .toEqual([token("foreground"), token("cursor"), token("selection"), token("selection-foreground")]);
       await DrawnWait.untilAsync(`The cursor in ${name}`, () => drawnAsync(shown.element, screen.left + cell.width * 2.5, screen.top + cell.height / 2,
         `terminal-panel-cursor-${kitTheme.id}-${name.replaceAll(" ", "-")}`), token("cursor"));
@@ -622,7 +622,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await shown.attachedAsync();
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
     const sgr = (code: number, color: string): string => `\u001b[${code};2;${(color.match(/\d+/gu) ?? []).slice(0, 3).join(";")}m`;
-    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference) ? ""
+    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference) ? String.empty
       : `\r\n\r\n${sgr(38, reference.text)}${sgr(48, reference.background)}■■\u001b[0m`}`;
     shown.runtime.output("mine", 0, squares);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: squares.length }),

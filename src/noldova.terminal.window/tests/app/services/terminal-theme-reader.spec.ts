@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { cdp } from "vitest/browser";
 
@@ -195,7 +197,7 @@ describe("TerminalThemeReader", () => {
       "bright-yellow", "bright-blue", "bright-magenta", "bright-cyan", "bright-white"];
     const values: readonly string[] = names.map((_, i) => `#0000${(i + 16).toString(16)}`);
     const theme: Readonly<Record<string, unknown>> = { ...TerminalThemeReader.read(createElement(Object.fromEntries(names.map((t, i) =>
-      [`--nol-terminal-ansi-${t}`, values[i] ?? ""]))), 13).theme };
+      [`--nol-terminal-ansi-${t}`, values[i] ?? String.empty]))), 13).theme };
 
     expect([
       theme["black"], theme["red"], theme["green"], theme["yellow"], theme["blue"], theme["magenta"], theme["cyan"], theme["white"],

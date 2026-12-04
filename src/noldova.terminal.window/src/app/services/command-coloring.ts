@@ -35,7 +35,7 @@ export class CommandColoring {
   private rightPromptColumn: number = 0;
   private continuations: CommandContinuation[] = [];
   private runs: CommandColorRun[] = [];
-  private drawn: string = "";
+  private drawn: string = String.empty;
   private kept: CommandColorRun[] = [];
   private find: ((names: readonly string[]) => Promise<readonly string[]>) | null = null;
   private given: ((names: readonly string[]) => Promise<readonly string[]>) | null = null;
@@ -138,7 +138,7 @@ export class CommandColoring {
     this.leaveLine();
     this.drop(this.runs.splice(0));
     this.drop(this.kept.splice(0));
-    this.drawn = "";
+    this.drawn = String.empty;
   }
 
   private update(): void {
@@ -157,7 +157,7 @@ export class CommandColoring {
   }
 
   private read(): CommandColorSpan[] {
-    let text: string = "";
+    let text: string = String.empty;
     if (!this.walk((_row, _x, _width, _isPlain, characters) => {
       text += characters;
     }))
@@ -245,7 +245,7 @@ export class CommandColoring {
   private findTextEnd(line: IBufferLine, first: number, limit: number): number {
     for (let x: number = limit - 1; x >= first; x--) {
       const cell: IBufferCell | undefined = line.getCell(x);
-      if (!Object.isUndefined(cell) && cell.getChars().trim() !== "")
+      if (!Object.isUndefined(cell) && cell.getChars().trim() !== String.empty)
         return x + cell.getWidth();
     }
     return first;
@@ -265,7 +265,7 @@ export class CommandColoring {
 
   private keep(): void {
     const runs: CommandColorRun[] = this.runs.splice(0);
-    this.drawn = "";
+    this.drawn = String.empty;
     this.kept = this.kept.filter(t => !t.marker.isDisposed);
     this.kept.push(...runs);
   }
