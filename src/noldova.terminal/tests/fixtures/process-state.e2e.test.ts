@@ -8,20 +8,16 @@
 
 import "@noldova/context.core";
 
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { Writable } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { ProcessState } from "./process-state.fixture.ts";
+import { ProcessReading, ProcessState } from "./process-state.fixture.ts";
 
 const WAIT_MS: number = 10_000;
 const POLL_MS: number = 25;
-
-function commandOf(pid: number): string {
-  return execFileSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" }).trim();
-}
 
 describe("ProcessState", () => {
   it("counts a zombie, which still answers a signal check, as ended, a running process as running, and one that is gone as ended", async context => {
@@ -38,7 +34,7 @@ describe("ProcessState", () => {
       if (!(line instanceof Buffer))
         throw new Error("The shell wrote no bytes.");
       const zombie: number = Number(line.toString().trim());
-      await vi.waitFor(() => expect(commandOf(pid), `The shell ${pid} did not become sleep.`).toMatch(/sleep$/u), { timeout: WAIT_MS, interval: POLL_MS });
+      await vi.waitFor(() => expect(ProcessState.commandOf(pid), `The shell ${pid} did not become sleep.`).toMatch(/sleep$/u), { timeout: WAIT_MS, interval: POLL_MS });
       expect(ProcessState.isRunning(zombie)).toBe(true);
 
       release.end("\n");
@@ -55,5 +51,21 @@ describe("ProcessState", () => {
     finally {
       parent.kill("SIGKILL");
     }
+  });
+
+  it("describes a process whose state can't be read as unreadable, with the reason, rather than throwing", () => {
+    expect([
+      ProcessState.describe(7, (): ProcessReading | null => {
+        throw new Error("ps could not start.");
+      }),
+      ProcessState.describe(7, () => null),
+      ProcessState.describe(7, () => new ProcessReading("0:01", [])),
+      ProcessState.describe(7, () => new ProcessReading("0:02", ["8 sleep", "9 cat"]))
+    ]).toEqual([
+      "process 7: unreadable, ps could not start.",
+      "process 7: ended",
+      "process 7: running, CPU time 0:01, children none",
+      "process 7: running, CPU time 0:02, children 8 sleep, 9 cat"
+    ]);
   });
 });

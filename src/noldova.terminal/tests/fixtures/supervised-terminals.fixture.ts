@@ -20,6 +20,7 @@ export class SupervisedTerminals {
   public static readonly moduleId: string = "terminal";
   public readonly processes: ProcessSupervisor;
   public readonly context: FakeRuntimePartContext = new FakeRuntimePartContext();
+  private readonly started: Map<FakeRuntimePartContext, number[]> = new Map<FakeRuntimePartContext, number[]>();
   private readonly folder: string;
   private readonly lock: OwnershipLock;
   private readonly database: ShellDatabase;
@@ -39,7 +40,17 @@ export class SupervisedTerminals {
   }
 
   public serve(context: FakeRuntimePartContext): void {
-    context.answer("startPseudoTerminalAsync", t => this.startAsync(t));
+    const started: number[] = [];
+    this.started.set(context, started);
+    context.answer("startPseudoTerminalAsync", async t => {
+      const terminal: PseudoTerminal = await this.startAsync(t);
+      started.push(terminal.processId);
+      return terminal;
+    });
+  }
+
+  public processIdsOf(context: FakeRuntimePartContext): readonly number[] {
+    return this.started.get(context) ?? [];
   }
 
   public startAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal> {
