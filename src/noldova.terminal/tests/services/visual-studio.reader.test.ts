@@ -27,17 +27,19 @@ import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
 const VSWHERE: string = "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe";
 const UNREADABLE: string = "The shell list leaves out Visual Studio's developer shells, since its installations could not be read.";
 
-function readAsync(output: string | Error | Promise<string>, runner: FakeCommandRunner = new FakeCommandRunner()): Promise<readonly VisualStudioInstallation[]> {
-  const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-  fileSystem.files.set(VSWHERE, "");
-  runner.answers.set(VSWHERE, output);
-  return new VisualStudioReader(runner, fileSystem, "C:\\Program Files (x86)").readAsync();
+class VisualStudioReads {
+  public static readAsync(output: string | Error | Promise<string>, runner: FakeCommandRunner = new FakeCommandRunner()): Promise<readonly VisualStudioInstallation[]> {
+    const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+    fileSystem.files.set(VSWHERE, String.empty);
+    runner.answers.set(VSWHERE, output);
+    return new VisualStudioReader(runner, fileSystem, "C:\\Program Files (x86)").readAsync();
+  }
 }
 
 describe("VisualStudioReader", () => {
   it("reads the installations vswhere reports", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
-    const installations: readonly VisualStudioInstallation[] = await readAsync(JSON.stringify([
+    const installations: readonly VisualStudioInstallation[] = await VisualStudioReads.readAsync(JSON.stringify([
       { instanceId: "e7143cad", displayName: "Visual Studio Professional 2026", installationPath: "C:\\Program Files\\Microsoft Visual Studio\\18\\Professional",
         installationVersion: "18.10" },
       { instanceId: "1b2c", displayName: "Visual Studio Build Tools 2022 — Café", installationPath: "D:\\Tools" }
@@ -51,7 +53,7 @@ describe("VisualStudioReader", () => {
   });
 
   it("leaves out an installation whose id, name or path is longer than the protocol takes, and reads the others", async () => {
-    const installations: readonly VisualStudioInstallation[] = await readAsync(JSON.stringify([
+    const installations: readonly VisualStudioInstallation[] = await VisualStudioReads.readAsync(JSON.stringify([
       { instanceId: "a".repeat(201), displayName: "Long id", installationPath: "C:\\VS1" },
       { instanceId: "b2", displayName: "N".repeat(201), installationPath: "C:\\VS2" },
       { instanceId: "c3", displayName: "Long path", installationPath: `C:\\${"p".repeat(4_094)}` },
@@ -67,7 +69,7 @@ describe("VisualStudioReader", () => {
 
     assert.deepEqual(await new VisualStudioReader(runner, fileSystem, "C:\\Program Files (x86)").readAsync(), []);
     assert.deepEqual(await new VisualStudioReader(runner, fileSystem, undefined).readAsync(), []);
-    assert.deepEqual(await new VisualStudioReader(runner, fileSystem, "").readAsync(), []);
+    assert.deepEqual(await new VisualStudioReader(runner, fileSystem, String.empty).readAsync(), []);
     assert.deepEqual(runner.runs, []);
   });
 
@@ -78,20 +80,20 @@ describe("VisualStudioReader", () => {
       JSON.stringify([{ instanceId: "a", installationPath: "c" }])];
 
     for (const output of outputs)
-      await assert.rejects(readAsync(output), new VisualStudioUnreadableException());
+      await assert.rejects(VisualStudioReads.readAsync(output), new VisualStudioUnreadableException());
   });
 
   it("keeps why the output could not be read as the cause", async () => {
-    await assert.rejects(readAsync("not json"), (error: unknown) => error instanceof VisualStudioUnreadableException && error.cause instanceof SyntaxError);
-    await assert.rejects(readAsync("[1]"), (error: unknown) => error instanceof VisualStudioUnreadableException && error.cause instanceof JsonException);
-    await assert.rejects(readAsync("{}"), (error: unknown) => error instanceof VisualStudioUnreadableException && Object.isUndefined(error.cause));
+    await assert.rejects(VisualStudioReads.readAsync("not json"), (error: unknown) => error instanceof VisualStudioUnreadableException && error.cause instanceof SyntaxError);
+    await assert.rejects(VisualStudioReads.readAsync("[1]"), (error: unknown) => error instanceof VisualStudioUnreadableException && error.cause instanceof JsonException);
+    await assert.rejects(VisualStudioReads.readAsync("{}"), (error: unknown) => error instanceof VisualStudioUnreadableException && Object.isUndefined(error.cause));
   });
 
   it("reports vswhere's failure, keeping it as the cause", async () => {
     const exited: CommandExitedException = new CommandExitedException("vswhere.exe", new ProcessExit(4, null));
 
     for (const failure of [exited, new CommandTimedOutException("vswhere.exe", 60_000)])
-      await assert.rejects(readAsync(failure), (error: unknown) => {
+      await assert.rejects(VisualStudioReads.readAsync(failure), (error: unknown) => {
         assert.ok(error instanceof VisualStudioUnreadableException);
         assert.deepEqual([error.message, error.cause], [UNREADABLE, failure]);
         return true;
@@ -101,7 +103,7 @@ describe("VisualStudioReader", () => {
   it("passes on a failure of the run that isn't vswhere's", async () => {
     const failure: TypeError = new TypeError("broken");
 
-    await assert.rejects(readAsync(failure), failure);
+    await assert.rejects(VisualStudioReads.readAsync(failure), failure);
   });
 
   it("passes on a failure that is neither the JSON's nor an argument's", async () => {
@@ -111,7 +113,7 @@ describe("VisualStudioReader", () => {
       throw failure;
     });
     try {
-      await assert.rejects(readAsync(output), failure);
+      await assert.rejects(VisualStudioReads.readAsync(output), failure);
     }
     finally {
       reading.mockRestore();
@@ -120,7 +122,7 @@ describe("VisualStudioReader", () => {
       throw failure;
     });
     try {
-      await assert.rejects(readAsync(output), failure);
+      await assert.rejects(VisualStudioReads.readAsync(output), failure);
     }
     finally {
       validating.mockRestore();
@@ -129,7 +131,7 @@ describe("VisualStudioReader", () => {
       throw failure;
     });
     try {
-      await assert.rejects(readAsync(output), failure);
+      await assert.rejects(VisualStudioReads.readAsync(output), failure);
     }
     finally {
       parsing.mockRestore();

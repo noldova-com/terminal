@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -40,7 +42,7 @@ vi.mock("node:fs/promises", async original => {
 });
 
 describe("SharedReads on the file system", () => {
-  let folder: string = "";
+  let folder: string = String.empty;
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "terminal-shared-reads-"));

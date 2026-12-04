@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -19,7 +21,7 @@ import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 describe("FolderAccess", () => {
   it("gives Windows and macOS folders an access of their own, from Windows' folder on Windows, and Linux folders none", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
-    runner.answers.set("C:\\Win\\System32\\icacls.exe", "");
+    runner.answers.set("C:\\Win\\System32\\icacls.exe", String.empty);
 
     const windows: IFolderAccess | null = FolderAccess.create("win32", runner, { SystemRoot: "C:\\Win" });
     await windows?.restrictAsync("C:\\Temp\\a");

@@ -53,6 +53,37 @@ class ShellCheck {
   }
 }
 
+class OneShotRuns {
+  public static async runAsync(context: FakeRuntimePartContext, environment: Readonly<Record<string, string>>, shell: Shell, command: string,
+    folder: string = tmpdir()): Promise<OneShotRun> {
+    const launch: OneShotLaunch = OneShotCommand.toLaunch(shell, command);
+    const pty: IPtyProcess = await new ContextPtySpawner(context)
+      .spawnAsync(launch.file, launch.args, folder, 200, 30, { ...environment, ...launch.environment }, false);
+    const limit: AbortSignal = AbortSignal.timeout(RUN_MS);
+    return await new Promise<OneShotRun>((resolve, reject) => {
+      let output: string = String.empty;
+      limit.addEventListener("abort", () => reject(new Error(`${shell.id} did not exit within ${RUN_MS} ms: ${output}`)), { once: true });
+      pty.onData(t => output += t);
+      pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/gu, String.empty), t.exitCode)));
+    });
+  }
+
+  public static async listInstallationsAsync(context: FakeRuntimePartContext): Promise<readonly string[]> {
+    const programFilesX86: string | undefined = process.env["ProgramFiles(x86)"];
+    if (Object.isUndefined(programFilesX86))
+      return [];
+    const vswhere: string = path.win32.join(programFilesX86, "Microsoft Visual Studio", "Installer", "vswhere.exe");
+    if (!await new FileSystemReader().isFileAsync(vswhere))
+      return [];
+    const listed: unknown = JSON.parse(await new CommandRunner(context).runAsync(vswhere, ["-products", "*", "-prerelease", "-utf8", "-format", "json"], 60_000));
+    assert.ok(Array.isArray(listed), `vswhere wrote ${String(listed)}`);
+    return listed.map((t: unknown) => {
+      assert.ok(Object.isObject(t) && "instanceId" in t && "installationVersion" in t, `vswhere listed ${JSON.stringify(t)}`);
+      return `${String(t.instanceId)} ${String(t.installationVersion)}`;
+    });
+  }
+}
+
 describe("OneShotCommand with this computer's Windows shells: Command Prompt, and each Visual Studio developer shell and WSL distribution installed", () => {
   const environment: Record<string, string> = Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1])));
   let terminals: SupervisedTerminals;
@@ -69,37 +100,9 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     await terminals.endAsync();
   });
 
-  async function runAsync(shell: Shell, command: string, folder: string = tmpdir()): Promise<OneShotRun> {
-    const launch: OneShotLaunch = OneShotCommand.toLaunch(shell, command);
-    const pty: IPtyProcess = await new ContextPtySpawner(context)
-      .spawnAsync(launch.file, launch.args, folder, 200, 30, { ...environment, ...launch.environment }, false);
-    const limit: AbortSignal = AbortSignal.timeout(RUN_MS);
-    return await new Promise<OneShotRun>((resolve, reject) => {
-      let output: string = "";
-      limit.addEventListener("abort", () => reject(new Error(`${shell.id} did not exit within ${RUN_MS} ms: ${output}`)), { once: true });
-      pty.onData(t => output += t);
-      pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/gu, ""), t.exitCode)));
-    });
-  }
-
-  async function listInstallationsAsync(): Promise<readonly string[]> {
-    const programFilesX86: string | undefined = process.env["ProgramFiles(x86)"];
-    if (Object.isUndefined(programFilesX86))
-      return [];
-    const vswhere: string = path.win32.join(programFilesX86, "Microsoft Visual Studio", "Installer", "vswhere.exe");
-    if (!await new FileSystemReader().isFileAsync(vswhere))
-      return [];
-    const listed: unknown = JSON.parse(await new CommandRunner(context).runAsync(vswhere, ["-products", "*", "-prerelease", "-utf8", "-format", "json"], 60_000));
-    assert.ok(Array.isArray(listed), `vswhere wrote ${String(listed)}`);
-    return listed.map((t: unknown) => {
-      assert.ok(Object.isObject(t) && "instanceId" in t && "installationVersion" in t, `vswhere listed ${JSON.stringify(t)}`);
-      return `${String(t.instanceId)} ${String(t.installationVersion)}`;
-    });
-  }
-
   it("gives Command Prompt a quoted command, its operators and its escapes as they are, and its exit code", async test => {
     test.skip(process.platform !== "win32", WINDOWS_ONLY);
-    const { output, exitCode }: OneShotRun = await runAsync(new Shell("cmd", "Command Prompt", TerminalShellKind.CommandPrompt, CMD, [], true),
+    const { output, exitCode }: OneShotRun = await OneShotRuns.runAsync(context, environment, new Shell("cmd", "Command Prompt", TerminalShellKind.CommandPrompt, CMD, [], true),
       "echo \"a b\" & echo \"one&two\" & echo three^&four^^ & echo \"bang!\" & echo \"q^^\" & exit 3");
 
     assert.deepEqual(["\"a b\"", "\"one&two\"", "three&four^", "\"bang!\"", "\"q^^\""].map(t => output.includes(t)), [true, true, true, true, true],
@@ -113,12 +116,12 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     try {
       const start: string = path.join(folder, "start&go (x86).bat");
       await writeFile(start, ["@set NOLDOVA_PROBE=probe", ...[1, 2, 3, 4, 5].map(t => `@set "NOLDOVA_ARGUMENT_${t}=%~${t}"`), "@set NOLDOVA_ARGUMENT_",
-        "@if \"!!\"==\"\" (echo DELAYED) else (echo NOT DELAYED)", ""].join("\r\n"));
+        "@if \"!!\"==\"\" (echo DELAYED) else (echo NOT DELAYED)", String.empty].join("\r\n"));
       await writeFile(path.join(folder, "cmd.bat"), "@echo WRONG COMMAND PROMPT\r\n");
       const shell: Shell = new Shell("cmd-start", "Started Command Prompt", TerminalShellKind.CommandPrompt, CMD,
         ["/k", start, "-x=c^d", "a!b", "%OS%", "100%", "with space"], false);
 
-      const { output, exitCode }: OneShotRun = await runAsync(shell, "echo \"one&two\" & echo P=%NOLDOVA_PROBE%=& echo \"Q=%NOLDOVA_PROBE%\" & echo \"100%\" & " +
+      const { output, exitCode }: OneShotRun = await OneShotRuns.runAsync(context, environment, shell, "echo \"one&two\" & echo P=%NOLDOVA_PROBE%=& echo \"Q=%NOLDOVA_PROBE%\" & echo \"100%\" & " +
         "echo bang! & echo caret^^ & echo \"bang!\" & echo \"q^^\" & if defined NOLDOVA_TERMINAL_COMMAND (echo LEAKED & exit 6) else (echo CLEAN & exit 5)",
         folder);
 
@@ -141,7 +144,7 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
       await writeFile(start, "@echo STARTED\r\n@exit /b 3\r\n");
       const shell: Shell = new Shell("cmd-failing", "Failing Command Prompt", TerminalShellKind.CommandPrompt, CMD, ["/k", start], false);
 
-      const { output, exitCode }: OneShotRun = await runAsync(shell, "echo RAN^:YES & exit 5", folder);
+      const { output, exitCode }: OneShotRun = await OneShotRuns.runAsync(context, environment, shell, "echo RAN^:YES & exit 5", folder);
 
       assert.deepEqual(["STARTED", "RAN:YES"].map(t => output.includes(t)), [true, false], output);
       assert.equal(exitCode, 3, output);
@@ -153,7 +156,7 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
 
   it("runs a command after each developer shell's start, with its variables, and in each WSL distribution, with its exit code", async test => {
     test.skip(process.platform !== "win32", WINDOWS_ONLY);
-    const listed: readonly string[] = await listInstallationsAsync();
+    const listed: readonly string[] = await OneShotRuns.listInstallationsAsync(context);
     const runner: CommandRunner = new CommandRunner(context);
     const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(), runner, new FakeModuleLog())
       .locateAsync();
@@ -179,7 +182,7 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     for (const shell of shells) {
       const check: ShellCheck | undefined = checks.get(shell.kind);
       assert.ok(!Object.isUndefined(check), `${shell.id} is a ${shell.kind} shell, which this test has no check for.`);
-      const { output, exitCode }: OneShotRun = await runAsync(shell, check.command);
+      const { output, exitCode }: OneShotRun = await OneShotRuns.runAsync(context, environment, shell, check.command);
 
       assert.match(output, check.expected(shell), `${shell.id}: ${output}`);
       assert.equal(exitCode, 5, `${shell.id}: ${output}`);

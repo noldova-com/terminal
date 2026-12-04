@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { PermissionDetailKind, ToolRisk } from "@noldova/desktop.runtime";
@@ -31,12 +33,12 @@ describe("PermissionAsk", () => {
   });
 
   it("offers allow always unless told to offer only allow once and deny", () => {
-    assert.deepEqual(new PermissionAsk("a", "a", "A", ToolRisk.High, [], "").request.options, ["AllowOnce", "AllowAlways", "Deny"]);
-    assert.deepEqual(new PermissionAsk("a", "a", "A", ToolRisk.High, [], "", PermissionAsk.onceOptions).request.options, ["AllowOnce", "Deny"]);
+    assert.deepEqual(new PermissionAsk("a", "a", "A", ToolRisk.High, [], String.empty).request.options, ["AllowOnce", "AllowAlways", "Deny"]);
+    assert.deepEqual(new PermissionAsk("a", "a", "A", ToolRisk.High, [], String.empty, PermissionAsk.onceOptions).request.options, ["AllowOnce", "Deny"]);
   });
 
   it("asks the person for medium and high risk, and lets the app's policy answer low risk", () => {
-    assert.deepEqual([ToolRisk.Low, ToolRisk.Medium, ToolRisk.High].map(t => new PermissionAsk("a", "a", "A", t, [], "").request.isAsking), [false, true, true]);
+    assert.deepEqual([ToolRisk.Low, ToolRisk.Medium, ToolRisk.High].map(t => new PermissionAsk("a", "a", "A", t, [], String.empty).request.isAsking), [false, true, true]);
   });
 
   it("keeps a subject of ids as JSON, and one with exact text as the hex SHA-256 of its JSON, so it fits and changes with any character", () => {

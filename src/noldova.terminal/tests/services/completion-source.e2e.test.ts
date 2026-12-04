@@ -25,7 +25,19 @@ import { CompletionSource } from "../../src/services/completion-source.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { SpawnedPrograms } from "../fixtures/spawned-programs.fixture.ts";
 
-const POWERSHELL: string | null = findPowerShell();
+class InstalledPowerShell {
+  public static findPowerShell(): string | null {
+    const program: string = process.platform === "win32"
+      ? path.join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+      : "pwsh";
+    const found: SpawnSyncReturns<string> = spawnSync(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id $PID).Path"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const file: string = found.status === 0 ? found.stdout.trim() : String.empty;
+    return path.isAbsolute(file) ? file : null;
+  }
+}
+
+const POWERSHELL: string | null = InstalledPowerShell.findPowerShell();
 const START_MS: number = 30_000;
 const GIVE_UP_MS: number = 30_000;
 const OWN_END_MS: number = 150_000;
@@ -79,8 +91,8 @@ describe("CompletionSource with this computer's PowerShell, Windows PowerShell o
     const log: FakeModuleLog = new FakeModuleLog();
     const runner: WatchedRunner = new WatchedRunner(runtime);
     const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), runner, process.platform, homedir(), log);
-    const shell: CommandTracker = new CommandTracker(() => "");
-    const environment: Readonly<Record<string, string>> = { PATH: process.env["PATH"] ?? "" };
+    const shell: CommandTracker = new CommandTracker(() => String.empty);
+    const environment: Readonly<Record<string, string>> = { PATH: process.env["PATH"] ?? String.empty };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const steps: StepTrail = new StepTrail();
 
@@ -100,13 +112,3 @@ describe("CompletionSource with this computer's PowerShell, Windows PowerShell o
     assert.deepEqual(writes, [`PowerShell's lookup of 1 name a command line runs gave up, so they count as found, as later ones do until one succeeds: ${path.basename(POWERSHELL)} did not end within 10 seconds.`], report);
   });
 });
-
-function findPowerShell(): string | null {
-  const program: string = process.platform === "win32"
-    ? path.join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
-    : "pwsh";
-  const found: SpawnSyncReturns<string> = spawnSync(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id $PID).Path"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-  const file: string = found.status === 0 ? found.stdout.trim() : "";
-  return path.isAbsolute(file) ? file : null;
-}
