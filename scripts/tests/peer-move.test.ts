@@ -94,7 +94,8 @@ class PeerMoveFixture {
     const lines: string[] = [];
     const exitCode = await new PeerMove(root, new OnePartLayout(root), npm, t => {
       lines.push(t);
-    }).runAsync();
+    })
+      .runAsync();
     return new PeerMoveRun(exitCode, lines, npm);
   }
 
