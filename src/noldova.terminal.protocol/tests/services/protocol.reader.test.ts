@@ -15,17 +15,6 @@ import { ProtocolReader } from "@noldova/terminal.protocol";
 
 import { Expect } from "../support/expect.ts";
 
-function assertJsonError(action: () => unknown, path: string, text: string): void {
-  const error: JsonException = Assert.throws(action, JsonException);
-  Assert.areEqual("JsonException", error.name);
-  Assert.areEqual(path, error.path);
-  Assert.areEqual(`${path}: ${text}`, error.message);
-}
-
-function assertContextRefuses(action: () => unknown, path: string): void {
-  Assert.areEqual(path, Assert.throws(action, JsonException).path);
-}
-
 @TestClass
 export class ProtocolReaderTests {
   @TestMethod
@@ -41,20 +30,20 @@ export class ProtocolReaderTests {
   @TestMethod
   public fromValueRefusesNullAStringANumberABooleanAndAnArrayAsNotAnObjectWithContextsMessage(): void {
     for (const value of [null, "text", 1, true, []])
-      assertJsonError(() => ProtocolReader.fromValue(value), "$", "Expected a JSON object.");
+      ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue(value), "$", "Expected a JSON object.");
   }
 
   @TestMethod
   public fromValueRefusesUndefinedWhichJSONCantCarryWithContextsMessage(): void {
-    assertJsonError(() => ProtocolReader.fromValue(undefined), "$", "A value of type \"undefined\" cannot be carried as JSON.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue(undefined), "$", "A value of type \"undefined\" cannot be carried as JSON.");
   }
 
   @TestMethod
   public fromValueRefusesAValueJSONCantCarryNestedInTheObjectThroughContextsJsonReader(): void {
-    assertContextRefuses(() => ProtocolReader.fromValue({ a: () => undefined }), "$.a");
-    assertContextRefuses(() => ProtocolReader.fromValue({ a: Number.NaN }), "$.a");
-    assertContextRefuses(() => ProtocolReader.fromValue({ a: Number.POSITIVE_INFINITY }), "$.a");
-    assertContextRefuses(() => ProtocolReader.fromValue({ a: { b: Symbol.iterator } }, "$.params"), "$.params.a.b");
+    ProtocolReaderTests.assertContextRefuses(() => ProtocolReader.fromValue({ a: () => undefined }), "$.a");
+    ProtocolReaderTests.assertContextRefuses(() => ProtocolReader.fromValue({ a: Number.NaN }), "$.a");
+    ProtocolReaderTests.assertContextRefuses(() => ProtocolReader.fromValue({ a: Number.POSITIVE_INFINITY }), "$.a");
+    ProtocolReaderTests.assertContextRefuses(() => ProtocolReader.fromValue({ a: { b: Symbol.iterator } }, "$.params"), "$.params.a.b");
   }
 
   @TestMethod
@@ -94,10 +83,10 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public createNamesANestedParameterByItsPathAndTheObjectItselfWhenTheExceptionNamesNoParameter(): void {
-    assertJsonError(() => ProtocolReader.fromValue({}).create(() => {
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).create(() => {
       throw new ArgumentOutOfRangeException("environment.TERM", 1, "The value is refused.");
     }), "$.environment.TERM", "The value is refused. (Parameter 'environment.TERM')");
-    assertJsonError(() => ProtocolReader.fromValue({}, "$.runs.1").create(() => {
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}, "$.runs.1").create(() => {
       throw new ArgumentException("The value must give one answer.");
     }), "$.runs.1", "The value must give one answer.");
   }
@@ -121,7 +110,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public allowOnlyNamesAnUnknownField(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 1, c: 2 }).allowOnly(["a"]), "$.c", "The field is not known.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 1, c: 2 }).allowOnly(["a"]), "$.c", "The field is not known.");
   }
 
   @TestMethod
@@ -143,17 +132,17 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readStringNamesAMissingField(): void {
-    assertJsonError(() => ProtocolReader.fromValue({}).readString("a", 3), "$.a", "The field is required.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).readString("a", 3), "$.a", "The field is required.");
   }
 
   @TestMethod
   public readStringRefusesAValueThatIsNotAString(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 1 }).readString("a", 3), "$.a", "Expected a string.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 1 }).readString("a", 3), "$.a", "Expected a string.");
   }
 
   @TestMethod
   public readStringRefusesAStringLongerThanItsMaximum(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: "abcd" }).readString("a", 3), "$.a", "Expected at most 3 characters.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "abcd" }).readString("a", 3), "$.a", "Expected at most 3 characters.");
   }
 
   @TestMethod
@@ -163,7 +152,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readNonBlankStringRefusesABlankString(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: " \t" }).readNonBlankString("a", 3), "$.a", "Expected a string that is not blank.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: " \t" }).readNonBlankString("a", 3), "$.a", "Expected a string that is not blank.");
   }
 
   @TestMethod
@@ -174,7 +163,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readBooleanRefusesAValueThatIsNotABoolean(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: "true" }).readBoolean("a"), "$.a", "Expected a boolean.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "true" }).readBoolean("a"), "$.a", "Expected a boolean.");
   }
 
   @TestMethod
@@ -185,26 +174,26 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readIntegerRefusesANumberBelowTheMinimum(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 0 }).readInteger("a", 1, 5), "$.a", "Expected a whole number from 1 to 5.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 0 }).readInteger("a", 1, 5), "$.a", "Expected a whole number from 1 to 5.");
   }
 
   @TestMethod
   public readIntegerRefusesANumberAboveTheMaximum(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 6 }).readInteger("a", 1, 5), "$.a", "Expected a whole number from 1 to 5.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 6 }).readInteger("a", 1, 5), "$.a", "Expected a whole number from 1 to 5.");
   }
 
   @TestMethod
   public readIntegerRefuses2ToThe53rdAndItsNegativeWhichArentSafeIntegers(): void {
     for (const value of [2 ** 53, -(2 ** 53)])
-      assertJsonError(() => ProtocolReader.fromValue({ a: value }).readInteger("a", -(2 ** 54), 2 ** 54), "$.a",
+      ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: value }).readInteger("a", -(2 ** 54), 2 ** 54), "$.a",
         `Expected an integer from ${Number.MIN_SAFE_INTEGER} to ${Number.MAX_SAFE_INTEGER}, which a number holds exactly.`);
   }
 
   @TestMethod
   public readIntegerRefusesAFractionAndAStringWithContextsMessages(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 1.5 }).readInteger("a", 1, 5), "$.a", "Expected an integer.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: "1" }).readInteger("a", 1, 5), "$.a", "Expected a number.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: null }).readInteger("a", 1, 5), "$.a", "Null is not an accepted value here.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 1.5 }).readInteger("a", 1, 5), "$.a", "Expected an integer.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "1" }).readInteger("a", 1, 5), "$.a", "Expected a number.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: null }).readInteger("a", 1, 5), "$.a", "Null is not an accepted value here.");
   }
 
   @TestMethod
@@ -219,7 +208,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readNullableIntegerNamesAMissingField(): void {
-    assertJsonError(() => ProtocolReader.fromValue({}).readNullableInteger("a", 1, 5), "$.a", "The field is required.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).readNullableInteger("a", 1, 5), "$.a", "The field is required.");
   }
 
   @TestMethod
@@ -234,7 +223,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readNullableNonBlankStringRefusesABlankString(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: " " }).readNullableNonBlankString("a", 5), "$.a", "Expected a string that is not blank.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: " " }).readNullableNonBlankString("a", 5), "$.a", "Expected a string that is not blank.");
   }
 
   @TestMethod
@@ -242,7 +231,7 @@ export class ProtocolReaderTests {
     Expect.same([null, String.empty, " "], [ProtocolReader.fromValue({ a: null }).readNullableString("a", 5), ProtocolReader.fromValue({ a: String.empty }).readNullableString("a", 5),
       ProtocolReader.fromValue({ a: " " }).readNullableString("a", 5)]);
     Assert.throws(() => ProtocolReader.fromValue({}).readNullableString("a", 5), JsonException);
-    assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readNullableString("a", 5), "$.a", "Expected at most 5 characters.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readNullableString("a", 5), "$.a", "Expected at most 5 characters.");
   }
 
   @TestMethod
@@ -253,8 +242,8 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOptionalNullableStringRefusesAnotherTypeOrALongerString(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 1 }).readOptionalNullableString("a", 5), "$.a", "Expected a string.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readOptionalNullableString("a", 5), "$.a", "Expected at most 5 characters.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 1 }).readOptionalNullableString("a", 5), "$.a", "Expected a string.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readOptionalNullableString("a", 5), "$.a", "Expected at most 5 characters.");
   }
 
   @TestMethod
@@ -269,7 +258,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOptionalStringRefusesAJSONNullRatherThanReadingItAsAbsent(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: null }).readOptionalString("a", 5), "$.a", "Null is not an accepted value here.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: null }).readOptionalString("a", 5), "$.a", "Null is not an accepted value here.");
   }
 
   @TestMethod
@@ -284,7 +273,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOptionalIntegerRefusesAPresentNumberOutOfRange(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: 6 }).readOptionalInteger("a", 1, 5), "$.a", "Expected a whole number from 1 to 5.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: 6 }).readOptionalInteger("a", 1, 5), "$.a", "Expected a whole number from 1 to 5.");
   }
 
   @TestMethod
@@ -299,7 +288,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOptionalBooleanRefusesAPresentValueThatIsNotABoolean(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: null }).readOptionalBoolean("a"), "$.a", "Null is not an accepted value here.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: null }).readOptionalBoolean("a"), "$.a", "Null is not an accepted value here.");
   }
 
   @TestMethod
@@ -309,7 +298,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOneOfRefusesAnotherValue(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: "z" }).readOneOf("a", ["x", "y"]), "$.a", "Expected one of x, y.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "z" }).readOneOf("a", ["x", "y"]), "$.a", "Expected one of x, y.");
   }
 
   @TestMethod
@@ -320,16 +309,16 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOneOfArrayRefusesAValueThatIsNotAnArrayAndAnItemThatIsntOneOfTheValuesNamingItsIndex(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: "x" }).readOneOfArray("a", ["x"]), "$.a", "Expected an array.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: ["x", "z"] }).readOneOfArray("a", ["x", "y"]), "$.a.1", "Expected one of x, y.");
-    assertJsonError(() => ProtocolReader.fromValue({}).readOneOfArray("a", ["x"]), "$.a", "The field is required.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "x" }).readOneOfArray("a", ["x"]), "$.a", "Expected an array.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: ["x", "z"] }).readOneOfArray("a", ["x", "y"]), "$.a.1", "Expected one of x, y.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).readOneOfArray("a", ["x"]), "$.a", "The field is required.");
   }
 
   @TestMethod
   public readOptionalNullableOneOfReadsAnAbsentOrNullFieldAsNullAndAPresentOneAsReadOneOfDoes(): void {
     Expect.same([null, null, "y"], [ProtocolReader.fromValue({}).readOptionalNullableOneOf("a", ["x", "y"]),
       ProtocolReader.fromValue({ a: null }).readOptionalNullableOneOf("a", ["x"]), ProtocolReader.fromValue({ a: "y" }).readOptionalNullableOneOf("a", ["x", "y"])]);
-    assertJsonError(() => ProtocolReader.fromValue({ a: "z" }).readOptionalNullableOneOf("a", ["x", "y"]), "$.a", "Expected one of x, y.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "z" }).readOptionalNullableOneOf("a", ["x", "y"]), "$.a", "Expected one of x, y.");
     Expect.throwsMatching(() => ProtocolReader.fromValue({ a: 5 }).readOptionalNullableOneOf("a", ["x"]), { name: "JsonException", path: "$.a" });
   }
 
@@ -337,7 +326,7 @@ export class ProtocolReaderTests {
   public readOptionalOneOfArrayReadsAnAbsentFieldAsAnEmptyArrayAndAPresentOneAsReadOneOfArrayDoes(): void {
     Expect.same([], ProtocolReader.fromValue({}).readOptionalOneOfArray("a", ["x"]));
     Expect.same(["x"], ProtocolReader.fromValue({ a: ["x"] }).readOptionalOneOfArray("a", ["x", "y"]));
-    assertJsonError(() => ProtocolReader.fromValue({ a: ["z"] }).readOptionalOneOfArray("a", ["x"]), "$.a.0", "Expected one of x.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: ["z"] }).readOptionalOneOfArray("a", ["x"]), "$.a.0", "Expected one of x.");
   }
 
   @TestMethod
@@ -350,7 +339,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readObjectRefusesAValueThatIsNotAnObject(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: [] }).readObject("a"), "$.a", "Expected an object.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: [] }).readObject("a"), "$.a", "Expected an object.");
   }
 
   @TestMethod
@@ -374,10 +363,10 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readStringRecordNamesTheFieldThatIsntAStringOrIsTooLongNeverItsValue(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: { X: 1 } }).readStringRecord("a", 3), "$.a.X", "Expected a string.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: { X: "secret" } }).readStringRecord("a", 3), "$.a.X", "Expected at most 3 characters.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: [] }).readStringRecord("a", 3), "$.a", "Expected an object.");
-    assertJsonError(() => ProtocolReader.fromValue({}).readStringRecord("a", 3), "$.a", "The field is required.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: { X: 1 } }).readStringRecord("a", 3), "$.a.X", "Expected a string.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: { X: "secret" } }).readStringRecord("a", 3), "$.a.X", "Expected at most 3 characters.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: [] }).readStringRecord("a", 3), "$.a", "Expected an object.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).readStringRecord("a", 3), "$.a", "The field is required.");
   }
 
   @TestMethod
@@ -389,12 +378,12 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readObjectArrayRefusesAValueThatIsNotAnArray(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: {} }).readObjectArray("a"), "$.a", "Expected an array.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: {} }).readObjectArray("a"), "$.a", "Expected an array.");
   }
 
   @TestMethod
   public readObjectArrayNamesAnItemThatIsNotAnObject(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: [{}, 1] }).readObjectArray("a"), "$.a.1", "Expected an object.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: [{}, 1] }).readObjectArray("a"), "$.a.1", "Expected an object.");
   }
 
   @TestMethod
@@ -405,15 +394,26 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readNonBlankStringArrayRefusesAMissingFieldAValueThatIsNotAnArrayAndTooManyItems(): void {
-    assertJsonError(() => ProtocolReader.fromValue({}).readNonBlankStringArray("a", 3, 2), "$.a", "The field is required.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: "ls" }).readNonBlankStringArray("a", 3, 2), "$.a", "Expected an array.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: ["a", "b", "c"] }).readNonBlankStringArray("a", 3, 2), "$.a", "Expected at most 2 items.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).readNonBlankStringArray("a", 3, 2), "$.a", "The field is required.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "ls" }).readNonBlankStringArray("a", 3, 2), "$.a", "Expected an array.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: ["a", "b", "c"] }).readNonBlankStringArray("a", 3, 2), "$.a", "Expected at most 2 items.");
   }
 
   @TestMethod
   public readNonBlankStringArrayNamesAnItemThatIsNotAStringIsTooLongOrIsBlank(): void {
-    assertJsonError(() => ProtocolReader.fromValue({ a: ["ls", 1] }).readNonBlankStringArray("a", 3, 2), "$.a.1", "Expected a string.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: ["abcd"] }).readNonBlankStringArray("a", 3, 2), "$.a.0", "Expected at most 3 characters.");
-    assertJsonError(() => ProtocolReader.fromValue({ a: ["ls", " "] }).readNonBlankStringArray("a", 3, 2), "$.a.1", "The item must not be blank.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: ["ls", 1] }).readNonBlankStringArray("a", 3, 2), "$.a.1", "Expected a string.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: ["abcd"] }).readNonBlankStringArray("a", 3, 2), "$.a.0", "Expected at most 3 characters.");
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: ["ls", " "] }).readNonBlankStringArray("a", 3, 2), "$.a.1", "The item must not be blank.");
+  }
+
+  private static assertJsonError(action: () => unknown, path: string, text: string): void {
+    const error: JsonException = Assert.throws(action, JsonException);
+    Assert.areEqual("JsonException", error.name);
+    Assert.areEqual(path, error.path);
+    Assert.areEqual(`${path}: ${text}`, error.message);
+  }
+
+  private static assertContextRefuses(action: () => unknown, path: string): void {
+    Assert.areEqual(path, Assert.throws(action, JsonException).path);
   }
 }

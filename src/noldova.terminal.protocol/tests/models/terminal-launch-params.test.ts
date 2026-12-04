@@ -15,6 +15,8 @@ import { Expect } from "../support/expect.ts";
 
 @TestClass
 export class TerminalLaunchParamsTests {
+  private static readonly unknownKind: TerminalShellKind = JSON.parse("\"Tcsh\"");
+
   @TestMethod
   public writesAndReadsItsWireForm(): void {
     const json: object = { shellId: "bash", folder: "/work/project", size: { cols: 100, rows: 40 }, storedLimit: 20_971_520,
@@ -76,7 +78,7 @@ export class TerminalLaunchParamsTests {
     const wire: Record<string, unknown> = { ...new TerminalLaunchParams(null, null, new TerminalSize(80, 24)).toJson() };
 
     Expect.throwsMatching(() => new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, null, null, true,
-      [TerminalShellKind.Bash, "Tcsh" as TerminalShellKind]), { name: "ArgumentException", parameterName: "shellKinds.1" });
+      [TerminalShellKind.Bash, TerminalLaunchParamsTests.unknownKind]), { name: "ArgumentException", parameterName: "shellKinds.1" });
     Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...wire, shellKinds: ["Tcsh"] }), { name: "JsonException", path: "$.shellKinds.0" });
     Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...wire, shellKinds: "Bash" }), { name: "JsonException", path: "$.shellKinds" });
   }

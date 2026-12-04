@@ -18,6 +18,9 @@ const SIZE: TerminalSize = new TerminalSize(80, 24);
 
 @TestClass
 export class TerminalRunParamsTests {
+  private static readonly unknownKind: TerminalShellKind = JSON.parse("\"Csh\"");
+  private static readonly unknownBusy: TerminalRunBusy = JSON.parse("\"Wait\"");
+
   @TestMethod
   public writesAndReadsItsWireForm(): void {
     const json: object = { owner: "example.chat/42", command: "npm install\r\nnpm test\n", folder: "/work/project", shellKinds: ["Bash", "Zsh"],
@@ -69,7 +72,7 @@ export class TerminalRunParamsTests {
     for (const owner of [String.empty, "  ", "o".repeat(257)])
       Expect.throwsMatching(() => new TerminalRunParams(owner, "ls", null, [], null, SIZE), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", "work", [], null, SIZE), { name: "ArgumentException", parameterName: "folder" });
-    Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [TerminalShellKind.Bash, "Csh" as TerminalShellKind], null, SIZE), { name: "ArgumentException", parameterName: "shellKinds.1" });
+    Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [TerminalShellKind.Bash, TerminalRunParamsTests.unknownKind], null, SIZE), { name: "ArgumentException", parameterName: "shellKinds.1" });
     Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], " ", SIZE), { name: "ArgumentException", parameterName: "shellId" });
     Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 1), { name: "ArgumentOutOfRangeException", parameterName: "storedLimit" });
   }
@@ -78,7 +81,7 @@ export class TerminalRunParamsTests {
   public refusesABlankOrOverLongTerminalAndABusyChoiceThatIsntOne(): void {
     for (const sessionId of [String.empty, " ", "s".repeat(201)])
       Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 104_857_600, sessionId), { name: "ArgumentException", parameterName: "sessionId" });
-    Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 104_857_600, "session-1", "Wait" as TerminalRunBusy), { name: "ArgumentException", parameterName: "whenBusy", message: "The value must be one of Refuse, Interrupt. (Parameter 'whenBusy')" });
+    Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 104_857_600, "session-1", TerminalRunParamsTests.unknownBusy), { name: "ArgumentException", parameterName: "whenBusy", message: "The value must be one of Refuse, Interrupt. (Parameter 'whenBusy')" });
   }
 
   @TestMethod
