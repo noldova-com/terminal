@@ -215,7 +215,9 @@ export class PackagePacker {
   }
 
   private async installArchivesAsync(): Promise<void> {
-    const archives = (await readdir(path.join(this.root, Resources.archivesFolder))).filter(t => t.endsWith(Resources.archiveExtension)).sort()
+    const archives = (await readdir(path.join(this.root, Resources.archivesFolder)))
+      .filter(t => t.endsWith(Resources.archiveExtension))
+      .sort()
       .map(t => `./${Resources.archivesFolder}/${t}`);
     const result = await this.npm.runAsync([...Resources.peerInstallArguments, ...archives, ...await this.readInstalledNoldovaAsync()], this.root);
     if (!result.isSuccessful)

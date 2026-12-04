@@ -144,7 +144,8 @@ export class ArgumentValidatorTests {
   @TestMethod
   public requireEnvironmentAcceptsNoVariables256PortableNamesValuesOf32767CharactersAnd131072CharactersOfNamesAndValuesInAll(): void {
     ArgumentValidator.requireEnvironment("environment", {});
-    ArgumentValidator.requireEnvironment("environment", Object.fromEntries(Array.from({ length: 256 }, (_, t) => [`_V${String(t).padStart(3, "0")}`, "v".repeat(507)])));
+    ArgumentValidator.requireEnvironment("environment", Object.fromEntries(Array.from({ length: 256 }, (_, t) => [`_V${String(t).padStart(3, "0")}`, "v"
+      .repeat(507)])));
     ArgumentValidator.requireEnvironment("environment", { A: "v".repeat(32_767), B: "v".repeat(32_767), C: "v".repeat(32_767), D: "v".repeat(32_767) });
     ArgumentValidator.requireEnvironment("environment", { ["N".repeat(256)]: String.empty, path_2: "x", TERMINAL: "x", NOLDOVA_TERMINALS: "x" });
   }
@@ -171,7 +172,8 @@ export class ArgumentValidatorTests {
 
   @TestMethod
   public requireEnvironmentRefusesNamesAndValuesOfMoreThan131072CharactersInAllNeverRepeatingThem(): void {
-    ArgumentValidatorTests.assertArgumentError(() => ArgumentValidator.requireEnvironment("environment", { A: "s".repeat(32_767), B: "s".repeat(32_767), C: "s".repeat(32_767),
+    ArgumentValidatorTests.assertArgumentError(() => ArgumentValidator.requireEnvironment("environment", { A: "s".repeat(32_767), B: "s".repeat(32_767), C: "s"
+      .repeat(32_767),
       D: "s".repeat(32_767), E: String.empty }), "environment", "environment must have at most 131072 characters of names and values in all.");
   }
 

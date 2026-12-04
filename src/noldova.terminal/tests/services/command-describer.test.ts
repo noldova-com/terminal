@@ -51,7 +51,8 @@ describe("CommandDescriber", () => {
         "systemctl (8)        - Control the systemd system and service manager",
         "intro - no section here",
         "nope: nothing appropriate."
-      ].join("\n"));
+      ]
+        .join("\n"));
 
       assert.deepEqual(await fixture.describeAsync(["git", "ls", "nope", "printf", "systemctl", "git-help"]), [
         ["git", "the stupid content tracker"],

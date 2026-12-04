@@ -30,7 +30,8 @@ describe("AbortReasonReader", () => {
     it(`refuses ${description}, which Noldova Desktop never aborts a call with`, () => {
       const signal: AbortSignal = AbortSignal.abort(reason);
 
-      assert.throws(() => AbortReasonReader.readReason(signal), (error: unknown) => error instanceof AbortReasonUnknownException && error.reason === signal.reason);
+      assert.throws(() => AbortReasonReader.readReason(signal), (error: unknown) => error instanceof AbortReasonUnknownException &&
+        error.reason === signal.reason);
     });
   }
 

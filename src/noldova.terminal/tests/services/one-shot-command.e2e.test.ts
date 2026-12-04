@@ -116,7 +116,8 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     try {
       const start: string = path.join(folder, "start&go (x86).bat");
       await writeFile(start, ["@set NOLDOVA_PROBE=probe", ...[1, 2, 3, 4, 5].map(t => `@set "NOLDOVA_ARGUMENT_${t}=%~${t}"`), "@set NOLDOVA_ARGUMENT_",
-        "@if \"!!\"==\"\" (echo DELAYED) else (echo NOT DELAYED)", String.empty].join("\r\n"));
+        "@if \"!!\"==\"\" (echo DELAYED) else (echo NOT DELAYED)", String.empty]
+        .join("\r\n"));
       await writeFile(path.join(folder, "cmd.bat"), "@echo WRONG COMMAND PROMPT\r\n");
       const shell: Shell = new Shell("cmd-start", "Started Command Prompt", TerminalShellKind.CommandPrompt, CMD,
         ["/k", start, "-x=c^d", "a!b", "%OS%", "100%", "with space"], false);
@@ -126,7 +127,8 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
         folder);
 
       assert.deepEqual(["NOLDOVA_ARGUMENT_1=-x=c^d", "NOLDOVA_ARGUMENT_2=a!b", "NOLDOVA_ARGUMENT_3=Windows_NT", "NOLDOVA_ARGUMENT_4=100%",
-        "NOLDOVA_ARGUMENT_5=with space", "NOT DELAYED"].map(t => output.includes(t)), [true, true, true, true, true, true], output);
+        "NOLDOVA_ARGUMENT_5=with space", "NOT DELAYED"]
+        .map(t => output.includes(t)), [true, true, true, true, true, true], output);
       assert.deepEqual(["\"one&two\"", "P=probe=", "\"Q=probe\"", "\"100%\"", "bang!", "caret^", "\"bang!\"", "\"q^^\"", "CLEAN", "WRONG"]
         .map(t => output.includes(t)), [true, true, true, true, true, true, true, true, true, false], output);
       assert.equal(exitCode, 5, output);
@@ -160,7 +162,8 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     const runner: CommandRunner = new CommandRunner(context);
     const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(), runner, new FakeModuleLog())
       .locateAsync();
-    const installations: readonly VisualStudioInstallation[] = await new VisualStudioReader(runner, new FileSystemReader(), process.env["ProgramFiles(x86)"]).readAsync();
+    const installations: readonly VisualStudioInstallation[] = await new VisualStudioReader(runner, new FileSystemReader(), process.env["ProgramFiles(x86)"])
+      .readAsync();
     const shells: readonly Shell[] = located.filter(t => t.kind === TerminalShellKind.Wsl || t.id.startsWith("vs-"));
     const checks: ReadonlyMap<TerminalShellKind, ShellCheck> = new Map([
       [TerminalShellKind.CommandPrompt, new ShellCheck("echo \"one&two\" & echo VS=%VSCMD_VER%= & echo \"Q=%VSCMD_VER%\" & echo \"100%\" & echo bang! & echo caret^^ & " +

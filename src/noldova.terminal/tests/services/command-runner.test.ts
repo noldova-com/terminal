@@ -193,8 +193,8 @@ describe("CommandRunner", () => {
   it("ends at its end a lookup whose program exited while a child it started still holds its output open, closing the output, and looks up again after", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const pidFile: string = path.join(tmpdir(), `noldova-held-output-${randomUUID()}`);
-    const scripts: string[] = [`const child = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(STAY)}], `
-      + `{ stdio: ["ignore", "inherit", "inherit"], detached: true }); require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid)); child.unref();`,
+    const scripts: string[] = [`const child = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(STAY)}], ` +
+      `{ stdio: ["ignore", "inherit", "inherit"], detached: true }); require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid)); child.unref();`,
     "process.stdout.write('0\\n');"];
     context.answer("startProcessAsync", t => programs.startAsync(new ProcessRequest(process.execPath, ["-e", scripts.shift() ?? String.empty], t.workingFolder, t.environment, [], t.signal)));
     const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), new CommandRunner(context), process.platform, tmpdir(), new FakeModuleLog());

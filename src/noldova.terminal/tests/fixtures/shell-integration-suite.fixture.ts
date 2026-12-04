@@ -77,8 +77,8 @@ const TEST_NONCE: string = "0123456789abcdef0123456789abcdef";
 const COMPLETED_NAMES: readonly string[] = ["a b", "it's", ...(process.platform === "win32" ? [] : ["say \"hi\""]), "d$x", "t`x", "e[1]", "f&g", "~root"];
 let terminals: SupervisedTerminals;
 const BASH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nPROMPT_COMMAND=(: :)\ntrap - DEBUG\nprintf '%s.%s' \"${BASH_VERSINFO[0]}\" \"${BASH_VERSINFO[1]}\" > ~/bash-version\n";
-const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_prompt; echo -n \"[st-$status]> \"; end\n"
-  + "function fish_right_prompt; echo -n \"[rt-$status]\"; end\n";
+const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_prompt; echo -n \"[st-$status]> \"; end\n" +
+  "function fish_right_prompt; echo -n \"[rt-$status]\"; end\n";
 const DATA_FOLDERS: string = "/usr/share";
 const ZSH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nprecmd_functions=()\npreexec_functions=()\n";
 const NONCE_SEARCH: string = "& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command { " +
@@ -283,23 +283,29 @@ class SuiteSteps {
     if (lookups.length === 0)
       return "whoami was missing, and no lookup ran.";
     const systemFolder: string = join(process.env["SystemRoot"] ?? String.empty, "System32").toLowerCase();
-    return lookups.map((lookup, index) => {
-      const path: string = lookup.environment["PATH"] ?? String.empty;
-      const extensions: string = lookup.environment["PATHEXT"] ?? String.empty;
-      const folders: readonly string[] = path.split(";").filter(t => t !== String.empty);
-      const hasSystemFolder: boolean = folders.some(t => t.replace(/[\\/]+$/u, String.empty).toLowerCase() === systemFolder);
-      const hasExe: boolean = extensions.split(";").some(t => t.toUpperCase() === ".EXE");
-      const replaced: ReadonlySet<string> = new Set(Object.keys(lookup.environment).map(t => t.toUpperCase()));
-      const again: SpawnSyncReturns<string> = spawnSync(lookup.program, ["-NoProfile", "-NonInteractive", "-Command",
-        "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
-        env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
-      const cause: string = !hasSystemFolder ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
-        : !hasExe ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
-          : "its PATH and PATHEXT held them, so its program search ended early";
-      return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found `
-        + `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty).trim().slice(0, OUTPUT_TAIL))}`
-        + `${Object.isUndefined(again.error) ? String.empty : `, and it could not run: ${again.error.message}`}.`;
-    }).join(" ");
+    return lookups
+      .map((lookup, index) => {
+        const path: string = lookup.environment["PATH"] ?? String.empty;
+        const extensions: string = lookup.environment["PATHEXT"] ?? String.empty;
+        const folders: readonly string[] = path.split(";").filter(t => t !== String.empty);
+        const hasSystemFolder: boolean = folders.some(t => t.replace(/[\\/]+$/u, String.empty).toLowerCase() === systemFolder);
+        const hasExe: boolean = extensions.split(";").some(t => t.toUpperCase() === ".EXE");
+        const replaced: ReadonlySet<string> = new Set(Object.keys(lookup.environment).map(t => t.toUpperCase()));
+        const again: SpawnSyncReturns<string> = spawnSync(lookup.program, ["-NoProfile", "-NonInteractive", "-Command",
+          "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
+          env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
+        const cause: string = !hasSystemFolder
+          ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
+          : !hasExe
+            ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
+            : "its PATH and PATHEXT held them, so its program search ended early";
+        return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found ` +
+          `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty)
+            .trim()
+            .slice(0, OUTPUT_TAIL))}` +
+          `${Object.isUndefined(again.error) ? String.empty : `, and it could not run: ${again.error.message}`}.`;
+      })
+      .join(" ");
   }
 
   public static async withProfilesAsync(context: TestContext, shellId: string, texts: readonly string[], check: (profiles: readonly string[]) => Promise<void>): Promise<void> {
@@ -425,7 +431,8 @@ function defineRealShellTests(covered: readonly string[]): void {
     await fixture.part.activateAsync(fixture.context);
     shellIds = await fixture.shellIdsAsync();
     const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(),
-      new CommandRunner(fixture.context), new FakeModuleLog()).locateAsync();
+      new CommandRunner(fixture.context), new FakeModuleLog())
+      .locateAsync();
     for (const shell of located)
       SHELL_FILES.set(shell.id, shell.file);
     warmings = new Map(powerShells.filter(t => shellIds.includes(t)).map(t => [t, warmModuleCacheAsync(t)]));
@@ -658,10 +665,14 @@ function defineRealShellTests(covered: readonly string[]): void {
 
         const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, name) }));
 
-        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
+        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}. Output ends with: ${JSON.stringify(fixture
+          .text(sessionId)
+          .slice(-OUTPUT_TAIL))}`);
         assert.equal(fixture.cwds(sessionId).at(-1), changed.cwd);
         if (shellId === "zsh" || powerShells.includes(shellId))
-          assert.ok(!fixture.kinds(sessionId).includes("C"), `The move ran as a command. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
+          assert.ok(!fixture.kinds(sessionId).includes("C"), `The move ran as a command. Output ends with: ${JSON.stringify(fixture
+            .text(sessionId)
+            .slice(-OUTPUT_TAIL))}`);
         if (name !== MOVED_FOLDER) {
           const refused: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, MOVED_FOLDER) }));
           assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true, notTyped: null });
@@ -774,7 +785,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         const commandPrompt: string = join(process.env["SystemRoot"] ?? String.empty, "System32", "cmd.exe");
         const note: string = "\u001b[2;3mThe folder C:\\a & echo ran-x | %PATH% !PATH! ^& (y) <z> \"q\" does not exist.\u001b[0m";
         const line: string = Resources.formatCmdNoteLine(commandPrompt, "NOLDOVA_TERMINAL_NOTE",
-          `"${commandPrompt}" /d /c echo [gone-%NOLDOVA_TERMINAL_NOTE^%]`).replace("/s /k", "/s /c");
+          `"${commandPrompt}" /d /c echo [gone-%NOLDOVA_TERMINAL_NOTE^%]`)
+          .replace("/s /k", "/s /c");
 
         const result: SpawnSyncReturns<string> = spawnSync(commandPrompt, [`/d ${expansion} ${line}`],
           { encoding: "utf8", timeout: WAIT_MS, windowsVerbatimArguments: true, env: { ...process.env, NOLDOVA_TERMINAL_NOTE: note } });
@@ -837,8 +849,9 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.waitForQuietAsync(sessionId);
         const marked: number = fixture.kinds(sessionId).length;
         await fixture.typeAsync(sessionId, "\u0007");
-        await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B")
-          && t.slice(t.lastIndexOf("\u0007")).replace(STYLES, String.empty).includes("echo nol"), "The prompt was not redrawn with the typed text.");
+        await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked &&
+          fixture.kinds(sessionId).endsWith("B") &&
+          t.slice(t.lastIndexOf("\u0007")).replace(STYLES, String.empty).includes("echo nol"), "The prompt was not redrawn with the typed text.");
         await fixture.typeAsync(sessionId, "dova-redrawn\r");
 
         await waitForCommandAsync("echo noldova-redrawn");
@@ -916,9 +929,11 @@ function defineRealShellTests(covered: readonly string[]): void {
           `${shellId} did not prompt again after PATH changed.`);
         return completeAsync();
       };
-      const added: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId) ? `$env:PATH = '${bin}' + [IO.Path]::PathSeparator + $env:PATH\r`
+      const added: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId)
+        ? `$env:PATH = '${bin}' + [IO.Path]::PathSeparator + $env:PATH\r`
         : `export PATH="${shellId === "git-bash" ? "$(cygpath -u '" + bin + "')" : bin}:$PATH"\r`);
-      const grown: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId) ? "$env:PATH = $env:PATH + [IO.Path]::PathSeparator + ('x' * 20000)\r"
+      const grown: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId)
+        ? "$env:PATH = $env:PATH + [IO.Path]::PathSeparator + ('x' * 20000)\r"
         : "export PATH=\"$PATH:/$(printf '%020000d' 0)\"\r");
 
       assert.deepEqual([added, grown], [["noldovaprobe"], []]);
@@ -939,7 +954,8 @@ function defineRealShellTests(covered: readonly string[]): void {
             `${shellId} did not prompt again.`);
         };
         const historyLine: string = isPowerShell ? "echo \"[history-$(@(Get-History).Count)]\"\r" : "echo \"[history-$(fc -l 1 | wc -l | tr -d ' ')]\"\r";
-        await promptAsync(isPowerShell ? "function noldovaprobe { param([switch] $Alpha, [string] $Beta) }\r"
+        await promptAsync(isPowerShell
+          ? "function noldovaprobe { param([switch] $Alpha, [string] $Beta) }\r"
           : "autoload -Uz compinit && compinit -u -D && _noldova_probe() { compadd -- --alpha --beta gamma } && compdef _noldova_probe noldovaprobe\r");
         if (isPowerShell)
           await promptAsync("$null = TabExpansion2 -inputScript 'noldovaprobe -' -cursorColumn 14\r");
@@ -966,14 +982,15 @@ function defineRealShellTests(covered: readonly string[]): void {
         const optionsIn: number | null = await vi.waitFor(() => {
           assert.ok(fixture.kinds(sessionId).slice(marked.length).includes("O"));
           return Math.round(performance.now() - askedAt);
-        }, { timeout: OPTIONS_WAIT_MS, interval: OPTIONS_POLL_MS }).catch(() => null);
+        }, { timeout: OPTIONS_WAIT_MS, interval: OPTIONS_POLL_MS })
+          .catch(() => null);
         await fixture.waitForQuietAsync(sessionId);
         const after: string = await screen("p2");
         const answeredMarks: string = fixture.kinds(sessionId).slice(marked.length);
-        const answer: string = `The completion answered in ${returnedIn} ms, and the options mark `
-          + `${Object.isNull(optionsIn) ? `didn't come within ${OPTIONS_WAIT_MS} ms of the ask` : `came ${optionsIn} ms after the ask`}. It answered ${JSON.stringify(completion.toJson())}, with marks ${answeredMarks === String.empty ? "none" : answeredMarks} after `
-          + `it asked and the last options mark ${JSON.stringify(fixture.marks(sessionId).findLast(t => t.kind === "O")?.value ?? null)}. `
-          + `Marks: ${fixture.kinds(sessionId)}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
+        const answer: string = `The completion answered in ${returnedIn} ms, and the options mark ` +
+          `${Object.isNull(optionsIn) ? `didn't come within ${OPTIONS_WAIT_MS} ms of the ask` : `came ${optionsIn} ms after the ask`}. It answered ${JSON.stringify(completion.toJson())}, with marks ${answeredMarks === String.empty ? "none" : answeredMarks} after ` +
+          `it asked and the last options mark ${JSON.stringify(fixture.marks(sessionId).findLast(t => t.kind === "O")?.value ?? null)}. ` +
+          `Marks: ${fixture.kinds(sessionId)}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
         await fixture.typeAsync(sessionId, "\u007f".repeat(14));
         await promptAsync(historyLine);
         const counts: readonly string[] = [...fixture.text(sessionId).matchAll(/\[history-(\d+)\]/gu)].map(t => t[1] ?? String.empty);
@@ -1047,7 +1064,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         const sessionId: string = await fixture.openAsync(shellId, workFolder);
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
         const boundTyped: number = fixture.kinds(sessionId).length;
-        await fixture.typeAsync(sessionId, isPowerShell ? "\"[bound-$((Get-PSReadLineKeyHandler -Bound | Where-Object Key -like 'F12*').Key -join ',')]\"\r"
+        await fixture.typeAsync(sessionId, isPowerShell
+          ? "\"[bound-$((Get-PSReadLineKeyHandler -Bound | Where-Object Key -like 'F12*').Key -join ',')]\"\r"
           : "echo \"[bound-$(bindkey '^[[24;7~' | cut -d' ' -f2)]\"\r");
         await fixture.waitForAsync(sessionId, t => t.includes(isPowerShell ? "[bound-F12]" : "[bound-beep]"), `${shellId} lost the person's binding.`);
         await fixture.waitForPromptAsync(sessionId, boundTyped, `${shellId} did not prompt again after listing its bindings.`);
@@ -1181,7 +1199,8 @@ function defineRealShellTests(covered: readonly string[]): void {
 
       const marked: number = fixture.kinds(sessionId).length;
       const start: number = fixture.text(sessionId).length;
-      await fixture.typeAsync(sessionId, shellId === "zsh" ? "setopt autocd; alias -s noldovasuffix=cat\r"
+      await fixture.typeAsync(sessionId, shellId === "zsh"
+        ? "setopt autocd; alias -s noldovasuffix=cat\r"
         : "shopt -s autocd 2>/dev/null || echo noldova$((6 * 7))noautocd\r");
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B"),
         `${shellId} did not prompt again after autocd turned on.`);
@@ -1265,9 +1284,9 @@ function defineRealShellTests(covered: readonly string[]): void {
           const listedIn: number = Date.now() - listedAt;
 
           assert.deepEqual(fixture.marks(sessionId).filter(t => t.value?.startsWith(Resources.temporaryFolderProperty) === true), []);
-          assert.deepEqual(completion.items.map(t => t.label), [probe], `The completion answered in ${answeredIn} ms with ${JSON.stringify(completion.toJson())}. `
-            + `Listing ${startTemp} after it took ${listedIn} ms and found ${entries.length} entries, the probe ${entries.includes(probe) ? "among them" : "not among them"}. `
-            + `During this test the runtime logged ${JSON.stringify(fixture.context.log.callsOf("write").slice(logged))}.`);
+          assert.deepEqual(completion.items.map(t => t.label), [probe], `The completion answered in ${answeredIn} ms with ${JSON.stringify(completion.toJson())}. ` +
+            `Listing ${startTemp} after it took ${listedIn} ms and found ${entries.length} entries, the probe ${entries.includes(probe) ? "among them" : "not among them"}. ` +
+            `During this test the runtime logged ${JSON.stringify(fixture.context.log.callsOf("write").slice(logged))}.`);
           await fixture.callAsync("terminal.close", { sessionId });
         }
         finally {
@@ -1280,7 +1299,8 @@ function defineRealShellTests(covered: readonly string[]): void {
       context.skip(!shellIds.includes("git-bash"), "Git Bash is not installed.");
       const sessionId: string = await fixture.openAsync("git-bash", workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-      const sent: readonly string[] = fixture.marks(sessionId)
+      const sent: readonly string[] = fixture
+        .marks(sessionId)
         .map(t => t.value ?? String.empty)
         .filter(t => t.startsWith(Resources.temporaryFolderProperty))
         .map(t => t.slice(Resources.temporaryFolderProperty.length).replace(Resources.markScannerEscapedCharacter,
@@ -1353,8 +1373,10 @@ function defineRealShellTests(covered: readonly string[]): void {
         SuiteSteps.assertMarks(fixture.marks(sessionId), "1");
         await fixture.assertCwdAsync(sessionId);
         const shown: string = `[startup-ran] [nonce-] [data-${DATA_FOLDERS}`;
-        await fixture.waitForAsync(sessionId, t => t.includes(shown) && !t.slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
-          .includes(Resources.integrationFolderPrefix), "config.fish did not run, or the nonce file's path or the integration's data folder stayed set.");
+        await fixture.waitForAsync(sessionId, t => t.includes(shown) &&
+          !t
+            .slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
+            .includes(Resources.integrationFolderPrefix), "config.fish did not run, or the nonce file's path or the integration's data folder stayed set.");
         await fixture.waitForAsync(sessionId, t => t.includes("[st-1]> ") && t.includes("[rt-1]"), "The person's prompts lost the command's status.");
         assert.ok(fixture.kinds(sessionId).includes("R"), `No right prompt mark arrived. Marks: ${fixture.kinds(sessionId)}.`);
         await fixture.typeAsync(sessionId, `echo "[child-"(env | grep -c ${nonce})"]"\r`);
@@ -1544,11 +1566,13 @@ function defineReadProfileTests(): void {
   it("replaces an ended run's profile once the other PowerShell lets it go", async context => {
     context.skip(process.platform !== "win32", "Only Windows keeps a file that another program has open from being removed or written.");
     const profile: string = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$PROFILE.CurrentUserAllHosts"],
-      { encoding: "utf8", timeout: WAIT_MS, windowsHide: true }).stdout.trim();
+      { encoding: "utf8", timeout: WAIT_MS, windowsHide: true })
+      .stdout.trim();
     const ended: SpawnSyncReturns<string> = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true });
     await mkdir(dirname(profile), { recursive: true });
     const isNew: boolean = await writeFile(profile, `if ($env:${PROFILE_RUN_VARIABLE} -ne '${ended.pid}-${randomUUID()}') { return }\n${POLICY_PROFILE}`,
-      { encoding: "utf8", flag: "wx" }).then(() => true, () => false);
+      { encoding: "utf8", flag: "wx" })
+      .then(() => true, () => false);
     assert.ok(isNew || Object.isUndefined(process.env["CI"]), `powershell already has ${profile}; move it aside.`);
     context.skip(!isNew, `powershell already has ${profile}.`);
     await SuiteSteps.holdAsync(profile);

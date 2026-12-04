@@ -384,7 +384,8 @@ describe("CompletionSource", () => {
     it("knows a word after the command's name, past a pipe or a semicolon, from the command's name itself", () => {
       const source: CompletionSource = new SourceFixture().source;
 
-      assert.deepEqual([String.empty, "gi", "git ", "git -", "ls | gr", "ls | grep -", "a; b -"].map(t => source.followsCommand(ShellFixture.ofKind(TerminalShellKind.Bash), t, t.length)),
+      assert.deepEqual([String.empty, "gi", "git ", "git -", "ls | gr", "ls | grep -", "a; b -"]
+        .map(t => source.followsCommand(ShellFixture.ofKind(TerminalShellKind.Bash), t, t.length)),
         [false, false, true, true, false, true, true]);
       assert.equal(source.followsCommand(ShellFixture.ofKind(TerminalShellKind.PowerShell), "Get-ChildItem -R", 16), true);
     });
@@ -679,7 +680,8 @@ describe("CompletionSource", () => {
       assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), [
         "the shell has sent no list of its names yet", "the session's PATH was reset", "the session's PSModulePath was reset",
         "the shell's last list of its names was too long to send", "the shell has sent no list of its names yet"
-      ].map(t => `PowerShell's lookup of the names a command line runs is skipped, since ${t}, so every name counts as found.`));
+      ]
+        .map(t => `PowerShell's lookup of the names a command line runs is skipped, since ${t}, so every name counts as found.`));
     });
 
     it("on Windows, reads the variables whatever their case", async () => {

@@ -62,8 +62,9 @@ export class PosixShellAdapter implements IShellAdapter {
     if (!this.isGitBash || !value.startsWith(Resources.posixSeparator))
       return value;
     const temporary: string = Resources.gitBashTemporaryFolder;
-    if (!Object.isNull(temporaryFolder) && path.win32.isAbsolute(temporaryFolder)
-      && (value === temporary || value.startsWith(`${temporary}${Resources.posixSeparator}`)))
+    if (!Object.isNull(temporaryFolder) &&
+      path.win32.isAbsolute(temporaryFolder) &&
+      (value === temporary || value.startsWith(`${temporary}${Resources.posixSeparator}`)))
       return path.win32.join(temporaryFolder, value.slice(temporary.length));
     if (!Resources.gitBashDrivePath.test(value))
       return null;

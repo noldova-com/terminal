@@ -40,7 +40,8 @@ export class CommandRunner implements ICommandRunner {
     const answer: PromiseWithResolvers<string> = Promise.withResolvers<string>();
     const late: NodeJS.Timeout = setTimeout(() => answer.reject(new CommandTimedOutException(name, timeoutMilliseconds)), timeoutMilliseconds);
     const ending: NodeJS.Timeout = setTimeout(() => stopping.abort(), Math.max(timeoutMilliseconds, endMilliseconds));
-    const ended: Promise<void> = this.readAsync(name, request, stopping, timeoutMilliseconds, () => clearTimeout(late)).then(answer.resolve, answer.reject)
+    const ended: Promise<void> = this.readAsync(name, request, stopping, timeoutMilliseconds, () => clearTimeout(late))
+      .then(answer.resolve, answer.reject)
       .finally(() => {
         clearTimeout(late);
         clearTimeout(ending);

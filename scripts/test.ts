@@ -37,7 +37,9 @@ class Test {
     const filters: readonly string[] = values.filter(t => !t.startsWith(Resources.optionPrefix));
     const paths: readonly string[] = filters.map(t => t.replaceAll(Resources.windowsSeparator, Resources.posixSeparator));
     const rootFilters: readonly string[] = paths.filter(t => !t.startsWith(Resources.windowSpecPrefix) && !t.startsWith(Resources.protocolTestPrefix));
-    const protocolFilters: readonly string[] = paths.filter(t => t.startsWith(Resources.protocolTestPrefix)).map(t => path.posix.basename(t, Resources.sourceExtension));
+    const protocolFilters: readonly string[] = paths
+      .filter(t => t.startsWith(Resources.protocolTestPrefix))
+      .map(t => path.posix.basename(t, Resources.sourceExtension));
     const windowSpecs: readonly string[] = paths.filter(t => t.startsWith(Resources.windowSpecPrefix)).map(t => t.slice(Resources.windowSpecPrefix.length));
     const timedTests: readonly string[] = [...rootTests, ...(options.includes(Resources.skipTestDetails) ? [] : [Resources.defaultReporter]), ...Resources.jsonReporter];
     if (filters.length === 0)

@@ -38,7 +38,8 @@ describe("TerminalNewArguments", () => {
 
   it("is plain only with no folder, shell, group, owner or new owner", () => {
     expect([new TerminalNewArguments(null, null), new TerminalNewArguments("/work", null), new TerminalNewArguments(null, "bash"),
-      new TerminalNewArguments(null, null, "g1"), new TerminalNewArguments(null, null, null, "example.chat/42"), TerminalNewArguments.forNewOwner()].map(t => t.isPlain))
+      new TerminalNewArguments(null, null, "g1"), new TerminalNewArguments(null, null, null, "example.chat/42"), TerminalNewArguments.forNewOwner()]
+      .map(t => t.isPlain))
       .toEqual([true, false, false, false, false, false]);
   });
 
@@ -60,15 +61,16 @@ describe("TerminalNewArguments", () => {
       } catch (error) {
         return error instanceof ArgumentException ? [error.parameterName, error.message] : error;
       }
-    })).toEqual([
-      ["folder", "The value must be an absolute path. (Parameter 'folder')"],
-      ["folder", "The value must not be blank. (Parameter 'folder')"],
-      ["shellId", "The value must not be blank. (Parameter 'shellId')"],
-      ["tabGroup", "The value must not be blank. (Parameter 'tabGroup')"],
-      ["owner", "The value must not be blank. (Parameter 'owner')"],
-      ["owner", "The value must have at most 256 characters. (Parameter 'owner')"],
-      ["takesNewOwner", "The value can't come with an owner. (Parameter 'takesNewOwner')"]
-    ]);
+    }))
+      .toEqual([
+        ["folder", "The value must be an absolute path. (Parameter 'folder')"],
+        ["folder", "The value must not be blank. (Parameter 'folder')"],
+        ["shellId", "The value must not be blank. (Parameter 'shellId')"],
+        ["tabGroup", "The value must not be blank. (Parameter 'tabGroup')"],
+        ["owner", "The value must not be blank. (Parameter 'owner')"],
+        ["owner", "The value must have at most 256 characters. (Parameter 'owner')"],
+        ["takesNewOwner", "The value can't come with an owner. (Parameter 'takesNewOwner')"]
+      ]);
   });
 
   it("names the field it cannot read, and an unknown one", () => {

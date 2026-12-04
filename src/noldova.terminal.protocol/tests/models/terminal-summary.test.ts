@@ -31,9 +31,11 @@ export class TerminalSummaryTests {
     const json: Record<string, unknown> = { sessionId: "s1", shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false,
       isPanelTerminal: false, owner: null, opensTab: false, name: null, shellName: null, shellKind: "Bash", marksPrompts: true, hasPrompted: true };
 
-    Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, false, null, null, TerminalShellKind.Bash, true, true).toJson());
+    Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, false, null, null, TerminalShellKind.Bash, true, true)
+      .toJson());
     Expect.same([true, true], [TerminalSummary.fromJson(json).marksPrompts, TerminalSummary.fromJson(json).hasPrompted]);
-    const earlier: TerminalSummary = TerminalSummary.fromJson(Object.fromEntries(Object.entries(json).filter(([t]) => t !== "marksPrompts" && t !== "hasPrompted")));
+    const earlier: TerminalSummary = TerminalSummary.fromJson(Object.fromEntries(Object.entries(json)
+      .filter(([t]) => t !== "marksPrompts" && t !== "hasPrompted")));
     Expect.same([false, false], [earlier.marksPrompts, earlier.hasPrompted]);
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, hasPrompted: 1 }), { name: "JsonException", path: "$.hasPrompted" });
   }
@@ -63,7 +65,8 @@ export class TerminalSummaryTests {
       isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false };
 
     Assert.areEqual("example.chat/42", TerminalSummary.fromJson(json).owner);
-    Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+    Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+      .toJson());
     Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, " ", true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, owner: undefined }), { name: "JsonException", path: "$.owner" });
   }
@@ -85,7 +88,8 @@ export class TerminalSummaryTests {
       isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "PowerShell 7", shellKind: "PowerShell", marksPrompts: false, hasPrompted: false };
 
     Expect.same(["PowerShell 7", "PowerShell"], [TerminalSummary.fromJson(json).shellName, TerminalSummary.fromJson(json).shellKind]);
-    Expect.same(json, new TerminalSummary("s1", "pwsh", "/work", String.empty, null, false, false, null, true, null, "PowerShell 7", TerminalShellKind.PowerShell).toJson());
+    Expect.same(json, new TerminalSummary("s1", "pwsh", "/work", String.empty, null, false, false, null, true, null, "PowerShell 7", TerminalShellKind.PowerShell)
+      .toJson());
     Expect.throwsMatching(() => new TerminalSummary("s1", "pwsh", "/work", String.empty, null, false, false, null, true, null, " ", TerminalShellKind.PowerShell), { name: "ArgumentException", parameterName: "shellName" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, shellKind: "Tcsh" }), { name: "JsonException", path: "$.shellKind" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, shellName: undefined }), { name: "JsonException", path: "$.shellName" });

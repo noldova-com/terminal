@@ -28,7 +28,8 @@ export class TerminalSessionsTests {
     Expect.same(json, new TerminalSessions([
         new TerminalSummary("s1", "bash", "/work", String.empty, null, false, true, null, true, null, null, TerminalShellKind.Other),
         new TerminalSummary("s2", "zsh", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other)
-      ]).toJson());
+      ])
+      .toJson());
   }
 
   @TestMethod

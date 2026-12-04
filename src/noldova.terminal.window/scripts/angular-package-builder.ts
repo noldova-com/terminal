@@ -29,7 +29,10 @@ export class AngularPackageBuilder {
   public async compileAsync(project: string, sources: string, output: string, packages: ReadonlyMap<string, string>): Promise<void> {
     const entries = path.join(sources, Resources.apiFolder);
     const files = existsSync(entries)
-      ? (await readdir(entries)).filter(t => t.endsWith(Resources.sourceExtension) && !t.endsWith(Resources.declarationExtension)).sort().map(t => path.join(entries, t))
+      ? (await readdir(entries))
+        .filter(t => t.endsWith(Resources.sourceExtension) && !t.endsWith(Resources.declarationExtension))
+        .sort()
+        .map(t => path.join(entries, t))
       : [];
     if (files.length === 0)
       throw new AngularEntriesMissingException(entries);
@@ -54,7 +57,8 @@ export class AngularPackageBuilder {
         include: []
       }, null, Resources.jsonIndent)}${Resources.lineFeed}`);
       const compiler = await AngularPackageBuilder.locateCompilerAsync(project);
-      const result = await this.runner.captureAsync(process.execPath, [compiler, Resources.compilerProjectOption, configuration], project, Resources.angularCompileTimeout)
+      const result = await this.runner
+        .captureAsync(process.execPath, [compiler, Resources.compilerProjectOption, configuration], project, Resources.angularCompileTimeout)
         .catch((error: unknown) => {
           if (error instanceof ProcessTimeoutException)
             throw new AngularCompileTimedOutException(sources, Resources.angularCompileTimeout, error);
@@ -77,7 +81,9 @@ export class AngularPackageBuilder {
       throw new AngularCompilerMissingException(project);
     const parsed: unknown = JSON.parse(await readFile(manifest, Resources.textEncoding));
     const commands: unknown = typeof parsed === "object" && parsed !== null && "bin" in parsed ? parsed.bin : undefined;
-    const command: unknown = typeof commands === "object" && commands !== null ? new Map<string, unknown>(Object.entries(commands)).get(Resources.compilerCommand) : undefined;
+    const command: unknown = typeof commands === "object" && commands !== null
+      ? new Map<string, unknown>(Object.entries(commands)).get(Resources.compilerCommand)
+      : undefined;
     if (typeof command !== "string")
       throw new AngularCompilerCommandMissingException(manifest, Resources.compilerCommand);
     return path.join(path.dirname(manifest), command);

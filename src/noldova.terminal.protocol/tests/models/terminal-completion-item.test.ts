@@ -62,7 +62,8 @@ export class TerminalCompletionItemTests {
 
   @TestMethod
   public writesAndReadsADescriptionUpTo500CharactersAndLeavesOutNone(): void {
-    const described: TerminalCompletionItem = TerminalCompletionItem.fromReader(ProtocolReader.fromValue({ text: "ci", label: "ci", kind: "Command", description: "d".repeat(500) }));
+    const described: TerminalCompletionItem = TerminalCompletionItem.fromReader(ProtocolReader.fromValue({ text: "ci", label: "ci", kind: "Command", description: "d"
+      .repeat(500) }));
     Expect.same([500, "d".repeat(500)], [described.description?.length, described.toJson()["description"]]);
     Expect.same([null, null], [TerminalCompletionItemTests.read({ text: "ci", label: "ci", kind: "Command" }).description, TerminalCompletionItemTests.read({ text: "ci", label: "ci", kind: "Command", description: null }).description]);
     Expect.same({ text: "ci", label: "ci", kind: "Command" }, new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command).toJson());

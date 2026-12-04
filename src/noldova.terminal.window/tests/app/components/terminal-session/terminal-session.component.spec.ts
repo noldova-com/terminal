@@ -129,7 +129,8 @@ describe("TerminalSessionComponent", () => {
       SessionHost.dock(host, DockSide.Bottom);
 
       await vi.waitFor(() => expect(host.runtime.context.grownDocks).toHaveLength(1), SOON);
-      expect([beside, host.runtime.context.grownDocks.map(t => t.tab), host.runtime.context.callsOf("viewDockOf")]).toEqual([0, ["terminal.session/s1"], [["terminal.session", "s1"]]]);
+      expect([beside, host.runtime.context.grownDocks.map(t => t.tab), host.runtime.context.callsOf("viewDockOf")])
+        .toEqual([0, ["terminal.session/s1"], [["terminal.session", "s1"]]]);
     }
     finally {
       release();
@@ -228,7 +229,8 @@ describe("TerminalSessionComponent", () => {
     host.runtime.exit = new TerminalExit(0, EndedBy.Exit);
     await host.attachedAsync();
 
-    await vi.waitFor(() => expect([Object.isNull(host.element.querySelector(".nol-terminal-pane-ended")), host.element.querySelector(".nol-terminal-pane-ended button")]).toEqual([false, null]), SOON);
+    await vi.waitFor(() => expect([Object.isNull(host.element.querySelector(".nol-terminal-pane-ended")), host.element.querySelector(".nol-terminal-pane-ended button")])
+      .toEqual([false, null]), SOON);
     expect(host.element.querySelector(".nol-terminal-pane-ended")?.textContent).toContain("The shell exited with code 0.");
   });
 
@@ -237,7 +239,8 @@ describe("TerminalSessionComponent", () => {
     host.runtime.context.handlers.set(TerminalNames.sessionsMethod, async () => { throw FakeRuntime.refusal("the runtime is restarting"); });
     await host.attachedAsync();
 
-    await vi.waitFor(() => expect([host.runtime.context.sent(TerminalNames.sessionsMethod).length, Object.isUndefined(SessionHost.lastSize(host))]).toEqual([1, false]), SOON);
+    await vi.waitFor(() => expect([host.runtime.context.sent(TerminalNames.sessionsMethod).length, Object.isUndefined(SessionHost.lastSize(host))])
+      .toEqual([1, false]), SOON);
     await host.settleAsync();
     expect(SessionHost.tabMenuTarget()?.canRestart()).toBe(false);
     expect(host.runtime.context.logs).toEqual(["terminal.sessions failed: the runtime is restarting"]);
@@ -256,7 +259,8 @@ describe("TerminalSessionComponent", () => {
       return new TerminalSessions(host.runtime.sessions).toJson();
     });
     await host.attachedAsync();
-    await vi.waitFor(() => expect([host.runtime.context.sent(TerminalNames.sessionsMethod).length, Object.isUndefined(SessionHost.lastSize(host))]).toEqual([1, false]), SOON);
+    await vi.waitFor(() => expect([host.runtime.context.sent(TerminalNames.sessionsMethod).length, Object.isUndefined(SessionHost.lastSize(host))])
+      .toEqual([1, false]), SOON);
 
     expect(SessionHost.tabMenuTarget()?.canRestart()).toBe(false);
     answer();
@@ -340,7 +344,8 @@ describe("TerminalSessionComponent", () => {
     expect(await TerminalFocus.toggleAsync()).toBe(true);
 
     await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), SOON);
-    expect(host.runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([["terminal.session", "s1", "Bash", { icon: "attach_money" }]]);
+    expect(host.runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options]))
+      .toEqual([["terminal.session", "s1", "Bash", { icon: "attach_money" }]]);
     expect(host.runtime.context.hiddenDocks).toEqual([]);
     expect(await TerminalFocus.toggleAsync()).toBe(true);
     expect(document.activeElement).toBe(field);

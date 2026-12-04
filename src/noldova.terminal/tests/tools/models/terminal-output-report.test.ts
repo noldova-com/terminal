@@ -28,7 +28,8 @@ describe("TerminalOutputReport", () => {
     command.finish(2, "/work/project");
     terminal.title = "make - project";
     terminal.name = "Build";
-    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), command, new OutputExcerpt("fail\n", 100), "/work/project").toResult();
+    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), command, new OutputExcerpt("fail\n", 100), "/work/project")
+      .toResult();
 
     assert.equal(ToolHarness.textOf(result), "fail\n\n\n[Status: Exited. Exit code: 2. Working folder: /work/project.]");
     assert.deepEqual(result.structured, {
@@ -75,7 +76,8 @@ describe("TerminalOutputReport", () => {
 
   it("reports a running command with no exit code yet", () => {
     const terminal: FakeAgentTerminal = new FakeAgentTerminal("t1", "s1");
-    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), new FakeAgentCommand(), new OutputExcerpt(String.empty, 1), null).toResult();
+    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), new FakeAgentCommand(), new OutputExcerpt(String.empty, 1), null)
+      .toResult();
 
     assert.equal(result.structured?.["status"], "Running");
     assert.equal(result.structured?.["exit_code"], null);

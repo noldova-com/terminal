@@ -45,7 +45,8 @@ export class FileSystemReader implements IFileSystemReader {
 
   public async readFolderNamesAsync(path: string): Promise<readonly string[]> {
     return (await FileSystemReader.readOrAsync(() => readdir(path, { withFileTypes: true }), [], Resources.unreadablePathCodes))
-      .filter(t => t.isDirectory()).map(t => t.name);
+      .filter(t => t.isDirectory())
+      .map(t => t.name);
   }
 
   public async readEntriesAsync(path: string): Promise<readonly FolderEntry[]> {

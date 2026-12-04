@@ -67,7 +67,8 @@ describe("KeyRouter", () => {
         router.isForShell(KeyDown.of("Escape"), false, null, false),
         router.isForShell(KeyDown.of("Escape", { altKey: true }), false, null, true),
         router.isForShell(KeyDown.of("Escape", { shiftKey: true }), false, null, true)
-      ]).toEqual([false, true, true, true]);
+      ])
+        .toEqual([false, true, true, true]);
   });
 
   it("keeps Ctrl+C for copying on Windows only while text is selected", () => {
@@ -77,9 +78,11 @@ describe("KeyRouter", () => {
   });
 
   it("keeps Ctrl+V for pasting on Windows, as Windows Terminal does, and gives it to the shell elsewhere and with Alt", () => {
-    expect([windows.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), windows.isForShell(KeyDown.of("V", { ctrlKey: true }), true, null)]).toEqual([false, false]);
+    expect([windows.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), windows.isForShell(KeyDown.of("V", { ctrlKey: true }), true, null)])
+      .toEqual([false, false]);
     expect(windows.isForShell(KeyDown.of("v", { ctrlKey: true, altKey: true }), false, null)).toBe(true);
-    expect([linux.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), mac.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null)]).toEqual([true, true]);
+    expect([linux.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), mac.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null)])
+      .toEqual([true, true]);
   });
 
   it("copies with Cmd+C on macOS", () => {

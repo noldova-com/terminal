@@ -97,7 +97,8 @@ export class TerminalRuntimeClient {
   }
 
   public async changeFolderAsync(sessionId: string, folder: string): Promise<TerminalFolderChanged> {
-    return TerminalFolderChanged.fromJson(await this.context.requestAsync(TerminalNames.changeFolderMethod, new TerminalChangeFolderParams(sessionId, folder).toJson()));
+    return TerminalFolderChanged.fromJson(await this.context.requestAsync(TerminalNames.changeFolderMethod, new TerminalChangeFolderParams(sessionId, folder)
+      .toJson()));
   }
 
   public async closeAsync(sessionId: string): Promise<void> {
@@ -206,7 +207,8 @@ export class TerminalRuntimeClient {
   }
 
   public async listTabTerminalsAsync(shown: string | null): Promise<readonly string[]> {
-    return (await this.listAsync()).filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
+    return (await this.listAsync())
+      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
       .map(t => t.sessionId);
   }
 

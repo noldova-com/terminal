@@ -85,7 +85,8 @@ describe("TerminalRuntimeClient", () => {
 
     expect(runtime.context.sent(TerminalNames.openMethod).map(t => TerminalOpenParams.fromJson(t).shellId)).toEqual(["zsh", "bash", "zsh", null]);
     expect(runtime.context.sent(TerminalNames.shellsMethod)).toEqual([]);
-    expect(runtime.context.logs).toEqual(["The Default shell zsh could not open, so the terminal opens with the system default shell: The shell zsh was not found."]);
+    expect(runtime.context.logs)
+      .toEqual(["The Default shell zsh could not open, so the terminal opens with the system default shell: The shell zsh was not found."]);
   });
 
   it("launches the Default shell setting's shell while the runtime finds it, else the runtime's default with the same command, logged, and fails without another launch for any other failure",
@@ -184,7 +185,8 @@ describe("TerminalRuntimeClient", () => {
     const numbered: Error = Object.assign(new Error("The runtime is busy."), { code: 7 });
 
     expect([notFound, busy, numbered, new TypeError("sessions is undefined"), new Error("The runtime is busy."), { code: "Internal" }]
-      .map(t => TerminalRuntimeClient.isRefusal(t))).toEqual([true, true, false, false, false, false]);
+      .map(t => TerminalRuntimeClient.isRefusal(t)))
+      .toEqual([true, true, false, false, false, false]);
   });
 
   it("keeps the output the Output kept setting allows, in megabytes, and the default for a value it can't take", async () => {
@@ -525,7 +527,8 @@ describe("TerminalRuntimeClient", () => {
     runtime.sessionsFailure = null;
     await client.nameTabsAsync();
 
-    expect(runtime.context.updates).toEqual([new UpdatedView("s1", { title: "Terminal", icon: "terminal" }), new UpdatedView("s1", { title: "Bash", icon: "attach_money" })]);
+    expect(runtime.context.updates)
+      .toEqual([new UpdatedView("s1", { title: "Terminal", icon: "terminal" }), new UpdatedView("s1", { title: "Bash", icon: "attach_money" })]);
     expect(runtime.context.logs).toEqual(["The terminal tabs show no shell names, since the terminals could not be listed: The runtime is busy."]);
   });
 
@@ -557,7 +560,8 @@ describe("TerminalRuntimeClient", () => {
     await clearing;
 
     expect(runtime.context.updates).toHaveLength(2);
-    expect(new Map(runtime.context.updates.map(t => [t.instance, t.update]))).toEqual(new Map([["s1", { title: "Build", icon: "attach_money" }], ["s2", { title: "Sign in", icon: "attach_money" }]]));
+    expect(new Map(runtime.context.updates.map(t => [t.instance, t.update])))
+      .toEqual(new Map([["s1", { title: "Build", icon: "attach_money" }], ["s2", { title: "Sign in", icon: "attach_money" }]]));
   });
 
   it("forgets an app's title for a tab whose terminal the person closed", async () => {

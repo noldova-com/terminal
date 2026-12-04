@@ -550,7 +550,8 @@ for ($index = 0; $index -lt $names.Count; $index++) {
     "  $key.Close()",
     "}",
     "[Console]::Out.WriteLine('End')"
-  ].join("\n");
+  ]
+    .join("\n");
   public static readonly base64Pattern: RegExp = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
   public static readonly vswherePath: readonly string[] = ["Microsoft Visual Studio", "Installer", "vswhere.exe"];
   public static readonly vswhereArguments: readonly string[] = ["-products", "*", "-prerelease", "-utf8", "-format", "json"];
@@ -1138,8 +1139,8 @@ exit 0
   }
 
   public static formatLineInUse(terminalId: string): string {
-    return `Terminal ${terminalId} has text on its line, or the person just typed in it, so the keys would join their line and nothing was sent. `
-      + "Read it with terminal_read, and write once its line is empty.";
+    return `Terminal ${terminalId} has text on its line, or the person just typed in it, so the keys would join their line and nothing was sent. ` +
+      "Read it with terminal_read, and write once its line is empty.";
   }
 
 

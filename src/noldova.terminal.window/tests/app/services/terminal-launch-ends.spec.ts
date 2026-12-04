@@ -44,7 +44,8 @@ describe("TerminalLaunchEnds", () => {
 
     TerminalLaunchEnds.detachAll();
 
-    expect(ends).toEqual([new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null)), new SessionEnd("ends-2", new TerminalEnd(TerminalEndedBy.Detach, null))]);
+    expect(ends)
+      .toEqual([new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null)), new SessionEnd("ends-2", new TerminalEnd(TerminalEndedBy.Detach, null))]);
   });
 
   it("ends every handle of one terminal, and leaves out only the finish removed before", () => {
@@ -56,6 +57,7 @@ describe("TerminalLaunchEnds", () => {
 
     TerminalLaunchEnds.detachAll();
 
-    expect(ends).toEqual([new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null)), new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null))]);
+    expect(ends)
+      .toEqual([new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null)), new SessionEnd("ends-1", new TerminalEnd(TerminalEndedBy.Detach, null))]);
   });
 });

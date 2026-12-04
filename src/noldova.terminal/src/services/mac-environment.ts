@@ -89,7 +89,10 @@ export class MacEnvironment implements IEnvironmentSource {
 
   private static toLocale(line: string): string | null {
     try {
-      return new Intl.Locale(line.replace(Resources.macEnvironmentLocaleModifier, String.empty).replaceAll(Resources.macEnvironmentLocaleSeparator, Resources.macEnvironmentLanguageTagSeparator)).toString();
+      return new Intl.Locale(line
+        .replace(Resources.macEnvironmentLocaleModifier, String.empty)
+        .replaceAll(Resources.macEnvironmentLocaleSeparator, Resources.macEnvironmentLanguageTagSeparator))
+        .toString();
     }
     catch (error: unknown) {
       if (error instanceof RangeError)

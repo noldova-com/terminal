@@ -24,7 +24,8 @@ export class PrivateFolder {
   private static readonly sddlEntry: RegExp = /\(([^)]*)\)/gu;
   private static readonly macEntry: RegExp = /^\s*\d+: /mu;
   public static readonly linuxAclMissing: string | null = process.platform === "linux" && !(PrivateFolder.has("setfacl") && PrivateFolder.has("getfacl"))
-    ? "setfacl and getfacl are not installed." : null;
+    ? "setfacl and getfacl are not installed."
+    : null;
 
   public static passOnRead(folder: string): void {
     if (process.platform === "win32")
@@ -52,10 +53,14 @@ export class PrivateFolder {
   }
 
   public static assertLinuxEntriesMasked(path: string): void {
-    const entries: string[][] = PrivateFolder.run("getfacl", ["-p", "--omit-header", path]).split("\n").map(t => t.split("#")[0]?.trim() ?? String.empty)
-      .filter(t => t !== String.empty).map(t => t.split(":"));
+    const entries: string[][] = PrivateFolder.run("getfacl", ["-p", "--omit-header", path])
+      .split("\n")
+      .map(t => t.split("#")[0]?.trim() ?? String.empty)
+      .filter(t => t !== String.empty)
+      .map(t => t.split(":"));
     const mask: string = entries.find(t => t[0] === "mask")?.[2] ?? "rwx";
-    const granted: string[] = entries.filter(t => t[0] !== "mask" && !(t[0] === "user" && t[1] === String.empty) && !t[0]?.startsWith("default"))
+    const granted: string[] = entries
+      .filter(t => t[0] !== "mask" && !(t[0] === "user" && t[1] === String.empty) && !t[0]?.startsWith("default"))
       .filter(t => [...t[2] ?? String.empty].some((permission, index) => permission !== "-" && (t[0] === "other" || mask[index] !== "-")))
       .map(t => t.join(":"));
     assert.deepEqual(granted, [], `Others can read ${path}.`);
@@ -67,10 +72,14 @@ export class PrivateFolder {
 
   private static assertWindowsReaders(paths: readonly string[]): void {
     const system: string = join(process.env["SystemRoot"] ?? String.empty, "System32");
-    const [name = String.empty, account = String.empty]: string[] = PrivateFolder.run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"]).trim().split(",")
+    const [name = String.empty, account = String.empty]: string[] = PrivateFolder.run(join(system, "whoami.exe"), ["/user", "/fo", "csv", "/nh"])
+      .trim()
+      .split(",")
       .map(t => t.replaceAll("\"", String.empty));
-    const administrators: string = PrivateFolder.run(join(system, "whoami.exe"), ["/groups", "/fo", "csv", "/nh"]).split(/\r?\n/u)
-      .map(t => t.split(",").map(column => column.replaceAll("\"", String.empty))).find(t => t[2] === PrivateFolder.administratorsSid)?.[0] ?? String.empty;
+    const administrators: string = PrivateFolder.run(join(system, "whoami.exe"), ["/groups", "/fo", "csv", "/nh"])
+      .split(/\r?\n/u)
+      .map(t => t.split(",").map(column => column.replaceAll("\"", String.empty)))
+      .find(t => t[2] === PrivateFolder.administratorsSid)?.[0] ?? String.empty;
     const saved: string = mkdtempSync(join(tmpdir(), "noldova-acl-"));
     try {
       paths.forEach((path, index) => {
@@ -79,8 +88,10 @@ export class PrivateFolder {
         const sddl: string = readFileSync(file, "utf16le").split(/\r?\n/u).filter(t => t !== String.empty)[1] ?? String.empty;
         const entry: string = PrivateFolder.entryOf(system, path);
         const owner: string = PrivateFolder.ownerOf(entry, basename(path));
-        const readers: readonly string[] = [...sddl.slice(sddl.indexOf("D:")).matchAll(PrivateFolder.sddlEntry)].map(t => (t[1] ?? String.empty).split(";"))
-          .filter(t => t[0] === "A").map(t => PrivateFolder.sidOf(t[5] ?? String.empty, account));
+        const readers: readonly string[] = [...sddl.slice(sddl.indexOf("D:")).matchAll(PrivateFolder.sddlEntry)]
+          .map(t => (t[1] ?? String.empty).split(";"))
+          .filter(t => t[0] === "A")
+          .map(t => PrivateFolder.sidOf(t[5] ?? String.empty, account));
         assert.ok(PrivateFolder.isOwnedBy(owner, [name, administrators]), `${path} is owned by ${owner}, not ${name}: ${entry}`);
         assert.ok(readers.includes(account) || readers.includes("S-1-3-4"), `${account} can't read ${path}: ${sddl}`);
         assert.deepEqual([...new Set(readers)].filter(t => t !== account && !PrivateFolder.windowsReaders.includes(t)), [], `Others can read ${path}: ${sddl}`);
@@ -101,7 +112,8 @@ export class PrivateFolder {
 
   private static entryOf(system: string, path: string): string {
     const name: string = basename(path);
-    return PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)]).split(/\r?\n/u)
+    return PrivateFolder.run(join(system, "cmd.exe"), ["/d", "/c", "dir", "/q", "/a", dirname(path)])
+      .split(/\r?\n/u)
       .find(t => t.endsWith(name) && t.at(-(name.length + PrivateFolder.ownerColumnWidth + 1)) === " ") ?? String.empty;
   }
 

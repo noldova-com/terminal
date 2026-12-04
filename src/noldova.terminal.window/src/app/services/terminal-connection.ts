@@ -129,7 +129,8 @@ export class TerminalConnection {
     this.isRunningHeld = false;
     let attachment: TerminalAttachment;
     try {
-      attachment = TerminalAttachment.fromJson(await this.context.requestAsync(TerminalNames.attachMethod, new TerminalPaneReference(this.sessionId, this.paneId).toJson()));
+      attachment = TerminalAttachment.fromJson(await this.context.requestAsync(TerminalNames.attachMethod, new TerminalPaneReference(this.sessionId, this.paneId)
+        .toJson()));
     }
     catch (error) {
       this.context.log(Resources.formatRequestFailed(TerminalNames.attachMethod, error));

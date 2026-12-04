@@ -223,7 +223,8 @@ describe("TerminalPaneComponent's colors for a typed command", () => {
       await cdp().send("Input.insertText", { text: "gti" });
       shown.runtime.output("mine", 2, "gti");
       const missing: string = tokenOf(shown, "--nol-error");
-      await DrawnWait.untilAsync("The typed missing command", async () => (await drawnAsync(shown, [plainOf(), missing], 5, "terminal-pane-command-colors-typed")).slice(2),
+      await DrawnWait.untilAsync("The typed missing command", async () => (await drawnAsync(shown, [plainOf(), missing], 5, "terminal-pane-command-colors-typed"))
+        .slice(2),
         [missing, missing, missing]);
       return shown;
     };

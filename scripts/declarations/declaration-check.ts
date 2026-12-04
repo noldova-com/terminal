@@ -195,7 +195,10 @@ class DeclarationCheck {
       return {};
     }
     for (const [name, version] of Object.entries(dependencies)) {
-      if (name.startsWith(Resources.ownPackagePrefix) ? version !== Resources.ownPin : !Object.isString(version) || !Resources.declarationPinPattern.test(version))
+      if (name.startsWith(Resources.ownPackagePrefix)
+        ? version !== Resources.ownPin
+        : !Object.isString(version) ||
+          !Resources.declarationPinPattern.test(version))
         this.problems.push(name.startsWith(Resources.ownPackagePrefix)
           ? Resources.formatManifestOwnPinInvalid(description, name, field)
           : Resources.formatManifestPinInvalid(description, name, field));

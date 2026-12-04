@@ -63,7 +63,11 @@ export class ShellCommand implements IAgentCommand {
   }
 
   private get hasEnded(): boolean {
-    return !Object.isNull(this.givenUp) || this.tracked?.hasEnded === true || !Object.isNull(this.unmarkedEnd) || !Object.isNull(this.restartEnd) || this.session.hasExited;
+    return !Object.isNull(this.givenUp) ||
+      this.tracked?.hasEnded === true ||
+      !Object.isNull(this.unmarkedEnd) ||
+      !Object.isNull(this.restartEnd) ||
+      this.session.hasExited;
   }
 
   private get outputStart(): number {
@@ -111,7 +115,8 @@ export class ShellCommand implements IAgentCommand {
         return;
       this.givenUp = new OutputSpan(this.outputStart, this.outputEnd);
       this.session.changes.notify();
-    }, Resources.graceMilliseconds).unref();
+    }, Resources.graceMilliseconds)
+      .unref();
     return true;
   }
 }

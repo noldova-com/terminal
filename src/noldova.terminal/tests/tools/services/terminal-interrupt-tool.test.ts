@@ -36,7 +36,8 @@ describe("TerminalInterruptTool", () => {
     terminal.prompt = new FakeTerminalPrompt(false, "/work/project");
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const result: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "shared", explanation: "It hangs." }, undefined, ["shared"]));
+    const result: ToolResult = await createTool(harness)
+      .handleAsync(harness.createCall({ terminal_id: "shared", explanation: "It hangs." }, undefined, ["shared"]));
 
     assert.deepEqual(harness.permissions.requests, [{
       action: "terminal.interrupt",

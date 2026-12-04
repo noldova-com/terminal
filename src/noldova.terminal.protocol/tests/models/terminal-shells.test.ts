@@ -23,7 +23,8 @@ export class TerminalShellsTests {
     Expect.same(json, new TerminalShells([
       new TerminalShell("zsh", "zsh", TerminalShellKind.Zsh, true),
       new TerminalShell("bash", "Bash", TerminalShellKind.Bash, false)
-    ]).toJson());
+    ])
+      .toJson());
   }
 
   @TestMethod

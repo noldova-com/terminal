@@ -24,10 +24,10 @@ export class TerminalPrompt implements ITerminalPrompt {
   }
 
   public equals(other: ITerminalPrompt): boolean {
-    return other.isIdle === this.isIdle
-      && other.cwd === this.cwd
-      && other.promptOffset === this.promptOffset
-      && other.isAwaitingSecret === this.isAwaitingSecret
-      && other.inputCount === this.inputCount;
+    return other.isIdle === this.isIdle &&
+      other.cwd === this.cwd &&
+      other.promptOffset === this.promptOffset &&
+      other.isAwaitingSecret === this.isAwaitingSecret &&
+      other.inputCount === this.inputCount;
   }
 }

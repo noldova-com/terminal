@@ -114,7 +114,8 @@ export class TerminalMirror {
       const buffer: IBuffer = this.terminal.buffer.normal;
       const cursor: number = buffer.baseY + buffer.cursorY;
       const index: number | null = Object.isNull(at) ? cursor : at.index;
-      const marker: IMarker | undefined = Object.isNull(index) || this.terminal.buffer.active.type !== Resources.normalBufferType ? undefined
+      const marker: IMarker | undefined = Object.isNull(index) || this.terminal.buffer.active.type !== Resources.normalBufferType
+        ? undefined
         : this.terminal.registerMarker(index - cursor);
       const line: MirrorLine = new MirrorLine(at?.number ?? this.removedLines + cursor, marker);
       if (!Object.isUndefined(marker)) {

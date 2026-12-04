@@ -46,8 +46,11 @@ export class WslDistributionReader {
     const others: string[] = [];
     for (const line of lines) {
       const [name, flag, ...rest] = line.split(Resources.wslDistributionReaderFieldSeparator);
-      if (Object.isUndefined(name) || name.length === 0 || !Resources.base64Pattern.test(name) || rest.length > 0 ||
-          (flag !== Resources.wslDefaultFlag && flag !== Resources.wslOtherFlag))
+      if (Object.isUndefined(name) ||
+        name.length === 0 ||
+        !Resources.base64Pattern.test(name) ||
+        rest.length > 0 ||
+        (flag !== Resources.wslDefaultFlag && flag !== Resources.wslOtherFlag))
         throw new WslDistributionsUnreadableException();
       (flag === Resources.wslDefaultFlag ? defaults : others).push(Buffer.from(name, Resources.base64Encoding).toString(Resources.utf8Encoding));
     }

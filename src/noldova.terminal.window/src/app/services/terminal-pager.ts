@@ -296,8 +296,8 @@ export class TerminalPager {
 
   private keyModes(): string {
     const modes: IModes = this.terminal.modes;
-    return (modes.applicationCursorKeysMode ? Resources.applicationCursorKeysOn : String.empty) + (modes.applicationKeypadMode ? Resources.applicationKeypadOn : String.empty)
-      + (modes.bracketedPasteMode ? Resources.bracketedPasteOn : String.empty);
+    return (modes.applicationCursorKeysMode ? Resources.applicationCursorKeysOn : String.empty) + (modes.applicationKeypadMode ? Resources.applicationKeypadOn : String.empty) +
+      (modes.bracketedPasteMode ? Resources.bracketedPasteOn : String.empty);
   }
 
   private writeModes(modes: string): void {

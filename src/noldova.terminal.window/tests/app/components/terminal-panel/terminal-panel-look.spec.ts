@@ -179,7 +179,8 @@ class PanelSquares {
     shown.runtime.addSession("mine", "bash", "/work", null, false, true);
     await shown.attachedAsync();
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
-    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference) ? String.empty
+    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference)
+      ? String.empty
       : `\r\n\r\n${PanelSquares.sgr(38, reference.text)}${PanelSquares.sgr(48, reference.background)}■■\u001b[0m`}`;
     shown.runtime.output("mine", 0, squares);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: squares.length }),
@@ -238,7 +239,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     `\u001b[1;32mperson\u001b[0m:\u001b[1;34m~/work\u001b[0m$ ${swatches(30)}`,
     swatches(90),
     "\u001b[1;32mperson\u001b[0m:\u001b[1;34m~/work\u001b[0m$ exit"
-  ].join("\r\n");
+  ]
+    .join("\r\n");
   const clear: string = "rgba(0, 0, 0, 0)";
   const windowBackground = (): string => getComputedStyle(document.body).backgroundColor;
   const borders: Readonly<Record<ThemeMode, string>> = { [ThemeMode.Light]: "rgb(229, 229, 229)", [ThemeMode.Dark]: "rgb(43, 43, 43)" };
@@ -247,14 +249,15 @@ describe("TerminalPanelComponent in the kit's look", () => {
   const inside = (inner: DOMRect, outer: DOMRect): boolean =>
     inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom;
 
-  const forcedColorsAsync = (value: string, motion: string = "no-preference", scheme: string = "light"): Promise<unknown> => cdp().send("Emulation.setEmulatedMedia", {
-    features: [
-      { name: "prefers-color-scheme", value: scheme },
-      { name: "prefers-contrast", value: "no-preference" },
-      { name: "prefers-reduced-motion", value: motion },
-      { name: "forced-colors", value }
-    ]
-  });
+  const forcedColorsAsync = (value: string, motion: string = "no-preference", scheme: string = "light"): Promise<unknown> => cdp()
+    .send("Emulation.setEmulatedMedia", {
+      features: [
+        { name: "prefers-color-scheme", value: scheme },
+        { name: "prefers-contrast", value: "no-preference" },
+        { name: "prefers-reduced-motion", value: motion },
+        { name: "forced-colors", value }
+      ]
+    });
   const resolve = (color: string): string => {
     const probe: HTMLElement = document.createElement("span");
     probe.style.forcedColorAdjust = "none";
@@ -319,7 +322,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await shown.attachedAsync();
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
     shown.runtime.output("mine", 0, output);
-    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toEqual({ sessionId: "mine", paneId: expect.any(String), offset: output.length }),
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1))
+      .toEqual({ sessionId: "mine", paneId: expect.any(String), offset: output.length }),
       { timeout: DrawnWait.milliseconds });
     await PanelSquares.framesAsync();
     await page.screenshot({ element: shown.element, path: `${screenshots}/terminal-panel-running-${mode.toLowerCase()}.png` });
@@ -345,7 +349,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const plainRow: number = await plainRowAsync(paneElement);
 
     expect([getComputedStyle(shown.element).backgroundColor, getComputedStyle(paneElement).backgroundColor]).toEqual([clear, clear]);
-    expect(await drawnAsync(shown.element, screen.left + 4, screen.bottom - 4, `terminal-panel-ended-background-${mode.toLowerCase()}`)).toBe(windowBackground());
+    expect(await drawnAsync(shown.element, screen.left + 4, screen.bottom - 4, `terminal-panel-ended-background-${mode.toLowerCase()}`))
+      .toBe(windowBackground());
     expect(screen.width).toBeGreaterThan(0);
     expect(screen.height).toBeGreaterThan(0);
     expect(inside(screen, panel)).toBe(true);

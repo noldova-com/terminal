@@ -43,8 +43,10 @@ export class TerminalThemeReader {
         scrollbarSliderHoverBackground: Resources.hiddenColor,
         scrollbarSliderActiveBackground: Resources.hiddenColor,
         ...(Object.isNull(selection) ? {} : { selectionBackground: selection }),
-        ...(forced && !Object.isNull(selection) ? { selectionInactiveBackground: TerminalThemeReader.fade(selection,
-          matchMedia(Resources.darkPaletteQuery).matches ? Resources.darkInactiveSelectionOpacity : Resources.lightInactiveSelectionOpacity) } : {}),
+        ...(forced && !Object.isNull(selection)
+          ? { selectionInactiveBackground: TerminalThemeReader.fade(selection,
+            matchMedia(Resources.darkPaletteQuery).matches ? Resources.darkInactiveSelectionOpacity : Resources.lightInactiveSelectionOpacity) }
+          : {}),
         ...(selectedText.length > 0 ? { selectionForeground: TerminalThemeReader.system(element, forced, selectedText) } : {}),
         ...colors
       },

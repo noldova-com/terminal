@@ -197,7 +197,8 @@ export class FakeRuntime {
     if (!Object.isNull(failure))
       throw failure;
     return new TerminalAttachment(pane.sessionId, this.snapshot, this.pending, this.offset, this.size, this.title, this.cwd, this.exit, this.windowsPty, this.stored,
-      this.input, this.commands, this.shellKind).toJson();
+      this.input, this.commands, this.shellKind)
+      .toJson();
   }
 
   private async readLinesAsync(params: TerminalLinesParams): Promise<JsonValue> {

@@ -53,11 +53,15 @@ export class ApiExampleCheck {
   }
 
   private static readTagLines(source: ts.SourceFile, tag: ts.JSDocTag): readonly string[] {
-    return source.text.slice(tag.getStart(source), tag.end).split(ApiResources.lineBreakPattern).map(t => t.replace(ApiResources.docLinePrefix, Resources.empty));
+    return source.text
+      .slice(tag.getStart(source), tag.end)
+      .split(ApiResources.lineBreakPattern)
+      .map(t => t.replace(ApiResources.docLinePrefix, Resources.empty));
   }
 
   private static findUnfenced(source: ts.SourceFile, tags: readonly ts.JSDocTag[], shown: string): readonly string[] {
-    return tags.filter(t => !ApiExampleCheck.readTagLines(source, t).some(u => ApiResources.exampleFenceStart.test(u.trim())))
+    return tags
+      .filter(t => !ApiExampleCheck.readTagLines(source, t).some(u => ApiResources.exampleFenceStart.test(u.trim())))
       .map(t => ApiResources.formatExampleProblem(shown, source.getLineAndCharacterOfPosition(t.getStart(source)).line + 1, ApiResources.exampleUnfenced));
   }
 

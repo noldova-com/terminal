@@ -106,7 +106,8 @@ describe("SharedReads", () => {
     const reads: SharedReads = new SharedReads(reader);
     const stopping: AbortController = new AbortController();
 
-    const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", stopping.signal), ...["/b", "/c", "/d"].map(t => reads.readEntriesAsync(t, OPEN))];
+    const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", stopping.signal), ...["/b", "/c", "/d"]
+      .map(t => reads.readEntriesAsync(t, OPEN))];
     const whileHeld: readonly string[] = [...reader.listed];
     stopping.abort();
     stall.resolve();

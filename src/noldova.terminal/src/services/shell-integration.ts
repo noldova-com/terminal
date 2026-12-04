@@ -49,7 +49,8 @@ export class ShellIntegration {
     note: string | null = null): Promise<ShellLaunch> {
     const launch: ShellLaunch = await this.prepareShellAsync(shell, nonce, environment, note);
     return this.platform === Resources.macPlatform && ShellIntegration.toFamily(shell.file) === ShellFamily.PowerShell
-      ? ShellIntegration.toPowerShellLoginLaunch(launch) : launch;
+      ? ShellIntegration.toPowerShellLoginLaunch(launch)
+      : launch;
   }
 
   public watch(process: IPtyProcess, launch: ShellLaunch): void {
@@ -132,7 +133,9 @@ export class ShellIntegration {
     if (family === ShellFamily.PowerShell)
       return new ShellLaunch(shell.file, [...shell.args, ...Resources.powerShellIntegrationArguments, ShellIntegration.encode(
         [Resources.shellIntegrationPowerShellNonce, Resources.shellIntegrationPowerShellNote, Resources.shellIntegrationPowerShellProfiles, shell.startCommand,
-          Resources.shellIntegrationPowerShellScript].filter(t => !Object.isNull(t)).join(Resources.lineFeed))], {
+          Resources.shellIntegrationPowerShellScript]
+          .filter(t => !Object.isNull(t))
+          .join(Resources.lineFeed))], {
         [Resources.nonceFileVariable]: nonceFile,
         ...noteVariables
       }, nonce, nonceFile, !Object.isNull(note));
@@ -225,7 +228,8 @@ export class ShellIntegration {
         await this.writer.writeTextAsync(path.join(folder, script.fileName), script.text);
     }
     catch (error: unknown) {
-      await this.writer.removeFolderAsync(folder)
+      await this.writer
+        .removeFolderAsync(folder)
         .catch((removalError: unknown) => this.log.write(Resources.formatIntegrationRemovalFailed(FailureText.read(removalError))));
       throw error;
     }

@@ -111,8 +111,8 @@ export class TerminalOwners {
   public async readRunOutputAsync(run: TerminalRun, maximumLines: number = TerminalOwners.defaultRunLines): Promise<TerminalRunOutput> {
     if (!(Number.isInteger(maximumLines) && maximumLines >= 1 && maximumLines <= TerminalOwners.maximumRunLines))
       throw new RunLinesRefusedException(maximumLines, TerminalOwners.maximumRunLines);
-    if (!Object.isNull(ArgumentValidator.findIdentifierProblem(Resources.sessionIdArgument, run.sessionId))
-      || !Object.isNull(ArgumentValidator.findIdentifierProblem(Resources.runIdArgument, run.runId)))
+    if (!Object.isNull(ArgumentValidator.findIdentifierProblem(Resources.sessionIdArgument, run.sessionId)) ||
+      !Object.isNull(ArgumentValidator.findIdentifierProblem(Resources.runIdArgument, run.runId)))
       throw new TerminalRunNotFoundException(run.sessionId, run.runId);
     const output: TerminalRunOutput | null = await this.client.readRunOutputAsync(run.sessionId, run.runId, maximumLines);
     if (Object.isNull(output))
@@ -147,12 +147,14 @@ export class TerminalOwners {
 
   private static findRunProblem(owner: string, command: string, folder: string | null, shellKinds: readonly TerminalShellKind[],
     target: TerminalRunTarget | null): ArgumentProblem | null {
-    return ArgumentValidator.findNonBlankProblem(Resources.ownerArgument, owner, ProtocolResources.maximumOwnerLength)
-      ?? ArgumentValidator.findScriptProblem(Resources.commandArgument, command)
-      ?? (Object.isNull(folder) ? null : ArgumentValidator.findAbsolutePathProblem(Resources.folderArgument, folder))
-      ?? ArgumentValidator.findEachOneOfProblem(Resources.shellKindsArgument, shellKinds, Object.values(TerminalShellKind))
-      ?? (Object.isNull(target) ? null : ArgumentValidator.findIdentifierProblem(Resources.sessionIdArgument, target.sessionId)
-        ?? ArgumentValidator.findOneOfProblem(Resources.whenBusyArgument, target.whenBusy, Object.values(TerminalRunBusy)));
+    return ArgumentValidator.findNonBlankProblem(Resources.ownerArgument, owner, ProtocolResources.maximumOwnerLength) ??
+      ArgumentValidator.findScriptProblem(Resources.commandArgument, command) ??
+      (Object.isNull(folder) ? null : ArgumentValidator.findAbsolutePathProblem(Resources.folderArgument, folder)) ??
+      ArgumentValidator.findEachOneOfProblem(Resources.shellKindsArgument, shellKinds, Object.values(TerminalShellKind)) ??
+      (Object.isNull(target)
+        ? null
+        : ArgumentValidator.findIdentifierProblem(Resources.sessionIdArgument, target.sessionId) ??
+        ArgumentValidator.findOneOfProblem(Resources.whenBusyArgument, target.whenBusy, Object.values(TerminalRunBusy)));
   }
 
   private async startRunNowAsync(owner: string, command: string, folder: string | null, shellKinds: readonly TerminalShellKind[],

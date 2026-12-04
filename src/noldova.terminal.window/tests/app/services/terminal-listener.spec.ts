@@ -83,7 +83,8 @@ describe("TerminalListener", () => {
     runtime.exitSession("s1", 3, EndedBy.Exit);
     stop();
 
-    expect(events.heard).toEqual(["prompt s1", "started vim notes", "output 12 vim notes", "screen true", "printed s1", "screen false", "ended 0", "cwd /work/src", "exited 3"]);
+    expect(events.heard)
+      .toEqual(["prompt s1", "started vim notes", "output 12 vim notes", "screen true", "printed s1", "screen false", "ended 0", "cwd /work/src", "exited 3"]);
   });
 
   it("tells a listener when a command first prints, whether at once, after a delay or in the alternate screen, and nothing for a silent command", () => {
@@ -139,7 +140,8 @@ describe("TerminalListener", () => {
     expect(ends).toEqual([null]);
     expect([TerminalNames.commandStartedEvent, TerminalNames.outputStartedEvent, TerminalNames.outputPrintedEvent, TerminalNames.commandEndedEvent,
       TerminalNames.promptStartedEvent, TerminalNames.cwdChangedEvent, TerminalNames.screenChangedEvent, TerminalNames.exitedEvent]
-      .map(t => runtime.context.listenerCount(t))).toEqual([0, 0, 0, before, 0, 0, 0, 0]);
+      .map(t => runtime.context.listenerCount(t)))
+      .toEqual([0, 0, 0, before, 0, 0, 0, 0]);
   });
 
   it("logs an event it can't read, naming it, and goes on with the next", () => {
@@ -187,7 +189,8 @@ describe("TerminalListener", () => {
     runtime.context.emit(TerminalNames.commandEndedEvent, new TerminalCommandEnded("s1", 0).toJson());
 
     expect([detached, events.heard]).toEqual([["first", "second"], []]);
-    expect([TerminalNames.commandStartedEvent, TerminalNames.commandEndedEvent, TerminalNames.exitedEvent].map(t => runtime.context.listenerCount(t))).toEqual([0, before, 0]);
+    expect([TerminalNames.commandStartedEvent, TerminalNames.commandEndedEvent, TerminalNames.exitedEvent].map(t => runtime.context.listenerCount(t)))
+      .toEqual([0, before, 0]);
   });
 
   it("logs a listener that throws when it is detached, and still tells every other listener", () => {

@@ -24,7 +24,8 @@ export class TerminalOutputTests {
     Assert.areEqual(10, output.offset);
     Assert.areEqual("héllo", output.data);
     Expect.same([3, 9, 3], [output.stored.start, output.stored.end, output.stored.dropped]);
-    Expect.same({ sessionId: "s1", offset: 0, data: "x", stored: { start: 0, end: 2, dropped: 0 }, inputs: [] }, new TerminalOutput("s1", 0, "x", new TerminalLineRange(0, 2)).toJson());
+    Expect.same({ sessionId: "s1", offset: 0, data: "x", stored: { start: 0, end: 2, dropped: 0 }, inputs: [] }, new TerminalOutput("s1", 0, "x", new TerminalLineRange(0, 2))
+      .toJson());
   }
 
   @TestMethod

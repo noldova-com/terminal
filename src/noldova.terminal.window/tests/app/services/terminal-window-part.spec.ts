@@ -132,10 +132,11 @@ describe("TerminalWindowPart", () => {
     await createPart().activateAsync(runtime.context);
 
     expect(runtime.context.views.map(t => [t.name, t.title, t.icon, t.defaultSide, t.isShownByDefault, t.padding, t.hasInstances, t.tabRowPlace,
-      t.isRenamable])).toEqual([
-      ["terminal.panel", "Terminal", "terminal", "Bottom", false, "None", false, null, false],
-      ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true]
-    ]);
+      t.isRenamable]))
+      .toEqual([
+        ["terminal.panel", "Terminal", "terminal", "Bottom", false, "None", false, null, false],
+        ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true]
+      ]);
     expect(runtime.context.commands.map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
       ["terminal.new", "New Terminal", "add", "Ctrl+Shift+Backquote"],
       ["terminal.newWithShell", "New Terminal with Shell", "add", null],
@@ -569,7 +570,8 @@ describe("TerminalWindowPart", () => {
     expect(await runtime.context.commands[0]?.runAsync(null)).toBeNull();
 
     expect(runtime.context.sent(TerminalNames.openMethod)).toHaveLength(1);
-    expect(runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([["terminal.session", "opened-1", "Bash", { icon: "attach_money" }]]);
+    expect(runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options]))
+      .toEqual([["terminal.session", "opened-1", "Bash", { icon: "attach_money" }]]);
   });
 
   it("opens a new terminal in the group whose tab row asks for it, with the shell its shell menu row gives", async () => {
@@ -665,7 +667,8 @@ describe("TerminalWindowPart", () => {
 
     await runtime.context.commands[0]?.runAsync({ folder: "/work/project", shellId: "zsh" });
 
-    expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([{ shellId: "zsh", folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }]);
+    expect(runtime.context.sent(TerminalNames.openMethod))
+      .toEqual([{ shellId: "zsh", folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }]);
   });
 
   it("opens a new terminal in the start folder with the default shell when its arguments' folder and shell are null", async () => {
@@ -680,7 +683,8 @@ describe("TerminalWindowPart", () => {
       unregister();
     }
 
-    expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([{ shellId: null, folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }]);
+    expect(runtime.context.sent(TerminalNames.openMethod))
+      .toEqual([{ shellId: null, folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }]);
   });
 
   it("refuses arguments with a relative folder, a blank shell or a field it doesn't know, and opens nothing", async () => {
@@ -889,11 +893,15 @@ describe("TerminalWindowPart", () => {
       await provide(runtime, () => null).showAsync("example.chat/42");
       runtime.addSession("a42", "bash", "/work", null, true, false, "example.chat/42");
 
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a7", "bash", "/work", String.empty, null, true, false, "example.chat/7", true, null, null, TerminalShellKind.Other).toJson());
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a1", "bash", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other).toJson());
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("r42", "bash", "/work", String.empty, null, false, false, "example.chat/42", false, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a7", "bash", "/work", String.empty, null, true, false, "example.chat/7", true, null, null, TerminalShellKind.Other)
+        .toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a1", "bash", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other)
+        .toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("r42", "bash", "/work", String.empty, null, false, false, "example.chat/42", false, null, null, TerminalShellKind.Other)
+        .toJson());
       runtime.context.emit(TerminalNames.openedEvent, { sessionId: 7 });
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+        .toJson());
 
       await vi.waitFor(() => expect(runtime.context.opened.map(t => [t.instance, t.title])).toEqual([["a42", "Bash"]]), { timeout: SpecWait.milliseconds });
       expect([TerminalFocus.takeUnasked("a42"), TerminalFocus.takeUnasked("a7"), TerminalFocus.takeUnasked("r42")]).toEqual([true, false, false]);
@@ -909,7 +917,8 @@ describe("TerminalWindowPart", () => {
       const remove: () => void = TerminalRestartTargets.add("terminal.session", "a42", { canRestart: () => false, restartAsync: async () => undefined });
 
       try {
-        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+          .toJson());
         await vi.waitFor(() => expect(runtime.context.opened.map(t => t.instance)).toEqual(["a42"]), { timeout: SpecWait.milliseconds });
       }
       finally {
@@ -928,7 +937,8 @@ describe("TerminalWindowPart", () => {
       const openTabs: MockInstance<TerminalRuntimeClient["openTabsAsync"]> = vi.spyOn(TerminalRuntimeClient.prototype, "openTabsAsync");
 
       try {
-        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+          .toJson());
         await vi.waitFor(() => expect(held.isAsked()).toBe(true), { timeout: SpecWait.milliseconds });
         await owners.showAsync("example.chat/7");
         held.listing.resolve(null);
@@ -999,7 +1009,8 @@ describe("TerminalWindowPart", () => {
     await part.activateAsync(runtime.context);
     runtime.saved.push(new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other));
     const order: string[] = [];
-    const reattach = vi.spyOn(TerminalConnection, "reattachAll").mockImplementation(() => void order.push(`reattach with ${runtime.sessions.map(t => t.sessionId).join(",")}`));
+    const reattach = vi.spyOn(TerminalConnection, "reattachAll")
+      .mockImplementation(() => void order.push(`reattach with ${runtime.sessions.map(t => t.sessionId).join(",")}`));
 
     try {
       expect(await part.reconnectAsync()).toBe(true);
@@ -1032,7 +1043,8 @@ describe("TerminalWindowPart", () => {
 
     try {
       expect([{ tab: "view/terminal.session/s1" }, { tab: "view/terminal.panel" }, { tab: "view/terminal.session/s2" }, { tab: "view/clock.face" }, null]
-        .map(t => restart?.isApplicable(t))).toEqual([true, true, false, false, false]);
+        .map(t => restart?.isApplicable(t)))
+        .toEqual([true, true, false, false, false]);
       expect(await restart?.runAsync({ tab: "view/terminal.session/s1" })).toBeNull();
       await restart?.runAsync({ tab: "view/terminal.panel", tabGroup: "g1" });
       await restart?.runAsync({ tab: "view/terminal.session/s2" });
@@ -1084,7 +1096,9 @@ describe("TerminalWindowPart", () => {
 
     expect(runtime.context.sent(TerminalNames.renameMethod)).toEqual([{ sessionId: "s1", name: "Server" }, { sessionId: "s1", name: null }]);
     expect(runtime.context.updates).toEqual([new UpdatedView("s1", { title: "Server" }), new UpdatedView("s1", { title: "Bash", icon: "attach_money" })]);
-    expect(menus.groups.filter(t => t.place === "desktop.tab").map(t => [t.name, t.items?.map(u => ["command" in u ? u.command : null, "label" in u ? u.label : null])]))
+    expect(menus.groups
+      .filter(t => t.place === "desktop.tab")
+      .map(t => [t.name, t.items?.map(u => ["command" in u ? u.command : null, "label" in u ? u.label : null])]))
       .toEqual([["terminal.tabActions", [["terminal.restartShell", "Restart"]]]]);
   });
 

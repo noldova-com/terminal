@@ -191,7 +191,8 @@ describe("TerminalPager", () => {
 
     expect(pageRequests()).toEqual([new PageRequest(800, 500), new PageRequest(300, 500), new PageRequest(0, 300)]);
     expect(PagerBuffer.lines(terminal).length).toBe(1330);
-    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[1299], PagerBuffer.lines(terminal)[1300], PagerBuffer.lines(terminal).at(-1)]).toEqual(["stored 0", "stored 1299", "row 1", "row 30"]);
+    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[1299], PagerBuffer.lines(terminal)[1300], PagerBuffer.lines(terminal).at(-1)])
+      .toEqual(["stored 0", "stored 1299", "row 1", "row 30"]);
   });
 
   it("forgets loaded lines below a raised start and reads the rest from there", async () => {
@@ -243,10 +244,12 @@ describe("TerminalPager", () => {
     for (let page: number = 1; page <= 6; page++) {
       terminal.scrollToLine(0);
       await vi.waitFor(() => expect([terminal.buffer.active.getLine(0)?.translateToString(true).startsWith(`stored ${5500 - 500 * page} `),
-        terminal.buffer.active.length >= 2000 * page + 30, terminal.buffer.active.viewportY]).toEqual([true, true, 2000]), drawn);
+        terminal.buffer.active.length >= 2000 * page + 30, terminal.buffer.active.viewportY])
+        .toEqual([true, true, 2000]), drawn);
     }
 
-    expect([PagerBuffer.lines(terminal)[0]?.startsWith("stored 2500 "), PagerBuffer.lines(terminal).length, terminal.buffer.active.viewportY, terminal.options.scrollback]).toEqual([true, 12_030, 2000, Resources.scrollback + 12_000]);
+    expect([PagerBuffer.lines(terminal)[0]?.startsWith("stored 2500 "), PagerBuffer.lines(terminal).length, terminal.buffer.active.viewportY, terminal.options.scrollback])
+      .toEqual([true, 12_030, 2000, Resources.scrollback + 12_000]);
   });
 
   it("leaves the screen behind beyond twelve pages, holds new output, and brings the screen back when scrolled down", async () => {
@@ -262,7 +265,8 @@ describe("TerminalPager", () => {
     terminal.scrollToLine(terminal.buffer.active.baseY);
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(6030), drawn);
 
-    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5999], PagerBuffer.lines(terminal)[6000], PagerBuffer.lines(terminal).at(-1)]).toEqual(["stored 500", "stored 6499", "row 1", "row 30"]);
+    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5999], PagerBuffer.lines(terminal)[6000], PagerBuffer.lines(terminal).at(-1)])
+      .toEqual(["stored 500", "stored 6499", "row 1", "row 30"]);
     expect(terminal.buffer.active.viewportY).toBe(5500 - 24);
     runtime.output("s1", 9, "\r\ndrawn");
     await PagerBuffer.parsedAsync(terminal);
@@ -290,7 +294,8 @@ describe("TerminalPager", () => {
     runtime.releaseLines();
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(531), drawn);
 
-    expect([PagerBuffer.lines(terminal)[499], PagerBuffer.lines(terminal)[500], PagerBuffer.lines(terminal)[529], PagerBuffer.lines(terminal)[530]]).toEqual(["stored 1299", "row 1", "row 30", "while loading"]);
+    expect([PagerBuffer.lines(terminal)[499], PagerBuffer.lines(terminal)[500], PagerBuffer.lines(terminal)[529], PagerBuffer.lines(terminal)[530]])
+      .toEqual(["stored 1299", "row 1", "row 30", "while loading"]);
   });
 
   it("draws the next attach after one whose drawing failed", async () => {
@@ -398,7 +403,8 @@ describe("TerminalPager", () => {
     await PagerSteps.scrollToTopAsync(terminal, 530);
 
     expect(pageRequests()).toEqual([new PageRequest(7500, 500)]);
-    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[499], PagerBuffer.lines(terminal)[500]]).toEqual(["stored 7500", "stored 7999", "row 1"]);
+    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[499], PagerBuffer.lines(terminal)[500]])
+      .toEqual(["stored 7500", "stored 7999", "row 1"]);
   });
 
   it("stops at a start the runtime raised while it caught up", async () => {
@@ -447,7 +453,8 @@ describe("TerminalPager", () => {
     terminal.scrollToLine(100);
     await PagerBuffer.parsedAsync(terminal);
     terminal.scrollToLine(0);
-    await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length]).toEqual(["stored 0", "stored 5999", 6000]), drawn);
+    await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length])
+      .toEqual(["stored 0", "stored 5999", 6000]), drawn);
 
     expect(runtime.attachCount).toBe(14);
     expect(pageRequests().slice(-2)).toEqual([new PageRequest(500, 500), new PageRequest(0, 500)]);
@@ -459,14 +466,16 @@ describe("TerminalPager", () => {
     runtime.output("s1", 0, "x");
 
     terminal.scrollToLine(terminal.buffer.active.baseY);
-    await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length]).toEqual(["stored 500", "stored 6499", 6000]), drawn);
+    await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length])
+      .toEqual(["stored 500", "stored 6499", 6000]), drawn);
     expect(runtime.attachCount).toBe(14);
     terminal.scrollToLine(terminal.buffer.active.baseY);
     await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1)]).toEqual(["stored 1000", "stored 6999"]), drawn);
     terminal.scrollToLine(terminal.buffer.active.baseY);
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(5630), drawn);
 
-    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5599], PagerBuffer.lines(terminal)[5600], runtime.attachCount]).toEqual(["stored 1500", "stored 7099", "row 1", 15]);
+    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5599], PagerBuffer.lines(terminal)[5600], runtime.attachCount])
+      .toEqual(["stored 1500", "stored 7099", "row 1", 15]);
   });
 
   it("stays behind when more lines were stored before the screen came, and comes back after reading them", async () => {
@@ -477,11 +486,13 @@ describe("TerminalPager", () => {
     await vi.waitFor(() => expect(runtime.attachCount).toBe(15), { timeout: SpecWait.milliseconds });
     PagerSteps.store(runtime, 6600);
     runtime.releaseAttaches();
-    await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length]).toEqual(["stored 500", "stored 6499", 6000]), drawn);
+    await vi.waitFor(() => expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length])
+      .toEqual(["stored 500", "stored 6499", 6000]), drawn);
     terminal.scrollToLine(terminal.buffer.active.baseY);
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(5630), drawn);
 
-    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5599], PagerBuffer.lines(terminal)[5600]]).toEqual(["stored 1000", "stored 6599", "row 1"]);
+    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5599], PagerBuffer.lines(terminal)[5600]])
+      .toEqual(["stored 1000", "stored 6599", "row 1"]);
   });
 
   it("comes back to the screen when the runtime dropped the pages below while the screen was left behind", async () => {
@@ -516,7 +527,8 @@ describe("TerminalPager", () => {
     await vi.waitFor(() => expect(pageRequests().at(-1)).toEqual(new PageRequest(0, 500)), { timeout: SpecWait.milliseconds });
     await PagerBuffer.parsedAsync(terminal);
 
-    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length, runtime.attachCount]).toEqual(["stored 500", "stored 6499", 6000, 14]);
+    expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length, runtime.attachCount])
+      .toEqual(["stored 500", "stored 6499", 6000, 14]);
   });
 
   it("waits for the page it loads when typed into, then comes back at the bottom", async () => {

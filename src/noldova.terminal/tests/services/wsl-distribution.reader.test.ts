@@ -37,7 +37,8 @@ class WslListing {
 describe("WslDistributionReader", () => {
   it("reads the distributions from the registry through Windows PowerShell, the default first", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
-    runner.answers.set(POWERSHELL, [WslListing.line("docker-desktop", false), WslListing.line("Ubuntu", true), WslListing.line("Débian 日本", false), "End", String.empty].join("\r\n"));
+    runner.answers.set(POWERSHELL, [WslListing.line("docker-desktop", false), WslListing.line("Ubuntu", true), WslListing.line("Débian 日本", false), "End", String.empty]
+      .join("\r\n"));
 
     assert.deepEqual(await new WslDistributionReader(runner, "C:\\Windows").readAsync(), ["Ubuntu", "docker-desktop", "Débian 日本"]);
     assert.deepEqual(runner.runs.map(t => [t.file, t.args.slice(0, 4), Buffer.from(t.args[4] ?? String.empty, "base64").toString("utf16le"), t.timeoutMilliseconds]),
@@ -57,14 +58,16 @@ describe("WslDistributionReader", () => {
     const outputs: readonly string[] = [valid, `${valid} extra\nEnd`, `${valid.replace(" 1", " 2")}\nEnd`, "VWJ1bnR1\nEnd", " 1\nEnd", "VWJ1bnR! 0\nEnd"];
 
     for (const output of outputs)
-      await assert.rejects(WslListing.readAsync(output), (error: unknown) => error instanceof WslDistributionsUnreadableException && error.message === UNREADABLE
-        && Object.isUndefined(error.cause));
+      await assert.rejects(WslListing.readAsync(output), (error: unknown) => error instanceof WslDistributionsUnreadableException &&
+        error.message === UNREADABLE &&
+        Object.isUndefined(error.cause));
   });
 
   it("reports Windows PowerShell's failure, keeping it as the cause", async () => {
     const exited: CommandExitedException = new CommandExitedException("powershell.exe", new ProcessExit(3, null));
-    await assert.rejects(WslListing.readAsync(exited), (error: unknown) => error instanceof WslDistributionsUnreadableException && error.message === UNREADABLE
-      && error.cause === exited);
+    await assert.rejects(WslListing.readAsync(exited), (error: unknown) => error instanceof WslDistributionsUnreadableException &&
+      error.message === UNREADABLE &&
+      error.cause === exited);
   });
 
   it("passes on a failure of the run that isn't Windows PowerShell's", async () => {

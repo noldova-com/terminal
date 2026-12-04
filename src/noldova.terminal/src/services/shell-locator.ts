@@ -75,8 +75,8 @@ export class ShellLocator {
     if (this.platform !== Resources.windowsPlatform)
       return (await this.locateOnUnixAsync()).find(t => ShellLocator.isMatch(t, shellId));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return installed.find(t => ShellLocator.isMatch(t, shellId))
-      ?? (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(t => ShellLocator.isMatch(t, shellId)));
+    return installed.find(t => ShellLocator.isMatch(t, shellId)) ??
+      (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(t => ShellLocator.isMatch(t, shellId)));
   }
 
   public async findKindAsync(kinds: readonly TerminalShellKind[]): Promise<Shell | undefined> {
@@ -90,7 +90,9 @@ export class ShellLocator {
     const programFiles: string | undefined = this.environment[Resources.programFilesVariable];
     const localAppData: string | undefined = this.environment[Resources.localAppDataVariable];
     const systemRoot: string | undefined = this.environment[Resources.systemRootVariable];
-    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? String.empty).split(path.win32.delimiter).filter(t => path.win32.isAbsolute(t));
+    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? String.empty)
+      .split(path.win32.delimiter)
+      .filter(t => path.win32.isAbsolute(t));
     const gitFolders: readonly string[] = [
       ...ShellLocator.joinIfSet(programFiles, Resources.gitFolder),
       ...ShellLocator.joinIfSet(this.environment[Resources.programFilesX86Variable], Resources.gitFolder),
@@ -207,7 +209,8 @@ export class ShellLocator {
   private async findGitOnSearchPathAsync(searchPath: readonly string[]): Promise<readonly string[]> {
     const folders: string[] = [];
     for (const folder of searchPath) {
-      if (path.win32.basename(folder).toLowerCase() === Resources.gitCommandFolder && await this.fileSystem.isProgramAsync(path.win32.join(folder, Resources.gitExecutableFile)))
+      if (path.win32.basename(folder).toLowerCase() === Resources.gitCommandFolder &&
+        await this.fileSystem.isProgramAsync(path.win32.join(folder, Resources.gitExecutableFile)))
         folders.push(path.win32.dirname(folder));
     }
     return folders;

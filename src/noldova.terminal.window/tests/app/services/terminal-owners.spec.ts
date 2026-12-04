@@ -305,8 +305,9 @@ describe("TerminalOwners", () => {
     await owners.showAsync("example.chat/42");
     await owners.removeAsync();
 
-    expect(runtime.context.sent(TerminalNames.showOwnerMethod)).toEqual([{ owner: "example.chat/42", isHidden: false }, { owner: "example.chat/7", isHidden: false }, { owner: null, isHidden: false },
-      { owner: "example.chat/42", isHidden: false }, { owner: null, isHidden: false }]);
+    expect(runtime.context.sent(TerminalNames.showOwnerMethod))
+      .toEqual([{ owner: "example.chat/42", isHidden: false }, { owner: "example.chat/7", isHidden: false }, { owner: null, isHidden: false },
+        { owner: "example.chat/42", isHidden: false }, { owner: null, isHidden: false }]);
   });
 
   it("tells the runtime it shows no owner while the window is hidden, so a run's shell starts at once, and the owner again once it shows", async () => {
@@ -491,7 +492,8 @@ describe("TerminalOwners", () => {
     describe("canRun", () => {
       it("takes commands of one line or several, with tabs, up to the command limit", () => {
         expect(["npm test", "npm install\r\nnpm test\n", "for f in *; do\n\techo $f\ndone", "c".repeat(TerminalOwners.maximumCommandLength)]
-          .map(t => TerminalOwners.canRun(t))).toEqual([true, true, true, true]);
+          .map(t => TerminalOwners.canRun(t)))
+          .toEqual([true, true, true, true]);
         expect(TerminalOwners.maximumCommandLength).toBe(16_384);
       });
 
@@ -502,8 +504,11 @@ describe("TerminalOwners", () => {
 
       it("refuses a format or default-ignorable character outside an emoji, which would make the commands read differently from what runs, and takes emoji", () => {
         expect(["ls # \u202erm", "ls\u2066rm\u2069", "ls\u200brm", "ls\u200frm", "ls\u061crm", "ls\u{e0041}rm", "ls\ufeffrm", "ls\u034frm",
-          "ls\ufe0frm"].map(t => TerminalOwners.canRun(t))).toEqual([false, false, false, false, false, false, false, false, false]);
-        expect(["echo \u{1f468}\u200d\u{1f469}\u200d\u{1f467}", "echo \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}"].map(t => TerminalOwners.canRun(t)))
+          "ls\ufe0frm"]
+          .map(t => TerminalOwners.canRun(t)))
+          .toEqual([false, false, false, false, false, false, false, false, false]);
+        expect(["echo \u{1f468}\u200d\u{1f469}\u200d\u{1f467}", "echo \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}"]
+          .map(t => TerminalOwners.canRun(t)))
           .toEqual([true, true]);
       });
 
@@ -558,7 +563,8 @@ describe("TerminalOwners", () => {
 
         await owners.runAsync(OWNER, "Get-ChildItem", null, [TerminalShellKind.PowerShell]);
 
-        expect(runs(runtime).map(t => TerminalRunParams.fromJson(t)).map(t => new RunPlace(t.folder, t.shellId))).toEqual([new RunPlace("/work/project", "zsh")]);
+        expect(runs(runtime).map(t => TerminalRunParams.fromJson(t)).map(t => new RunPlace(t.folder, t.shellId)))
+          .toEqual([new RunPlace("/work/project", "zsh")]);
       });
 
       it("runs for an owner the window doesn't show without a tab, which opens once that owner shows", async () => {
@@ -710,8 +716,9 @@ describe("TerminalOwners", () => {
         const run: TerminalRun = await owners.startRunAsync(OWNER, "npm test\n", "/work", [TerminalShellKind.Bash], null);
 
         expect([run, run.sessionId, run.runId]).toEqual([new TerminalRun("run-1", "run-id-1"), "run-1", "run-id-1"]);
-        expect(runs(runtime)).toEqual([{ owner: OWNER, command: "npm test\n", folder: "/work", shellKinds: ["Bash"], shellId: null, size: { cols: 80, rows: 24 },
-          storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true }]);
+        expect(runs(runtime))
+          .toEqual([{ owner: OWNER, command: "npm test\n", folder: "/work", shellKinds: ["Bash"], shellId: null, size: { cols: 80, rows: 24 },
+            storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true }]);
         expect(runtime.context.opened.map(t => [t.name, t.instance])).toEqual([["terminal.session", "run-1"]]);
       });
 
@@ -937,7 +944,8 @@ describe("TerminalOwners", () => {
 
     describe("readRunOutputAsync", () => {
       it("gives at most 2000 lines unless asked, up to 5000, and its output colors are the protocol's", () => {
-        expect([TerminalOwners.defaultRunLines, TerminalOwners.maximumRunLines, TerminalOwners.defaultColor, TerminalOwners.rgbColor]).toEqual([2000, 5000, -1, 0x1000000]);
+        expect([TerminalOwners.defaultRunLines, TerminalOwners.maximumRunLines, TerminalOwners.defaultColor, TerminalOwners.rgbColor])
+          .toEqual([2000, 5000, -1, 0x1000000]);
       });
 
       it("asks the runtime for the run's last lines and gives its output, with how many earlier lines were cut", async () => {

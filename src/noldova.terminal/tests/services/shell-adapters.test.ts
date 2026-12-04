@@ -46,7 +46,8 @@ class ShellCase {
   }
 
   public toRun(file: string, args: readonly string[]): RecordedRun {
-    return this.root === String.empty ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
+    return this.root === String.empty
+      ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
       : new RecordedRun(this.shell.file, [...this.shell.args, "--exec", file, ...args], Resources.completionCommandMilliseconds);
   }
 }
@@ -146,7 +147,9 @@ describe("ShellAdapters", () => {
 
     assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
       [TerminalShellKind.CommandPrompt, TerminalShellKind.Other]);
-    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish].sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t)))).sort());
+    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish].sort(), Object.values(TerminalShellKind)
+      .filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t))))
+      .sort());
   });
 
   it("gives each WSL distribution an adapter of its own, the same one each time", () => {
@@ -159,7 +162,8 @@ describe("ShellAdapters", () => {
   it("asks PowerShell, zsh and fish for options with their own keys, and bash for none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Fish, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Fish, TerminalShellKind.Bash]
+      .map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
       [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, Resources.fishOptionsKeys, null]);
   });
 

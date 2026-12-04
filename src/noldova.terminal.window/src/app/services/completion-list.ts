@@ -85,8 +85,10 @@ export class CompletionList {
           this.close();
         return false;
       }
-      if (isPlain && (Resources.completionMoveKeys.includes(event.key) || Resources.completionInsertKeys.includes(event.key)
-        || event.key === Resources.completionCloseKey)) {
+      if (isPlain &&
+        (Resources.completionMoveKeys.includes(event.key) ||
+          Resources.completionInsertKeys.includes(event.key) ||
+          event.key === Resources.completionCloseKey)) {
         event.preventDefault();
         if (isDown)
           this.press(event.key);
@@ -198,7 +200,8 @@ export class CompletionList {
     if (Object.isNull(line))
       return;
     const word: string = line.slice(this.prefix.length);
-    const text: string = item.text.startsWith(word) ? item.text.slice(word.length)
+    const text: string = item.text.startsWith(word)
+      ? item.text.slice(word.length)
       : Resources.eraseInput.repeat([...word].length) + item.text;
     this.close();
     if (text.length > 0)

@@ -278,7 +278,8 @@ export class Resources {
     "  await context.getService(\"terminal.owners\", RuntimeTerminalOwners).closeAsync(`example.chat/${chatId}`);",
     "}",
     ""
-  ].join("\n");
+  ]
+    .join("\n");
   public static readonly installedArchivesMissing: string = "_packages must hold the module's three archives; run npm run build first.";
   public static readonly installedPeersMissing: string = "node_modules must hold Noldova Desktop's runtime and the packages it depends on; run npm ci first.";
   public static readonly installedNodeTypesMissing: string = "The root manifest's devDependencies must pin @types/node, which the fixture app installs to compile against the packages' declarations.";
@@ -388,8 +389,8 @@ export class Resources {
   }
 
   public static formatArchiveCommitDiffers(archiveName: string, found: unknown, commit: string): string {
-    return `${archiveName}: its ${Resources.commitField} is ${found === undefined ? Resources.missingText : JSON.stringify(found)}, not "${commit}"; `
-      + `a release builds its archives from a clean clone of the commit, which each records as its ${Resources.commitField}.`;
+    return `${archiveName}: its ${Resources.commitField} is ${found === undefined ? Resources.missingText : JSON.stringify(found)}, not "${commit}"; ` +
+      `a release builds its archives from a clean clone of the commit, which each records as its ${Resources.commitField}.`;
   }
 
   public static formatArchiveManifestContext(archiveName: string): string {
@@ -477,8 +478,8 @@ export class Resources {
   }
 
   public static formatDesktopCoreRangeInvalid(archiveName: string, found: unknown): string {
-    return `${archiveName}'s ${Resources.moduleEntryName} names ${Resources.desktopCoreField} ${found === undefined ? Resources.nothingText : JSON.stringify(found)}, `
-      + "not a range of the form >=<lowest> <first refused>.";
+    return `${archiveName}'s ${Resources.moduleEntryName} names ${Resources.desktopCoreField} ${found === undefined ? Resources.nothingText : JSON.stringify(found)}, ` +
+      "not a range of the form >=<lowest> <first refused>.";
   }
 
   public static formatDesktopCoreRangesDiffer(ranges: readonly string[]): string {

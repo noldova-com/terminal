@@ -243,8 +243,9 @@ describe("TerminalLauncher", () => {
     await attached.showAsync({ revealDock: false });
     attached.hideDock();
 
-    expect([part.context.opened.map(t => [t.instance, t.options]), part.context.hiddenDocks]).toEqual([[["tabbed-1", { icon: Resources.panelIcon, revealDock: false }]],
-      ["terminal.session/tabbed-1"]]);
+    expect([part.context.opened.map(t => [t.instance, t.options]), part.context.hiddenDocks])
+      .toEqual([[["tabbed-1", { icon: Resources.panelIcon, revealDock: false }]],
+        ["terminal.session/tabbed-1"]]);
   });
 
   it("opens no tab when the terminal part stops while the runtime launches, and still gives the launched terminal", async () => {
@@ -532,7 +533,8 @@ describe("TerminalLauncher", () => {
     app.startPrompt("waiting-1");
 
     await expect(waiting.firstPrompt).resolves.toBeUndefined();
-    expect([waiting.marksPrompts, shown.marksPrompts, plain.marksPrompts, app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([true, true, false, 0]);
+    expect([waiting.marksPrompts, shown.marksPrompts, plain.marksPrompts, app.context.listenerCount(TerminalNames.promptStartedEvent)])
+      .toEqual([true, true, false, 0]);
   });
 
   it("resolves commandEnded once with the launch's command's exit code while its terminal stays open, and ignores other terminals' ends, later ones and payloads it can't read", async () => {
@@ -788,10 +790,12 @@ describe("TerminalLauncher", () => {
     const refusal: LaunchFolderMissingException = await rejectionAsync(TerminalLauncher.openAsync(app.context, new TerminalLaunch("/gone", {}, null, null, "npm test")),
       LaunchFolderMissingException);
 
-    expect([refusal.parameter, refusal.folder, refusal.message]).toEqual(["folder", "/gone", "The terminal wasn't launched, and nothing opened: folder /gone doesn't exist."]);
+    expect([refusal.parameter, refusal.folder, refusal.message])
+      .toEqual(["folder", "/gone", "The terminal wasn't launched, and nothing opened: folder /gone doesn't exist."]);
     expect(part.context.opened).toEqual([]);
     expect([app.context.listenerCount(TerminalNames.exitedEvent), app.context.listenerCount(TerminalNames.launchCommandEndedEvent),
-      app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([0, 0, 0]);
+      app.context.listenerCount(TerminalNames.promptStartedEvent)])
+      .toEqual([0, 0, 0]);
   });
 
   it("passes on a launch the runtime fails, and stops listening", async () => {
@@ -800,7 +804,8 @@ describe("TerminalLauncher", () => {
     await expect(TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, "npm test"))).rejects.toThrow("The runtime is gone.");
     expect(part.context.opened).toEqual([]);
     expect([app.context.listenerCount(TerminalNames.exitedEvent), app.context.listenerCount(TerminalNames.launchCommandEndedEvent),
-      app.context.listenerCount(TerminalNames.promptStartedEvent)]).toEqual([0, 0, 0]);
+      app.context.listenerCount(TerminalNames.promptStartedEvent)])
+      .toEqual([0, 0, 0]);
   });
 
   for (const { what, type, launch, parameter, message } of [
@@ -813,7 +818,8 @@ describe("TerminalLauncher", () => {
       "environment.NOLDOVA_TERMINAL_NONCE is set by the terminal itself, so it can't be given."),
     new RefusalCase("a name that isn't portable", LaunchArgumentRefusedException, new TerminalLaunch("/work", { "A-B": "secret-value" }), "environment",
       "environment holds a name that isn't a portable variable name: a letter or _, then letters, digits or _."),
-    new RefusalCase("names and values too long in all", LaunchArgumentRefusedException, new TerminalLaunch("/work", { A: "secret-value".repeat(2_730), B: "secret-value".repeat(2_730),
+    new RefusalCase("names and values too long in all", LaunchArgumentRefusedException, new TerminalLaunch("/work", { A: "secret-value".repeat(2_730), B: "secret-value"
+      .repeat(2_730),
       C: "secret-value".repeat(2_730), D: "secret-value".repeat(2_730), E: "secret-value".repeat(3) }), "environment",
       "environment must have at most 131072 characters of names and values in all."),
     new RefusalCase("a blank notice", LaunchArgumentRefusedException, new TerminalLaunch("/work", {}, " "), "notice", "notice must not be blank."),
@@ -853,7 +859,8 @@ describe("TerminalLauncher", () => {
 
     expect(later.context.opened.map(t => t.instance)).toEqual(["launched-1"]);
     const refusal: LaunchPartInactiveException = await rejectionAsync(TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work")), LaunchPartInactiveException);
-    expect([refusal.parameter, refusal.message]).toEqual(["context", "The terminal wasn't launched, and nothing opened: the terminal's window part isn't active in this window."]);
+    expect([refusal.parameter, refusal.message])
+      .toEqual(["context", "The terminal wasn't launched, and nothing opened: the terminal's window part isn't active in this window."]);
     expect(app.context.sent(TerminalNames.launchMethod).length).toBe(1);
   });
 

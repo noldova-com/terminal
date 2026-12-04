@@ -227,19 +227,21 @@ export class CommandColoring {
     const finder: number = this.finders;
     const resumes: number = this.resumes;
     this.isAsking = true;
-    void find(asked).then(found => {
-      for (const name of asked)
-        missing.set(name, found.includes(name));
-    }, (error: unknown) => {
-      this.log(Resources.formatCommandLookupFailed(error));
-      if (this.finders === finder && this.resumes === resumes)
-        this.find = null;
-    }).finally(() => {
-      if (this.finders !== finder)
-        return;
-      this.isAsking = false;
-      this.update();
-    });
+    void find(asked)
+      .then(found => {
+        for (const name of asked)
+          missing.set(name, found.includes(name));
+      }, (error: unknown) => {
+        this.log(Resources.formatCommandLookupFailed(error));
+        if (this.finders === finder && this.resumes === resumes)
+          this.find = null;
+      })
+      .finally(() => {
+        if (this.finders !== finder)
+          return;
+        this.isAsking = false;
+        this.update();
+      });
   }
 
   private findTextEnd(line: IBufferLine, first: number, limit: number): number {
@@ -259,7 +261,8 @@ export class CommandColoring {
   private paint(run: CommandColorRun): void {
     run.decoration?.dispose();
     const color: string | undefined = this.colors.colorOf(run.kind);
-    run.decoration = Object.isUndefined(color) || run.marker.isDisposed ? undefined
+    run.decoration = Object.isUndefined(color) || run.marker.isDisposed
+      ? undefined
       : this.terminal.registerDecoration({ marker: run.marker, x: run.x, width: run.width, foregroundColor: color, layer: Resources.commandColorDecorationLayer });
   }
 
@@ -274,8 +277,9 @@ export class CommandColoring {
     const buffer: IBuffer = this.terminal.buffer.active;
     if (buffer.type === Resources.alternateBuffer)
       return;
-    const erased: CommandColorRun[] = this.kept.filter(t => !t.marker.isDisposed && t.marker.line >= buffer.baseY
-      && buffer.getLine(t.marker.line)?.translateToString(false, t.x, t.x + t.width) !== t.text);
+    const erased: CommandColorRun[] = this.kept.filter(t => !t.marker.isDisposed &&
+      t.marker.line >= buffer.baseY &&
+      buffer.getLine(t.marker.line)?.translateToString(false, t.x, t.x + t.width) !== t.text);
     if (erased.length === 0)
       return;
     this.drop(erased);

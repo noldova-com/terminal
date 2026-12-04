@@ -26,8 +26,8 @@ export class Resources {
   public static readonly maximumDescriptionLength: number = 500;
   public static readonly maximumOwnerLength: number = 256;
   public static readonly runtimeOwnersBrand: string = "@noldova/terminal.protocol/RuntimeTerminalOwners";
-  public static readonly runtimeOwnersCopies: string = "The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: "
-    + "install one copy, at Terminal's version, so that RuntimeTerminalOwners matches it.";
+  public static readonly runtimeOwnersCopies: string = "The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: " +
+    "install one copy, at Terminal's version, so that RuntimeTerminalOwners matches it.";
   public static readonly maximumVariables: number = 256;
   public static readonly maximumVariableNameLength: number = 256;
   public static readonly maximumVariableValueLength: number = 32_767;
