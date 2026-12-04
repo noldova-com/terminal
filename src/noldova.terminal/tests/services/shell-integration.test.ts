@@ -28,6 +28,7 @@ import { MissingFolder } from "../fixtures/missing-folder.fixture.ts";
 import { RestrictedFolder } from "../fixtures/restricted-folder.fixture.ts";
 
 const FOLDER: string = path.join("/tmp", "noldova-terminal-1");
+const FISH_FOLDERS: readonly MissingFolder[] = [new MissingFolder(path.join(FOLDER, "fish"), 0o700), new MissingFolder(path.join(FOLDER, "fish", "vendor_conf.d"), 0o700)];
 const NONCE: string = "0123456789abcdef0123456789abcdef";
 const NONCE_FILE: RegExp = /^nonce-[\da-f]{32}$/u;
 const CMD: string = "C:\\Windows\\System32\\cmd.exe";
@@ -149,6 +150,22 @@ describe("ShellIntegration", () => {
     });
   });
 
+  it("starts fish with its integration's folder first in XDG_DATA_DIRS, before the person's folders or fish's default ones, which it puts back", async () => {
+    const fixture: IntegrationFixture = new IntegrationFixture();
+
+    const login: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", ["-l"]);
+    const configured: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", [], { XDG_DATA_DIRS: "/opt/share:/usr/share" });
+    const blank: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", [], { XDG_DATA_DIRS: "" });
+
+    assert.deepEqual([login.file, login.args, login.nonce], ["/usr/bin/fish", ["-l"], NONCE]);
+    assertNonceFile(fixture, login, login.environment["NOLDOVA_TERMINAL_NONCE_FILE"]);
+    assert.deepEqual([login, configured, blank].map(t => [t.environment["XDG_DATA_DIRS"], t.environment["NOLDOVA_TERMINAL_DATA_DIRS"]]), [
+      [`${FOLDER}:/usr/local/share:/usr/share`, ""], [`${FOLDER}:/opt/share:/usr/share`, "/opt/share:/usr/share"], [`${FOLDER}:/usr/local/share:/usr/share`, ""]
+    ]);
+    assert.deepEqual(Object.keys(configured.environment), ["NOLDOVA_TERMINAL_NONCE_FILE", "XDG_DATA_DIRS", "NOLDOVA_TERMINAL_DATA_DIRS"]);
+    assert.equal(fixture.writer.files.get(path.join(FOLDER, "fish", "vendor_conf.d", "noldova.fish")), Resources.shellIntegrationFishScript);
+  });
+
   it("starts PowerShell without its profiles, which its encoded command runs after reading the nonce", async () => {
     const fixture: IntegrationFixture = new IntegrationFixture();
     const pwsh: ShellLaunch = await fixture.prepareAsync("C:\\Program Files\\PowerShell\\7\\pwsh.exe");
@@ -245,7 +262,7 @@ describe("ShellIntegration", () => {
     await fixture.prepareAsync("/usr/bin/pwsh", [], { XDG_RUNTIME_DIR: "/run/user/1001/" });
 
     assert.deepEqual(fixture.writer.missingFolders, [new MissingFolder("/run/user/1000/.dotnet", 0o700), new MissingFolder("/run/user/1000/.dotnet/shm", 0o700),
-      new MissingFolder("/run/user/1001/.dotnet", 0o700), new MissingFolder("/run/user/1001/.dotnet/shm", 0o700)]);
+      ...FISH_FOLDERS, new MissingFolder("/run/user/1001/.dotnet", 0o700), new MissingFolder("/run/user/1001/.dotnet/shm", 0o700)]);
     assert.deepEqual(fixture.messages, []);
   });
 
@@ -261,18 +278,20 @@ describe("ShellIntegration", () => {
       await fixture.prepareAsync("pwsh", [], { XDG_RUNTIME_DIR: "/run/user/1000" });
     await linux.prepareAsync("/usr/bin/pwsh", [], { XDG_RUNTIME_DIR: "/run/user/1002" });
 
-    assert.deepEqual([linux, ...others].map(t => t.writer.missingFolders), [[new MissingFolder("/run/user/1002/.dotnet", 0o700), new MissingFolder("/run/user/1002/.dotnet/shm", 0o700)], [], []]);
+    assert.deepEqual([linux, ...others].map(t => t.writer.missingFolders), [[...FISH_FOLDERS, new MissingFolder("/run/user/1002/.dotnet", 0o700),
+      new MissingFolder("/run/user/1002/.dotnet/shm", 0o700)], FISH_FOLDERS, FISH_FOLDERS]);
   });
 
   it("starts PowerShell with its integration when the shared memory folder can't be made, saying why in the log once for the folder", async () => {
     const fixture: IntegrationFixture = new IntegrationFixture();
     fixture.writer.missingFolderFailure = new Error("EACCES: permission denied, mkdir '/run/user/1000/.dotnet'");
+    fixture.writer.missingFolderFailurePath = ".dotnet";
 
     const first: ShellLaunch = await fixture.prepareAsync("/usr/bin/pwsh", [], { XDG_RUNTIME_DIR: "/run/user/1000" });
     const second: ShellLaunch = await fixture.prepareAsync("/usr/bin/pwsh", [], { XDG_RUNTIME_DIR: "/run/user/1000" });
 
     assert.deepEqual([first.nonce, second.nonce], [NONCE, NONCE]);
-    assert.equal(fixture.writer.missingFolders.length, 1);
+    assert.deepEqual(fixture.writer.missingFolders, [new MissingFolder("/run/user/1000/.dotnet", 0o700), ...FISH_FOLDERS]);
     assert.deepEqual(fixture.messages, [Resources.formatDotnetSharedMemoryFolderFailed("/run/user/1000/.dotnet/shm",
       "EACCES: permission denied, mkdir '/run/user/1000/.dotnet'")]);
   });
@@ -364,7 +383,7 @@ describe("ShellIntegration", () => {
     const fixture: IntegrationFixture = new IntegrationFixture();
 
     assert.deepEqual(await fixture.prepareAsync("C:\\Windows\\System32\\cmd.exe"), new ShellLaunch("C:\\Windows\\System32\\cmd.exe", [], {}, null));
-    assert.deepEqual(await fixture.prepareAsync("/usr/bin/fish", ["-l"]), new ShellLaunch("/usr/bin/fish", ["-l"], {}, null));
+    assert.deepEqual(await fixture.prepareAsync("/usr/bin/tcsh", ["-l"]), new ShellLaunch("/usr/bin/tcsh", ["-l"], {}, null));
     assert.equal(fixture.writer.folders, 0);
   });
 
@@ -394,7 +413,7 @@ describe("ShellIntegration", () => {
 
     assert.equal(bash.nonce, NONCE);
     assert.deepEqual(fixture.access.restricted, [new RestrictedFolder(FOLDER, 0)]);
-    assert.equal(fixture.writer.files.size, 7);
+    assert.equal(fixture.writer.files.size, 8);
   });
 
   it("starts shells without integration, and removes its folder, while the folder can't be made private, and tries again later", async () => {

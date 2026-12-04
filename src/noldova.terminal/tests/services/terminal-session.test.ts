@@ -1177,6 +1177,31 @@ describe("TerminalSession marking the shell's line", () => {
     await session.disposeAsync();
   });
 
+  it("reads the typed line without the right prompts the shell marked the end of since the prompt, the last one's text until its end comes", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createMarking(process, recorder, true);
+    const rightPrompt: string = "\u001b[30G\u001b]6973;R;n1\u0007~/repo\u001b]6973;E;n1\u0007\u001b[3G";
+
+    process.emitData(`${PROMPT}${rightPrompt}`);
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), ""));
+    process.emitData("ls");
+    process.emitData(`${rightPrompt}x`);
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), "lsx"));
+    process.emitData("\u001b]6973;R;n1\u0007~/r");
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), "lsx~/r"));
+    process.emitData("\u001b]6973;E;n1\u0007y\u001b]6973;E;n1\u0007z");
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), "lsxyz"));
+    process.emitData(`${PROMPT}\u001b]6973;E;n1\u0007a`);
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), "a"));
+    process.emitData(`${rightPrompt}\u001b]6973;B;n1\u0007b`);
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), "b"));
+
+    await vi.waitFor(() => assert.equal(inputsOf(recorder).filter(t => t.startsWith("RightPrompt@")).length, 4));
+    assert.equal(inputsOf(recorder).some(t => t.startsWith("RightPromptEnd")), false);
+    await session.disposeAsync();
+  });
+
   it("attaches with the column the shell marked a right prompt at on the line's row, and none for a prompt without one", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();

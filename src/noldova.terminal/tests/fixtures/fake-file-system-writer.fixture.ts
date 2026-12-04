@@ -22,6 +22,7 @@ export class FakeFileSystemWriter implements IFileSystemWriter {
   public fileRemovalFailure: Error | string | null = null;
   public writeFailure: Error | string | null = null;
   public missingFolderFailure: Error | string | null = null;
+  public missingFolderFailurePath: string = "";
   public writeFailurePath: string = "";
 
   public nonceFor(environment: Readonly<Record<string, string>> | undefined): string {
@@ -38,7 +39,7 @@ export class FakeFileSystemWriter implements IFileSystemWriter {
 
   public createMissingFolderAsync(path: string, mode: number): Promise<void> {
     this.missingFolders.push(new MissingFolder(path, mode));
-    return Object.isNull(this.missingFolderFailure) ? Promise.resolve() : Promise.reject(this.missingFolderFailure);
+    return Object.isNull(this.missingFolderFailure) || !path.includes(this.missingFolderFailurePath) ? Promise.resolve() : Promise.reject(this.missingFolderFailure);
   }
 
   public async writeTextAsync(path: string, text: string): Promise<void> {

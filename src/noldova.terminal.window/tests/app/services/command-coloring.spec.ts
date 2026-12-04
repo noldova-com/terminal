@@ -234,6 +234,19 @@ describe("CommandColoring", () => {
     await vi.waitFor(() => expect([drawnOf(0), drawnOf(2)]).toEqual([".......", "...."]), { timeout: DrawnWait.milliseconds });
   });
 
+  it("colors nothing in fish, which colors its own line, and colors the line again once the terminal runs another shell", async () => {
+    open(40);
+    await promptAsync();
+    await writeAsync("ls -a");
+    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
+
+    coloring.setShell(TerminalShellKind.Fish);
+
+    await vi.waitFor(() => expect(drawnOf(0)).toBe("......."), { timeout: DrawnWait.milliseconds });
+    coloring.setShell(TerminalShellKind.Bash);
+    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
+  });
+
   it("takes a kept line's colors off once other text is written over its cells, so that text draws plain", async () => {
     open(40);
     await promptAsync();
@@ -382,7 +395,7 @@ describe("CommandColoring", () => {
       await promptAsync();
       await writeAsync("gtx");
       await vi.waitFor(() => expect(drawnOf(1)).toBe("..CCC"), { timeout: DrawnWait.milliseconds });
-      coloring.setShell(TerminalShellKind.Fish);
+      coloring.setShell(TerminalShellKind.Other);
       coloring.setFinder(async names => {
         asked.push(names);
         return names;

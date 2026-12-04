@@ -115,6 +115,16 @@ describe("CommandDescriber", () => {
         [[["-c", Resources.whatisScript], ["-f", "-c"]], [{ PATH: "/usr/bin" }, { PATH: "/usr/bin" }]]);
     });
 
+    it("runs whatis for fish through /bin/sh, since fish reads no -c script as sh does, with the terminal's environment", async () => {
+      const fixture: DescriberFixture = new DescriberFixture();
+      fixture.runner.answers.set("/bin/sh", "ls (1) - list directory contents");
+
+      const described: readonly (readonly string[])[] = await fixture.describeAsync(["ls"], TerminalShellKind.Fish, "/usr/bin/fish");
+
+      assert.deepEqual([described, fixture.runner.runs.map(t => [t.file, t.args]), fixture.runner.environments],
+        [[["ls", "list directory contents"]], [["/bin/sh", ["-c", Resources.whatisScript, "describe", "ls"]]], [{ PATH: "/usr/bin" }]]);
+    });
+
     it("gives none on a system without whatis or manual pages, as a minimized Ubuntu or Git Bash, and asks no more for those names", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
       fixture.runner.answers.set(BASH, "");
@@ -191,10 +201,10 @@ describe("CommandDescriber", () => {
     assert.match(fixture.scriptOf(0), /^[$]names = @[(]'git'[)]$/mu);
   });
 
-  it("gives none for Command Prompt, fish and other shells, and asks nothing", async () => {
+  it("gives none for Command Prompt and other shells, and asks nothing", async () => {
     const fixture: DescriberFixture = new DescriberFixture();
 
-    for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Fish, TerminalShellKind.Other])
+    for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
       assert.deepEqual(await fixture.describeAsync(["ls"], kind), []);
     assert.deepEqual(fixture.runner.runs, []);
   });

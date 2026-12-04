@@ -20,6 +20,9 @@ export class FolderChangeLine {
       case TerminalShellKind.Bash:
       case TerminalShellKind.Zsh:
         return `${Resources.posixChangeFolder}${Resources.singleQuote}${folder.replaceAll(Resources.singleQuote, Resources.posixQuotedSingleQuote)}${Resources.singleQuote}`;
+      case TerminalShellKind.Fish:
+        return `${Resources.posixChangeFolder}${Resources.singleQuote}${folder.replace(Resources.fishSingleQuotedSpecial,
+          Resources.shellWordsPosixEscapeReplacement)}${Resources.singleQuote}`;
       default:
         return null;
     }

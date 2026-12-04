@@ -381,7 +381,7 @@ describe("the runtime part with real shells", () => {
     await fixture.part.deactivateAsync();
   });
 
-  it("[fish] runs fish, the shell with no integration, and closes it", async context => {
+  it("[fish] runs fish and closes it", async context => {
     context.skip(process.platform !== "linux", "fish is tested on Linux, where the checks install it.");
     const fixture: RuntimeFixture = new RuntimeFixture();
     await fixture.part.activateAsync(fixture.context);

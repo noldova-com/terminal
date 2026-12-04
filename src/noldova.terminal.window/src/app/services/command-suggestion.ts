@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { Resources as ProtocolResources } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalShellKind } from "@noldova/terminal.protocol";
 import type { IBuffer, IBufferLine, IDecoration, IDisposable, IMarker, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
@@ -25,6 +25,7 @@ export class CommandSuggestion {
   private shown: string | null = null;
   private shownAt: string = "";
   private isEnabled: boolean = true;
+  private isDrawnByShell: boolean = false;
   private isHeld: boolean = false;
   private expected: string | null = null;
   private isQuiet: boolean = false;
@@ -46,6 +47,11 @@ export class CommandSuggestion {
     this.isEnabled = isEnabled;
     if (!isEnabled)
       this.commands = [];
+    this.update();
+  }
+
+  public setShell(kind: TerminalShellKind): void {
+    this.isDrawnByShell = kind === TerminalShellKind.Fish;
     this.update();
   }
 
@@ -165,7 +171,7 @@ export class CommandSuggestion {
     const buffer: IBuffer = this.terminal.buffer.active;
     const row: number = buffer.baseY + buffer.cursorY;
     const written: number = CommandSuggestion.findWritten(buffer, row, buffer.cursorX);
-    const rest: string | null = this.isEnabled && !this.isHolding() ? this.find(row, written) : null;
+    const rest: string | null = this.isEnabled && !this.isDrawnByShell && !this.isHolding() ? this.find(row, written) : null;
     const at: string = Resources.formatShownAt(row, buffer.cursorX, written, this.terminal.cols);
     if (rest === this.shown && at === this.shownAt)
       return;

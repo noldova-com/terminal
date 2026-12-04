@@ -137,6 +137,7 @@ jobs:
           src/noldova.terminal/tests/runtime-part.e2e.test.ts
           src/noldova.terminal/tests/services/shell-integration.bash.e2e.test.ts
           src/noldova.terminal/tests/services/shell-integration.zsh.e2e.test.ts
+          src/noldova.terminal/tests/services/shell-integration.fish.e2e.test.ts
           src/noldova.terminal/tests/services/shell-integration.pwsh.e2e.test.ts
           src/noldova.terminal/tests/services/shell-integration.pwsh-login.e2e.test.ts
           src/noldova.terminal/tests/services/pseudo-terminal.e2e.test.ts

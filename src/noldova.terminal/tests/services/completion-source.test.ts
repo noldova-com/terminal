@@ -104,8 +104,21 @@ describe("CompletionSource", () => {
     const fixture: SourceFixture = new SourceFixture();
     fixture.fileSystem.files.set("/work/setup.sh", "");
 
-    for (const kind of [TerminalShellKind.Fish, TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
+    for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
       assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, kind), new Completion(5, []));
+  });
+
+  it("lists fish's functions, abbreviations and builtins, and writes a path as fish reads it, a single quote escaped inside single quotes", async () => {
+    const fixture: SourceFixture = new SourceFixture();
+    fixture.fileSystem.files.set("/work/it's.txt", "");
+    fixture.fileSystem.folders.add("/work/my src");
+
+    assert.deepEqual([(await fixture.completeAsync("and fish_c", "/work", {}, TerminalShellKind.Fish, "s1", new Set(["fish_config", "__fish_helper"]), new Set(["cd"]))).choices,
+      await fixture.choicesAsync("cat 'it", "/work", {}, TerminalShellKind.Fish),
+      await fixture.choicesAsync("cd my", "/work", {}, TerminalShellKind.Fish)], [
+      [new Choice("fish_config", "fish_config", "Command")],
+      [new Choice("'it\\'s.txt'", "it's.txt", "File")],
+      [new Choice("my\\ src/", "my src/", "Folder")]]);
   });
 
   it("lists no home for a WSL shell that reported none on Windows, rather than the Windows home", async () => {
@@ -118,7 +131,7 @@ describe("CompletionSource", () => {
   it("reads a shell's folder as it is when the shell has no adapter, and through its adapter otherwise", () => {
     const fixture: SourceFixture = new SourceFixture("win32", "C:/Users/a");
 
-    assert.deepEqual([fixture.source.toLocalFolder("/c/work", ShellFixture.ofKind(TerminalShellKind.Fish), {}), fixture.source.toLocalFolder("/c/work", ShellFixture.ofKind(TerminalShellKind.Bash), {})],
+    assert.deepEqual([fixture.source.toLocalFolder("/c/work", ShellFixture.ofKind(TerminalShellKind.Other), {}), fixture.source.toLocalFolder("/c/work", ShellFixture.ofKind(TerminalShellKind.Bash), {})],
       ["/c/work", "C:/work".replace("/", Resources.windowsSeparator)]);
   });
 
@@ -496,8 +509,15 @@ describe("CompletionSource", () => {
       const fixture: SourceFixture = new SourceFixture();
 
       assert.deepEqual(await fixture.missingAsync(["gti"], null), []);
-      for (const kind of [TerminalShellKind.PowerShell, TerminalShellKind.Fish, TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
+      for (const kind of [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
         assert.deepEqual(await fixture.missingAsync(["gti"], [], {}, kind), []);
+    });
+
+    it("finds a fish command missing from the functions, abbreviations and builtins fish reported and from PATH", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/git", "");
+
+      assert.deepEqual(await fixture.missingAsync(["git", "ll", "gco", "gti"], ["ll", "gco"], { PATH: "/usr/bin" }, TerminalShellKind.Fish), ["gti"]);
     });
 
     it("gives none once a PATH folder doesn't answer by the deadline, nor for that terminal until its read ends", async () => {

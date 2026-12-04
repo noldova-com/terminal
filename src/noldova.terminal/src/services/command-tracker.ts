@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { MarkKind } from "../enums/mark-kind.ts";
+import { RightPromptSpan } from "../models/right-prompt-span.ts";
 import type { ShellMark } from "../models/shell-mark.ts";
 import { TrackedCommand } from "../models/tracked-command.ts";
 import { Resources } from "../resources.ts";
@@ -23,6 +24,7 @@ export class CommandTracker {
   private redrawFrom: number | null = null;
   private current: TrackedCommand | null = null;
   private hasTypedAhead: boolean = false;
+  private rightPromptSpans: RightPromptSpan[] = [];
 
   public hasMarks: boolean = false;
   public isAtPrompt: boolean = false;
@@ -57,6 +59,10 @@ export class CommandTracker {
     return this.isAtPrompt ? this.lineOffset : null;
   }
 
+  public get rightPrompts(): readonly RightPromptSpan[] {
+    return this.rightPromptSpans;
+  }
+
   public get promptIdentity(): number | null {
     return this.isAtPrompt ? this.promptOffset : null;
   }
@@ -85,8 +91,18 @@ export class CommandTracker {
         this.isAtPrompt = false;
         this.isDrawingPrompt = true;
         this.promptStart = mark.offset;
+        this.rightPromptSpans = [];
         this.prompts++;
         break;
+      case MarkKind.RightPrompt:
+        this.rightPromptSpans.push(new RightPromptSpan(mark.offset));
+        break;
+      case MarkKind.RightPromptEnd: {
+        const last: RightPromptSpan | undefined = this.rightPromptSpans.at(-1);
+        if (!Object.isUndefined(last) && Object.isNull(last.end))
+          last.end = mark.offset;
+        break;
+      }
       case MarkKind.PromptEnd:
         this.isDrawingPrompt = false;
         this.endPrompt(mark.offset);

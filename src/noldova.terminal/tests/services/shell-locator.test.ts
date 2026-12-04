@@ -38,17 +38,13 @@ vi.mock("node:os", async importOriginal => {
   };
 });
 
-function describeShells(shells: readonly Shell[]): string[] {
-  return shells.map(t => `${t.id}|${t.name}|${t.kind}|${t.file}|${t.args.join(" ")}|${t.isDefault ? "default" : ""}`);
-}
-
-function createLocator(platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
-  runner: FakeCommandRunner = new FakeCommandRunner(), architecture: string = "x64", log: FakeModuleLog = new FakeModuleLog(),
-  userShell: string | null = null): ShellLocator {
-  return new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
-}
-
 describe("ShellLocator", () => {
+  const describeShells = (shells: readonly Shell[]): string[] =>
+    shells.map(t => `${t.id}|${t.name}|${t.kind}|${t.file}|${t.args.join(" ")}|${t.isDefault ? "default" : ""}`);
+  const createLocator = (platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
+    runner: FakeCommandRunner = new FakeCommandRunner(), architecture: string = "x64", log: FakeModuleLog = new FakeModuleLog(),
+    userShell: string | null = null): ShellLocator => new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
+
   describe("on Windows", () => {
     const environment: Readonly<Record<string, string | undefined>> = {
       ProgramFiles: "C:\\Program Files",
@@ -302,7 +298,7 @@ describe("ShellLocator", () => {
   });
 
   describe("on macOS and Linux", () => {
-    it("lists the person's shell first, then the system's shells once each", async () => {
+    it("lists the person's shell first, then the system's shells once each, of the shells it integrates", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.files.set("/etc/shells", "# shells\n/bin/sh\n/bin/bash\n\n/usr/bin/bash\n  /usr/bin/zsh  \n/usr/bin/fish\n");
       for (const file of ["/bin/sh", "/bin/bash", "/usr/bin/bash", "/usr/bin/zsh"])
@@ -310,20 +306,20 @@ describe("ShellLocator", () => {
 
       assert.deepEqual(describeShells(await createLocator("linux", { SHELL: "/usr/bin/zsh" }, fileSystem).locateAsync()), [
         "zsh|zsh|Zsh|/usr/bin/zsh|-l|default",
-        "sh|sh|Other|/bin/sh|-l|",
         "bash|bash|Bash|/bin/bash|-l|"
       ]);
     });
 
-    it("gives each shell its kind by its file name, and any shell it doesn't know the kind Other", async () => {
+    it("gives each shell its kind by its file name, and leaves out each shell of a family it doesn't integrate", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-      const listed: readonly string[] = ["/bin/bash", "/bin/zsh", "/usr/local/bin/fish", "/usr/local/bin/pwsh", "/bin/ksh"];
+      const listed: readonly string[] = ["/bin/sh", "/bin/bash", "/bin/csh", "/bin/zsh", "/bin/dash", "/usr/local/bin/fish", "/bin/tcsh", "/usr/local/bin/pwsh",
+        "/bin/ksh", "/bin/rbash"];
       fileSystem.files.set("/etc/shells", listed.join("\n"));
       for (const file of listed)
         fileSystem.files.set(file, "");
 
       assert.deepEqual((await createLocator("darwin", {}, fileSystem).locateAsync()).map(t => [t.id, t.kind]),
-        [["bash", "Bash"], ["zsh", "Zsh"], ["fish", "Fish"], ["pwsh", "PowerShell"], ["ksh", "Other"]]);
+        [["bash", "Bash"], ["zsh", "Zsh"], ["fish", "Fish"], ["pwsh", "PowerShell"]]);
     });
 
     it("starts login shells on macOS and Linux, so they read the person's login profile", async () => {
@@ -334,7 +330,7 @@ describe("ShellLocator", () => {
       assert.deepEqual(describeShells(await createLocator("linux", { SHELL: "/bin/zsh" }, fileSystem).locateAsync()), ["zsh|zsh|Zsh|/bin/zsh|-l|default"]);
     });
 
-    it("leaves out the programs the shells file lists that aren't shells, unless the person chose one", async () => {
+    it("leaves out the programs the shells file lists that aren't shells, and a shell of another family the person chose, making the next shell the default", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       const listed: readonly string[] = ["/usr/bin/tmux", "/usr/bin/screen", "/usr/bin/git-shell", "/usr/sbin/nologin", "/bin/false", "/bin/bash"];
       fileSystem.files.set("/etc/shells", listed.join("\n"));
@@ -342,9 +338,30 @@ describe("ShellLocator", () => {
         fileSystem.files.set(file, "");
 
       assert.deepEqual(describeShells(await createLocator("linux", {}, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
-      assert.deepEqual(describeShells(await createLocator("linux", { SHELL: "/usr/bin/tmux" }, fileSystem).locateAsync()), [
-        "tmux|tmux|Other|/usr/bin/tmux|-l|default",
-        "bash|bash|Bash|/bin/bash|-l|"
+      fileSystem.files.set("/bin/tcsh", "");
+      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => describeShells(await createLocator("linux", t, fileSystem).locateAsync()))),
+        [["bash|bash|Bash|/bin/bash|-l|default"], ["bash|bash|Bash|/bin/bash|-l|default"]]);
+    });
+
+    it("offers the person's listed login shell, else the system's sh, unintegrated and by default, when no shell it integrates is installed", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      const listed: readonly string[] = ["/usr/bin/tmux", "/bin/sh", "/bin/dash", "/bin/tcsh"];
+      fileSystem.files.set("/etc/shells", listed.join("\n"));
+      for (const file of listed)
+        fileSystem.files.set(file, String.empty);
+      const bare: FakeFileSystemReader = new FakeFileSystemReader();
+      bare.files.set("/bin/sh", String.empty);
+
+      assert.deepEqual(await Promise.all([
+        createLocator("linux", {}, fileSystem),
+        createLocator("linux", { SHELL: "/bin/tcsh" }, fileSystem),
+        createLocator("darwin", { SHELL: "/usr/local/bin/tcsh" }, fileSystem),
+        createLocator("linux", { SHELL: "/bin/bash" }, bare)
+      ].map(async t => describeShells(await t.locateAsync()))), [
+        ["sh|sh|Other|/bin/sh|-l|default"],
+        ["tcsh|tcsh|Other|/bin/tcsh|-l|default"],
+        ["sh|sh|Other|/bin/sh|-l|default"],
+        ["sh|sh|Other|/bin/sh|-l|default"]
       ]);
     });
 

@@ -242,7 +242,14 @@ export class TerminalSession {
     const promptEnd: number | null = this.commands.promptEndOffset;
     if (Object.isNull(promptEnd) || !Object.isNull(this.commands.runningCommand))
       return null;
-    return this.text.readSince(promptEnd).text.trim();
+    let line: string = String.empty;
+    let from: number = promptEnd;
+    for (const span of this.commands.rightPrompts)
+      if (span.start >= promptEnd && !Object.isNull(span.end)) {
+        line += this.text.readRange(from, span.start);
+        from = span.end;
+      }
+    return (line + this.text.readRange(from, this.text.endOffset)).trim();
   }
 
   public resize(size: TerminalSize): void {
@@ -540,6 +547,7 @@ export class TerminalSession {
         return TerminalInputEdge.Continuation;
       case MarkKind.Property:
       case MarkKind.Options:
+      case MarkKind.RightPromptEnd:
         return null;
       default:
         return TerminalInputEdge.End;

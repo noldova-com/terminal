@@ -63,7 +63,7 @@ export class Resources {
   public static readonly maximumMarkLength: number = 20_480;
   public static readonly markKindLetters: ReadonlyMap<string, MarkKind> = new Map<string, MarkKind>([
     ["A", MarkKind.PromptStart], ["B", MarkKind.PromptEnd], ["C", MarkKind.OutputStart], ["D", MarkKind.CommandEnd], ["P", MarkKind.Property],
-    ["R", MarkKind.RightPrompt], ["F", MarkKind.ContinuationEnd], ["O", MarkKind.Options], ["L", MarkKind.Loaded]]);
+    ["R", MarkKind.RightPrompt], ["E", MarkKind.RightPromptEnd], ["F", MarkKind.ContinuationEnd], ["O", MarkKind.Options], ["L", MarkKind.Loaded]]);
   public static readonly cwdProperty: string = "Cwd=";
   public static readonly pathProperty: string = "Path=";
   public static readonly pathReset: string = "Path";
@@ -198,6 +198,13 @@ export class Resources {
   public static readonly posixQuotedEscapes: string = "\"\\$`";
   public static readonly posixSpecial: RegExp = /[\s"'\\$`|&;<>()*?[\]{}!#]/gu;
   public static readonly posixQuotedSpecial: RegExp = /["\\$`]/gu;
+  public static readonly fishCommandBreaks: string = "|;&(";
+  public static readonly fishCommandKeywords: readonly string[] = ["and", "or", "not", "if", "else", "while", "begin", "command", "builtin", "exec", "time"];
+  public static readonly fishSingleQuotedEscapes: string = "'\\";
+  public static readonly fishDoubleQuotedEscapes: string = "\"\\$";
+  public static readonly fishSpecial: RegExp = /[\s"'\\$|&;<>()*?{}#]/gu;
+  public static readonly fishSingleQuotedSpecial: RegExp = /['\\]/gu;
+  public static readonly fishDoubleQuotedSpecial: RegExp = /["\\$]/gu;
   public static readonly powerShellSpecial: RegExp = /[\s'"`$|&;(){}@,<>#]/u;
   public static readonly powerShellQuotedSpecial: RegExp = /["`$]/gu;
   public static readonly powerShellWildcards: RegExp = /[[\]*?`]/gu;
@@ -379,6 +386,7 @@ export class Resources {
   public static readonly powerShellFolderKeys: string = "\u001b[24~d";
   public static readonly zshFolderKeys: string = "\u001b[23;7~";
   public static readonly folderEncoding: BufferEncoding = "hex";
+  public static readonly fishOptionsKeys: string = "\u001b[24;7~";
   public static readonly optionsMilliseconds: number = 500;
   public static readonly firstOptionsMilliseconds: number = 3_500;
   public static readonly powerShellLookupMilliseconds: number = 10_000;
@@ -402,6 +410,7 @@ export class Resources {
   public static readonly whatisNamesPerRun: number = 6;
   public static readonly describeRetryMilliseconds: number = 300_000;
   public static readonly zshNoStartupArgument: string = "-f";
+  public static readonly describeShellProgram: string = "/bin/sh";
   public static readonly bashStartupVariable: string = "BASH_ENV";
   public static formatDescribeFailed(count: number, message: string): string {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
@@ -494,7 +503,7 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly aclRemovalArguments: readonly string[] = ["-N"];
   public static readonly folderAccessMilliseconds: number = 10_000;
   public static readonly shellsFile: string = "/etc/shells";
-  public static readonly nonShellNames: readonly string[] = ["tmux", "screen", "git-shell", "nologin", "false"];
+  public static readonly systemShellFile: string = "/bin/sh";
   public static readonly unixShellKinds: ReadonlyMap<string, TerminalShellKind> = new Map([
     ["bash", TerminalShellKind.Bash], ["zsh", TerminalShellKind.Zsh], ["fish", TerminalShellKind.Fish], ["pwsh", TerminalShellKind.PowerShell]
   ]);
@@ -684,6 +693,7 @@ if [ -n "\${NOLDOVA_TERMINAL_NOTE-}" ]; then printf '%s' "$NOLDOVA_TERMINAL_NOTE
 unset NOLDOVA_TERMINAL_NONCE_FILE NOLDOVA_TERMINAL_LOGIN NOLDOVA_TERMINAL_NOTE
 exec "$s" -l`;
   public static readonly zshExecutable: string = "zsh";
+  public static readonly fishExecutable: string = "fish";
   public static readonly pwshExecutable: string = "pwsh";
   public static readonly windowsPowerShellExecutable: string = "powershell";
   public static readonly nonceFileVariable: string = "NOLDOVA_TERMINAL_NONCE_FILE";
@@ -697,6 +707,12 @@ exec "$s" -l`;
   public static readonly dotnetSharedMemoryFolder: string = "shm";
   public static readonly dotnetSharedMemoryFolderMode: number = 0o700;
   public static readonly bashScriptFile: string = "noldova.bash";
+  public static readonly fishScriptFolder: readonly string[] = ["fish", "vendor_conf.d"];
+  public static readonly fishScriptFile: string = "noldova.fish";
+  public static readonly dataFoldersVariable: string = "XDG_DATA_DIRS";
+  public static readonly userDataFoldersVariable: string = "NOLDOVA_TERMINAL_DATA_DIRS";
+  public static readonly defaultDataFolders: string = "/usr/local/share:/usr/share";
+  public static readonly integrationFolderMode: number = 0o700;
   public static readonly nonceFilePrefix: string = "nonce-";
   public static readonly nonceFileNameBytes: number = 16;
   public static readonly zshEnvironmentFile: string = ".zshenv";
@@ -1876,8 +1892,9 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
   __noldova_prompt_start="$(__noldova_mark A)"
   __noldova_prompt_end="$(__noldova_mark B)"
   __noldova_right_prompt="$(__noldova_mark R)"
+  __noldova_right_prompt_end="$(__noldova_mark E)"
   __noldova_continuation="$(__noldova_mark F)"
-  builtin typeset +x __noldova_prompt_start __noldova_prompt_end __noldova_right_prompt __noldova_continuation
+  builtin typeset +x __noldova_prompt_start __noldova_prompt_end __noldova_right_prompt __noldova_right_prompt_end __noldova_continuation
 
   __noldova_capture() {
     __noldova_status=$?
@@ -1969,10 +1986,11 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
       PS2="$PS2%{$__noldova_continuation%}"
     fi
     builtin typeset -g +x PS2
-    # A right prompt starts with its own mark, so the terminal knows where the person's line ends on the prompt's row.
+    # A right prompt starts with its own mark, so the terminal knows where the person's line ends on the prompt's row, and ends with
+    # another, so its text isn't read as typed.
     if [[ -n "$RPROMPT" ]]; then
       if [[ "$RPROMPT" != *"$__noldova_right_prompt"* ]]; then
-        RPROMPT="%{$__noldova_right_prompt%}$RPROMPT"
+        RPROMPT="%{$__noldova_right_prompt%}$RPROMPT%{$__noldova_right_prompt_end%}"
       fi
       builtin typeset -g +x RPROMPT
     fi
@@ -2103,6 +2121,236 @@ if [[ -n "$__noldova_had_zdotdir" || "$ZDOTDIR" != "$HOME" ]]; then
 else
   builtin unset ZDOTDIR
 fi
+`;
+  public static readonly shellIntegrationFishScript: string = `# The terminal module's shell integration for fish, which fish reads from vendor_conf.d in the folder the runtime put first in XDG_DATA_DIRS,
+# before the person's config.fish. It never changes the person's files.
+# XDG_DATA_DIRS goes back to what the shell started with first, so no program the shell starts finds this folder.
+if set -q NOLDOVA_TERMINAL_DATA_DIRS
+    if test -n "$NOLDOVA_TERMINAL_DATA_DIRS"
+        set -gx XDG_DATA_DIRS $NOLDOVA_TERMINAL_DATA_DIRS
+    else
+        set -e XDG_DATA_DIRS
+    end
+    set -e NOLDOVA_TERMINAL_DATA_DIRS
+end
+# The nonce's file is read, emptied and removed before the person's startup files run, so no program the shell starts later finds it.
+if set -q NOLDOVA_TERMINAL_NONCE_FILE
+    read -l __noldova_nonce_read <$NOLDOVA_TERMINAL_NONCE_FILE
+    printf '' >$NOLDOVA_TERMINAL_NONCE_FILE
+    command rm -f -- $NOLDOVA_TERMINAL_NONCE_FILE
+    set -e NOLDOVA_TERMINAL_NONCE_FILE
+    if test -n "$__noldova_nonce_read"; and status is-interactive; and not set -q __noldova_nonce
+        # Nothing that holds the nonce is exported.
+        set -g __noldova_nonce $__noldova_nonce_read
+    end
+end
+if set -q __noldova_nonce; and not set -q __noldova_loaded
+    set -g __noldova_loaded 1
+    # The loaded mark, before the person's startup files, tells the runtime the integration runs, so it waits for the first prompt however
+    # long they take.
+    printf '\\e]6973;L;%s\\a' $__noldova_nonce
+    # The terminal's note, written as it is before the person's startup files, so it stays the terminal's first lines.
+    if set -q NOLDOVA_TERMINAL_NOTE
+        printf '%s' $NOLDOVA_TERMINAL_NOTE
+        set -e NOLDOVA_TERMINAL_NOTE
+    end
+    set -g __noldova_in_command 0
+    set -g __noldova_status 0
+    set -g __noldova_path_sent
+    set -g __noldova_names_sent
+    set -g __noldova_builtins_sent 0
+    set -g __noldova_options_sent 0
+
+    function __noldova_mark
+        if set -q argv[2]
+            printf '\\e]6973;%s;%s;%s\\a' $argv[1] $__noldova_nonce $argv[2]
+        else
+            printf '\\e]6973;%s;%s\\a' $argv[1] $__noldova_nonce
+        end
+    end
+
+    # The control characters a value escapes, other than the line feed, which goes first: the C0 controls but NUL, which a fish string never
+    # holds, DEL, and the C1 controls, U+0080 to U+009F, at whose U+009C a mark would end.
+    set -g __noldova_control_codes (seq 1 9) (seq 11 31) 127 (seq 128 159)
+    set -g __noldova_controls
+    for __noldova_code in $__noldova_control_codes
+        if test $__noldova_code -lt 128
+            set -a __noldova_controls (printf (printf '\\\\\\\\x%02x' $__noldova_code))
+        else
+            set -a __noldova_controls (printf (printf '\\\\\\\\u%04x' $__noldova_code))
+        end
+    end
+    set -e __noldova_code
+
+    # A value escapes the controls, the separator and the backslash as \\xHH, which the runtime decodes; a value with none of them skips the
+    # walk. It prints the escaped value, which a command substitution runs in the shell's own process.
+    function __noldova_escape
+        set -l value $argv[1]
+        if not string match -qr '[\\x01-\\x1f;\\\\\\\\\\x7f-\\x9f]' -- $value
+            printf '%s' $value
+            return
+        end
+        set value (string replace -a -- '\\\\' '\\\\x5c' $value | string collect)
+        set value (string replace -a -- \\n '\\\\x0a' $value | string collect)
+        set value (string replace -a -- ';' '\\\\x3b' $value | string collect)
+        for index in (seq (count $__noldova_controls))
+            set value (string replace -a -- $__noldova_controls[$index] (printf '\\\\\\\\x%02x' $__noldova_control_codes[$index]) $value | string collect)
+        end
+        printf '%s' $value
+    end
+
+    # A value longer than the limit, in UTF-16 code units, which fish counts as one for each character, sends the reset alone.
+    function __noldova_capped_mark --argument-names value limit property reset
+        if test (string length -- "$value") -gt $limit
+            __noldova_mark P $reset
+            return
+        end
+        set -l escaped (__noldova_escape $value)
+        if test (string length -- (string replace -ra '[\\x{10000}-\\x{10ffff}]' '..' -- "$escaped")) -gt $limit
+            __noldova_mark P $reset
+        else
+            __noldova_mark P "$property$escaped"
+        end
+    end
+
+    # Copies the person's function to the body the wrapper calls, unless the function already is the wrapper; a function that doesn't exist
+    # gets an empty body.
+    function __noldova_unwrapped --argument-names name body
+        if functions -q $name; and string match -q "*$body*" -- (functions $name | string collect)
+            return 1
+        end
+        functions -e $body
+        if functions -q $name
+            functions -c $name $body
+        else
+            function $body
+            end
+        end
+    end
+
+    function __noldova_return
+        return $argv[1]
+    end
+
+    function __noldova_prompt --on-event fish_prompt
+        set -l path (string join : -- $PATH)
+        if test "$path" != "$__noldova_path_sent"
+            set -g __noldova_path_sent $path
+            __noldova_capped_mark "$path" ${Resources.maximumPathValueLength} ${Resources.pathProperty} ${Resources.pathReset}
+        end
+        if test $__noldova_builtins_sent = 0
+            set -g __noldova_builtins_sent 1
+            set -l builtins (string join ' ' -- (builtin -n))
+            __noldova_capped_mark "$builtins" ${Resources.maximumNamesValueLength} ${Resources.builtinsProperty} ${Resources.builtinsReset}
+        end
+        # The person's functions, aliases among them, and abbreviations; fish lists no function starting with _.
+        set -l names (string join ' ' -- (functions -n) (abbr --list))
+        if test "$names" != "$__noldova_names_sent"
+            set -g __noldova_names_sent $names
+            __noldova_capped_mark "$names" ${Resources.maximumNamesValueLength} ${Resources.namesProperty} ${Resources.namesReset}
+        end
+        __noldova_bind
+        set -l options 0
+        if test (__noldova_bound_count) -eq 2
+            set options ${Resources.optionsBound}
+        end
+        if test $options != $__noldova_options_sent
+            set -g __noldova_options_sent $options
+            __noldova_mark P "${Resources.optionsProperty}$options"
+        end
+        __noldova_mark P "${Resources.cwdProperty}"(__noldova_escape $PWD)
+        if test $__noldova_in_command = 1
+            set -g __noldova_in_command 0
+            __noldova_mark D $__noldova_status
+        end
+        # The prompt's start mark comes first in the mode prompt, which fish draws before the left prompt, so the person's prompt keeps the last
+        # command's status; the end mark comes after the left prompt, and a right prompt starts and ends with its own. Each is put back at the next
+        # prompt when the person's files or a theme defined the function again.
+        if __noldova_unwrapped fish_mode_prompt __noldova_mode_prompt
+            function fish_mode_prompt
+                __noldova_mark A
+                __noldova_mode_prompt $argv
+            end
+        end
+        if __noldova_unwrapped fish_prompt __noldova_left_prompt
+            function fish_prompt
+                __noldova_left_prompt $argv
+                __noldova_mark B
+            end
+        end
+        # A right prompt keeps the last command's status, though not each of a pipeline's, and ends with its own mark, so its text isn't read
+        # as typed.
+        if functions -q fish_right_prompt; and __noldova_unwrapped fish_right_prompt __noldova_right_prompt
+            function fish_right_prompt
+                set -l last $status
+                __noldova_mark R
+                __noldova_return $last
+                __noldova_right_prompt $argv
+                __noldova_mark E
+            end
+        end
+    end
+
+    # The command's mark gives its first line as typed, at most 4,096 characters; an empty line runs no command.
+    function __noldova_preexec --on-event fish_preexec
+        set -l typed (string split -m1 \\n -- $argv[1])[1]
+        if test -z (string trim -- "$typed")
+            return
+        end
+        set -g __noldova_in_command 1
+        __noldova_mark C "${Resources.commandProperty}"(__noldova_escape (string sub -l 4096 -- $typed))
+    end
+
+    # The command's status goes out with its end mark at the next prompt, after the folder it left the shell in.
+    function __noldova_postexec --on-event fish_postexec
+        set -g __noldova_status $status
+    end
+
+    # The hidden completion binding runs fish's own completion for the line up to the cursor and answers in an options mark with those that
+    # start with -, which shows nothing and changes neither the line nor the history. A completion that gives none still sends the mark.
+    function __noldova_list_options
+        set -l mark (printf '\\e]6973;O;%s' $__noldova_nonce)
+        set -l count 0
+        set -l typed (commandline -cp | string collect)
+        for line in (complete -C "$typed")
+            set -l option (string split -m1 \\t -- $line)[1]
+            string match -q -- '-*' $option; or continue
+            test $count -lt ${ProtocolResources.maximumCompletionItems}; or break
+            set -l field (__noldova_escape $option)
+            test (math (string length -- "$mark") + (string length -- "$field")) -lt ${Resources.maximumPathValueLength}; or break
+            set mark "$mark;$field"
+            set count (math $count + 1)
+        end
+        printf '%s\\a' $mark
+    end
+
+    # Ctrl+Alt+F12, which fish 4 names and fish 3 reads as its escape sequence, in the modes the person's bindings use.
+    if string match -qr '^[0-3]\\.' -- $version
+        set -g __noldova_options_key \\e\\[24\\;7~
+    else
+        set -g __noldova_options_key ctrl-alt-f12
+    end
+
+    function __noldova_bound_count
+        set -l count 0
+        for mode in default insert
+            if string match -q '*__noldova_list_options*' -- (bind -M $mode $__noldova_options_key 2>/dev/null | string collect)
+                set count (math $count + 1)
+            end
+        end
+        echo $count
+    end
+
+    # Not where the person bound the key, which the binding would take over; it binds again after the person's key bindings were set again,
+    # as fish_vi_key_bindings erases every binding.
+    function __noldova_bind
+        for mode in default insert
+            if not bind -M $mode $__noldova_options_key >/dev/null 2>&1
+                bind -M $mode $__noldova_options_key __noldova_list_options
+            end
+        end
+    end
+end
 `;
 
   public static readonly shellWordsPowerShellEscapeReplacement: string = "`$&";
