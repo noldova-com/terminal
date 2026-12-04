@@ -141,7 +141,8 @@ export class CompletionSource {
     }
     this.skipped.delete(shell);
     const variables: Readonly<Record<string, string>> = await this.toLongModulePathsAsync(Object.fromEntries([Resources.pathVariable,
-      Resources.pathExtensionsVariable, Resources.modulePathVariable].flatMap(t => {
+      Resources.pathExtensionsVariable, Resources.modulePathVariable]
+      .flatMap(t => {
       const value: string | undefined = this.readVariable(environment, this.isWindows ? t.toUpperCase() : t);
       return Object.isUndefined(value) ? [] : [[t, value]];
     })));
@@ -263,9 +264,11 @@ export class CompletionSource {
     paths: Promise<readonly CompletionCandidate[]>): Promise<readonly CompletionCandidate[]> {
     const tool: ToolCommand | undefined = Resources.toolCommands.find(t => t.name === command);
     if (!Object.isUndefined(tool))
-      return [...tool.words.map(t => new CompletionCandidate(t.name, t.name, TerminalCompletionKind.Command, true, t.description)), ...(await paths).map(t => t.ranked(1))];
+      return [...tool.words.map(t => new CompletionCandidate(t.name, t.name, TerminalCompletionKind.Command, true, t.description)), ...(await paths)
+        .map(t => t.ranked(1))];
     if (command === Resources.nodeCommand)
-      return (await paths).map(t => t.kind === TerminalCompletionKind.File && Resources.nodeScriptExtensions.includes(this.paths.extname(t.label).toLowerCase()) ? t : t.ranked(1));
+      return (await paths)
+        .map(t => t.kind === TerminalCompletionKind.File && Resources.nodeScriptExtensions.includes(this.paths.extname(t.label).toLowerCase()) ? t : t.ranked(1));
     if (command === Resources.npxCommand && !Object.isNull(workFolder))
       return [...await this.listPackageBinsAsync(reads, shell, workFolder), ...(await paths).map(t => t.ranked(1))];
     return paths;

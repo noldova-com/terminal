@@ -80,12 +80,9 @@ export class TerminalLineReader {
       ((cell.getCode() === 0 && cell.isAttributeDefault()) ||
         (cell.getChars().trim().length === 0 &&
           cell.isBgDefault() &&
-          !cell.isInverse()
-           &&
-          !cell.isUnderline()
-           &&
-          !cell.isStrikethrough()
-           &&
+          !cell.isInverse() &&
+          !cell.isUnderline() &&
+          !cell.isStrikethrough() &&
           !cell.isOverline()));
   }
 

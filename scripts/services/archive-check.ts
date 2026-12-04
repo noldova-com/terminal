@@ -34,7 +34,8 @@ export class ArchiveCheck {
     if (!existsSync(directory))
       throw new ArchiveFolderMissingException(folder);
 
-    const archives = (await new PackageLayout(this.root).readPackagesAsync()).map(t => new ReleaseArchive(t, path.join(directory, Resources.formatArchiveName(t.name, version))));
+    const archives = (await new PackageLayout(this.root).readPackagesAsync())
+      .map(t => new ReleaseArchive(t, path.join(directory, Resources.formatArchiveName(t.name, version))));
     const expected = archives.map(t => path.basename(t.filePath));
     const found = (await readdir(directory)).sort();
     const findings = [

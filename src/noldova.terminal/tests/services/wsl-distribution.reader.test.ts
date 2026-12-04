@@ -37,7 +37,8 @@ class WslListing {
 describe("WslDistributionReader", () => {
   it("reads the distributions from the registry through Windows PowerShell, the default first", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
-    runner.answers.set(POWERSHELL, [WslListing.line("docker-desktop", false), WslListing.line("Ubuntu", true), WslListing.line("Débian 日本", false), "End", String.empty].join("\r\n"));
+    runner.answers.set(POWERSHELL, [WslListing.line("docker-desktop", false), WslListing.line("Ubuntu", true), WslListing.line("Débian 日本", false), "End", String.empty]
+      .join("\r\n"));
 
     assert.deepEqual(await new WslDistributionReader(runner, "C:\\Windows").readAsync(), ["Ubuntu", "docker-desktop", "Débian 日本"]);
     assert.deepEqual(runner.runs.map(t => [t.file, t.args.slice(0, 4), Buffer.from(t.args[4] ?? String.empty, "base64").toString("utf16le"), t.timeoutMilliseconds]),

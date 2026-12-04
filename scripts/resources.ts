@@ -278,7 +278,8 @@ export class Resources {
     "  await context.getService(\"terminal.owners\", RuntimeTerminalOwners).closeAsync(`example.chat/${chatId}`);",
     "}",
     ""
-  ].join("\n");
+  ]
+    .join("\n");
   public static readonly installedArchivesMissing: string = "_packages must hold the module's three archives; run npm run build first.";
   public static readonly installedPeersMissing: string = "node_modules must hold Noldova Desktop's runtime and the packages it depends on; run npm ci first.";
   public static readonly installedNodeTypesMissing: string = "The root manifest's devDependencies must pin @types/node, which the fixture app installs to compile against the packages' declarations.";

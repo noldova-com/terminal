@@ -19,7 +19,7 @@ describe("TerminalLaunch", () => {
     expect([launch.folder, launch.environment, launch.notice, launch.title, launch.command, launch.opensTab, launch.minimumRows,
       launch.shellKinds, launch.keepsAlive, launch.revealsDock, launch.focuses])
       .toEqual(["/work", { API_URL: "https://example.com" },
-      "Run login to sign in.", "Sign in", "npm run login", false, 8, ["Bash", "Zsh"], true, false, false]);
+        "Run login to sign in.", "Sign in", "npm run login", false, 8, ["Bash", "Zsh"], true, false, false]);
   });
 
   it("opens a tab that shows its dock and takes the focus, with no variables, notice, title, command, minimum rows or shell kinds, by default", () => {

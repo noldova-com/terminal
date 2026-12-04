@@ -324,7 +324,8 @@ describe("CommandTracker", () => {
 
   it("takes every end of a prompt whose start never came as a new prompt", () => {
     const text: string = `${PROMPT}\n`;
-    const tracker: CommandTracker = new TrackedText(text).track(new ShellMark(MarkKind.PromptEnd, null, PROMPT.length), new ShellMark(MarkKind.PromptEnd, null, text.length));
+    const tracker: CommandTracker = new TrackedText(text)
+      .track(new ShellMark(MarkKind.PromptEnd, null, PROMPT.length), new ShellMark(MarkKind.PromptEnd, null, text.length));
 
     assert.deepEqual([tracker.promptIdentity, tracker.promptEndOffset], [text.length, text.length]);
   });

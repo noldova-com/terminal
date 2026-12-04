@@ -239,7 +239,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     `\u001b[1;32mperson\u001b[0m:\u001b[1;34m~/work\u001b[0m$ ${swatches(30)}`,
     swatches(90),
     "\u001b[1;32mperson\u001b[0m:\u001b[1;34m~/work\u001b[0m$ exit"
-  ].join("\r\n");
+  ]
+    .join("\r\n");
   const clear: string = "rgba(0, 0, 0, 0)";
   const windowBackground = (): string => getComputedStyle(document.body).backgroundColor;
   const borders: Readonly<Record<ThemeMode, string>> = { [ThemeMode.Light]: "rgb(229, 229, 229)", [ThemeMode.Dark]: "rgb(43, 43, 43)" };

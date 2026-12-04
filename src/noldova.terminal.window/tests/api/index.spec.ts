@@ -47,7 +47,8 @@ describe("api", () => {
       .toEqual([AppTerminalLauncher, AppTerminalOwners, AppTerminalStartFolder, AppTerminalToggle, AppTerminalNew, AppLaunchedTab, AppLaunchedTerminal, AppTerminalEnd, AppTerminalLaunch]);
     expect([new api.StartFolderProvidedException().name, new api.OwnersProvidedException().name, new api.ToggleProvidedException().name, new api.NewTerminalProvidedException().name])
       .toEqual(["StartFolderProvidedException", "OwnersProvidedException", "ToggleProvidedException", "NewTerminalProvidedException"]);
-    expect([new api.StartFolderProvidedException(), new api.OwnersProvidedException(), new api.ToggleProvidedException(), new api.NewTerminalProvidedException()].every(t => t instanceof TerminalWindowException))
+    expect([new api.StartFolderProvidedException(), new api.OwnersProvidedException(), new api.ToggleProvidedException(), new api.NewTerminalProvidedException()]
+      .every(t => t instanceof TerminalWindowException))
       .toBe(true);
   });
 
@@ -97,6 +98,6 @@ describe("api", () => {
     expect([new TerminalRunTarget("s1", TerminalRunBusy.Interrupt).whenBusy, new TerminalRun("s1", "r1").runId, new TerminalRunNotFoundException("s1", "r1").name,
       output.lines[0]?.runs[0]?.style, new TerminalRunEnd("Command", 0).endedBy])
       .toEqual(["Interrupt", "r1", "TerminalRunNotFoundException", TerminalTextStyle.Bold,
-      "Command"]);
+        "Command"]);
   });
 });

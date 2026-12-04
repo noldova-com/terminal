@@ -550,7 +550,8 @@ for ($index = 0; $index -lt $names.Count; $index++) {
     "  $key.Close()",
     "}",
     "[Console]::Out.WriteLine('End')"
-  ].join("\n");
+  ]
+    .join("\n");
   public static readonly base64Pattern: RegExp = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
   public static readonly vswherePath: readonly string[] = ["Microsoft Visual Studio", "Installer", "vswhere.exe"];
   public static readonly vswhereArguments: readonly string[] = ["-products", "*", "-prerelease", "-utf8", "-format", "json"];

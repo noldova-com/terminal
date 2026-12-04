@@ -162,7 +162,8 @@ describe("ShellAdapters", () => {
   it("asks PowerShell, zsh and fish for options with their own keys, and bash for none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
-    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Fish, TerminalShellKind.Bash].map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
+    assert.deepEqual([TerminalShellKind.PowerShell, TerminalShellKind.Zsh, TerminalShellKind.Fish, TerminalShellKind.Bash]
+      .map(t => adapters.of(ShellFixture.ofKind(t))?.optionsKeys),
       [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, Resources.fishOptionsKeys, null]);
   });
 

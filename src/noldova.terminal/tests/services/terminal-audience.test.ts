@@ -84,7 +84,8 @@ describe("TerminalAudience", () => {
     audience.show(new RequestClient(3, null, false), null, true);
 
     const hidden: boolean[] = [new RequestClient(1, 1, true), new RequestClient(1, 2, true), new RequestClient(2, 1, false), new RequestClient(3, null, false),
-      new RequestClient(4, 1, false)].map(t => audience.isHidden(t));
+      new RequestClient(4, 1, false)]
+      .map(t => audience.isHidden(t));
     audience.show(new RequestClient(1, 2, true), "chat/2", false);
     audience.forget(1, 1);
     audience.forget(2, null);

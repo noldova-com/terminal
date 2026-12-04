@@ -143,7 +143,8 @@ export class TerminalHost {
       case TerminalNames.sessionsMethod:
         return new TerminalSessions(this.terminals
           .filter(t => t.isReachedBy(client.connection, client.isApp))
-          .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name))).toJson();
+          .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name)))
+          .toJson();
       case TerminalNames.attachMethod:
         return (await this.attachAsync(TerminalPaneReference.fromJson(payload), client)).toJson();
       case TerminalNames.inputMethod:
@@ -176,7 +177,8 @@ export class TerminalHost {
         return null;
       case TerminalNames.launchMethod:
         return (await this.trackLaunchAsync(this.trackAsync(this.launchAsync(TerminalLaunchParams.fromJson(payload), client),
-          new TerminalOpening(null, client.connection)), client)).toJson();
+          new TerminalOpening(null, client.connection)), client))
+          .toJson();
       case TerminalNames.runMethod: {
         const params: TerminalRunParams = TerminalRunParams.fromJson(payload);
         return (await this.runAfterClosesAsync(params, client)).toJson();

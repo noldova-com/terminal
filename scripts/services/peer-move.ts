@@ -51,7 +51,8 @@ export class PeerMove {
         chosen.set(name, version);
       }
       if ([...ranges.keys()].some(t => t.startsWith(Resources.contextPrefix))) {
-        const names = [...new Set([...ranges.keys(), ...manifest.pins.keys(), ...await this.readInstalledContextAsync()])].filter(t => t.startsWith(Resources.contextPrefix));
+        const names = [...new Set([...ranges.keys(), ...manifest.pins.keys(), ...await this.readInstalledContextAsync()])]
+          .filter(t => t.startsWith(Resources.contextPrefix));
         let common: readonly string[] | undefined;
         for (const name of names) {
           const versions = await this.publishedAsync(name, ranges.get(name) ?? []);

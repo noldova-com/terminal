@@ -114,7 +114,8 @@ export class ApiSurfaceReader {
       this.api.print(parameter.name),
       isOptional ? ApiSurfaceReaderResources.optionalMark : Resources.empty,
       ApiSurfaceReaderResources.formatValueDetail(this.print(type))
-    ].join(Resources.empty);
+    ]
+      .join(Resources.empty);
   }
 
   private describeTypeParameters(parameters: readonly ts.TypeParameterDeclaration[]): string {

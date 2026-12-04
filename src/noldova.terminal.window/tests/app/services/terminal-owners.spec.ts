@@ -504,9 +504,11 @@ describe("TerminalOwners", () => {
 
       it("refuses a format or default-ignorable character outside an emoji, which would make the commands read differently from what runs, and takes emoji", () => {
         expect(["ls # \u202erm", "ls\u2066rm\u2069", "ls\u200brm", "ls\u200frm", "ls\u061crm", "ls\u{e0041}rm", "ls\ufeffrm", "ls\u034frm",
-          "ls\ufe0frm"].map(t => TerminalOwners.canRun(t)))
+          "ls\ufe0frm"]
+          .map(t => TerminalOwners.canRun(t)))
           .toEqual([false, false, false, false, false, false, false, false, false]);
-        expect(["echo \u{1f468}\u200d\u{1f469}\u200d\u{1f467}", "echo \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}"].map(t => TerminalOwners.canRun(t)))
+        expect(["echo \u{1f468}\u200d\u{1f469}\u200d\u{1f467}", "echo \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}"]
+          .map(t => TerminalOwners.canRun(t)))
           .toEqual([true, true]);
       });
 

@@ -1164,7 +1164,8 @@ describe("TerminalPaneComponent", () => {
     host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
       new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
       new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
-    ]).toJson());
+    ])
+      .toJson());
     await openTypedAsync(host);
 
     host.press({ key: "Tab", code: "Tab", keyCode: 9 });
@@ -1186,7 +1187,8 @@ describe("TerminalPaneComponent", () => {
     host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
       new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
       new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
-    ]).toJson());
+    ])
+      .toJson());
     await openTypedAsync(host);
     host.press({ key: "Tab", code: "Tab", keyCode: 9 });
     await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });

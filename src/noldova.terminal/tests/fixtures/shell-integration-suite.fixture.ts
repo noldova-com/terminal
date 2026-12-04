@@ -431,7 +431,8 @@ function defineRealShellTests(covered: readonly string[]): void {
     await fixture.part.activateAsync(fixture.context);
     shellIds = await fixture.shellIdsAsync();
     const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(),
-      new CommandRunner(fixture.context), new FakeModuleLog()).locateAsync();
+      new CommandRunner(fixture.context), new FakeModuleLog())
+      .locateAsync();
     for (const shell of located)
       SHELL_FILES.set(shell.id, shell.file);
     warmings = new Map(powerShells.filter(t => shellIds.includes(t)).map(t => [t, warmModuleCacheAsync(t)]));

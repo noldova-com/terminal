@@ -67,7 +67,8 @@ export class WslShellAdapter implements IShellAdapter {
   }
 
   public toProgramCall(file: string, args: readonly string[]): ProgramCall {
-    return new ProgramCall(this.launcher, [Resources.wslDistributionArgument, this.distribution, Resources.wslExecArgument, ...[file, ...args].map(t => this.toShellPath(t))]);
+    return new ProgramCall(this.launcher, [Resources.wslDistributionArgument, this.distribution, Resources.wslExecArgument, ...[file, ...args]
+      .map(t => this.toShellPath(t))]);
   }
 
   private toShellPath(value: string): string {

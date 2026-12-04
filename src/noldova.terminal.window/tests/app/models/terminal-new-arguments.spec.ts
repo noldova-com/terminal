@@ -38,7 +38,8 @@ describe("TerminalNewArguments", () => {
 
   it("is plain only with no folder, shell, group, owner or new owner", () => {
     expect([new TerminalNewArguments(null, null), new TerminalNewArguments("/work", null), new TerminalNewArguments(null, "bash"),
-      new TerminalNewArguments(null, null, "g1"), new TerminalNewArguments(null, null, null, "example.chat/42"), TerminalNewArguments.forNewOwner()].map(t => t.isPlain))
+      new TerminalNewArguments(null, null, "g1"), new TerminalNewArguments(null, null, null, "example.chat/42"), TerminalNewArguments.forNewOwner()]
+      .map(t => t.isPlain))
       .toEqual([true, false, false, false, false, false]);
   });
 

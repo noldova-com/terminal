@@ -97,7 +97,8 @@ export class TerminalRuntimeClient {
   }
 
   public async changeFolderAsync(sessionId: string, folder: string): Promise<TerminalFolderChanged> {
-    return TerminalFolderChanged.fromJson(await this.context.requestAsync(TerminalNames.changeFolderMethod, new TerminalChangeFolderParams(sessionId, folder).toJson()));
+    return TerminalFolderChanged.fromJson(await this.context.requestAsync(TerminalNames.changeFolderMethod, new TerminalChangeFolderParams(sessionId, folder)
+      .toJson()));
   }
 
   public async closeAsync(sessionId: string): Promise<void> {

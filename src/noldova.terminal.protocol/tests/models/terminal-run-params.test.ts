@@ -48,7 +48,8 @@ export class TerminalRunParamsTests {
     Expect.same([TerminalShellKind.PowerShell], params.shellKinds);
     Expect.same({ owner: "chat", command: "ls", folder: null, shellKinds: [], shellId: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600,
         sessionId: null, whenBusy: "Refuse", opensTab: true }, new TerminalRunParams("chat", "ls", null, [], null, SIZE).toJson());
-    Expect.same(["Refuse", "Interrupt"], [TerminalRunBusy.Refuse, TerminalRunBusy.Interrupt].map(t => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 10_485_760, "session-1", t).whenBusy));
+    Expect.same(["Refuse", "Interrupt"], [TerminalRunBusy.Refuse, TerminalRunBusy.Interrupt]
+      .map(t => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 10_485_760, "session-1", t).whenBusy));
   }
 
   @TestMethod

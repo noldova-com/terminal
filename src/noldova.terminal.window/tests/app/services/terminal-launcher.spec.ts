@@ -818,7 +818,8 @@ describe("TerminalLauncher", () => {
       "environment.NOLDOVA_TERMINAL_NONCE is set by the terminal itself, so it can't be given."),
     new RefusalCase("a name that isn't portable", LaunchArgumentRefusedException, new TerminalLaunch("/work", { "A-B": "secret-value" }), "environment",
       "environment holds a name that isn't a portable variable name: a letter or _, then letters, digits or _."),
-    new RefusalCase("names and values too long in all", LaunchArgumentRefusedException, new TerminalLaunch("/work", { A: "secret-value".repeat(2_730), B: "secret-value".repeat(2_730),
+    new RefusalCase("names and values too long in all", LaunchArgumentRefusedException, new TerminalLaunch("/work", { A: "secret-value".repeat(2_730), B: "secret-value"
+      .repeat(2_730),
       C: "secret-value".repeat(2_730), D: "secret-value".repeat(2_730), E: "secret-value".repeat(3) }), "environment",
       "environment must have at most 131072 characters of names and values in all."),
     new RefusalCase("a blank notice", LaunchArgumentRefusedException, new TerminalLaunch("/work", {}, " "), "notice", "notice must not be blank."),

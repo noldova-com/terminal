@@ -107,7 +107,8 @@ describe("LineProcess", () => {
       "  input = lines.pop();",
       "  for (const line of lines) process.stdout.write(line.toUpperCase() + '\\r\\n');",
       "});"
-    ].join("\n"), recorder);
+    ]
+      .join("\n"), recorder);
 
     child.write("grüße");
     child.write("zwei");

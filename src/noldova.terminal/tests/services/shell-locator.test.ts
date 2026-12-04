@@ -188,7 +188,8 @@ describe("ShellLocator", () => {
 
       it("lists each WSL distribution but Docker's after the installed shells, the default first, each in wsl.exe with its name", async () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
-        runner.answers.set(powerShell, [LocatorCase.line("docker-desktop", false), LocatorCase.line("Debian", false), LocatorCase.line("Ubuntu", true), LocatorCase.line("docker-desktop-data", false), "End", String.empty].join("\r\n"));
+        runner.answers.set(powerShell, [LocatorCase.line("docker-desktop", false), LocatorCase.line("Debian", false), LocatorCase.line("Ubuntu", true), LocatorCase.line("docker-desktop-data", false), "End", String.empty]
+          .join("\r\n"));
 
         assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", environment, LocatorCase.install([powerShell]), runner)
           .locateAsync()), [
@@ -366,8 +367,8 @@ describe("ShellLocator", () => {
 
       assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", {}, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
       fileSystem.files.set("/bin/tcsh", String.empty);
-      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => LocatorCase.describeShells(await LocatorCase.createLocator("linux", t, fileSystem)
-        .locateAsync()))),
+      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }]
+        .map(async t => LocatorCase.describeShells(await LocatorCase.createLocator("linux", t, fileSystem).locateAsync()))),
         [["bash|bash|Bash|/bin/bash|-l|default"], ["bash|bash|Bash|/bin/bash|-l|default"]]);
     });
 
@@ -385,7 +386,8 @@ describe("ShellLocator", () => {
         LocatorCase.createLocator("linux", { SHELL: "/bin/tcsh" }, fileSystem),
         LocatorCase.createLocator("darwin", { SHELL: "/usr/local/bin/tcsh" }, fileSystem),
         LocatorCase.createLocator("linux", { SHELL: "/bin/bash" }, bare)
-      ].map(async t => LocatorCase.describeShells(await t.locateAsync()))), [
+      ]
+        .map(async t => LocatorCase.describeShells(await t.locateAsync()))), [
         ["sh|sh|Other|/bin/sh|-l|default"],
         ["tcsh|tcsh|Other|/bin/tcsh|-l|default"],
         ["sh|sh|Other|/bin/sh|-l|default"],

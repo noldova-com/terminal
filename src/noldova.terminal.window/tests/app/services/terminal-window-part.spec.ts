@@ -134,9 +134,9 @@ describe("TerminalWindowPart", () => {
     expect(runtime.context.views.map(t => [t.name, t.title, t.icon, t.defaultSide, t.isShownByDefault, t.padding, t.hasInstances, t.tabRowPlace,
       t.isRenamable]))
       .toEqual([
-      ["terminal.panel", "Terminal", "terminal", "Bottom", false, "None", false, null, false],
-      ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true]
-    ]);
+        ["terminal.panel", "Terminal", "terminal", "Bottom", false, "None", false, null, false],
+        ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true]
+      ]);
     expect(runtime.context.commands.map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
       ["terminal.new", "New Terminal", "add", "Ctrl+Shift+Backquote"],
       ["terminal.newWithShell", "New Terminal with Shell", "add", null],
@@ -893,11 +893,15 @@ describe("TerminalWindowPart", () => {
       await provide(runtime, () => null).showAsync("example.chat/42");
       runtime.addSession("a42", "bash", "/work", null, true, false, "example.chat/42");
 
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a7", "bash", "/work", String.empty, null, true, false, "example.chat/7", true, null, null, TerminalShellKind.Other).toJson());
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a1", "bash", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other).toJson());
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("r42", "bash", "/work", String.empty, null, false, false, "example.chat/42", false, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a7", "bash", "/work", String.empty, null, true, false, "example.chat/7", true, null, null, TerminalShellKind.Other)
+        .toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a1", "bash", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other)
+        .toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("r42", "bash", "/work", String.empty, null, false, false, "example.chat/42", false, null, null, TerminalShellKind.Other)
+        .toJson());
       runtime.context.emit(TerminalNames.openedEvent, { sessionId: 7 });
-      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+      runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+        .toJson());
 
       await vi.waitFor(() => expect(runtime.context.opened.map(t => [t.instance, t.title])).toEqual([["a42", "Bash"]]), { timeout: SpecWait.milliseconds });
       expect([TerminalFocus.takeUnasked("a42"), TerminalFocus.takeUnasked("a7"), TerminalFocus.takeUnasked("r42")]).toEqual([true, false, false]);
@@ -913,7 +917,8 @@ describe("TerminalWindowPart", () => {
       const remove: () => void = TerminalRestartTargets.add("terminal.session", "a42", { canRestart: () => false, restartAsync: async () => undefined });
 
       try {
-        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+          .toJson());
         await vi.waitFor(() => expect(runtime.context.opened.map(t => t.instance)).toEqual(["a42"]), { timeout: SpecWait.milliseconds });
       }
       finally {
@@ -932,7 +937,8 @@ describe("TerminalWindowPart", () => {
       const openTabs: MockInstance<TerminalRuntimeClient["openTabsAsync"]> = vi.spyOn(TerminalRuntimeClient.prototype, "openTabsAsync");
 
       try {
-        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+        runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
+          .toJson());
         await vi.waitFor(() => expect(held.isAsked()).toBe(true), { timeout: SpecWait.milliseconds });
         await owners.showAsync("example.chat/7");
         held.listing.resolve(null);

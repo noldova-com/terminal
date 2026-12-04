@@ -91,7 +91,8 @@ export class MacEnvironment implements IEnvironmentSource {
     try {
       return new Intl.Locale(line
         .replace(Resources.macEnvironmentLocaleModifier, String.empty)
-        .replaceAll(Resources.macEnvironmentLocaleSeparator, Resources.macEnvironmentLanguageTagSeparator)).toString();
+        .replaceAll(Resources.macEnvironmentLocaleSeparator, Resources.macEnvironmentLanguageTagSeparator))
+        .toString();
     }
     catch (error: unknown) {
       if (error instanceof RangeError)

@@ -24,7 +24,8 @@ describe("ClassMetadataCoverage", () => {
       "  (typeof ngDevMode === \"undefined\" || ngDevMode) && i0.\\u0275setClassMetadata(B, [{",
       "  }], null, null);",
       "})();"
-    ].join("\n");
+    ]
+      .join("\n");
 
     const marked: MarkedModule | null = coverage.transform(code, "a.ts");
 
