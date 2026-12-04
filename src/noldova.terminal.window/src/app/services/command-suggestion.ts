@@ -23,7 +23,7 @@ export class CommandSuggestion {
   private rightPromptColumn: number = 0;
   private decoration: IDecoration | null = null;
   private shown: string | null = null;
-  private shownAt: string = "";
+  private shownAt: string = String.empty;
   private isEnabled: boolean = true;
   private isDrawnByShell: boolean = false;
   private isHeld: boolean = false;
@@ -211,9 +211,9 @@ export class CommandSuggestion {
   }
 
   private fill(element: HTMLElement, characters: readonly string[]): void {
-    const { theme, fontFamily = "", fontSize = Resources.defaultFontSize } = this.terminal.options;
+    const { theme, fontFamily = String.empty, fontSize = Resources.defaultFontSize } = this.terminal.options;
     element.classList.add(Resources.suggestionClass);
-    element.style.color = theme?.brightBlack ?? "";
+    element.style.color = theme?.brightBlack ?? String.empty;
     element.style.fontFamily = fontFamily;
     element.style.fontSize = Resources.formatPixels(fontSize);
     element.style.lineHeight = element.style.height;
@@ -230,13 +230,13 @@ export class CommandSuggestion {
     this.decoration?.dispose();
     this.decoration = null;
     this.shown = null;
-    this.shownAt = "";
+    this.shownAt = String.empty;
   }
 
   private static readBetween(buffer: IBuffer, row: number, column: number, cursorRow: number, cursorColumn: number): string | null {
     if (cursorRow < row || cursorRow === row && cursorColumn < column)
       return null;
-    let text: string = "";
+    let text: string = String.empty;
     for (let index: number = row; index <= cursorRow; index++) {
       const line: IBufferLine | undefined = buffer.getLine(index);
       if (Object.isUndefined(line) || index > row && !line.isWrapped)

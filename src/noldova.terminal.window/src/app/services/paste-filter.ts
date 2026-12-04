@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../../resources.ts";
 
 export class PasteFilter {
   public static clean(text: string): string {
-    return text.replaceAll(Resources.escape, "");
+    return text.replaceAll(Resources.escape, String.empty);
   }
 }

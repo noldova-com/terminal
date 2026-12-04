@@ -24,14 +24,15 @@ export class CompletionList {
   private readonly injector: EnvironmentInjector;
   private readonly subscriptions: readonly IDisposable[];
   private readonly listId: string = crypto.randomUUID();
+  private readonly closeListener: () => void = (): void => this.close();
   private completer: ((line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>) | null = null;
   private isEnabled: boolean = true;
   private asked: number = 0;
   private isAsking: boolean = false;
   private isRefreshing: boolean = false;
   private isMatching: boolean = true;
-  private askedLine: string = "";
-  private prefix: string = "";
+  private askedLine: string = String.empty;
+  private prefix: string = String.empty;
   private items: readonly TerminalCompletionItem[] = [];
   private shown: readonly TerminalCompletionItem[] = [];
   private active: number = 0;
@@ -45,14 +46,13 @@ export class CompletionList {
     this.suggestion = suggestion;
     this.log = log;
     this.injector = injector;
-    const close = (): void => this.close();
-    terminal.textarea?.addEventListener(Resources.blurEvent, close);
+    terminal.textarea?.addEventListener(Resources.blurEvent, this.closeListener);
     this.subscriptions = [
       terminal.onWriteParsed(() => this.narrow()),
       terminal.onCursorMove(() => this.narrow()),
-      terminal.onResize(close),
-      terminal.onScroll(close),
-      { dispose: () => terminal.textarea?.removeEventListener(Resources.blurEvent, close) }
+      terminal.onResize(this.closeListener),
+      terminal.onScroll(this.closeListener),
+      { dispose: () => terminal.textarea?.removeEventListener(Resources.blurEvent, this.closeListener) }
     ];
   }
 

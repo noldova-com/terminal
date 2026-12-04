@@ -30,7 +30,7 @@ export class UrlLinkProvider implements ILinkProvider {
     let first: number = row;
     while (first > 0 && buffer.getLine(first)?.isWrapped === true && (row - first + 1) * this.terminal.cols < Resources.maximumLinkLength)
       first--;
-    const text: string = [...UrlLinkProvider.cells(buffer, first)].map(t => t.text).join("");
+    const text: string = [...UrlLinkProvider.cells(buffer, first)].map(t => t.text).join(String.empty);
     const matches: Iterator<RegExpExecArray> = text.matchAll(Resources.plainLinkPattern);
     const links: ILink[] = [];
     let match: IteratorResult<RegExpExecArray> = matches.next();
@@ -61,9 +61,9 @@ export class UrlLinkProvider implements ILinkProvider {
       for (let x: number = 0; x < line.length; x++) {
         line.getCell(x, cell);
         const width: number = cell.getWidth();
-        const chars: string = cell.getChars() === "" ? Resources.emptyCellText : cell.getChars();
+        const chars: string = cell.getChars() === String.empty ? Resources.emptyCellText : cell.getChars();
         if (width > 0)
-          for (const unit of chars.split("")) {
+          for (const unit of chars.split(String.empty)) {
             length++;
             yield new LinkCell(unit, { x: x + 1, y: y + 1 }, { x: x + width, y: y + 1 });
           }

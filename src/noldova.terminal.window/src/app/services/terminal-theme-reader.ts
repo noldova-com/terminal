@@ -19,24 +19,24 @@ export class TerminalThemeReader {
     const style: CSSStyleDeclaration = getComputedStyle(element);
     const isDark: boolean = style.colorScheme === Resources.darkScheme;
     const forced: boolean = matchMedia(Resources.forcedColorsQuery).matches;
-    const system = (value: string): string => forced ? TerminalThemeReader.compute(element, value) : value;
     const colors: Partial<Record<AnsiKey, string>> = {};
     for (const color of Resources.ansiColors) {
-      const value: string = TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + color.name, "");
+      const value: string = TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + color.name, String.empty);
       if (value.length > 0)
-        colors[color.key] = system(value);
+        colors[color.key] = TerminalThemeReader.system(element, forced, value);
     }
     const background: string = TerminalThemeReader.readBackground(element);
     const foreground: string = style.color;
-    const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, "");
+    const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, String.empty);
     const selected: string = TerminalThemeReader.readToken(style, Resources.selectionToken, TerminalThemeReader.readToken(style, Resources.selectedToken,
-      TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + Resources.brightBlackColor, "")));
-    const selection: string | null = selected.length > 0 ? system(selected) : null;
+      TerminalThemeReader.readToken(style, Resources.colorTokenPrefix + Resources.brightBlackColor, String.empty)));
+    const selection: string | null = selected.length > 0 ? TerminalThemeReader.system(element, forced, selected) : null;
     return new TerminalAppearance(
       {
         background,
         foreground,
-        cursor: system(TerminalThemeReader.readToken(style, Resources.cursorToken, TerminalThemeReader.readToken(style, Resources.accentToken, foreground))),
+        cursor: TerminalThemeReader.system(element, forced,
+          TerminalThemeReader.readToken(style, Resources.cursorToken, TerminalThemeReader.readToken(style, Resources.accentToken, foreground))),
         cursorAccent: forced ? background : isDark ? Resources.darkCursorAccent : Resources.lightCursorAccent,
         overviewRulerBorder: Resources.hiddenColor,
         scrollbarSliderBackground: Resources.hiddenColor,
@@ -45,7 +45,7 @@ export class TerminalThemeReader {
         ...(Object.isNull(selection) ? {} : { selectionBackground: selection }),
         ...(forced && !Object.isNull(selection) ? { selectionInactiveBackground: TerminalThemeReader.fade(selection,
           matchMedia(Resources.darkPaletteQuery).matches ? Resources.darkInactiveSelectionOpacity : Resources.lightInactiveSelectionOpacity) } : {}),
-        ...(selectedText.length > 0 ? { selectionForeground: system(selectedText) } : {}),
+        ...(selectedText.length > 0 ? { selectionForeground: TerminalThemeReader.system(element, forced, selectedText) } : {}),
         ...colors
       },
       TerminalThemeReader.readToken(style, Resources.fontFamilyToken, Resources.fontFamily),
@@ -74,6 +74,10 @@ export class TerminalThemeReader {
         return background;
     }
     return TerminalThemeReader.readToken(style, Resources.backgroundToken, style.backgroundColor);
+  }
+
+  private static system(element: HTMLElement, forced: boolean, value: string): string {
+    return forced ? TerminalThemeReader.compute(element, value) : value;
   }
 
   private static compute(element: HTMLElement, value: string): string {

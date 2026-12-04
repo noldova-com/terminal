@@ -178,7 +178,7 @@ export class TerminalRuntimeClient {
 
   public async renameAsync(sessionId: string, text: string): Promise<void> {
     const name: string = TerminalRuntimeClient.cut(text.trim(), ProtocolResources.maximumTitleLength).trim();
-    await this.context.requestAsync(TerminalNames.renameMethod, new TerminalName(sessionId, name === "" ? null : name).toJson());
+    await this.context.requestAsync(TerminalNames.renameMethod, new TerminalName(sessionId, name === String.empty ? null : name).toJson());
   }
 
   public async retitleAsync(name: TerminalName): Promise<void> {
@@ -231,7 +231,7 @@ export class TerminalRuntimeClient {
   }
 
   private static cut(text: string, maximumLength: number): string {
-    let cut: string = "";
+    let cut: string = String.empty;
     for (const character of text) {
       if (cut.length + character.length > maximumLength)
         break;
@@ -255,7 +255,7 @@ export class TerminalRuntimeClient {
 
   private readDefaultShell(): string | null {
     const chosen: JsonValue | undefined = this.context.readSetting(Resources.defaultShellSetting);
-    return Object.isString(chosen) && chosen.trim() !== "" && chosen.length <= ProtocolResources.maximumIdentifierLength ? chosen : null;
+    return Object.isString(chosen) && chosen.trim() !== String.empty && chosen.length <= ProtocolResources.maximumIdentifierLength ? chosen : null;
   }
 
   private readStoredLimit(): number {

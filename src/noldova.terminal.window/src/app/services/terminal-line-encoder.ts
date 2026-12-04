@@ -14,7 +14,7 @@ import { Resources } from "../../resources.ts";
 
 export class TerminalLineEncoder {
   public static encode(lines: readonly TerminalLine[], endsBroken: boolean): string {
-    let text: string = "";
+    let text: string = String.empty;
     for (const [index, line] of lines.entries()) {
       let offset: number = 0;
       for (const run of line.runs) {

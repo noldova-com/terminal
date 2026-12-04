@@ -28,8 +28,8 @@ export class TerminalTabKey {
     const tab: JsonValue = reader.hasField(Resources.tabArgument) ? reader.readValue(Resources.tabArgument) : null;
     if (!Object.isString(tab))
       return null;
-    const [kind, view = "", ...instance] = tab.split(Resources.tabKeySeparator);
-    if (kind !== Resources.viewTabKind || view === "")
+    const [kind, view = String.empty, ...instance] = tab.split(Resources.tabKeySeparator);
+    if (kind !== Resources.viewTabKind || view === String.empty)
       return null;
     return new TerminalTabKey(view, instance.length === 0 ? null : instance.join(Resources.tabKeySeparator));
   }
