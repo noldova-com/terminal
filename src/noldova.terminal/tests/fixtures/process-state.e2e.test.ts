@@ -14,7 +14,7 @@ import { Writable } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { ProcessState } from "./process-state.fixture.ts";
+import { ProcessReading, ProcessState } from "./process-state.fixture.ts";
 
 const WAIT_MS: number = 10_000;
 const POLL_MS: number = 25;
@@ -55,5 +55,23 @@ describe("ProcessState", () => {
     finally {
       parent.kill("SIGKILL");
     }
+  });
+
+  it("describes a process whose state can't be read as unreadable, with the reason, rather than throwing", () => {
+    const fails = (): ProcessReading | null => {
+      throw new Error("ps could not start.");
+    };
+
+    expect([
+      ProcessState.describe(7, fails),
+      ProcessState.describe(7, () => null),
+      ProcessState.describe(7, () => new ProcessReading("0:01", [])),
+      ProcessState.describe(7, () => new ProcessReading("0:02", ["8 sleep", "9 cat"]))
+    ]).toEqual([
+      "process 7: unreadable, ps could not start.",
+      "process 7: ended",
+      "process 7: running, CPU time 0:01, children none",
+      "process 7: running, CPU time 0:02, children 8 sleep, 9 cat"
+    ]);
   });
 });

@@ -170,12 +170,12 @@ class RuntimeFixture {
     return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, connection, window));
   }
 
-  public async runAsync(payload: JsonValue): Promise<TerminalRunResult> {
-    const milliseconds: number = Math.max(0, Math.min(RUN_WAIT_MS, this.deadline - Date.now()));
+  public async runAsync(payload: JsonValue, waitMilliseconds: number = RUN_WAIT_MS): Promise<TerminalRunResult> {
+    const milliseconds: number = Math.max(0, Math.min(waitMilliseconds, this.deadline - Date.now()));
     const limit: AbortSignal = AbortSignal.timeout(milliseconds);
     let stop: () => void = (): void => undefined;
     const missed: Promise<never> = new Promise<never>((_resolve, reject) => {
-      const miss = (): void => reject(new Error(`terminal.run didn't answer within ${milliseconds} ms, the lesser of ${RUN_WAIT_MS} ms and what was left of the test's ${TEST_DEADLINE_MS} ms.\n`
+      const miss = (): void => reject(new Error(`terminal.run didn't answer within ${milliseconds} ms, the lesser of ${waitMilliseconds} ms and what was left of the test's ${TEST_DEADLINE_MS} ms.\n`
         + this.describeTerminals()));
       limit.addEventListener("abort", miss, { once: true });
       stop = (): void => limit.removeEventListener("abort", miss);
@@ -760,6 +760,20 @@ describe("the runtime part with real shells", () => {
     assert.match(fixture.describeTerminals(), new RegExp(`\\nShells: process ${pid}: running, CPU time [^,]*\\d, children `, "u"));
     await fixture.callAsync("terminal.close", { sessionId });
     await vi.waitFor(() => assert.match(fixture.describeTerminals(), new RegExp(`\\nShells: process ${pid}: ended\\.$`, "u")), { timeout: WAIT_MS, interval: POLL_MS });
+  });
+
+  it("fails a run that doesn't answer in time with what it waited for, the terminals' output and the shells' state", async () => {
+    const fixture: RuntimeFixture = new RuntimeFixture();
+    await fixture.part.activateAsync(fixture.context);
+
+    const missed: unknown = await fixture.runAsync({ owner: OWNER, command: "echo late", folder, shellKinds: [], shellId: null,
+      size: { cols: 120, rows: 30 }, storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true }, 1).then(() => null, (error: unknown) => error);
+
+    assert.ok(missed instanceof Error, "The run answered within 1 ms.");
+    assert.match(missed.message,
+      /^terminal\.run didn't answer within 1 ms, the lesser of 1 ms and what was left of the test's \d+ ms\.\n[^\n]+(?:\n[^\n]+)*\n(?:No shell started\.|Shells: process \d+: (?:running, CPU time [^\n]*|ended)\.)$/u);
+    await vi.waitFor(() => assert.match(fixture.describeTerminals(), /\nShells: process \d+: running/u), { timeout: WAIT_MS, interval: POLL_MS });
+    await fixture.part.deactivateAsync();
   });
 
   it("restarts a running shell in the same terminal, ending the old one without sending its end and keeping its output above the new one's",
