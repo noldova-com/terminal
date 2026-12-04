@@ -155,7 +155,7 @@ export class PeerMove {
   }
 
   private async readInstalledContextAsync(): Promise<readonly string[]> {
-    const [scope = "", prefix = ""] = Resources.contextPrefix.split(Resources.posixSeparator);
+    const [scope = Resources.empty, prefix = Resources.empty] = Resources.contextPrefix.split(Resources.posixSeparator);
     const folder = path.join(this.root, Resources.modulesFolder, scope);
     if (!existsSync(folder))
       return [];

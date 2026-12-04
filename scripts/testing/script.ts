@@ -11,6 +11,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { Resources } from "../resources.ts";
 import CommandFailedException from "./command-failed.exception.ts";
 
 export default abstract class Script {
@@ -61,7 +62,7 @@ export default abstract class Script {
         if (t === 0)
           resolve();
         else
-          reject(new CommandFailedException(Script.commandFailed(command, t, output.join(""))));
+          reject(new CommandFailedException(Script.commandFailed(command, t, output.join(Resources.empty))));
       });
 
       child.on("error", t => { reject(t); });

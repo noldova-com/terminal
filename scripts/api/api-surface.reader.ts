@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import ts from "typescript";
 
+import { Resources } from "../resources.ts";
 import type { ApiProgram } from "./api-program.ts";
 import { ApiSurfaceReaderResources } from "./api-surface-reader.resources.ts";
 import { ApiSurface } from "./api-surface.ts";
@@ -46,9 +47,9 @@ export class ApiSurfaceReader {
       return;
     const kinds = [...ApiSurfaceReaderResources.kinds].filter(([flag]) => (symbol.flags & flag) !== 0).map(([, name]) => name);
     const modifiers = [...ApiSurfaceReaderResources.modifiers].filter(([flag]) => (flags & flag) !== 0).map(([, name]) => name);
-    entries.set(path, [...kinds, ...modifiers, this.describeDetail(symbol, declarations)].filter(t => t !== "").join(ApiResources.space));
+    entries.set(path, [...kinds, ...modifiers, this.describeDetail(symbol, declarations)].filter(t => t !== Resources.empty).join(ApiResources.space));
     if ((symbol.flags & ApiSurfaceReaderResources.callableKinds) !== 0)
-      this.describeSignatures(path, symbol, ts.SignatureKind.Call, "", entries);
+      this.describeSignatures(path, symbol, ts.SignatureKind.Call, Resources.empty, entries);
     if ((symbol.flags & ts.SymbolFlags.Class) !== 0)
       this.describeSignatures(ApiSurfaceReaderResources.formatConstructorPath(path), symbol, ts.SignatureKind.Construct, (flags & ts.ModifierFlags.Abstract) === 0 ? ApiSurfaceReaderResources.newPrefix : ApiSurfaceReaderResources.abstractNewPrefix, entries);
     if ((symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Enum | ts.SymbolFlags.Module)) !== 0)
@@ -70,7 +71,7 @@ export class ApiSurfaceReader {
       return ApiSurfaceReaderResources.formatEnumDetail(Object.isUndefined(member) ? undefined : checker.getConstantValue(member));
     }
     if ((symbol.flags & ApiSurfaceReaderResources.callableKinds) !== 0)
-      return "";
+      return Resources.empty;
     const parameters = this.describeTypeParameters(declarations.flatMap(t =>
       ts.isClassDeclaration(t) || ts.isInterfaceDeclaration(t) || ts.isTypeAliasDeclaration(t) ? t.typeParameters ?? [] : []));
     const declared = checker.getDeclaredTypeOfSymbol(symbol);
@@ -78,7 +79,7 @@ export class ApiSurfaceReader {
       return ApiSurfaceReaderResources.formatTypeAliasDetail(parameters, this.print(declared));
     const bases = declared.isClassOrInterface() ? checker.getBaseTypes(declared) : [];
     const names = bases.map(t => this.print(t));
-    return [parameters, names.length === 0 ? "" : ApiSurfaceReaderResources.formatBases(names)].filter(t => t !== "").join(ApiResources.space);
+    return [parameters, names.length === 0 ? Resources.empty : ApiSurfaceReaderResources.formatBases(names)].filter(t => t !== Resources.empty).join(ApiResources.space);
   }
 
   private describeSignatures(path: string, symbol: ts.Symbol, kind: ts.SignatureKind, prefix: string, entries: Map<string, string>): void {
@@ -94,7 +95,7 @@ export class ApiSurfaceReader {
     const flags = ApiValue.readModifierFlags(declaration);
     if ((flags & ts.ModifierFlags.Private) !== 0)
       return ApiSurfaceReaderResources.formatPrivateConstructor(prefix);
-    const visibility = (flags & ts.ModifierFlags.Protected) === 0 ? "" : ApiSurfaceReaderResources.protectedPrefix;
+    const visibility = (flags & ts.ModifierFlags.Protected) === 0 ? Resources.empty : ApiSurfaceReaderResources.protectedPrefix;
     const parameters = declaration.parameters.map(t => this.describeParameter(t));
     const returned = !Object.isUndefined(declaration.type) && ts.isTypePredicateNode(declaration.type)
       ? this.api.print(declaration.type)
@@ -107,20 +108,20 @@ export class ApiSurfaceReader {
     const type = Object.isUndefined(parameter.type) ? checker.getTypeAtLocation(parameter) : checker.getTypeFromTypeNode(parameter.type);
     const isOptional = !Object.isUndefined(parameter.questionToken) || !Object.isUndefined(parameter.initializer);
     return [
-      Object.isUndefined(parameter.dotDotDotToken) ? "" : ApiSurfaceReaderResources.restPrefix,
+      Object.isUndefined(parameter.dotDotDotToken) ? Resources.empty : ApiSurfaceReaderResources.restPrefix,
       this.api.print(parameter.name),
-      isOptional ? ApiSurfaceReaderResources.optionalMark : "",
+      isOptional ? ApiSurfaceReaderResources.optionalMark : Resources.empty,
       ApiSurfaceReaderResources.formatValueDetail(this.print(type))
-    ].join("");
+    ].join(Resources.empty);
   }
 
   private describeTypeParameters(parameters: readonly ts.TypeParameterDeclaration[]): string {
     const descriptions = parameters.map(t => {
-      const constraint = Object.isUndefined(t.constraint) ? "" : ApiSurfaceReaderResources.formatTypeParameterConstraint(this.printNodeType(t.constraint));
-      const fallback = Object.isUndefined(t.default) ? "" : ApiSurfaceReaderResources.formatTypeParameterDefault(this.printNodeType(t.default));
+      const constraint = Object.isUndefined(t.constraint) ? Resources.empty : ApiSurfaceReaderResources.formatTypeParameterConstraint(this.printNodeType(t.constraint));
+      const fallback = Object.isUndefined(t.default) ? Resources.empty : ApiSurfaceReaderResources.formatTypeParameterDefault(this.printNodeType(t.default));
       return `${t.name.text}${constraint}${fallback}`;
     });
-    return descriptions.length === 0 ? "" : ApiSurfaceReaderResources.formatTypeParameters(descriptions);
+    return descriptions.length === 0 ? Resources.empty : ApiSurfaceReaderResources.formatTypeParameters(descriptions);
   }
 
   private printNodeType(node: ts.TypeNode): string {

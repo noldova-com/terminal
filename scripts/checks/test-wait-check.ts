@@ -81,7 +81,7 @@ export class TestWaitCheck {
 
   private static hasLimit(text: string, start: number): boolean {
     const options: string | undefined = TestWaitCheck.readItems(text, start)[1]?.trim();
-    if (Object.isUndefined(options) || options === "")
+    if (Object.isUndefined(options) || options === Resources.empty)
       return false;
     if (!options.startsWith(Resources.testWaitObjectStart))
       return true;
@@ -128,7 +128,7 @@ export class TestWaitCheck {
         items.push(text.slice(itemStart, position));
         itemStart = position + 1;
       }
-      if (character.trim() !== "")
+      if (character.trim() !== Resources.empty)
         previous = character;
     }
     return items;

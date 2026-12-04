@@ -7,6 +7,7 @@
  */
 
 export class Resources {
+  public static readonly empty: string = "";
   public static readonly posixSeparator: string = "/";
   public static readonly windowsSeparator: string = "\\";
   public static readonly lineFeed: string = "\n";
@@ -692,7 +693,7 @@ export class Resources {
     const over: string = isAccepted
       ? `, over the ${Resources.specMedianBudget} ms the bar sets, which README.md accepts`
       : `, over the ${Resources.specMedianBudget} ms the bar sets, with its margin; make it faster, or have a maintainer accept it in README.md, Spec files over a 100 ms median test`;
-    return `${!isOver ? "ok" : isAccepted ? "accepted" : "OVER"} ${file}: median test ${median.toFixed(1)} ms over ${tests} tests${isOver ? over : ""}.`;
+    return `${!isOver ? "ok" : isAccepted ? "accepted" : "OVER"} ${file}: median test ${median.toFixed(1)} ms over ${tests} tests${isOver ? over : Resources.empty}.`;
   }
 
   public static formatNothingTimed(report: string): string {

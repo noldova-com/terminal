@@ -21,7 +21,7 @@ export class VersionRange {
     const match = Resources.rangePattern.exec(text);
     if (match === null)
       return null;
-    const [, lowest = "", refused = ""] = match;
+    const [, lowest = Resources.empty, refused = Resources.empty] = match;
     return VersionRange.compare(lowest, refused) < 0 ? new VersionRange(lowest, refused) : null;
   }
 

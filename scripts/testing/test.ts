@@ -8,12 +8,13 @@
 
 import { join } from "node:path";
 
+import { Resources } from "../resources.ts";
 import CommandFailedException from "./command-failed.exception.ts";
 import Config from "./config.ts";
 import SuiteScript from "./suite-script.ts";
 
 export class Test extends SuiteScript {
-  private static readonly BLANK_LINE: string = "";
+  private static readonly BLANK_LINE: string = Resources.empty;
   private static readonly COVERAGE_INCOMPLETE: string = "Production coverage is incomplete.";
   private static readonly COVERAGE_VARIABLE: string = "NODE_V8_COVERAGE";
   private static readonly ENABLED_VALUE: string = "1";
