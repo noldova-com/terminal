@@ -23,8 +23,6 @@ import { StoredLinesUnwritableException } from "../../src/exceptions/stored-line
 import { TerminalHistoryPaths } from "../../src/models/terminal-history-paths.ts";
 import { TerminalHistory } from "../../src/services/terminal-history.ts";
 
-const removal: { failing: string } = vi.hoisted(() => ({ failing: String.empty }));
-
 vi.mock("node:fs/promises", async importOriginal => {
   const actual: typeof import("node:fs/promises") = await importOriginal<typeof import("node:fs/promises")>();
   return {
@@ -34,6 +32,12 @@ vi.mock("node:fs/promises", async importOriginal => {
       : actual.rm(path, options)
   };
 });
+
+class FailingRemoval {
+  public failing: string = String.empty;
+}
+
+const removal: FailingRemoval = new FailingRemoval();
 
 class HistoryLines {
   public static pathsIn(folder: string, name: string = "t"): TerminalHistoryPaths {

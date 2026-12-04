@@ -16,10 +16,18 @@ import { RegistryValue } from "../../src/models/registry-value.ts";
 import { RegistryExport } from "../../src/services/registry-export.ts";
 
 const HEADER: string = "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Environment]\r\n";
-const INVALID: { name: string; message: string } = {
-  name: "EnvironmentExportInvalidException",
-  message: "reg.exe did not export the machine's and the person's variables in a form that could be read."
-};
+class ExpectedFailure {
+  public readonly name: string;
+  public readonly message: string;
+
+  public constructor(name: string, message: string) {
+    this.name = name;
+    this.message = message;
+  }
+}
+
+const INVALID: ExpectedFailure = new ExpectedFailure("EnvironmentExportInvalidException",
+  "reg.exe did not export the machine's and the person's variables in a form that could be read.");
 
 class ExportedValues {
   public static parseValues(text: string): Readonly<Record<string, RegistryValue>> {

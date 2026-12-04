@@ -24,6 +24,18 @@ class ReadTools {
   }
 }
 
+class AbortCase {
+  public readonly reason: ToolAbortReason;
+  public readonly interrupts: number;
+  public readonly code: ToolFailureCode;
+
+  public constructor(reason: ToolAbortReason, interrupts: number, code: ToolFailureCode) {
+    this.reason = reason;
+    this.interrupts = interrupts;
+    this.code = code;
+  }
+}
+
 describe("TerminalReadTool", () => {
   it("describes a read-only, resumable tool whose risk rises for a shared terminal", () => {
     const tool: TerminalReadTool = ReadTools.createTool(new ToolHarness());
@@ -109,12 +121,12 @@ describe("TerminalReadTool", () => {
     assert.equal(harness.cursors.find("session-1", "t1"), undefined);
   });
 
-  for (const [reason, interrupts, code] of [
-    [ToolAbortReason.Stopped, 1, ToolFailureCode.Stopped],
-    [ToolAbortReason.SessionEnded, 1, ToolFailureCode.Cancelled],
-    [ToolAbortReason.DeadlineReached, 0, ToolFailureCode.TimedOut],
-    [ToolAbortReason.SwitchedOff, 0, ToolFailureCode.Unavailable]
-  ] as const)
+  for (const { reason, interrupts, code } of [
+    new AbortCase(ToolAbortReason.Stopped, 1, ToolFailureCode.Stopped),
+    new AbortCase(ToolAbortReason.SessionEnded, 1, ToolFailureCode.Cancelled),
+    new AbortCase(ToolAbortReason.DeadlineReached, 0, ToolFailureCode.TimedOut),
+    new AbortCase(ToolAbortReason.SwitchedOff, 0, ToolFailureCode.Unavailable)
+  ])
     it(`${interrupts === 1 ? "interrupts" : "leaves running"} the command its run started when the call ends as ${reason}, failing as ${code}`, async () => {
       const harness: ToolHarness = new ToolHarness();
       const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");

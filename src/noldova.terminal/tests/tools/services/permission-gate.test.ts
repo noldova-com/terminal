@@ -36,6 +36,16 @@ class GateFailures {
   }
 }
 
+class DecisionFailure {
+  public readonly decision: PermissionDecision;
+  public readonly code: ToolFailureCode;
+
+  public constructor(decision: PermissionDecision, code: ToolFailureCode) {
+    this.decision = decision;
+    this.code = code;
+  }
+}
+
 describe("PermissionGate", () => {
   for (const decision of [PermissionDecision.AllowedOnce, PermissionDecision.AllowedAlways])
     it(`raises the ask's request once, through its call, and passes on ${decision}`, async () => {
@@ -46,9 +56,9 @@ describe("PermissionGate", () => {
       assert.deepEqual(requests.requests, [ASK.request]);
     });
 
-  for (const [decision, code] of [[PermissionDecision.Denied, ToolFailureCode.Denied], [PermissionDecision.DeniedAlways, ToolFailureCode.Denied],
-    [PermissionDecision.Expired, ToolFailureCode.Expired], [PermissionDecision.Withdrawn, ToolFailureCode.Withdrawn],
-    [PermissionDecision.TakenOver, ToolFailureCode.Denied]] as const)
+  for (const { decision, code } of [new DecisionFailure(PermissionDecision.Denied, ToolFailureCode.Denied),
+    new DecisionFailure(PermissionDecision.DeniedAlways, ToolFailureCode.Denied), new DecisionFailure(PermissionDecision.Expired, ToolFailureCode.Expired),
+    new DecisionFailure(PermissionDecision.Withdrawn, ToolFailureCode.Withdrawn), new DecisionFailure(PermissionDecision.TakenOver, ToolFailureCode.Denied)])
     it(`fails as ${code} when the request ends as ${decision}`, async () => {
       const requests: FakePermissionRequests = new FakePermissionRequests();
       requests.answerNext(decision);
