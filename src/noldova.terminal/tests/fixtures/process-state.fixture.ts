@@ -73,7 +73,7 @@ export class ProcessState {
     const row: string | null = ProcessState.read("tasklist.exe", ["/v", "/fo", "csv", "/nh", "/fi", `PID eq ${pid}`]);
     const cpu: string = [...(row ?? String.empty).matchAll(/"([^"]*)"/gu)].map(t => t[1] ?? String.empty)[7] ?? "unreadable";
     const listed: string | null = ProcessState.read("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-      `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.Name }`]);
+      `Import-Module -Name CimCmdlets; Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.Name }`]);
     return new ProcessReading(cpu, Object.isNull(listed) ? ["unreadable"] : listed.split(/\r?\n/u).map(t => t.trim()).filter(t => t !== String.empty));
   }
 
