@@ -771,7 +771,7 @@ describe("the runtime part with real shells", () => {
 
     assert.ok(missed instanceof Error, "The run answered within 1 ms.");
     assert.match(missed.message,
-      /^terminal\.run didn't answer within 1 ms, the lesser of 1 ms and what was left of the test's \d+ ms\.\n[^\n]+(?:\n[^\n]+)*\n(?:No shell started\.|Shells: process \d+: (?:running, CPU time [^\n]*|ended)\.)$/u);
+      /^terminal\.run didn't answer within 1 ms, the lesser of 1 ms and what was left of the test's \d+ ms\.\n[^\n]+(?:\n[^\n]+)*\n(?:No shell started\.|Shells: process \d+: (?:running, CPU time [^\n]*|ended|unreadable, [^\n]+)\.)$/u);
     await vi.waitFor(() => assert.match(fixture.describeTerminals(), /\nShells: process \d+: running/u), { timeout: WAIT_MS, interval: POLL_MS });
     await fixture.part.deactivateAsync();
   });

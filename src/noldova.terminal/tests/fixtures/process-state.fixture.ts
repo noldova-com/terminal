@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { execFileSync, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export class ProcessReading {
@@ -39,6 +39,10 @@ export class ProcessState {
     if (!ProcessState.isRunning(pid))
       return null;
     return process.platform === "win32" ? ProcessState.readOnWindows(pid) : ProcessState.readOnPosix(pid);
+  }
+
+  public static commandOf(pid: number): string {
+    return execFileSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8", timeout: ProcessState.readMilliseconds }).trim();
   }
 
   public static isRunning(pid: number): boolean {
