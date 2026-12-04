@@ -84,11 +84,11 @@ class SourceFixture {
   }
 
   public get lookups(): readonly string[] {
-    return this.runner.runs.filter(t => t.file === PWSH).map(t => Buffer.from(t.args.at(-1) ?? "", "base64").toString("utf16le"));
+    return this.runner.runs.filter(t => t.file === PWSH).map(t => Buffer.from(t.args.at(-1) ?? String.empty, "base64").toString("utf16le"));
   }
 
   public shellOf(key: string): CommandTracker {
-    const shell: CommandTracker = this.shells.get(key) ?? new CommandTracker(() => "");
+    const shell: CommandTracker = this.shells.get(key) ?? new CommandTracker(() => String.empty);
     this.shells.set(key, shell);
     return shell;
   }
@@ -102,7 +102,7 @@ class SourceFixture {
 describe("CompletionSource", () => {
   it("gives a shell it doesn't read no choices, at the cursor", async () => {
     const fixture: SourceFixture = new SourceFixture();
-    fixture.fileSystem.files.set("/work/setup.sh", "");
+    fixture.fileSystem.files.set("/work/setup.sh", String.empty);
 
     for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
       assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, kind), new Completion(5, []));
@@ -110,7 +110,7 @@ describe("CompletionSource", () => {
 
   it("lists fish's functions, abbreviations and builtins, and writes a path as fish reads it, a single quote escaped inside single quotes", async () => {
     const fixture: SourceFixture = new SourceFixture();
-    fixture.fileSystem.files.set("/work/it's.txt", "");
+    fixture.fileSystem.files.set("/work/it's.txt", String.empty);
     fixture.fileSystem.folders.add("/work/my src");
 
     assert.deepEqual([(await fixture.completeAsync("and fish_c", "/work", {}, TerminalShellKind.Fish, "s1", new Set(["fish_config", "__fish_helper"]), new Set(["cd"]))).choices,
@@ -123,7 +123,7 @@ describe("CompletionSource", () => {
 
   it("lists no home for a WSL shell that reported none on Windows, rather than the Windows home", async () => {
     const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-    fixture.fileSystem.files.set("C:\\Users\\a\\notes.md", "");
+    fixture.fileSystem.files.set("C:\\Users\\a\\notes.md", String.empty);
 
     assert.deepEqual(await fixture.completeAsync("cat ~/", "/work", {}, TerminalShellKind.Wsl), new Completion(4, []));
   });
@@ -138,11 +138,11 @@ describe("CompletionSource", () => {
   describe("for a command's first word", () => {
     it("lists the names the shell reported and each file of the PATH's absolute folders once, sorted, but not their folders", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/usr/bin/git", "");
-      fixture.fileSystem.files.set("/usr/bin/grep", "");
-      fixture.fileSystem.files.set("/opt/bin/git", "");
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
+      fixture.fileSystem.files.set("/usr/bin/grep", String.empty);
+      fixture.fileSystem.files.set("/opt/bin/git", String.empty);
       fixture.fileSystem.folders.add("/usr/bin/gnome");
-      fixture.fileSystem.files.set("/usr/bin/ls", "");
+      fixture.fileSystem.files.set("/usr/bin/ls", String.empty);
       const environment: Record<string, string> = { PATH: "/usr/bin:/opt/bin:bin:/usr/bin" };
 
       assert.deepEqual(await fixture.completeAsync("g", "/work", environment, TerminalShellKind.Bash, "s1", new Set(["getopts", "git"])), new Completion(0, [
@@ -157,7 +157,7 @@ describe("CompletionSource", () => {
       const fixture: SourceFixture = new SourceFixture();
       const names: ReadonlySet<string> = new Set(["pwd", "_pwd_helper", "__noldova_mark", "*/", "*.txt", "setopt"]);
 
-      assert.deepEqual((await fixture.completeAsync("", "/work", {}, TerminalShellKind.Bash, "s1", names)).choices, [new Choice("pwd", "pwd", "Command"), new Choice("setopt", "setopt", "Command")]);
+      assert.deepEqual((await fixture.completeAsync(String.empty, "/work", {}, TerminalShellKind.Bash, "s1", names)).choices, [new Choice("pwd", "pwd", "Command"), new Choice("setopt", "setopt", "Command")]);
       assert.deepEqual((await fixture.completeAsync("setop", "/work", {}, TerminalShellKind.Zsh, "s1", new Set(["setopt"]))).choices, [new Choice("setopt", "setopt", "Command")]);
       assert.deepEqual(await fixture.choicesAsync("pw"), []);
       assert.deepEqual(await fixture.choicesAsync("set-l", "/work", {}, TerminalShellKind.PowerShell), [new Choice("Set-Location", "Set-Location", "Command")]);
@@ -178,8 +178,8 @@ describe("CompletionSource", () => {
 
     it("lists paths for a word that starts with a dot or the home folder, or holds a slash", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/run.sh", "");
-      fixture.fileSystem.files.set("/work/bin/tool", "");
+      fixture.fileSystem.files.set("/work/run.sh", String.empty);
+      fixture.fileSystem.files.set("/work/bin/tool", String.empty);
 
       assert.deepEqual(await fixture.choicesAsync("./r"), [new Choice("./run.sh", "run.sh", "File")]);
       assert.deepEqual(await fixture.choicesAsync("bin/"), [new Choice("bin/tool", "tool", "File")]);
@@ -190,8 +190,8 @@ describe("CompletionSource", () => {
   describe("for a path", () => {
     it("lists the files and folders of the working folder, escaped for the line, without hidden names", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/a b.txt", "");
-      fixture.fileSystem.files.set("/work/.env", "");
+      fixture.fileSystem.files.set("/work/a b.txt", String.empty);
+      fixture.fileSystem.files.set("/work/.env", String.empty);
       fixture.fileSystem.folders.add("/work/src");
       fixture.fileSystem.folders.add("/work/.git");
 
@@ -203,8 +203,8 @@ describe("CompletionSource", () => {
     it("lists a typed folder's names, from the working folder, the root or the home folder, in the quote they were typed in", async () => {
       const fixture: SourceFixture = new SourceFixture();
       fixture.fileSystem.folders.add("/work/src");
-      fixture.fileSystem.files.set("/work/src/main.ts", "");
-      fixture.fileSystem.files.set("/home/a/notes", "");
+      fixture.fileSystem.files.set("/work/src/main.ts", String.empty);
+      fixture.fileSystem.files.set("/home/a/notes", String.empty);
 
       assert.deepEqual(await fixture.completeAsync("cat src/m"), new Completion(4, [new Choice("src/main.ts", "main.ts", "File")]));
       assert.deepEqual(await fixture.choicesAsync("cat ~/"), [new Choice("~/notes", "notes", "File")]);
@@ -214,10 +214,10 @@ describe("CompletionSource", () => {
 
     it("reads ~ as the home folder only where bash reads it so, unquoted, and escapes a name's own leading ~", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/home/a/notes", "");
+      fixture.fileSystem.files.set("/home/a/notes", String.empty);
       fixture.fileSystem.folders.add("/work/~");
-      fixture.fileSystem.files.set("/work/~/nested", "");
-      fixture.fileSystem.files.set("/work/~root", "");
+      fixture.fileSystem.files.set("/work/~/nested", String.empty);
+      fixture.fileSystem.files.set("/work/~root", String.empty);
 
       assert.deepEqual(await fixture.choicesAsync("cat ~/n"), [new Choice("~/notes", "notes", "File")]);
       assert.deepEqual(await fixture.choicesAsync("cat '~/n"), [new Choice("'~/nested'", "nested", "File")]);
@@ -229,9 +229,9 @@ describe("CompletionSource", () => {
 
     it("escapes a PowerShell path's wildcards and quotes it where a cmdlet's -Path reads them, but not for a native program, another parameter or a command", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/e[1]", "");
-      fixture.fileSystem.files.set("/work/t`x", "");
-      fixture.fileSystem.files.set("/usr/bin/e[2]", "");
+      fixture.fileSystem.files.set("/work/e[1]", String.empty);
+      fixture.fileSystem.files.set("/work/t`x", String.empty);
+      fixture.fileSystem.files.set("/usr/bin/e[2]", String.empty);
 
       for (const line of ["Get-Item e", "Get-Item -Path e", "gi -path e", "gci -Recurse -Force e", "gci -Verbose e", "gci -Verbose:$true e",
         "gci -Filter x e", "Copy-Item -Destination d e", "Copy-Item e", "Remove-Item -Force -r e", "gi -Pa e"])
@@ -246,7 +246,7 @@ describe("CompletionSource", () => {
 
     it("escapes for PowerShell's Windows-only aliases of those cmdlets on Windows", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-      fixture.fileSystem.files.set("C:\\work\\e[1]", "");
+      fixture.fileSystem.files.set("C:\\work\\e[1]", String.empty);
 
       for (const line of ["cat e", "ls e", "rm e", "rm -r e", "ac e", "cp e", "mv e", "rmdir e", "Get-Item e"])
         assert.deepEqual(await fixture.choicesAsync(line, "C:\\work", {}, TerminalShellKind.PowerShell), [new Choice("'e`[1`]'", "e[1]", "File")], line);
@@ -255,8 +255,8 @@ describe("CompletionSource", () => {
 
     it("reads a PowerShell path word's wildcard escapes back only where a cmdlet's -Path reads them, so a second Tab lists inside the folder", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/e[1]/in.txt", "");
-      fixture.fileSystem.files.set("/work/e`[1`]/out.txt", "");
+      fixture.fileSystem.files.set("/work/e[1]/in.txt", String.empty);
+      fixture.fileSystem.files.set("/work/e`[1`]/out.txt", String.empty);
 
       assert.deepEqual(await fixture.choicesAsync("gc 'e`[1`]/", "/work", {}, TerminalShellKind.PowerShell), [new Choice("'e`[1`]/in.txt'", "in.txt", "File")]);
       for (const line of ["gc -LiteralPath 'e`[1`]/", "cat 'e`[1`]/", "node 'e`[1`]/"])
@@ -269,9 +269,9 @@ describe("CompletionSource", () => {
         const fixture: SourceFixture = new SourceFixture();
         const stalled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
         fixture.fileSystem.stalled.set("/share/bin", stalled.promise);
-        fixture.fileSystem.files.set("/usr/bin/git", "");
-        fixture.fileSystem.files.set("/share/bin/gzip", "");
-        fixture.fileSystem.files.set("/work/run.sh", "");
+        fixture.fileSystem.files.set("/usr/bin/git", String.empty);
+        fixture.fileSystem.files.set("/share/bin/gzip", String.empty);
+        fixture.fileSystem.files.set("/work/run.sh", String.empty);
         const environment: Readonly<Record<string, string>> = { PATH: "/share/bin:/usr/bin" };
 
         const first: Promise<Completion> = fixture.completeAsync("gi", "/work", environment);
@@ -299,7 +299,7 @@ describe("CompletionSource", () => {
         const fixture: SourceFixture = new SourceFixture();
         const stalled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
         fixture.fileSystem.stalled.set("/share/bin", stalled.promise);
-        fixture.fileSystem.files.set("/usr/bin/git", "");
+        fixture.fileSystem.files.set("/usr/bin/git", String.empty);
         const environment: Readonly<Record<string, string>> = { PATH: "/share/bin:/usr/bin" };
 
         const tabs: Promise<Completion>[] = [1, 2, 3].map(() => fixture.completeAsync("gi", "/work", environment));
@@ -324,7 +324,7 @@ describe("CompletionSource", () => {
         const second: PromiseWithResolvers<void> = Promise.withResolvers<void>();
         fixture.fileSystem.stalled.set("/work/a", first.promise);
         fixture.fileSystem.stalled.set("/work/b", second.promise);
-        fixture.fileSystem.files.set("/work/run.sh", "");
+        fixture.fileSystem.files.set("/work/run.sh", String.empty);
 
         const lists: Promise<Completion>[] = [fixture.completeAsync("cat a/"), fixture.completeAsync("cat b/")];
         await vi.advanceTimersByTimeAsync(1_000);
@@ -360,8 +360,8 @@ describe("CompletionSource", () => {
 
     it("lists for each of a terminal's requests while another of its lists goes on", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/run.sh", "");
-      fixture.fileSystem.files.set("/work/read.me", "");
+      fixture.fileSystem.files.set("/work/run.sh", String.empty);
+      fixture.fileSystem.files.set("/work/read.me", String.empty);
 
       const choices: readonly (readonly Choice[])[] = await Promise.all([fixture.choicesAsync("cat ru"), fixture.choicesAsync("cat re")]);
       assert.deepEqual(choices, [[new Choice("run.sh", "run.sh", "File")], [new Choice("read.me", "read.me", "File")]]);
@@ -370,9 +370,9 @@ describe("CompletionSource", () => {
     it("gives at most 500 choices, and none whose text is longer than a path", async () => {
       const fixture: SourceFixture = new SourceFixture();
       for (let index: number = 0; index < 501; index++)
-        fixture.fileSystem.files.set(`/many/f${String(index).padStart(3, "0")}`, "");
-      fixture.fileSystem.files.set(`/long/${"x".repeat(4_096)}`, "");
-      fixture.fileSystem.files.set("/long/y", "");
+        fixture.fileSystem.files.set(`/many/f${String(index).padStart(3, "0")}`, String.empty);
+      fixture.fileSystem.files.set(`/long/${"x".repeat(4_096)}`, String.empty);
+      fixture.fileSystem.files.set("/long/y", String.empty);
 
       const choices: readonly Choice[] = await fixture.choicesAsync("cat ", "/many");
       assert.deepEqual([choices.length, choices[0]?.text, choices[499]?.text], [500, "f000", "f499"]);
@@ -384,7 +384,7 @@ describe("CompletionSource", () => {
     it("knows a word after the command's name, past a pipe or a semicolon, from the command's name itself", () => {
       const source: CompletionSource = new SourceFixture().source;
 
-      assert.deepEqual(["", "gi", "git ", "git -", "ls | gr", "ls | grep -", "a; b -"].map(t => source.followsCommand(ShellFixture.ofKind(TerminalShellKind.Bash), t, t.length)),
+      assert.deepEqual([String.empty, "gi", "git ", "git -", "ls | gr", "ls | grep -", "a; b -"].map(t => source.followsCommand(ShellFixture.ofKind(TerminalShellKind.Bash), t, t.length)),
         [false, false, true, true, false, true, true]);
       assert.equal(source.followsCommand(ShellFixture.ofKind(TerminalShellKind.PowerShell), "Get-ChildItem -R", 16), true);
     });
@@ -418,7 +418,7 @@ describe("CompletionSource", () => {
   describe("for typed command names", () => {
     it("gives the names that are no reported name or program on PATH, in the order asked, for bash and zsh, so a builtin is known only once reported", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
       fixture.fileSystem.folders.add("/usr/bin/tools");
       const environment: Readonly<Record<string, string>> = { PATH: "/usr/bin" };
 
@@ -442,7 +442,7 @@ describe("CompletionSource", () => {
     it("with autocd, never gives the name of a folder in the shell's working folder, and reads no folder without it", async () => {
       const fixture: SourceFixture = new SourceFixture();
       fixture.fileSystem.folders.add("/work/src");
-      fixture.fileSystem.files.set("/work/notes", "");
+      fixture.fileSystem.files.set("/work/notes", String.empty);
       fixture.fileSystem.folders.add("/other/docs");
 
       assert.deepEqual(await fixture.missingAsync(["src", "notes", "docs"], ["*/"], {}, TerminalShellKind.Zsh), ["notes", "docs"]);
@@ -494,11 +494,11 @@ describe("CompletionSource", () => {
       const bash: TerminalShellKind = TerminalShellKind.Bash;
       assert.deepEqual([await fixture.missingAsync(["gti"], [], environment), await fixture.missingAsync(["gti"], [], environment, bash, "s2")], [["gti"], ["gti"]]);
 
-      fixture.fileSystem.files.set("/usr/bin/gti", "");
-      fixture.fileSystem.files.set("/opt/bin/gti", "");
+      fixture.fileSystem.files.set("/usr/bin/gti", String.empty);
+      fixture.fileSystem.files.set("/opt/bin/gti", String.empty);
 
       assert.deepEqual([await fixture.missingAsync(["gti"], [], environment), await fixture.missingAsync(["gti"], [], environment, bash, "s2")], [["gti"], ["gti"]]);
-      assert.deepEqual(await fixture.missingAsync(["gti"], [], environment, bash, "s1", 1, new CommandTracker(() => "")), []);
+      assert.deepEqual(await fixture.missingAsync(["gti"], [], environment, bash, "s1", 1, new CommandTracker(() => String.empty)), []);
       assert.deepEqual(await fixture.missingAsync(["gti"], [], environment, bash, "s1", 2), []);
       fixture.fileSystem.files.delete("/usr/bin/gti");
       assert.deepEqual(await fixture.missingAsync(["gti"], [], { PATH: "/opt/bin" }, bash, "s2"), []);
@@ -515,7 +515,7 @@ describe("CompletionSource", () => {
 
     it("finds a fish command missing from the functions, abbreviations and builtins fish reported and from PATH", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
 
       assert.deepEqual(await fixture.missingAsync(["git", "ll", "gco", "gti"], ["ll", "gco"], { PATH: "/usr/bin" }, TerminalShellKind.Fish), ["gti"]);
     });
@@ -526,7 +526,7 @@ describe("CompletionSource", () => {
         const fixture: SourceFixture = new SourceFixture();
         const stalled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
         fixture.fileSystem.stalled.set("/share/bin", stalled.promise);
-        fixture.fileSystem.files.set("/share/bin/gzip", "");
+        fixture.fileSystem.files.set("/share/bin/gzip", String.empty);
         const environment: Readonly<Record<string, string>> = { PATH: "/share/bin:/usr/bin" };
 
         const first: Promise<readonly string[]> = fixture.missingAsync(["gzip", "gti"], [], environment);
@@ -545,8 +545,8 @@ describe("CompletionSource", () => {
 
     it("on Windows, finds a program by PATHEXT, a name typed in any case or with its extension, and for Git Bash a script without one", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-      fixture.fileSystem.files.set("C:\\Tools\\Node.EXE", "");
-      fixture.fileSystem.files.set("C:\\Tools\\start", "");
+      fixture.fileSystem.files.set("C:\\Tools\\Node.EXE", String.empty);
+      fixture.fileSystem.files.set("C:\\Tools\\start", String.empty);
       const environment: Readonly<Record<string, string>> = { Path: "C:\\Tools", PathExt: ".EXE" };
 
       assert.deepEqual(await fixture.missingAsync(["node", "NODE.exe", "LL", "nodes", "start", "C:\\Tools\\nope"], ["ll"], environment), ["nodes"]);
@@ -572,7 +572,7 @@ describe("CompletionSource", () => {
 
     it("never asks about a path, a name a quote could end, a session function Get- names, nor anything for a shell that reported no names", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.runner.answers.set(PWSH, "");
+      fixture.runner.answers.set(PWSH, String.empty);
 
       assert.deepEqual(await fixture.powerShellMissingAsync(["./run.ps1", "~/x", ".hidden", "it's", "mine"], new Set(["Get-Mine"])), []);
       assert.deepEqual(await fixture.powerShellMissingAsync(["gti"], null), []);
@@ -584,7 +584,7 @@ describe("CompletionSource", () => {
       fixture.runner.answers.set(PWSH, "0\n");
       const names: ReadonlySet<string> = new Set(["ll"]);
       const first: readonly string[] = await fixture.powerShellMissingAsync(["gti"], names, { PATH: "/usr/bin" });
-      fixture.runner.answers.set(PWSH, "");
+      fixture.runner.answers.set(PWSH, String.empty);
 
       const kept: readonly string[] = await fixture.powerShellMissingAsync(["gti", "ls"], names, { PATH: "/usr/bin" });
       const renamed: readonly string[] = await fixture.powerShellMissingAsync(["gti"], new Set(["ll"]), { PATH: "/usr/bin" });
@@ -684,7 +684,7 @@ describe("CompletionSource", () => {
 
     it("on Windows, reads the variables whatever their case", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-      fixture.runner.answers.set(PWSH, "");
+      fixture.runner.answers.set(PWSH, String.empty);
 
       await fixture.powerShellMissingAsync(["gti"], new Set(), { Path: "C:\\Windows", PathExt: ".EXE", PsModulePath: "C:\\Modules" });
 
@@ -693,7 +693,7 @@ describe("CompletionSource", () => {
 
     it("on Windows, gives the lookup each PSModulePath folder written with a short 8.3 name in its long form, and one it can't read as it is", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-      fixture.runner.answers.set(PWSH, "");
+      fixture.runner.answers.set(PWSH, String.empty);
       fixture.fileSystem.realPaths.set("C:\\Users\\RUNNER~1\\Modules", "C:\\Users\\runneradmin\\Modules");
       fixture.fileSystem.realPaths.set("C:\\Program Files\\PowerShell\\Modules", "D:\\Elsewhere");
 
@@ -719,7 +719,7 @@ describe("CompletionSource", () => {
       vi.useFakeTimers();
       try {
         const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-        fixture.runner.answers.set(PWSH, "");
+        fixture.runner.answers.set(PWSH, String.empty);
         const stalled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
         fixture.fileSystem.realPaths.set("N:\\SHARE~1\\Modules", "N:\\Shared Modules\\Modules");
         fixture.fileSystem.stalled.set("N:\\SHARE~1\\Modules", stalled.promise);
@@ -739,7 +739,7 @@ describe("CompletionSource", () => {
 
     it("leaves a PSModulePath folder with a ~ in its name as it is off Windows", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.runner.answers.set(PWSH, "");
+      fixture.runner.answers.set(PWSH, String.empty);
       fixture.fileSystem.realPaths.set("/opt/a~1", "/opt/long");
 
       await fixture.powerShellMissingAsync(["gti"], new Set(), { PSModulePath: "/opt/a~1" });
@@ -773,7 +773,7 @@ describe("CompletionSource", () => {
         "  Start-Sleep -Milliseconds 15000",
         "}",
         "exit 0",
-        ""
+        String.empty
       ]);
     });
   });
@@ -783,7 +783,7 @@ describe("CompletionSource", () => {
 
     it("lists the local and remote branches, without the remotes' HEAD, after checkout, switch, merge and rebase", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
       fixture.runner.answers.set("/usr/bin/git",
         "refs/heads/main\nrefs/heads/feature/x\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/main\nrefs/stash\n");
 
@@ -799,11 +799,11 @@ describe("CompletionSource", () => {
 
     it("lists paths after other commands and after a branch, and no branches where git isn't on PATH or fails", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/main.c", "");
+      fixture.fileSystem.files.set("/work/main.c", String.empty);
 
       assert.deepEqual(await fixture.choicesAsync("git checkout ma", "/work", environment), []);
       assert.equal(fixture.runner.runs.length, 0);
-      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
       assert.deepEqual(await fixture.choicesAsync("git checkout ma", "/work", environment), []);
       assert.equal(fixture.runner.runs.length, 1);
       fixture.runner.answers.set("/usr/bin/git", "refs/heads/main\n");
@@ -813,7 +813,7 @@ describe("CompletionSource", () => {
 
     it("passes on a failure that isn't git's", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
       fixture.runner.answers.set("/usr/bin/git", new RangeError("broken"));
 
       await assert.rejects(fixture.choicesAsync("git checkout ", "/work", environment), RangeError);
@@ -823,8 +823,8 @@ describe("CompletionSource", () => {
   describe("for a tool's own words", () => {
     it("lists npm's, git's, dotnet's and docker's own commands first, each with its description, then paths", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/install.txt", "");
-      fixture.fileSystem.files.set("/work/status.md", "");
+      fixture.fileSystem.files.set("/work/install.txt", String.empty);
+      fixture.fileSystem.files.set("/work/status.md", String.empty);
 
       assert.deepEqual(await fixture.choicesAsync("npm i", "/work"),
         [new Choice("init", "init", "Command"), new Choice("install", "install", "Command"), new Choice("install.txt", "install.txt", "File")]);
@@ -847,8 +847,8 @@ describe("CompletionSource", () => {
 
     it("lists node's script files first, then the other paths", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/a.txt", "");
-      fixture.fileSystem.files.set("/work/b.MJS", "");
+      fixture.fileSystem.files.set("/work/a.txt", String.empty);
+      fixture.fileSystem.files.set("/work/b.MJS", String.empty);
       fixture.fileSystem.folders.add("/work/c");
 
       assert.deepEqual((await fixture.choicesAsync("node ", "/work")).map(t => t.label), ["b.MJS", "a.txt", "c/"]);
@@ -856,14 +856,14 @@ describe("CompletionSource", () => {
 
     it("lists npx's programs from the nearest node_modules/.bin up from the working folder first, one per name on Windows, then paths", async () => {
       const fixture: SourceFixture = new SourceFixture();
-      fixture.fileSystem.files.set("/work/node_modules/.bin/tsc", "");
-      fixture.fileSystem.files.set("/work/app/node_modules/.bin/vitest", "");
-      fixture.fileSystem.files.set("/work/app/src/vite.config.ts", "");
+      fixture.fileSystem.files.set("/work/node_modules/.bin/tsc", String.empty);
+      fixture.fileSystem.files.set("/work/app/node_modules/.bin/vitest", String.empty);
+      fixture.fileSystem.files.set("/work/app/src/vite.config.ts", String.empty);
       fixture.fileSystem.folders.add("/work/app");
       fixture.fileSystem.folders.add("/work/node_modules");
       const windows: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       for (const name of ["vitest", "vitest.cmd", "vitest.ps1"])
-        windows.fileSystem.files.set(`C:\\work\\node_modules\\.bin\\${name}`, "");
+        windows.fileSystem.files.set(`C:\\work\\node_modules\\.bin\\${name}`, String.empty);
 
       assert.deepEqual((await fixture.choicesAsync("npx v", "/work/app/src")).map(t => t.label), ["vitest", "vite.config.ts"]);
       assert.deepEqual((await fixture.choicesAsync("npx ", "/work")).map(t => t.label), ["tsc", "app/", "node_modules/"]);
@@ -880,15 +880,15 @@ describe("CompletionSource", () => {
 
       assert.deepEqual(await fixture.choicesAsync("npm run ", "/work/app/src"), [new Choice("build", "build", "Script"), new Choice("test", "test", "Script")]);
       assert.deepEqual(await fixture.choicesAsync("npm run-script t", "/work/app"), [new Choice("test", "test", "Script")]);
-      fixture.fileSystem.files.set("/work/app/src/build.ts", "");
+      fixture.fileSystem.files.set("/work/app/src/build.ts", String.empty);
       assert.deepEqual(await fixture.choicesAsync("npm install b", "/work/app/src"), [new Choice("build.ts", "build.ts", "File")]);
     });
 
     it("lists no script or file whose name holds a C0, DEL or C1 control character, which the terminal would type as a key", async () => {
       const fixture: SourceFixture = new SourceFixture();
       fixture.fileSystem.files.set("/work/package.json", JSON.stringify({ scripts: { "t\u0001x": "x", "te\u001b": "x", "tes\u0085": "x", test: "vitest" } }));
-      fixture.fileSystem.files.set("/work/t\u007fx.ts", "");
-      fixture.fileSystem.files.set("/work/tx.ts", "");
+      fixture.fileSystem.files.set("/work/t\u007fx.ts", String.empty);
+      fixture.fileSystem.files.set("/work/tx.ts", String.empty);
 
       assert.deepEqual(await fixture.choicesAsync("npm run t", "/work"), [new Choice("test", "test", "Script")]);
       assert.deepEqual(await fixture.choicesAsync("ls t", "/work"), [new Choice("tx.ts", "tx.ts", "File")]);
@@ -922,9 +922,9 @@ describe("CompletionSource", () => {
   describe("on Windows", () => {
     it("lists PATH's programs by PATHEXT, whatever the variables' case, without their extension, and builtins in any case", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-      fixture.fileSystem.files.set("C:\\Tools\\npm.cmd", "");
-      fixture.fileSystem.files.set("C:\\Tools\\Node.EXE", "");
-      fixture.fileSystem.files.set("C:\\Tools\\notes.txt", "");
+      fixture.fileSystem.files.set("C:\\Tools\\npm.cmd", String.empty);
+      fixture.fileSystem.files.set("C:\\Tools\\Node.EXE", String.empty);
+      fixture.fileSystem.files.set("C:\\Tools\\notes.txt", String.empty);
       const environment: Readonly<Record<string, string>> = { Path: "C:\\Tools", PathExt: ".EXE;.CMD;" };
 
       assert.deepEqual(await fixture.choicesAsync("n", "C:\\work", environment, TerminalShellKind.PowerShell), [
@@ -933,7 +933,7 @@ describe("CompletionSource", () => {
         new Choice("npm", "npm", "Command")
       ]);
       assert.deepEqual(await fixture.choicesAsync("note", "C:\\work", { PATH: "C:\\Tools" }, TerminalShellKind.PowerShell), []);
-      fixture.fileSystem.files.set("C:\\Tools\\notepad.com", "");
+      fixture.fileSystem.files.set("C:\\Tools\\notepad.com", String.empty);
       assert.deepEqual(await fixture.choicesAsync("note", "C:\\work", { PATH: "C:\\Tools" }, TerminalShellKind.PowerShell),
         [new Choice("notepad", "notepad", "Command")]);
     });
@@ -942,7 +942,7 @@ describe("CompletionSource", () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       fixture.fileSystem.folders.add("C:\\work\\My Docs");
       fixture.fileSystem.folders.add("C:\\Users\\a\\Desktop");
-      fixture.fileSystem.files.set("C:\\Tools\\npm.cmd", "");
+      fixture.fileSystem.files.set("C:\\Tools\\npm.cmd", String.empty);
 
       assert.deepEqual(await fixture.completeAsync("cd m", "C:\\work", {}, TerminalShellKind.PowerShell), new Completion(3, [new Choice("'My Docs\\", "My Docs\\", "Folder")]));
       assert.deepEqual(await fixture.choicesAsync("cd ~\\D", "C:\\work", {}, TerminalShellKind.PowerShell), [new Choice("~\\Desktop\\", "Desktop\\", "Folder")]);
@@ -967,8 +967,8 @@ describe("CompletionSource", () => {
     it("reads Git Bash's /tmp as the temporary folder TEMP names, and lists nothing there without an absolute TEMP", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       fixture.fileSystem.folders.add("C:\\Temp\\names");
-      fixture.fileSystem.files.set("C:\\Temp\\names\\a b", "");
-      fixture.fileSystem.files.set("C:\\Temp\\top", "");
+      fixture.fileSystem.files.set("C:\\Temp\\names\\a b", String.empty);
+      fixture.fileSystem.files.set("C:\\Temp\\top", String.empty);
       const environment: Readonly<Record<string, string>> = { Temp: "C:\\Temp" };
 
       assert.deepEqual(await fixture.choicesAsync("cat a", "/tmp/names", environment), [new Choice("a\\ b", "a b", "File")]);
@@ -981,7 +981,7 @@ describe("CompletionSource", () => {
 
     it("lists branches and scripts after a command typed with its extension, in any case", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
-      fixture.fileSystem.files.set("C:\\Git\\cmd\\git.exe", "");
+      fixture.fileSystem.files.set("C:\\Git\\cmd\\git.exe", String.empty);
       fixture.runner.answers.set("C:\\Git\\cmd\\git.exe", "refs/heads/main\r\n");
       fixture.fileSystem.files.set("C:\\work\\package.json", "{\"scripts\":{\"build\":\"tsc\"}}");
       const environment: Readonly<Record<string, string>> = { PATH: "C:\\Git\\cmd" };

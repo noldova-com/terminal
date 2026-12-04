@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { execFileSync, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -62,17 +64,17 @@ export class ProcessState {
     const children: readonly string[] = Object.isNull(table) ? ["unreadable"] : table.split("\n")
       .map(t => t.trim().split(/\s+/u))
       .filter(t => t[1] === String(pid))
-      .map(t => [t[0] ?? "", ...t.slice(2)].join(" "));
-    const time: string = cpu?.trim() ?? "";
-    return new ProcessReading(time === "" ? "unreadable" : time, children);
+      .map(t => [t[0] ?? String.empty, ...t.slice(2)].join(" "));
+    const time: string = cpu?.trim() ?? String.empty;
+    return new ProcessReading(time === String.empty ? "unreadable" : time, children);
   }
 
   private static readOnWindows(pid: number): ProcessReading {
     const row: string | null = ProcessState.read("tasklist.exe", ["/v", "/fo", "csv", "/nh", "/fi", `PID eq ${pid}`]);
-    const cpu: string = [...(row ?? "").matchAll(/"([^"]*)"/gu)].map(t => t[1] ?? "")[7] ?? "unreadable";
+    const cpu: string = [...(row ?? String.empty).matchAll(/"([^"]*)"/gu)].map(t => t[1] ?? String.empty)[7] ?? "unreadable";
     const listed: string | null = ProcessState.read("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
       `Import-Module -Name CimCmdlets; Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.Name }`]);
-    return new ProcessReading(cpu, Object.isNull(listed) ? ["unreadable"] : listed.split(/\r?\n/u).map(t => t.trim()).filter(t => t !== ""));
+    return new ProcessReading(cpu, Object.isNull(listed) ? ["unreadable"] : listed.split(/\r?\n/u).map(t => t.trim()).filter(t => t !== String.empty));
   }
 
   private static read(file: string, args: readonly string[]): string | null {
@@ -100,7 +102,7 @@ export class ProcessState {
     if (!Object.isUndefined(result.error))
       throw result.error;
     const state: string = result.stdout.trim();
-    return state !== "" && !state.startsWith("Z");
+    return state !== String.empty && !state.startsWith("Z");
   }
 
   private static answersSignal(pid: number): boolean {

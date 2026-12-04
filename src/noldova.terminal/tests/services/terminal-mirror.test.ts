@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +23,7 @@ import { Resources } from "../../src/resources.ts";
 import { TerminalHistory } from "../../src/services/terminal-history.ts";
 import { TerminalMirror } from "../../src/services/terminal-mirror.ts";
 
-let folder: string = "";
+let folder: string = String.empty;
 let histories: number = 0;
 
 class MirrorRecorder {
@@ -63,29 +65,31 @@ class MirrorRecorder {
   }
 }
 
-function writeAsync(mirror: TerminalMirror, data: string): Promise<MirrorSnapshot> {
-  mirror.write(data);
-  return mirror.snapshotAsync();
-}
+class MirrorSteps {
+  public static writeAsync(mirror: TerminalMirror, data: string): Promise<MirrorSnapshot> {
+    mirror.write(data);
+    return mirror.snapshotAsync();
+  }
 
-function flushAsync(mirror: TerminalMirror): Promise<MirrorSnapshot> {
-  return writeAsync(mirror, "\r\n".repeat(2 * (Resources.scrollback + 24)));
-}
+  public static flushAsync(mirror: TerminalMirror): Promise<MirrorSnapshot> {
+    return MirrorSteps.writeAsync(mirror, "\r\n".repeat(2 * (Resources.scrollback + 24)));
+  }
 
-function at(number: number): MirrorLine {
-  return new MirrorLine(number, undefined);
-}
+  public static at(number: number): MirrorLine {
+    return new MirrorLine(number, undefined);
+  }
 
-async function cursorAsync(mirror: TerminalMirror): Promise<number> {
-  return (await mirror.anchorAsync(null)).number;
-}
+  public static async cursorAsync(mirror: TerminalMirror): Promise<number> {
+    return (await mirror.anchorAsync(null)).number;
+  }
 
-async function textsAsync(mirror: TerminalMirror, start: MirrorLine, end: MirrorLine | null): Promise<readonly string[]> {
-  return (await mirror.readLinesAsync(start, end, 100)).lines.map(t => t.text);
-}
+  public static async textsAsync(mirror: TerminalMirror, start: MirrorLine, end: MirrorLine | null): Promise<readonly string[]> {
+    return (await mirror.readLinesAsync(start, end, 100)).lines.map(t => t.text);
+  }
 
-function joined(lines: readonly TerminalLine[]): string {
-  return lines.map(t => (t.isWrapped ? "" : "\n") + t.text).join("").replace(/\n+$/u, "\n");
+  public static joined(lines: readonly TerminalLine[]): string {
+    return lines.map(t => (t.isWrapped ? String.empty : "\n") + t.text).join(String.empty).replace(/\n+$/u, "\n");
+  }
 }
 
 describe("TerminalMirror", () => {
@@ -113,8 +117,8 @@ describe("TerminalMirror", () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create();
 
-    await writeAsync(mirror, "\u001b[?1049hvim\u001b[?1049l\u001b[?47hless\u001b[?47l\u001b[?1047h\u001b[?1047l");
-    await writeAsync(mirror, "\u001b[?1049lplain");
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049hvim\u001b[?1049l\u001b[?47hless\u001b[?47l\u001b[?1047h\u001b[?1047l");
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049lplain");
 
     assert.deepEqual(recorder.screens, [true, false, true, false, true, false]);
     mirror.dispose();
@@ -128,7 +132,7 @@ describe("TerminalMirror", () => {
     await mirror.snapshotAsync();
 
     assert.equal(recorder.replies.length, 1);
-    assert.match(recorder.replies[0] ?? "", /^\u001b\[\?[\d;]+c$/u);
+    assert.match(recorder.replies[0] ?? String.empty, /^\u001b\[\?[\d;]+c$/u);
     mirror.dispose();
   });
 
@@ -157,7 +161,7 @@ describe("TerminalMirror", () => {
     await mirror.snapshotAsync();
     titles.push(mirror.title);
 
-    assert.deepEqual(titles.slice(0, 2), ["", "build"]);
+    assert.deepEqual(titles.slice(0, 2), [String.empty, "build"]);
     assert.equal(titles[2]?.length, 4_096);
     assert.deepEqual(recorder.titles.map(t => t.length), [5, 4_096]);
     mirror.dispose();
@@ -178,11 +182,11 @@ describe("TerminalMirror", () => {
   it("stores the lines that leave the scrollback in order, and keeps the latest rows for a snapshot", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
-    let text: string = "";
+    let text: string = String.empty;
     for (let index: number = 1; index <= 2600; index++)
       text += `line ${index}\r\n`;
 
-    const snapshot: MirrorSnapshot = await writeAsync(mirror, text);
+    const snapshot: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, text);
     const first: readonly TerminalLine[] = (await recorder.history.readAsync(0, 500)).lines;
     const second: readonly TerminalLine[] = (await recorder.history.readAsync(1500, 500)).lines;
 
@@ -200,16 +204,16 @@ describe("TerminalMirror", () => {
     const mirror: TerminalMirror = recorder.create(20, 3);
 
     for (const clearing of ["\u001b[3J", "\u001b[?3J", "\u001bc"]) {
-      await writeAsync(mirror, "old-row\r\n".repeat(1200) + "clear-a\r\nclear-b\r\nclear-c\r\nclear-d\r\n");
+      await MirrorSteps.writeAsync(mirror, "old-row\r\n".repeat(1200) + "clear-a\r\nclear-b\r\nclear-c\r\nclear-d\r\n");
       assert.ok(recorder.history.stored.end > recorder.history.stored.start);
-      const snapshot: MirrorSnapshot = await writeAsync(mirror, `${clearing}clear-e\r\nclear-f\r\nclear-g\r\nclear-h\r\n`);
+      const snapshot: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, `${clearing}clear-e\r\nclear-f\r\nclear-g\r\nclear-h\r\n`);
 
       assert.equal((await recorder.history.readAsync(0, 10)).lines.length, 0);
       assert.equal(snapshot.snapshot.includes("old-row"), false);
       assert.equal(snapshot.snapshot.includes("clear-c"), clearing !== "\u001bc");
       assert.ok(snapshot.snapshot.includes("clear-e"));
     }
-    await writeAsync(mirror, "\u001b[2J\u001b[1J\u001b[4J");
+    await MirrorSteps.writeAsync(mirror, "\u001b[2J\u001b[1J\u001b[4J");
     assert.equal((await recorder.history.readAsync(0, 10)).lines.length, 0);
     mirror.dispose();
     await recorder.history.closeAsync();
@@ -218,11 +222,11 @@ describe("TerminalMirror", () => {
   it("stores nothing of the alternate screen", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 3);
-    await writeAsync(mirror, "normal\r\n".repeat(1100));
+    await MirrorSteps.writeAsync(mirror, "normal\r\n".repeat(1100));
     const stored: number = recorder.history.stored.end;
 
-    const snapshot: MirrorSnapshot = await writeAsync(mirror, "\u001b[?1049h" + "alternate\r\n".repeat(20) + "\u001b[3J");
-    await writeAsync(mirror, "\u001b[?1049l");
+    const snapshot: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\u001b[?1049h" + "alternate\r\n".repeat(20) + "\u001b[3J");
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049l");
 
     assert.equal(recorder.history.stored.end, stored);
     assert.equal(recorder.history.stored.start, 0);
@@ -235,13 +239,13 @@ describe("TerminalMirror", () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 3);
 
-    await writeAsync(mirror, "\u001b[?1049h> ");
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049h> ");
     mirror.startInput();
-    const alternate: MirrorSnapshot = await writeAsync(mirror, "dd");
+    const alternate: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "dd");
     const alternateLine: string | null = await mirror.endInput();
-    await writeAsync(mirror, "\u001b[?1049l$ ");
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049l$ ");
     mirror.startInput();
-    const normal: MirrorSnapshot = await writeAsync(mirror, "ls");
+    const normal: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "ls");
 
     assert.deepEqual([alternate.input, alternateLine, normal.input?.column, await mirror.endInput()], [null, null, 2, "ls"]);
     mirror.dispose();
@@ -251,13 +255,13 @@ describe("TerminalMirror", () => {
   it("keeps the latest rows when the screen shrinks and grows", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
-    await writeAsync(mirror, "a1\r\na2\r\na3\r\na4\r\na5");
+    await MirrorSteps.writeAsync(mirror, "a1\r\na2\r\na3\r\na4\r\na5");
 
     mirror.resize(new TerminalSize(20, 3));
     await mirror.snapshotAsync();
     const shrunk: number = (await recorder.history.readAsync(0, 10)).lines.length;
     mirror.resize(new TerminalSize(8, 6));
-    await writeAsync(mirror, "\r\nlonger line\r\n");
+    await MirrorSteps.writeAsync(mirror, "\r\nlonger line\r\n");
     mirror.resize(new TerminalSize(20, 6));
     const snapshot: MirrorSnapshot = await mirror.snapshotAsync();
 
@@ -272,11 +276,11 @@ describe("TerminalMirror", () => {
     const restoredRecorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(80, 5);
     const restored: TerminalMirror = restoredRecorder.create(80, 5);
-    const before: MirrorSnapshot = await writeAsync(mirror, "\u001b[31mred-output-with-a-long-line\u001b[0m\r\nwide-界-🙂-output\r\n");
+    const before: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\u001b[31mred-output-with-a-long-line\u001b[0m\r\nwide-界-🙂-output\r\n");
 
     mirror.resize(new TerminalSize(2, 5));
     mirror.resize(new TerminalSize(80, 5));
-    const after: MirrorSnapshot = await writeAsync(restored, (await mirror.snapshotAsync()).snapshot);
+    const after: MirrorSnapshot = await MirrorSteps.writeAsync(restored, (await mirror.snapshotAsync()).snapshot);
 
     assert.equal(after.snapshot, before.snapshot);
     assert.deepEqual([recorder.history.stored.end, restoredRecorder.history.stored.end], [0, 0]);
@@ -290,16 +294,16 @@ describe("TerminalMirror", () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
     const lines: string[] = Array.from({ length: 500 }, (_t, index) => `line-${String(index).padStart(3, "0")}`);
-    await writeAsync(mirror, lines.join("\r\n") + "\r\n");
+    await MirrorSteps.writeAsync(mirror, lines.join("\r\n") + "\r\n");
 
     mirror.resize(new TerminalSize(2, 5));
     await mirror.snapshotAsync();
     const stored: number = recorder.history.stored.end;
     mirror.resize(new TerminalSize(20, 5));
-    await flushAsync(mirror);
+    await MirrorSteps.flushAsync(mirror);
 
     assert.ok(stored > 0);
-    assert.equal(joined(await recorder.readAllAsync()), "\n" + lines.join("\n") + "\n");
+    assert.equal(MirrorSteps.joined(await recorder.readAllAsync()), "\n" + lines.join("\n") + "\n");
     mirror.dispose();
     await recorder.history.closeAsync();
   });
@@ -307,11 +311,11 @@ describe("TerminalMirror", () => {
   it("stores nothing from a resize xterm runs after the mirror is disposed", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
-    await writeAsync(mirror, Array.from({ length: 500 }, (_t, index) => `line-${String(index).padStart(3, "0")}`).join("\r\n") + "\r\n");
+    await MirrorSteps.writeAsync(mirror, Array.from({ length: 500 }, (_t, index) => `line-${String(index).padStart(3, "0")}`).join("\r\n") + "\r\n");
 
     mirror.resize(new TerminalSize(2, 5));
     const parsed: Promise<void> = recorder.nextParsedAsync();
-    mirror.write("");
+    mirror.write(String.empty);
     mirror.dispose();
     await parsed;
 
@@ -323,16 +327,16 @@ describe("TerminalMirror", () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 3);
     const expected: string[] = Array.from({ length: 1100 }, (_t, index) => `normal-${index}`);
-    await writeAsync(mirror, expected.join("\r\n") + "\r\n");
+    await MirrorSteps.writeAsync(mirror, expected.join("\r\n") + "\r\n");
     const stored: number = recorder.history.stored.end;
 
-    await writeAsync(mirror, "\u001b[?1049h" + "alternate\r\n".repeat(20) + "\u001b[3J");
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049h" + "alternate\r\n".repeat(20) + "\u001b[3J");
     const during: number = recorder.history.stored.end;
-    await writeAsync(mirror, "\u001b[?1049lafter-alternate\r\n");
-    await flushAsync(mirror);
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049lafter-alternate\r\n");
+    await MirrorSteps.flushAsync(mirror);
 
     assert.equal(during, stored);
-    assert.equal(joined(await recorder.readAllAsync()), "\n" + [...expected, "after-alternate"].join("\n") + "\n");
+    assert.equal(MirrorSteps.joined(await recorder.readAllAsync()), "\n" + [...expected, "after-alternate"].join("\n") + "\n");
     mirror.dispose();
     await recorder.history.closeAsync();
   });
@@ -340,21 +344,21 @@ describe("TerminalMirror", () => {
   it("keeps each line's number while lines leave for the stored history, and gives a range's lines it still holds, counting the rest as cut", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
-    await writeAsync(mirror, "first\r\n");
-    const firstCursor: number = await cursorAsync(mirror);
-    await writeAsync(mirror, Array.from({ length: 2000 }, (_t, index) => `line ${index + 1}\r\n`).join(""));
+    await MirrorSteps.writeAsync(mirror, "first\r\n");
+    const firstCursor: number = await MirrorSteps.cursorAsync(mirror);
+    await MirrorSteps.writeAsync(mirror, Array.from({ length: 2000 }, (_t, index) => `line ${index + 1}\r\n`).join(String.empty));
 
-    const cursor: number = await cursorAsync(mirror);
-    const tail: TerminalRunOutput = await mirror.readLinesAsync(at(1999), null, 10);
-    const middle: TerminalRunOutput = await mirror.readLinesAsync(at(1500), at(1502), 10);
-    const latest: TerminalRunOutput = await mirror.readLinesAsync(at(0), null, 5);
-    const gone: TerminalRunOutput = await mirror.readLinesAsync(at(0), at(3), 10);
-    const all: TerminalRunOutput = await mirror.readLinesAsync(at(1), at(2001), 5_000);
+    const cursor: number = await MirrorSteps.cursorAsync(mirror);
+    const tail: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(1999), null, 10);
+    const middle: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(1500), MirrorSteps.at(1502), 10);
+    const latest: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(0), null, 5);
+    const gone: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(0), MirrorSteps.at(3), 10);
+    const all: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(1), MirrorSteps.at(2001), 5_000);
 
     assert.deepEqual([firstCursor, cursor], [1, 2001]);
-    assert.deepEqual([tail.lines.map(t => t.text), tail.cutLines], [["line 1999", "line 2000", ""], 0]);
+    assert.deepEqual([tail.lines.map(t => t.text), tail.cutLines], [["line 1999", "line 2000", String.empty], 0]);
     assert.deepEqual([middle.lines.map(t => t.text), middle.cutLines], [["line 1500", "line 1501"], 0]);
-    assert.deepEqual([latest.lines.map(t => t.text), latest.cutLines], [["line 1997", "line 1998", "line 1999", "line 2000", ""], 1997]);
+    assert.deepEqual([latest.lines.map(t => t.text), latest.cutLines], [["line 1997", "line 1998", "line 1999", "line 2000", String.empty], 1997]);
     assert.deepEqual([gone.lines, gone.cutLines], [[], 3]);
     assert.ok(recorder.history.stored.end > 0 && all.cutLines > 0);
     assert.deepEqual([all.cutLines + all.lines.length, all.lines[0]?.text, all.lines.at(-1)?.text], [2000, `line ${all.cutLines + 1}`, "line 2000"]);
@@ -365,15 +369,15 @@ describe("TerminalMirror", () => {
   it("starts a range's lines at a line's start, cutting the continued rows of a longer line its first rows fall in", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(10, 5);
-    await writeAsync(mirror, `x\r\n${"a".repeat(25)}\r\n`);
+    await MirrorSteps.writeAsync(mirror, `x\r\n${"a".repeat(25)}\r\n`);
 
-    const whole: TerminalRunOutput = await mirror.readLinesAsync(at(1), at(4), 10);
-    const continued: TerminalRunOutput = await mirror.readLinesAsync(at(2), null, 10);
-    const limited: TerminalRunOutput = await mirror.readLinesAsync(at(1), null, 3);
+    const whole: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(1), MirrorSteps.at(4), 10);
+    const continued: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(2), null, 10);
+    const limited: TerminalRunOutput = await mirror.readLinesAsync(MirrorSteps.at(1), null, 3);
 
     assert.deepEqual(whole.lines.map(t => [t.text, t.isWrapped]), [["a".repeat(10), false], ["a".repeat(10), true], ["a".repeat(5), true]]);
-    assert.deepEqual([continued.lines.map(t => t.text), continued.cutLines], [[""], 2]);
-    assert.deepEqual([limited.lines.map(t => t.text), limited.cutLines], [[""], 3]);
+    assert.deepEqual([continued.lines.map(t => t.text), continued.cutLines], [[String.empty], 2]);
+    assert.deepEqual([limited.lines.map(t => t.text), limited.cutLines], [[String.empty], 3]);
     mirror.dispose();
     await recorder.history.closeAsync();
   });
@@ -381,22 +385,22 @@ describe("TerminalMirror", () => {
   it("keeps an anchored line on its own line while a resize reflows the lines above it narrower and wider, and a line anchored at another", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 10);
-    await writeAsync(mirror, `${"a".repeat(30)}\r\n`);
+    await MirrorSteps.writeAsync(mirror, `${"a".repeat(30)}\r\n`);
     const first: MirrorLine = await mirror.anchorAsync(null);
-    await writeAsync(mirror, "run a\r\n");
+    await MirrorSteps.writeAsync(mirror, "run a\r\n");
     const second: MirrorLine = await mirror.anchorAsync(null);
     const copy: MirrorLine = await mirror.anchorAsync(first);
-    await writeAsync(mirror, "run b\r\n");
+    await MirrorSteps.writeAsync(mirror, "run b\r\n");
     const numbers: number[][] = [[first.number, second.number]];
 
     mirror.resize(new TerminalSize(10, 10));
     const narrower: readonly (readonly string[])[] = [
-      await textsAsync(mirror, first, second), await textsAsync(mirror, second, null), await textsAsync(mirror, copy, second)
+      await MirrorSteps.textsAsync(mirror, first, second), await MirrorSteps.textsAsync(mirror, second, null), await MirrorSteps.textsAsync(mirror, copy, second)
     ];
     numbers.push([first.number, second.number]);
     mirror.resize(new TerminalSize(40, 10));
     const wider: readonly (readonly string[])[] = [
-      await textsAsync(mirror, first, second), await textsAsync(mirror, second, null), await textsAsync(mirror, copy, second)
+      await MirrorSteps.textsAsync(mirror, first, second), await MirrorSteps.textsAsync(mirror, second, null), await MirrorSteps.textsAsync(mirror, copy, second)
     ];
     numbers.push([first.number, second.number]);
     first.dispose();
@@ -404,7 +408,7 @@ describe("TerminalMirror", () => {
     const late: MirrorLine = await mirror.anchorAsync(first);
 
     assert.deepEqual(numbers, [[2, 3], [3, 4], [1, 2]]);
-    assert.deepEqual([narrower, wider], [[["run a"], ["run b", ""], ["run a"]], [["run a"], ["run b", ""], ["run a"]]]);
+    assert.deepEqual([narrower, wider], [[["run a"], ["run b", String.empty], ["run a"]], [["run a"], ["run b", String.empty], ["run a"]]]);
     assert.deepEqual([first.number, first.index, copy.number, second.number, late.number, late.index], [1, null, 3, 4, 1, null]);
     mirror.dispose();
     await recorder.history.closeAsync();
@@ -413,7 +417,7 @@ describe("TerminalMirror", () => {
   it("anchors no marker on the alternate screen, keeping the normal screen's cursor line by number, across a resize", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 10);
-    await writeAsync(mirror, "a\r\nb\r\n\u001b[?1049hvim");
+    await MirrorSteps.writeAsync(mirror, "a\r\nb\r\n\u001b[?1049hvim");
     const line: MirrorLine = await mirror.anchorAsync(null);
     mirror.resize(new TerminalSize(10, 10));
     await mirror.snapshotAsync();
@@ -427,19 +431,19 @@ describe("TerminalMirror", () => {
   it("numbers on past the lines a full reset or an erase of the saved lines removes, cutting them from a range", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const reset: TerminalMirror = recorder.create(20, 5);
-    await writeAsync(reset, "a\r\nb\r\nc\r\n");
-    await writeAsync(reset, "\u001bcafter\r\n");
+    await MirrorSteps.writeAsync(reset, "a\r\nb\r\nc\r\n");
+    await MirrorSteps.writeAsync(reset, "\u001bcafter\r\n");
     const erasedRecorder: MirrorRecorder = new MirrorRecorder();
     const erased: TerminalMirror = erasedRecorder.create(20, 5);
-    await writeAsync(erased, Array.from({ length: 10 }, (_t, index) => `l${index}`).join("\r\n"));
-    const erasedCursor: number = await cursorAsync(erased);
-    await writeAsync(erased, "\u001b[3J");
+    await MirrorSteps.writeAsync(erased, Array.from({ length: 10 }, (_t, index) => `l${index}`).join("\r\n"));
+    const erasedCursor: number = await MirrorSteps.cursorAsync(erased);
+    await MirrorSteps.writeAsync(erased, "\u001b[3J");
 
-    const afterReset: TerminalRunOutput = await reset.readLinesAsync(at(0), null, 10);
-    const afterErase: TerminalRunOutput = await erased.readLinesAsync(at(0), null, 20);
+    const afterReset: TerminalRunOutput = await reset.readLinesAsync(MirrorSteps.at(0), null, 10);
+    const afterErase: TerminalRunOutput = await erased.readLinesAsync(MirrorSteps.at(0), null, 20);
 
-    assert.deepEqual([await cursorAsync(reset), afterReset.lines.map(t => t.text), afterReset.cutLines], [6, ["after", ""], 5]);
-    assert.deepEqual([erasedCursor, await cursorAsync(erased)], [9, 9]);
+    assert.deepEqual([await MirrorSteps.cursorAsync(reset), afterReset.lines.map(t => t.text), afterReset.cutLines], [6, ["after", String.empty], 5]);
+    assert.deepEqual([erasedCursor, await MirrorSteps.cursorAsync(erased)], [9, 9]);
     assert.deepEqual([afterErase.lines.map(t => t.text), afterErase.cutLines], [["l5", "l6", "l7", "l8", "l9"], 5]);
     reset.dispose();
     erased.dispose();

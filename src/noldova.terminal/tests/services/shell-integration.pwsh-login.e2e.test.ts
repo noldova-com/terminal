@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -24,15 +26,15 @@ import { FakeFileSystemWriter } from "../fixtures/fake-file-system-writer.fixtur
 
 const LOGIN_SHELL: string = "/bin/zsh";
 const RUN_MS: number = 20_000;
-const ODD_ARGUMENTS: readonly string[] = ["-NoLogo", "a b", "it's", "say \"hi\"", "$HOME", "`echo x`", "-$x", "--", ""];
+const ODD_ARGUMENTS: readonly string[] = ["-NoLogo", "a b", "it's", "say \"hi\"", "$HOME", "`echo x`", "-$x", "--", String.empty];
 const STAND_IN: string = "#!/bin/sh\nfor argument in \"$@\"; do printf '<%s>\\n' \"$argument\"; done\n" +
   "printf 'checked=%s\\n' \"${__PWSH_LOGIN_CHECKED-unset}\"\nprintf 'path=%s\\n' \"$PATH\"\n";
 const ZSH_FILES: readonly string[] = [".zshenv", ".zprofile", ".zshrc", ".zlogin"];
 
 describe("a login pwsh started on macOS through zsh as a login sh", () => {
-  let folder: string = "";
-  let home: string = "";
-  let pwsh: string = "";
+  let folder: string = String.empty;
+  let home: string = String.empty;
+  let pwsh: string = String.empty;
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "noldova-terminal-pwsh-login-"));
@@ -61,14 +63,14 @@ describe("a login pwsh started on macOS through zsh as a login sh", () => {
       { env: { PATH: "/usr/bin:/bin", HOME: home, ...launch.environment }, encoding: "utf8", timeout: RUN_MS });
     const lines: readonly string[] = run.stdout.split("\n");
     const printed: readonly string[] = lines.filter(t => t.startsWith("<")).map(t => t.slice(1, -1));
-    const path: readonly string[] = (lines.find(t => t.startsWith("path="))?.slice(5) ?? "").split(":");
+    const path: readonly string[] = (lines.find(t => t.startsWith("path="))?.slice(5) ?? String.empty).split(":");
 
-    assert.deepEqual([run.status, run.stderr], [0, ""], run.stdout);
+    assert.deepEqual([run.status, run.stderr], [0, String.empty], run.stdout);
     assert.deepEqual([launch.file, printed.slice(0, ODD_ARGUMENTS.length), printed], [LOGIN_SHELL, ODD_ARGUMENTS, passed]);
     assert.ok(lines.includes("checked=1"), run.stdout);
     assert.equal(await readFile(join(home, "runs"), "utf8"), "profile\n");
     if (process.platform === "darwin")
-      for (const listed of (await readFile("/etc/paths", "utf8")).split("\n").filter(t => t !== ""))
+      for (const listed of (await readFile("/etc/paths", "utf8")).split("\n").filter(t => t !== String.empty))
         assert.ok(path.includes(listed), `/etc/profile's path_helper did not add ${listed}: ${path.join(":")}`);
   });
 });

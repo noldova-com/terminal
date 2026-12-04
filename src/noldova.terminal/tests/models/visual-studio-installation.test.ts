@@ -6,12 +6,28 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { describe, it } from "vitest";
 
 import { VisualStudioInstallation } from "../../src/models/visual-studio-installation.ts";
+
+class RefusedParameter {
+  public static of(create: () => unknown): string | null {
+    try {
+      create();
+      return null;
+    }
+    catch (error: unknown) {
+      if (!(error instanceof ArgumentException))
+        throw error;
+      return error.parameterName ?? null;
+    }
+  }
+}
 
 describe("VisualStudioInstallation", () => {
   it("keeps the installation", () => {
@@ -21,26 +37,14 @@ describe("VisualStudioInstallation", () => {
   });
 
   it("refuses blank values, and values longer than the protocol takes", () => {
-    const parameterOf = (create: () => unknown): string | null => {
-      try {
-        create();
-        return null;
-      }
-      catch (error: unknown) {
-        if (!(error instanceof ArgumentException))
-          throw error;
-        return error.parameterName ?? null;
-      }
-    };
-
     assert.deepEqual([
-      parameterOf(() => new VisualStudioInstallation(" ", "n", "p")),
-      parameterOf(() => new VisualStudioInstallation("i", "", "p")),
-      parameterOf(() => new VisualStudioInstallation("i", "n", " ")),
-      parameterOf(() => new VisualStudioInstallation("i".repeat(201), "n", "p")),
-      parameterOf(() => new VisualStudioInstallation("i", "n".repeat(201), "p")),
-      parameterOf(() => new VisualStudioInstallation("i", "n", "p".repeat(4_097))),
-      parameterOf(() => new VisualStudioInstallation("i".repeat(200), "n".repeat(200), "p".repeat(4_096)))
+      RefusedParameter.of(() => new VisualStudioInstallation(" ", "n", "p")),
+      RefusedParameter.of(() => new VisualStudioInstallation("i", String.empty, "p")),
+      RefusedParameter.of(() => new VisualStudioInstallation("i", "n", " ")),
+      RefusedParameter.of(() => new VisualStudioInstallation("i".repeat(201), "n", "p")),
+      RefusedParameter.of(() => new VisualStudioInstallation("i", "n".repeat(201), "p")),
+      RefusedParameter.of(() => new VisualStudioInstallation("i", "n", "p".repeat(4_097))),
+      RefusedParameter.of(() => new VisualStudioInstallation("i".repeat(200), "n".repeat(200), "p".repeat(4_096)))
     ], ["instanceId", "name", "path", "instanceId", "name", "path", null]);
   });
 });

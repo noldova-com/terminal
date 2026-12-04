@@ -38,12 +38,44 @@ vi.mock("node:os", async importOriginal => {
   };
 });
 
-describe("ShellLocator", () => {
-  const describeShells = (shells: readonly Shell[]): string[] =>
-    shells.map(t => `${t.id}|${t.name}|${t.kind}|${t.file}|${t.args.join(" ")}|${t.isDefault ? "default" : ""}`);
-  const createLocator = (platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
+class LocatorCase {
+  public static describeShells(shells: readonly Shell[]): string[] {
+    return shells.map(t => `${t.id}|${t.name}|${t.kind}|${t.file}|${t.args.join(" ")}|${t.isDefault ? "default" : String.empty}`);
+  }
+
+  public static createLocator(platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
     runner: FakeCommandRunner = new FakeCommandRunner(), architecture: string = "x64", log: FakeModuleLog = new FakeModuleLog(),
-    userShell: string | null = null): ShellLocator => new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
+    userShell: string | null = null): ShellLocator {
+    return new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
+  }
+
+  public static async locatedAsync(platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader)
+    : Promise<string[]> {
+    return LocatorCase.describeShells(await LocatorCase.createLocator(platform, environment, fileSystem).locateAsync());
+  }
+
+  public static async gitBashAsync(environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader): Promise<string | undefined> {
+    return (await LocatorCase.createLocator("win32", environment, fileSystem).locateAsync()).find(t => t.id === "git-bash")?.file;
+  }
+
+  public static line(name: string, isDefault: boolean): string {
+    return `${Buffer.from(name, "utf8").toString("base64")} ${isDefault ? "1" : "0"}`;
+  }
+
+  public static install(files: readonly string[]): FakeFileSystemReader {
+    const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+    for (const file of files)
+      fileSystem.files.set(file, String.empty);
+    return fileSystem;
+  }
+
+  public static userShellOf(userShell: Mock<() => string | null>, shell: () => string | null): string | null {
+    userShell.mockImplementation(shell);
+    return ShellLocator.readUserShell();
+  }
+}
+
+describe("ShellLocator", () => {
 
   describe("on Windows", () => {
     const environment: Readonly<Record<string, string | undefined>> = {
@@ -60,9 +92,9 @@ describe("ShellLocator", () => {
         "C:\\Windows\\System32\\cmd.exe",
         "C:\\Program Files\\Git\\bin\\bash.exe"
       ])
-        fileSystem.files.set(file, "");
+        fileSystem.files.set(file, String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("win32", environment, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", environment, fileSystem).locateAsync()), [
         "pwsh|PowerShell|PowerShell|C:\\Program Files\\PowerShell\\7\\pwsh.exe||default",
         "powershell|Windows PowerShell|PowerShell|C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe||",
         "cmd|Command Prompt|CommandPrompt|C:\\Windows\\System32\\cmd.exe||",
@@ -72,10 +104,10 @@ describe("ShellLocator", () => {
 
     it("finds PowerShell 7 on the search path", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-      fileSystem.files.set("C:\\Other\\pwsh.exe", "");
-      fileSystem.files.set("C:\\Windows\\System32\\cmd.exe", "");
+      fileSystem.files.set("C:\\Other\\pwsh.exe", String.empty);
+      fileSystem.files.set("C:\\Windows\\System32\\cmd.exe", String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("win32", environment, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", environment, fileSystem).locateAsync()), [
         "pwsh|PowerShell|PowerShell|C:\\Other\\pwsh.exe||default",
         "cmd|Command Prompt|CommandPrompt|C:\\Windows\\System32\\cmd.exe||"
       ]);
@@ -85,26 +117,26 @@ describe("ShellLocator", () => {
       const aliases: string = "C:\\Users\\Person\\AppData\\Local\\Microsoft\\WindowsApps";
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.aliases.add(`${aliases}\\pwsh.exe`);
-      fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "");
+      fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("win32", { ...environment, LOCALAPPDATA: "C:\\Users\\Person\\AppData\\Local" }, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { ...environment, LOCALAPPDATA: "C:\\Users\\Person\\AppData\\Local" }, fileSystem).locateAsync()), [
         `pwsh|PowerShell|PowerShell|${aliases}\\pwsh.exe||default`,
         "powershell|Windows PowerShell|PowerShell|C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe||"
       ]);
-      assert.deepEqual(describeShells(await createLocator("win32", { PATH: `C:\\Tools;${aliases}` }, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { PATH: `C:\\Tools;${aliases}` }, fileSystem).locateAsync()), [
         `pwsh|PowerShell|PowerShell|${aliases}\\pwsh.exe||default`
       ]);
     });
 
     it("prefers PowerShell 7 in Program Files, then on the search path, to its Store install", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-      fileSystem.files.set("C:\\Other\\pwsh.exe", "");
+      fileSystem.files.set("C:\\Other\\pwsh.exe", String.empty);
       fileSystem.aliases.add("C:\\Local\\Microsoft\\WindowsApps\\pwsh.exe");
-      const shellsAsync = async (): Promise<string[]> => describeShells(await createLocator("win32", { ...environment, LOCALAPPDATA: "C:\\Local" }, fileSystem).locateAsync());
+      const local: Readonly<Record<string, string | undefined>> = { ...environment, LOCALAPPDATA: "C:\\Local" };
 
-      assert.deepEqual(await shellsAsync(), ["pwsh|PowerShell|PowerShell|C:\\Other\\pwsh.exe||default"]);
-      fileSystem.files.set("C:\\Program Files\\PowerShell\\7\\pwsh.exe", "");
-      assert.deepEqual(await shellsAsync(), ["pwsh|PowerShell|PowerShell|C:\\Program Files\\PowerShell\\7\\pwsh.exe||default"]);
+      assert.deepEqual(await LocatorCase.locatedAsync("win32", local, fileSystem), ["pwsh|PowerShell|PowerShell|C:\\Other\\pwsh.exe||default"]);
+      fileSystem.files.set("C:\\Program Files\\PowerShell\\7\\pwsh.exe", String.empty);
+      assert.deepEqual(await LocatorCase.locatedAsync("win32", local, fileSystem), ["pwsh|PowerShell|PowerShell|C:\\Program Files\\PowerShell\\7\\pwsh.exe||default"]);
     });
 
     it("finds Git Bash in its machine, 32-bit and per-user install folders, and beside Git's cmd folder on the search path, in that order", async () => {
@@ -116,62 +148,53 @@ describe("ShellLocator", () => {
       };
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       for (const file of ["Git\\cmd\\git.exe", "Git\\bin\\bash.exe", "D:\\Other\\bin\\bash.exe", "D:\\Tools\\Git\\CMD\\git.exe", "D:\\Tools\\Git\\bin\\bash.exe"])
-        fileSystem.files.set(file, "");
-      const gitBashAsync = async (): Promise<string | undefined> => (await createLocator("win32", folders, fileSystem).locateAsync()).find(t => t.id === "git-bash")?.file;
+        fileSystem.files.set(file, String.empty);
 
-      assert.equal(await gitBashAsync(), "D:\\Tools\\Git\\bin\\bash.exe");
-      fileSystem.files.set("C:\\Users\\Person\\AppData\\Local\\Programs\\Git\\bin\\bash.exe", "");
-      assert.equal(await gitBashAsync(), "C:\\Users\\Person\\AppData\\Local\\Programs\\Git\\bin\\bash.exe");
-      fileSystem.files.set("C:\\Program Files (x86)\\Git\\bin\\bash.exe", "");
-      assert.equal(await gitBashAsync(), "C:\\Program Files (x86)\\Git\\bin\\bash.exe");
-      fileSystem.files.set("C:\\Program Files\\Git\\bin\\bash.exe", "");
-      assert.equal(await gitBashAsync(), "C:\\Program Files\\Git\\bin\\bash.exe");
+      assert.equal(await LocatorCase.gitBashAsync(folders, fileSystem), "D:\\Tools\\Git\\bin\\bash.exe");
+      fileSystem.files.set("C:\\Users\\Person\\AppData\\Local\\Programs\\Git\\bin\\bash.exe", String.empty);
+      assert.equal(await LocatorCase.gitBashAsync(folders, fileSystem), "C:\\Users\\Person\\AppData\\Local\\Programs\\Git\\bin\\bash.exe");
+      fileSystem.files.set("C:\\Program Files (x86)\\Git\\bin\\bash.exe", String.empty);
+      assert.equal(await LocatorCase.gitBashAsync(folders, fileSystem), "C:\\Program Files (x86)\\Git\\bin\\bash.exe");
+      fileSystem.files.set("C:\\Program Files\\Git\\bin\\bash.exe", String.empty);
+      assert.equal(await LocatorCase.gitBashAsync(folders, fileSystem), "C:\\Program Files\\Git\\bin\\bash.exe");
     });
 
     it("looks for PowerShell 7 only in absolute search path folders", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       for (const file of ["pwsh.exe", ".\\pwsh.exe", "tools\\pwsh.exe", "C:\\Safe\\pwsh.exe"])
-        fileSystem.files.set(file, "");
+        fileSystem.files.set(file, String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("win32", { PATH: ".;tools;C:\\Safe" }, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { PATH: ".;tools;C:\\Safe" }, fileSystem).locateAsync()), [
         "pwsh|PowerShell|PowerShell|C:\\Safe\\pwsh.exe||default"
       ]);
     });
 
     it("skips folders that are not set", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-      fileSystem.files.set("\\System32\\cmd.exe", "");
+      fileSystem.files.set("\\System32\\cmd.exe", String.empty);
 
-      assert.deepEqual(await createLocator("win32", { ProgramFiles: "", SystemRoot: "" }, fileSystem).locateAsync(), []);
+      assert.deepEqual(await LocatorCase.createLocator("win32", { ProgramFiles: String.empty, SystemRoot: String.empty }, fileSystem).locateAsync(), []);
     });
 
     describe("with WSL and Visual Studio", () => {
       const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
       const vswhere: string = "C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe";
       const listed: Readonly<Record<string, string | undefined>> = { ...environment, "ProgramFiles(x86)": "C:\\Program Files (x86)" };
-      const line = (name: string, isDefault: boolean): string => `${Buffer.from(name, "utf8").toString("base64")} ${isDefault ? "1" : "0"}`;
       const installations: string = JSON.stringify([
         { instanceId: "a1", displayName: "Visual Studio Community 2026", installationPath: "C:\\VS\\Community" },
         { instanceId: "b2", displayName: "Visual Studio Build Tools 2022", installationPath: "D:\\Build Tools" }
       ]);
 
-      function install(files: readonly string[]): FakeFileSystemReader {
-        const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-        for (const file of files)
-          fileSystem.files.set(file, "");
-        return fileSystem;
-      }
-
       it("lists each WSL distribution but Docker's after the installed shells, the default first, each in wsl.exe with its name", async () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
-        runner.answers.set(powerShell, [line("docker-desktop", false), line("Debian", false), line("Ubuntu", true), line("docker-desktop-data", false), "End", ""].join("\r\n"));
+        runner.answers.set(powerShell, [LocatorCase.line("docker-desktop", false), LocatorCase.line("Debian", false), LocatorCase.line("Ubuntu", true), LocatorCase.line("docker-desktop-data", false), "End", String.empty].join("\r\n"));
 
-        assert.deepEqual(describeShells(await createLocator("win32", environment, install([powerShell]), runner).locateAsync()), [
+        assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", environment, LocatorCase.install([powerShell]), runner).locateAsync()), [
           `powershell|Windows PowerShell|PowerShell|${powerShell}||default`,
           "wsl-Ubuntu|Ubuntu|Wsl|C:\\Windows\\System32\\wsl.exe|-d Ubuntu|",
           "wsl-Debian|Debian|Wsl|C:\\Windows\\System32\\wsl.exe|-d Debian|"
         ]);
-        assert.deepEqual(runner.runs.map(t => [t.file, t.args.slice(0, 4), Buffer.from(t.args[4] ?? "", "base64").toString("utf16le"), t.timeoutMilliseconds]),
+        assert.deepEqual(runner.runs.map(t => [t.file, t.args.slice(0, 4), Buffer.from(t.args[4] ?? String.empty, "base64").toString("utf16le"), t.timeoutMilliseconds]),
           [[powerShell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"], Resources.wslDistributionScript, 60_000]]);
       });
 
@@ -179,15 +202,15 @@ describe("ShellLocator", () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
         runner.answers.set(powerShell, "End\r\n");
         runner.answers.set(vswhere, installations);
-        const fileSystem: FakeFileSystemReader = install([
+        const fileSystem: FakeFileSystemReader = LocatorCase.install([
           "C:\\Program Files\\PowerShell\\7\\pwsh.exe", powerShell, "C:\\Windows\\System32\\cmd.exe", vswhere,
           "C:\\VS\\Community\\Common7\\Tools\\VsDevCmd.bat", "C:\\VS\\Community\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll",
           "D:\\Build Tools\\Common7\\Tools\\VsDevCmd.bat"
         ]);
 
-        const shells: readonly Shell[] = await createLocator("win32", listed, fileSystem, runner).locateAsync();
+        const shells: readonly Shell[] = await LocatorCase.createLocator("win32", listed, fileSystem, runner).locateAsync();
 
-        assert.deepEqual(describeShells(shells).slice(3), [
+        assert.deepEqual(LocatorCase.describeShells(shells).slice(3), [
           "vs-a1-cmd|Developer Command Prompt (Visual Studio Community 2026)|CommandPrompt|C:\\Windows\\System32\\cmd.exe|" +
             "/k C:\\VS\\Community\\Common7\\Tools\\VsDevCmd.bat -startdir=none -arch=amd64 -host_arch=amd64|",
           "vs-a1-powershell|Developer PowerShell (Visual Studio Community 2026)|PowerShell|C:\\Program Files\\PowerShell\\7\\pwsh.exe||",
@@ -205,16 +228,16 @@ describe("ShellLocator", () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
         runner.answers.set(powerShell, "End");
         runner.answers.set(vswhere, JSON.stringify([{ instanceId: "c3", displayName: "Visual Studio's Preview", installationPath: "C:\\It's VS" }]));
-        const fileSystem: FakeFileSystemReader = install([
+        const fileSystem: FakeFileSystemReader = LocatorCase.install([
           powerShell, vswhere, "C:\\It's VS\\Common7\\Tools\\VsDevCmd.bat", "C:\\It's VS\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll"
         ]);
 
-        const shells: readonly Shell[] = await createLocator("win32", listed, fileSystem, runner, "arm").locateAsync();
+        const shells: readonly Shell[] = await LocatorCase.createLocator("win32", listed, fileSystem, runner, "arm").locateAsync();
 
-        assert.deepEqual(describeShells(shells).slice(1), [`vs-c3-powershell|Developer PowerShell (Visual Studio's Preview)|PowerShell|${powerShell}||`]);
+        assert.deepEqual(LocatorCase.describeShells(shells).slice(1), [`vs-c3-powershell|Developer PowerShell (Visual Studio's Preview)|PowerShell|${powerShell}||`]);
         assert.equal(shells[1]?.startCommand, "& { Microsoft.PowerShell.Core\\Import-Module 'C:\\It''s VS\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll'; " +
           "Microsoft.VisualStudio.DevShell\\Enter-VsDevShell -VsInstallPath 'C:\\It''s VS' -SkipAutomaticLocation -DevCmdArguments '-arch=arm -host_arch=arm' }");
-        assert.deepEqual(describeShells(await createLocator("win32", listed, install([vswhere, "C:\\Windows\\System32\\cmd.exe"]), runner).locateAsync()),
+        assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", listed, LocatorCase.install([vswhere, "C:\\Windows\\System32\\cmd.exe"]), runner).locateAsync()),
           ["cmd|Command Prompt|CommandPrompt|C:\\Windows\\System32\\cmd.exe||default"]);
       });
 
@@ -223,14 +246,14 @@ describe("ShellLocator", () => {
         const log: FakeModuleLog = new FakeModuleLog();
         runner.answers.set(powerShell, new CommandExitedException("powershell.exe", new ProcessExit(1, null)));
         runner.answers.set(vswhere, "{}");
-        const locator: ShellLocator = createLocator("win32", listed, install([powerShell, "C:\\Windows\\System32\\cmd.exe", vswhere]), runner, "x64", log);
+        const locator: ShellLocator = LocatorCase.createLocator("win32", listed, LocatorCase.install([powerShell, "C:\\Windows\\System32\\cmd.exe", vswhere]), runner, "x64", log);
 
         assert.deepEqual((await locator.locateAsync()).map(t => t.id), ["powershell", "cmd"]);
         assert.deepEqual(log.callsOf("write").map(t => t[0]), [
           "The shell list leaves out the WSL distributions, which could not be read. powershell.exe exited with 1.",
           "The shell list leaves out Visual Studio's developer shells, since its installations could not be read."
         ]);
-        runner.answers.set(powerShell, `${line("Ubuntu", true)}\nEnd\n`);
+        runner.answers.set(powerShell, `${LocatorCase.line("Ubuntu", true)}\nEnd\n`);
         runner.answers.set(vswhere, "[]");
         assert.deepEqual((await locator.locateAsync()).map(t => t.id), ["powershell", "cmd", "wsl-Ubuntu"]);
         assert.deepEqual((await locator.locateAsync()).map(t => t.id), ["powershell", "cmd", "wsl-Ubuntu"]);
@@ -245,18 +268,18 @@ describe("ShellLocator", () => {
             return file === vswhere ? Promise.reject("denied") : super.isFileAsync(file);
           }
         })();
-        fileSystem.files.set(powerShell, "");
+        fileSystem.files.set(powerShell, String.empty);
         const runner: FakeCommandRunner = new FakeCommandRunner();
         runner.answers.set(powerShell, "End");
 
-        assert.deepEqual((await createLocator("win32", listed, fileSystem, runner, "x64", log).locateAsync()).map(t => t.id), ["powershell"]);
+        assert.deepEqual((await LocatorCase.createLocator("win32", listed, fileSystem, runner, "x64", log).locateAsync()).map(t => t.id), ["powershell"]);
         assert.deepEqual(log.callsOf("write").map(t => t[0]), ["denied"]);
       });
 
       it("finds no default shell without an installed one, and reads no list for it", async () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
 
-        assert.equal(await createLocator("win32", { ProgramFiles: "", SystemRoot: "" }, new FakeFileSystemReader(), runner).findAsync(null), undefined);
+        assert.equal(await LocatorCase.createLocator("win32", { ProgramFiles: String.empty, SystemRoot: String.empty }, new FakeFileSystemReader(), runner).findAsync(null), undefined);
         assert.deepEqual(runner.runs, []);
       });
 
@@ -266,13 +289,13 @@ describe("ShellLocator", () => {
         runner.answers.set(powerShell, new Promise<string>(resolve => {
           answer = resolve;
         }));
-        const locator: ShellLocator = createLocator("win32", environment, install([powerShell]), runner);
+        const locator: ShellLocator = LocatorCase.createLocator("win32", environment, LocatorCase.install([powerShell]), runner);
 
         assert.equal((await locator.findAsync("powershell"))?.file, powerShell);
         assert.equal((await locator.findAsync(null))?.id, "powershell");
         const finding: Promise<Shell | undefined> = locator.findAsync("wsl-Ubuntu");
         const missing: Promise<Shell | undefined> = locator.findAsync("wsl-Gone");
-        answer(`${line("Ubuntu", true)}\nEnd\n`);
+        answer(`${LocatorCase.line("Ubuntu", true)}\nEnd\n`);
 
         assert.deepEqual((await finding)?.args, ["-d", "Ubuntu"]);
         assert.equal(await missing, undefined);
@@ -284,12 +307,12 @@ describe("ShellLocator", () => {
         runner.answers.set(powerShell, new Promise<string>(resolve => {
           answer = resolve;
         }));
-        const locator: ShellLocator = createLocator("win32", environment, install([powerShell, "C:\\Windows\\System32\\cmd.exe"]), runner);
+        const locator: ShellLocator = LocatorCase.createLocator("win32", environment, LocatorCase.install([powerShell, "C:\\Windows\\System32\\cmd.exe"]), runner);
 
         assert.equal((await locator.findKindAsync([TerminalShellKind.Bash, TerminalShellKind.CommandPrompt]))?.id, "cmd");
         const finding: Promise<Shell | undefined> = locator.findKindAsync([TerminalShellKind.Wsl]);
         const missing: Promise<Shell | undefined> = locator.findKindAsync([TerminalShellKind.Fish]);
-        answer(`${line("Ubuntu", true)}\nEnd\n`);
+        answer(`${LocatorCase.line("Ubuntu", true)}\nEnd\n`);
 
         assert.equal((await finding)?.id, "wsl-Ubuntu");
         assert.equal(await missing, undefined);
@@ -302,9 +325,9 @@ describe("ShellLocator", () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.files.set("/etc/shells", "# shells\n/bin/sh\n/bin/bash\n\n/usr/bin/bash\n  /usr/bin/zsh  \n/usr/bin/fish\n");
       for (const file of ["/bin/sh", "/bin/bash", "/usr/bin/bash", "/usr/bin/zsh"])
-        fileSystem.files.set(file, "");
+        fileSystem.files.set(file, String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("linux", { SHELL: "/usr/bin/zsh" }, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", { SHELL: "/usr/bin/zsh" }, fileSystem).locateAsync()), [
         "zsh|zsh|Zsh|/usr/bin/zsh|-l|default",
         "bash|bash|Bash|/bin/bash|-l|"
       ]);
@@ -316,18 +339,18 @@ describe("ShellLocator", () => {
         "/bin/ksh", "/bin/rbash"];
       fileSystem.files.set("/etc/shells", listed.join("\n"));
       for (const file of listed)
-        fileSystem.files.set(file, "");
+        fileSystem.files.set(file, String.empty);
 
-      assert.deepEqual((await createLocator("darwin", {}, fileSystem).locateAsync()).map(t => [t.id, t.kind]),
+      assert.deepEqual((await LocatorCase.createLocator("darwin", {}, fileSystem).locateAsync()).map(t => [t.id, t.kind]),
         [["bash", "Bash"], ["zsh", "Zsh"], ["fish", "Fish"], ["pwsh", "PowerShell"]]);
     });
 
     it("starts login shells on macOS and Linux, so they read the person's login profile", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-      fileSystem.files.set("/bin/zsh", "");
+      fileSystem.files.set("/bin/zsh", String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("darwin", { SHELL: "/bin/zsh" }, fileSystem).locateAsync()), ["zsh|zsh|Zsh|/bin/zsh|-l|default"]);
-      assert.deepEqual(describeShells(await createLocator("linux", { SHELL: "/bin/zsh" }, fileSystem).locateAsync()), ["zsh|zsh|Zsh|/bin/zsh|-l|default"]);
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("darwin", { SHELL: "/bin/zsh" }, fileSystem).locateAsync()), ["zsh|zsh|Zsh|/bin/zsh|-l|default"]);
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", { SHELL: "/bin/zsh" }, fileSystem).locateAsync()), ["zsh|zsh|Zsh|/bin/zsh|-l|default"]);
     });
 
     it("leaves out the programs the shells file lists that aren't shells, and a shell of another family the person chose, making the next shell the default", async () => {
@@ -335,11 +358,11 @@ describe("ShellLocator", () => {
       const listed: readonly string[] = ["/usr/bin/tmux", "/usr/bin/screen", "/usr/bin/git-shell", "/usr/sbin/nologin", "/bin/false", "/bin/bash"];
       fileSystem.files.set("/etc/shells", listed.join("\n"));
       for (const file of listed)
-        fileSystem.files.set(file, "");
+        fileSystem.files.set(file, String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("linux", {}, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
-      fileSystem.files.set("/bin/tcsh", "");
-      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => describeShells(await createLocator("linux", t, fileSystem).locateAsync()))),
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", {}, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
+      fileSystem.files.set("/bin/tcsh", String.empty);
+      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => LocatorCase.describeShells(await LocatorCase.createLocator("linux", t, fileSystem).locateAsync()))),
         [["bash|bash|Bash|/bin/bash|-l|default"], ["bash|bash|Bash|/bin/bash|-l|default"]]);
     });
 
@@ -353,11 +376,11 @@ describe("ShellLocator", () => {
       bare.files.set("/bin/sh", String.empty);
 
       assert.deepEqual(await Promise.all([
-        createLocator("linux", {}, fileSystem),
-        createLocator("linux", { SHELL: "/bin/tcsh" }, fileSystem),
-        createLocator("darwin", { SHELL: "/usr/local/bin/tcsh" }, fileSystem),
-        createLocator("linux", { SHELL: "/bin/bash" }, bare)
-      ].map(async t => describeShells(await t.locateAsync()))), [
+        LocatorCase.createLocator("linux", {}, fileSystem),
+        LocatorCase.createLocator("linux", { SHELL: "/bin/tcsh" }, fileSystem),
+        LocatorCase.createLocator("darwin", { SHELL: "/usr/local/bin/tcsh" }, fileSystem),
+        LocatorCase.createLocator("linux", { SHELL: "/bin/bash" }, bare)
+      ].map(async t => LocatorCase.describeShells(await t.locateAsync()))), [
         ["sh|sh|Other|/bin/sh|-l|default"],
         ["tcsh|tcsh|Other|/bin/tcsh|-l|default"],
         ["sh|sh|Other|/bin/sh|-l|default"],
@@ -366,34 +389,34 @@ describe("ShellLocator", () => {
     });
 
     it("lists nothing without a shell or a shells file", async () => {
-      assert.deepEqual(await createLocator("linux", {}, new FakeFileSystemReader()).locateAsync(), []);
+      assert.deepEqual(await LocatorCase.createLocator("linux", {}, new FakeFileSystemReader()).locateAsync(), []);
     });
 
     it("skips a shell variable that names no file", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.files.set("/etc/shells", "/bin/bash\n/\n");
-      fileSystem.files.set("/bin/bash", "");
-      fileSystem.files.set("/", "");
+      fileSystem.files.set("/bin/bash", String.empty);
+      fileSystem.files.set("/", String.empty);
 
-      assert.deepEqual(describeShells(await createLocator("linux", { SHELL: "/opt/gone/zsh" }, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", { SHELL: "/opt/gone/zsh" }, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
     });
 
     it("lists the person's login shell from the user database before the shell variable's", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.files.set("/etc/shells", "/bin/bash\n/bin/zsh\n");
-      fileSystem.files.set("/bin/bash", "");
-      fileSystem.files.set("/bin/zsh", "");
+      fileSystem.files.set("/bin/bash", String.empty);
+      fileSystem.files.set("/bin/zsh", String.empty);
 
-      assert.deepEqual((await createLocator("linux", { SHELL: "/bin/bash" }, fileSystem, new FakeCommandRunner(), "x64", new FakeModuleLog(), "/bin/zsh").locateAsync())
+      assert.deepEqual((await LocatorCase.createLocator("linux", { SHELL: "/bin/bash" }, fileSystem, new FakeCommandRunner(), "x64", new FakeModuleLog(), "/bin/zsh").locateAsync())
         .map(t => t.id), ["zsh", "bash"]);
     });
 
     it("finds a shell by its id, and the default shell for none", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.files.set("/etc/shells", "/bin/bash\n/bin/zsh\n");
-      fileSystem.files.set("/bin/bash", "");
-      fileSystem.files.set("/bin/zsh", "");
-      const locator: ShellLocator = createLocator("darwin", { SHELL: "/bin/zsh" }, fileSystem);
+      fileSystem.files.set("/bin/bash", String.empty);
+      fileSystem.files.set("/bin/zsh", String.empty);
+      const locator: ShellLocator = LocatorCase.createLocator("darwin", { SHELL: "/bin/zsh" }, fileSystem);
 
       assert.deepEqual([(await locator.findAsync("bash"))?.file, (await locator.findAsync(null))?.id, await locator.findAsync("fish")], ["/bin/bash", "zsh", undefined]);
     });
@@ -401,9 +424,9 @@ describe("ShellLocator", () => {
     it("finds the first shell of the kinds, in the order it lists them", async () => {
       const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
       fileSystem.files.set("/etc/shells", "/bin/bash\n/bin/zsh\n");
-      fileSystem.files.set("/bin/bash", "");
-      fileSystem.files.set("/bin/zsh", "");
-      const locator: ShellLocator = createLocator("linux", { SHELL: "/bin/zsh" }, fileSystem);
+      fileSystem.files.set("/bin/bash", String.empty);
+      fileSystem.files.set("/bin/zsh", String.empty);
+      const locator: ShellLocator = LocatorCase.createLocator("linux", { SHELL: "/bin/zsh" }, fileSystem);
 
       assert.deepEqual([(await locator.findKindAsync([TerminalShellKind.Bash, TerminalShellKind.Zsh]))?.id,
         await locator.findKindAsync([TerminalShellKind.Fish])], ["zsh", undefined]);
@@ -416,16 +439,11 @@ describe("ShellLocator", () => {
     });
 
     it("is the shell the user database names, or null when it names none or can't be read", () => {
-      const read = (shell: () => string | null): string | null => {
-        userShell.mockImplementation(shell);
-        return ShellLocator.readUserShell();
-      };
-
       assert.deepEqual([
-        read(() => "/bin/zsh"),
-        read(() => null),
-        read(() => " "),
-        read(() => {
+        LocatorCase.userShellOf(userShell, () => "/bin/zsh"),
+        LocatorCase.userShellOf(userShell, () => null),
+        LocatorCase.userShellOf(userShell, () => " "),
+        LocatorCase.userShellOf(userShell, () => {
           throw new CodedError("A system error occurred: uv_os_get_passwd returned ENOENT", "ERR_SYSTEM_ERROR");
         })
       ], ["/bin/zsh", null, null, null]);

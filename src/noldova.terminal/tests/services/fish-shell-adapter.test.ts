@@ -6,34 +6,32 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
 
 import { ProgramCall } from "../../src/models/program-call.ts";
-import type { ShellLine } from "../../src/models/shell-line.ts";
+import { ShellLine } from "../../src/models/shell-line.ts";
 import { Resources } from "../../src/resources.ts";
 import { FishShellAdapter } from "../../src/services/fish-shell-adapter.ts";
 
 describe("FishShellAdapter", () => {
   it("reads words as fish does: escapes inside single and double quotes, the backslash outside, and a new command after a pipe, a parenthesis or and, or and not", () => {
     const adapter: FishShellAdapter = new FishShellAdapter();
-    const read = (line: string): readonly unknown[] => {
-      const words: ShellLine = adapter.readWords(line);
-      return [words.words, words.start, words.value, words.quote, words.startsQuoted];
-    };
 
-    assert.deepEqual([read("cat 'it\\'s a\\\\b"), read("cat 'x\\y"), read("echo \"a\\\"b\\$c\\n"), read("ls | and not grep x\\ y"), read("echo (ls 'a"),
-      read("cat 'a b'c"), read("git and "), read("echo a\\")], [
-      [["cat"], 4, "it's a\\b", Resources.singleQuote, true],
-      [["cat"], 4, "x\\y", Resources.singleQuote, true],
-      [["echo"], 5, "a\"b$c\\n", Resources.doubleQuote, true],
-      [["grep"], 18, "x y", null, false],
-      [["ls"], 9, "a", Resources.singleQuote, true],
-      [["cat"], 4, "a bc", null, true],
-      [["git", "and"], 8, "", null, false],
-      [["echo"], 5, "a\\", null, false]
+    assert.deepEqual([adapter.readWords("cat 'it\\'s a\\\\b"), adapter.readWords("cat 'x\\y"), adapter.readWords("echo \"a\\\"b\\$c\\n"), adapter.readWords("ls | and not grep x\\ y"), adapter.readWords("echo (ls 'a"),
+      adapter.readWords("cat 'a b'c"), adapter.readWords("git and "), adapter.readWords("echo a\\")], [
+      new ShellLine(["cat"], 4, "it's a\\b", Resources.singleQuote, true),
+      new ShellLine(["cat"], 4, "x\\y", Resources.singleQuote, true),
+      new ShellLine(["echo"], 5, "a\"b$c\\n", Resources.doubleQuote, true),
+      new ShellLine(["grep"], 18, "x y", null, false),
+      new ShellLine(["ls"], 9, "a", Resources.singleQuote, true),
+      new ShellLine(["cat"], 4, "a bc", null, true),
+      new ShellLine(["git", "and"], 8, String.empty, null, false),
+      new ShellLine(["echo"], 5, "a\\", null, false)
     ]);
   });
 

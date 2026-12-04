@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import type { Registration } from "@noldova/desktop.runtime";
@@ -36,8 +38,8 @@ describe("OutputLog", () => {
     log.append("ef");
 
     assert.equal(log.endOffset, 6);
-    assert.deepEqual([log.readSince(0), log.readSince(3), log.readChunk(1, 3)], [new OutputChunk("ef", 6, 4), new OutputChunk("ef", 6, 1), new OutputChunk("", 3, 2)]);
-    assert.equal(log.readRange(0, 1), "");
+    assert.deepEqual([log.readSince(0), log.readSince(3), log.readChunk(1, 3)], [new OutputChunk("ef", 6, 4), new OutputChunk("ef", 6, 1), new OutputChunk(String.empty, 3, 2)]);
+    assert.equal(log.readRange(0, 1), String.empty);
   });
 
   it("tells a password prompt on the last line", () => {

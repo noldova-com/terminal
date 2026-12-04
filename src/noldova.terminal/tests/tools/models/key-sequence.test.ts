@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -30,7 +32,7 @@ describe("KeySequence", () => {
   });
 
   it("refuses empty keys", () => {
-    assert.throws(() => new KeySequence(""), { name: "ArgumentException", message: "The value must not be empty. (Parameter 'keys')" });
+    assert.throws(() => new KeySequence(String.empty), { name: "ArgumentException", message: "The value must not be empty. (Parameter 'keys')" });
   });
 
   it("accepts 4096 bytes of UTF-8 and refuses more", () => {

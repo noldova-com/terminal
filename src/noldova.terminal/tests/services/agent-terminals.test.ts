@@ -68,7 +68,7 @@ describe("AgentTerminals", () => {
     assert.deepEqual(
       [terminal.ownerSessionId, terminal.shellId, terminal.shellPath, terminal.startFolder, terminal.title, terminal.hasShellIntegration, terminal.isRunning,
         terminal.isAwaitingSecret],
-      ["session-1", "bash", "/bin/bash", "/work", "", true, true, false]);
+      ["session-1", "bash", "/bin/bash", "/work", String.empty, true, true, false]);
     assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, "/work", 2, false, 0));
     assert.equal(terminal.readOneShotLine("make"), null);
   });
