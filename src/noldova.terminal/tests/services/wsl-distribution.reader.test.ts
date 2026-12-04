@@ -57,13 +57,15 @@ describe("WslDistributionReader", () => {
     const outputs: readonly string[] = [valid, `${valid} extra\nEnd`, `${valid.replace(" 1", " 2")}\nEnd`, "VWJ1bnR1\nEnd", " 1\nEnd", "VWJ1bnR! 0\nEnd"];
 
     for (const output of outputs)
-      await assert.rejects(WslListing.readAsync(output), (error: unknown) => error instanceof WslDistributionsUnreadableException && error.message === UNREADABLE &&
+      await assert.rejects(WslListing.readAsync(output), (error: unknown) => error instanceof WslDistributionsUnreadableException &&
+        error.message === UNREADABLE &&
         Object.isUndefined(error.cause));
   });
 
   it("reports Windows PowerShell's failure, keeping it as the cause", async () => {
     const exited: CommandExitedException = new CommandExitedException("powershell.exe", new ProcessExit(3, null));
-    await assert.rejects(WslListing.readAsync(exited), (error: unknown) => error instanceof WslDistributionsUnreadableException && error.message === UNREADABLE &&
+    await assert.rejects(WslListing.readAsync(exited), (error: unknown) => error instanceof WslDistributionsUnreadableException &&
+      error.message === UNREADABLE &&
       error.cause === exited);
   });
 

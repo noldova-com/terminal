@@ -76,8 +76,17 @@ export class TerminalLineReader {
   }
 
   private isBlank(cell: IBufferCell | undefined): boolean {
-    return !Object.isUndefined(cell) && ((cell.getCode() === 0 && cell.isAttributeDefault()) || (cell.getChars().trim().length === 0 && cell.isBgDefault() &&
-      !cell.isInverse() && !cell.isUnderline() && !cell.isStrikethrough() && !cell.isOverline()));
+    return !Object.isUndefined(cell) &&
+      ((cell.getCode() === 0 && cell.isAttributeDefault()) ||
+        (cell.getChars().trim().length === 0 &&
+          cell.isBgDefault() &&
+          !cell.isInverse()
+           &&
+          !cell.isUnderline()
+           &&
+          !cell.isStrikethrough()
+           &&
+          !cell.isOverline()));
   }
 
   private static foregroundOf(cell: IBufferCell): number {

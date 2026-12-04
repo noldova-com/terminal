@@ -26,7 +26,8 @@ export class TerminalAccessPolicy {
 
   public resolve(terminalId: string, context: ToolCallContext): AgentTerminalAccess {
     const terminal: IAgentTerminal | undefined = this.terminals.find(terminalId);
-    const access: AgentTerminalAccess | null = Object.isUndefined(terminal) ? null
+    const access: AgentTerminalAccess | null = Object.isUndefined(terminal)
+      ? null
       : TerminalAccessPolicy.accessTo(terminal, context, this.ownerOf(context));
     if (Object.isNull(access))
       throw ToolFailures.create(ToolFailureCode.Refused, Resources.notFoundCode, Resources.formatTerminalNotFound(terminalId));
@@ -50,7 +51,8 @@ export class TerminalAccessPolicy {
 
   public requireStill(access: AgentTerminalAccess, context: ToolCallContext): void {
     const terminal: IAgentTerminal | undefined = this.terminals.find(access.terminal.id);
-    const now: AgentTerminalAccess | null = Object.isUndefined(terminal) ? null
+    const now: AgentTerminalAccess | null = Object.isUndefined(terminal)
+      ? null
       : TerminalAccessPolicy.accessTo(terminal, context, this.ownerOf(context));
     if (Object.isNull(now) || now.isShared !== access.isShared)
       throw ToolFailures.create(ToolFailureCode.Stale, Resources.staleCode, Resources.formatTerminalStale(access.terminal.id));

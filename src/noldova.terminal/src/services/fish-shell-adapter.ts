@@ -38,7 +38,8 @@ export class FishShellAdapter implements IShellAdapter {
         startsQuoted = character === Resources.posixEscape || character === Resources.singleQuote || character === Resources.doubleQuote;
       }
       const next: string = line.charAt(index + 1);
-      if (character === Resources.posixEscape && index + 1 < line.length &&
+      if (character === Resources.posixEscape &&
+        index + 1 < line.length &&
         (Object.isNull(quote) || (quote === Resources.singleQuote ? Resources.fishSingleQuotedEscapes : Resources.fishDoubleQuotedEscapes).includes(next))) {
         value += next;
         index++;

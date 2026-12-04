@@ -179,7 +179,8 @@ class PanelSquares {
     shown.runtime.addSession("mine", "bash", "/work", null, false, true);
     await shown.attachedAsync();
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
-    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference) ? String.empty
+    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference)
+      ? String.empty
       : `\r\n\r\n${PanelSquares.sgr(38, reference.text)}${PanelSquares.sgr(48, reference.background)}■■\u001b[0m`}`;
     shown.runtime.output("mine", 0, squares);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: squares.length }),

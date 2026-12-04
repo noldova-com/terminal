@@ -84,9 +84,12 @@ describe("VisualStudioReader", () => {
   });
 
   it("keeps why the output could not be read as the cause", async () => {
-    await assert.rejects(VisualStudioReads.readAsync("not json"), (error: unknown) => error instanceof VisualStudioUnreadableException && error.cause instanceof SyntaxError);
-    await assert.rejects(VisualStudioReads.readAsync("[1]"), (error: unknown) => error instanceof VisualStudioUnreadableException && error.cause instanceof JsonException);
-    await assert.rejects(VisualStudioReads.readAsync("{}"), (error: unknown) => error instanceof VisualStudioUnreadableException && Object.isUndefined(error.cause));
+    await assert.rejects(VisualStudioReads.readAsync("not json"), (error: unknown) => error instanceof VisualStudioUnreadableException &&
+      error.cause instanceof SyntaxError);
+    await assert.rejects(VisualStudioReads.readAsync("[1]"), (error: unknown) => error instanceof VisualStudioUnreadableException &&
+      error.cause instanceof JsonException);
+    await assert.rejects(VisualStudioReads.readAsync("{}"), (error: unknown) => error instanceof VisualStudioUnreadableException &&
+      Object.isUndefined(error.cause));
   });
 
   it("reports vswhere's failure, keeping it as the cause", async () => {

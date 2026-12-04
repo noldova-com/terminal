@@ -221,10 +221,14 @@ export class TerminalSession {
   }
 
   public async askOptionsAsync(keys: string): Promise<ShellOptionsReply> {
-    if (!this.hasIntegration || !this.commands.hasOptionsBinding || !this.commands.isWaitingAtPrompt || !Object.isNull(this.commands.runningCommand) ||
+    if (!this.hasIntegration ||
+      !this.commands.hasOptionsBinding ||
+      !this.commands.isWaitingAtPrompt ||
+      !Object.isNull(this.commands.runningCommand) ||
       !Object.isNull(this.exit))
       return ShellOptionsReply.none;
-    const reply: Promise<ShellOptionsReply> = this.options.askAsync(this.hasAnsweredOptions ? Resources.optionsMilliseconds
+    const reply: Promise<ShellOptionsReply> = this.options.askAsync(this.hasAnsweredOptions
+      ? Resources.optionsMilliseconds
       : Resources.firstOptionsMilliseconds);
     this.beforeInput();
     this.terminal.write(keys);
@@ -457,7 +461,8 @@ export class TerminalSession {
   }
 
   private settleTypedLines(mark: ShellMark): void {
-    const command: TrackedCommand | null = mark.kind === MarkKind.OutputStart ? this.commands.runningCommand
+    const command: TrackedCommand | null = mark.kind === MarkKind.OutputStart
+      ? this.commands.runningCommand
       : mark.kind === MarkKind.CommandEnd ? this.commands.lastCommand : null;
     for (const line of this.typedLines) {
       if (!Object.isNull(command))

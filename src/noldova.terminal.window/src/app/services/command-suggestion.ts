@@ -100,8 +100,15 @@ export class CommandSuggestion {
 
   public take(event: KeyboardEvent): string | null {
     const rest: string | null = this.shown;
-    if (Object.isNull(rest) || event.isComposing || event.key === Resources.composingKey || event.type !== Resources.keyDownEvent ||
-      event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !Resources.suggestionKeys.includes(event.key))
+    if (Object.isNull(rest) ||
+      event.isComposing ||
+      event.key === Resources.composingKey ||
+      event.type !== Resources.keyDownEvent ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !Resources.suggestionKeys.includes(event.key))
       return null;
     this.hold(rest);
     return rest;
@@ -182,7 +189,10 @@ export class CommandSuggestion {
 
   private find(row: number, written: number): string | null {
     const typed: string | null = this.readTyped();
-    if (Object.isNull(typed) || typed.trim().length === 0 || written === -1 || written === this.terminal.buffer.active.cursorX ||
+    if (Object.isNull(typed) ||
+      typed.trim().length === 0 ||
+      written === -1 ||
+      written === this.terminal.buffer.active.cursorX ||
       written < this.findRightPrompt(row))
       return null;
     const command: string | undefined = this.commands.find(t => t.length > typed.length && t.startsWith(typed));

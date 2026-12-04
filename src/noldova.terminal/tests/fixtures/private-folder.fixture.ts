@@ -24,7 +24,8 @@ export class PrivateFolder {
   private static readonly sddlEntry: RegExp = /\(([^)]*)\)/gu;
   private static readonly macEntry: RegExp = /^\s*\d+: /mu;
   public static readonly linuxAclMissing: string | null = process.platform === "linux" && !(PrivateFolder.has("setfacl") && PrivateFolder.has("getfacl"))
-    ? "setfacl and getfacl are not installed." : null;
+    ? "setfacl and getfacl are not installed."
+    : null;
 
   public static passOnRead(folder: string): void {
     if (process.platform === "win32")

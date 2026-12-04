@@ -49,7 +49,8 @@ export class ShellIntegration {
     note: string | null = null): Promise<ShellLaunch> {
     const launch: ShellLaunch = await this.prepareShellAsync(shell, nonce, environment, note);
     return this.platform === Resources.macPlatform && ShellIntegration.toFamily(shell.file) === ShellFamily.PowerShell
-      ? ShellIntegration.toPowerShellLoginLaunch(launch) : launch;
+      ? ShellIntegration.toPowerShellLoginLaunch(launch)
+      : launch;
   }
 
   public watch(process: IPtyProcess, launch: ShellLaunch): void {

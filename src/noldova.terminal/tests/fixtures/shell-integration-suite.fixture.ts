@@ -294,8 +294,10 @@ class SuiteSteps {
         const again: SpawnSyncReturns<string> = spawnSync(lookup.program, ["-NoProfile", "-NonInteractive", "-Command",
           "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
           env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
-        const cause: string = !hasSystemFolder ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
-          : !hasExe ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
+        const cause: string = !hasSystemFolder
+          ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
+          : !hasExe
+            ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
             : "its PATH and PATHEXT held them, so its program search ended early";
         return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found ` +
           `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty)
@@ -846,7 +848,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.waitForQuietAsync(sessionId);
         const marked: number = fixture.kinds(sessionId).length;
         await fixture.typeAsync(sessionId, "\u0007");
-        await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B") &&
+        await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked &&
+          fixture.kinds(sessionId).endsWith("B") &&
           t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The prompt was not redrawn with the typed text.");
         await fixture.typeAsync(sessionId, "dova-redrawn\r");
 
@@ -925,9 +928,11 @@ function defineRealShellTests(covered: readonly string[]): void {
           `${shellId} did not prompt again after PATH changed.`);
         return completeAsync();
       };
-      const added: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId) ? `$env:PATH = '${bin}' + [IO.Path]::PathSeparator + $env:PATH\r`
+      const added: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId)
+        ? `$env:PATH = '${bin}' + [IO.Path]::PathSeparator + $env:PATH\r`
         : `export PATH="${shellId === "git-bash" ? "$(cygpath -u '" + bin + "')" : bin}:$PATH"\r`);
-      const grown: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId) ? "$env:PATH = $env:PATH + [IO.Path]::PathSeparator + ('x' * 20000)\r"
+      const grown: readonly string[] = await changePathAsync(POWERSHELL_IDS.includes(shellId)
+        ? "$env:PATH = $env:PATH + [IO.Path]::PathSeparator + ('x' * 20000)\r"
         : "export PATH=\"$PATH:/$(printf '%020000d' 0)\"\r");
 
       assert.deepEqual([added, grown], [["noldovaprobe"], []]);
@@ -948,7 +953,8 @@ function defineRealShellTests(covered: readonly string[]): void {
             `${shellId} did not prompt again.`);
         };
         const historyLine: string = isPowerShell ? "echo \"[history-$(@(Get-History).Count)]\"\r" : "echo \"[history-$(fc -l 1 | wc -l | tr -d ' ')]\"\r";
-        await promptAsync(isPowerShell ? "function noldovaprobe { param([switch] $Alpha, [string] $Beta) }\r"
+        await promptAsync(isPowerShell
+          ? "function noldovaprobe { param([switch] $Alpha, [string] $Beta) }\r"
           : "autoload -Uz compinit && compinit -u -D && _noldova_probe() { compadd -- --alpha --beta gamma } && compdef _noldova_probe noldovaprobe\r");
         if (isPowerShell)
           await promptAsync("$null = TabExpansion2 -inputScript 'noldovaprobe -' -cursorColumn 14\r");
@@ -1057,7 +1063,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         const sessionId: string = await fixture.openAsync(shellId, workFolder);
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
         const boundTyped: number = fixture.kinds(sessionId).length;
-        await fixture.typeAsync(sessionId, isPowerShell ? "\"[bound-$((Get-PSReadLineKeyHandler -Bound | Where-Object Key -like 'F12*').Key -join ',')]\"\r"
+        await fixture.typeAsync(sessionId, isPowerShell
+          ? "\"[bound-$((Get-PSReadLineKeyHandler -Bound | Where-Object Key -like 'F12*').Key -join ',')]\"\r"
           : "echo \"[bound-$(bindkey '^[[24;7~' | cut -d' ' -f2)]\"\r");
         await fixture.waitForAsync(sessionId, t => t.includes(isPowerShell ? "[bound-F12]" : "[bound-beep]"), `${shellId} lost the person's binding.`);
         await fixture.waitForPromptAsync(sessionId, boundTyped, `${shellId} did not prompt again after listing its bindings.`);
@@ -1191,7 +1198,8 @@ function defineRealShellTests(covered: readonly string[]): void {
 
       const marked: number = fixture.kinds(sessionId).length;
       const start: number = fixture.text(sessionId).length;
-      await fixture.typeAsync(sessionId, shellId === "zsh" ? "setopt autocd; alias -s noldovasuffix=cat\r"
+      await fixture.typeAsync(sessionId, shellId === "zsh"
+        ? "setopt autocd; alias -s noldovasuffix=cat\r"
         : "shopt -s autocd 2>/dev/null || echo noldova$((6 * 7))noautocd\r");
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B"),
         `${shellId} did not prompt again after autocd turned on.`);
@@ -1364,9 +1372,10 @@ function defineRealShellTests(covered: readonly string[]): void {
         SuiteSteps.assertMarks(fixture.marks(sessionId), "1");
         await fixture.assertCwdAsync(sessionId);
         const shown: string = `[startup-ran] [nonce-] [data-${DATA_FOLDERS}`;
-        await fixture.waitForAsync(sessionId, t => t.includes(shown) && !t
-          .slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
-          .includes(Resources.integrationFolderPrefix), "config.fish did not run, or the nonce file's path or the integration's data folder stayed set.");
+        await fixture.waitForAsync(sessionId, t => t.includes(shown) &&
+          !t
+            .slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
+            .includes(Resources.integrationFolderPrefix), "config.fish did not run, or the nonce file's path or the integration's data folder stayed set.");
         await fixture.waitForAsync(sessionId, t => t.includes("[st-1]> ") && t.includes("[rt-1]"), "The person's prompts lost the command's status.");
         assert.ok(fixture.kinds(sessionId).includes("R"), `No right prompt mark arrived. Marks: ${fixture.kinds(sessionId)}.`);
         await fixture.typeAsync(sessionId, `echo "[child-"(env | grep -c ${nonce})"]"\r`);

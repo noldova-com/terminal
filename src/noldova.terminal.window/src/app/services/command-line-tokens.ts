@@ -30,7 +30,8 @@ export class CommandLineTokens {
     let inLoopWords: boolean = false;
     let afterBrace: boolean = false;
     let afterRepeat: boolean = false;
-    const modifiers: readonly string[] = isPowerShell ? []
+    const modifiers: readonly string[] = isPowerShell
+      ? []
       : isZsh ? [...Resources.posixPrecommandModifiers, ...Resources.zshPrecommandModifiers] : Resources.posixPrecommandModifiers;
     let index: number = 0;
     while (index < text.length) {
@@ -62,7 +63,8 @@ export class CommandLineTokens {
         index += Resources.subexpressionStart.length;
       }
       else if (operators.includes(character) || CommandLineTokens.matchAt(Resources.redirectionStartPattern, text, index) > 0) {
-        const end: number = isZsh && text.startsWith(Resources.zshDisownOperator, index) ? index + Resources.zshDisownOperator.length
+        const end: number = isZsh && text.startsWith(Resources.zshDisownOperator, index)
+          ? index + Resources.zshDisownOperator.length
           : CommandLineTokens.findOperatorEnd(text, index, operators);
         const operator: string = text.slice(index, end);
         CommandLineTokens.fill(kinds, index, end, CommandTokenKind.Operator);
@@ -119,7 +121,10 @@ export class CommandLineTokens {
           afterRepeat = startsRepeat;
           inLoopNames = startsLoop || inLoopNames && word !== Resources.loopListKeyword;
         }
-        expectsOptionValue = !expectsTarget && !expectsOptionValue && afterModifier && !Object.isNull(modifier) &&
+        expectsOptionValue = !expectsTarget &&
+          !expectsOptionValue &&
+          afterModifier &&
+          !Object.isNull(modifier) &&
           Resources.precommandValueOptions.get(modifier)?.includes(word) === true;
         expectsTarget = false;
         afterBrace = isZsh && word === Resources.blockEnd;
@@ -153,7 +158,8 @@ export class CommandLineTokens {
       end++;
     const operator: string = text.slice(start, end);
     return operator.endsWith(Resources.duplicateOutputOperator) || operator.endsWith(Resources.duplicateInputOperator)
-      ? end + CommandLineTokens.matchAt(Resources.duplicatedStreamPattern, text, end) : end;
+      ? end + CommandLineTokens.matchAt(Resources.duplicatedStreamPattern, text, end)
+      : end;
   }
 
   private static readWord(text: string, start: number, isPowerShell: boolean, operators: string, kinds: (CommandTokenKind | null)[]): number {
@@ -162,8 +168,11 @@ export class CommandLineTokens {
     let index: number = start;
     while (index < text.length) {
       const character: string = text.charAt(index);
-      if (Resources.commandBlanks.includes(character) || operators.includes(character) || character === Resources.commandLineBreak ||
-        character === escape && text.charAt(index + 1) === Resources.commandLineBreak || index > start && text.startsWith(Resources.subexpressionStart, index))
+      if (Resources.commandBlanks.includes(character) ||
+        operators.includes(character) ||
+        character === Resources.commandLineBreak ||
+        character === escape && text.charAt(index + 1) === Resources.commandLineBreak ||
+        index > start && text.startsWith(Resources.subexpressionStart, index))
         break;
       if (character === escape)
         index += 2;
@@ -237,7 +246,8 @@ export class CommandLineTokens {
         return true;
       if (isPowerShell && word.startsWith(Resources.variableStart))
         return false;
-      if (isPowerShell ? Resources.powerShellKeywords.includes(word.toLowerCase())
+      if (isPowerShell
+        ? Resources.powerShellKeywords.includes(word.toLowerCase())
         : Resources.posixKeywords.includes(word) || isZsh && Resources.zshKeywords.includes(word)) {
         CommandLineTokens.fill(kinds, start, end, CommandTokenKind.Keyword);
         return !isPowerShell && Resources.posixCommandKeywords.includes(word);

@@ -86,7 +86,10 @@ export class CompletionSource {
     const prefix: string = CompletionSource.keyOf(line.slice(completion.replaceFrom, cursor), ignoresCase);
     const labels: ReadonlySet<string> = new Set(completion.items.map(t => t.label));
     const added: readonly TerminalCompletionItem[] = [...new Set(options)]
-      .filter(t => t.trim().length > 0 && t.length <= ProtocolResources.maximumPathLength && !ProtocolResources.controlCharacters.test(t) && !labels.has(t) &&
+      .filter(t => t.trim().length > 0 &&
+        t.length <= ProtocolResources.maximumPathLength &&
+        !ProtocolResources.controlCharacters.test(t) &&
+        !labels.has(t) &&
         CompletionSource.keyOf(t, ignoresCase).startsWith(prefix))
       .map(t => new TerminalCompletionItem(t, t, TerminalCompletionKind.Option));
     if (added.length === 0)
@@ -112,10 +115,13 @@ export class CompletionSource {
       this.listed.set(shell, new CommandListing(prompt, search, commands));
       const found: readonly string[] = [...shellNames, ...commands];
       const known: ReadonlySet<string> = new Set(adapter.takesWindowsNames ? found.map(t => t.toLowerCase()) : found);
-      const unknown: readonly string[] = names.filter(t => !this.isPath(adapter, t) && !t.startsWith(Resources.helperNamePrefix) &&
-        !known.has(this.toCommandName(adapter, t)) && !this.hasSuffixAlias(t, shellNames));
+      const unknown: readonly string[] = names.filter(t => !this.isPath(adapter, t) &&
+        !t.startsWith(Resources.helperNamePrefix) &&
+        !known.has(this.toCommandName(adapter, t)) &&
+        !this.hasSuffixAlias(t, shellNames));
       const missing: readonly string[] = unknown.length > 0 && shellNames.has(Resources.autocdName)
-        ? await this.dropFoldersAsync(reads, adapter, folder, environment, unknown) : unknown;
+        ? await this.dropFoldersAsync(reads, adapter, folder, environment, unknown)
+        : unknown;
       return new TerminalMissingCommands(reads.wasCutShort ? [] : missing);
     });
   }
@@ -123,8 +129,11 @@ export class CompletionSource {
   public async findMissingPowerShellAsync(shell: CommandTracker, program: string, names: readonly string[], shellNames: ReadonlySet<string> | null,
     environment: Readonly<Record<string, string>>): Promise<TerminalMissingCommands> {
     if (Object.isNull(shellNames)) {
-      const reason: string = shell.isPathReset ? Resources.powerShellLookupPathReset : shell.isModulePathReset ? Resources.powerShellLookupModulePathReset
-        : shell.isNamesReset ? Resources.powerShellLookupNamesTooLong : Resources.powerShellLookupNamesUnreported;
+      const reason: string = shell.isPathReset
+        ? Resources.powerShellLookupPathReset
+        : shell.isModulePathReset
+          ? Resources.powerShellLookupModulePathReset
+          : shell.isNamesReset ? Resources.powerShellLookupNamesTooLong : Resources.powerShellLookupNamesUnreported;
       if (this.skipped.get(shell) !== reason)
         this.log.write(Resources.formatPowerShellLookupSkipped(reason));
       this.skipped.set(shell, reason);
@@ -141,8 +150,10 @@ export class CompletionSource {
     const answers: Map<string, boolean> = !Object.isUndefined(last) && last.shellNames === shellNames && last.search === search ? last.answers : new Map<string, boolean>();
     this.looked.set(shell, new PowerShellLookup(shellNames, search, answers));
     const known: ReadonlySet<string> = new Set([...shellNames].map(t => t.toLowerCase()));
-    const asked: readonly string[] = [...new Set(names)].filter(t => !this.isPath(null, t) && Resources.powerShellLookupNamePattern.test(t) &&
-      !known.has(t.toLowerCase()) && !known.has(`${Resources.powerShellImplicitVerb}${t}`.toLowerCase()));
+    const asked: readonly string[] = [...new Set(names)].filter(t => !this.isPath(null, t) &&
+      Resources.powerShellLookupNamePattern.test(t) &&
+      !known.has(t.toLowerCase()) &&
+      !known.has(`${Resources.powerShellImplicitVerb}${t}`.toLowerCase()));
     const unasked: readonly string[] = asked.filter(t => !answers.has(t));
     if (unasked.length > 0 && !this.lookups.has(shell)) {
       const run: CommandRun = this.runner.start(program, [...Resources.environmentReadArguments,
@@ -230,9 +241,15 @@ export class CompletionSource {
       return this.listCommandsAsync(reads, shell, builtins, environment);
     const temporaryFolder: string | null = this.readVariable(environment, Resources.temporaryFolderVariable) ?? null;
     const workFolder: string | null = shell.toLocalPath(folder, temporaryFolder);
-    if (!Object.isNull(workFolder) && words.length === Resources.subcommandWordCount && words[0] === Resources.gitCommand && Resources.gitBranchCommands.some(t => shellLine.words[1] === t))
+    if (!Object.isNull(workFolder) &&
+      words.length === Resources.subcommandWordCount &&
+      words[0] === Resources.gitCommand &&
+      Resources.gitBranchCommands.some(t => shellLine.words[1] === t))
       return this.listBranchesAsync(reads, shell, workFolder, environment);
-    if (!Object.isNull(workFolder) && words.length === Resources.subcommandWordCount && words[0] === Resources.npmCommand && Resources.npmRunCommands.some(t => shellLine.words[1] === t))
+    if (!Object.isNull(workFolder) &&
+      words.length === Resources.subcommandWordCount &&
+      words[0] === Resources.npmCommand &&
+      Resources.npmRunCommands.some(t => shellLine.words[1] === t))
       return this.listScriptsAsync(reads, workFolder);
     const home: string | null = this.homeOf(shell, environment);
     const paths: Promise<readonly CompletionCandidate[]> = this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome ? home : null, temporaryFolder);
@@ -319,7 +336,8 @@ export class CompletionSource {
     return output
       .split(Resources.lineBreaks)
       .filter(t => !t.endsWith(Resources.remoteHeadSuffix))
-      .map(t => t.startsWith(Resources.headsPrefix) ? t.slice(Resources.headsPrefix.length)
+      .map(t => t.startsWith(Resources.headsPrefix)
+        ? t.slice(Resources.headsPrefix.length)
         : t.startsWith(Resources.remotesPrefix) ? t.slice(Resources.remotesPrefix.length) : String.empty)
       .filter(t => t !== String.empty)
       .map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Branch, true));
@@ -407,8 +425,10 @@ export class CompletionSource {
   }
 
   private isPath(shell: IShellAdapter | null, value: string): boolean {
-    return value.includes(Resources.posixSeparator) || ((shell?.takesWindowsNames ?? this.isWindows) && value.includes(Resources.windowsSeparator)) ||
-      value.startsWith(Resources.hiddenPrefix) || value.startsWith(Resources.homeWord);
+    return value.includes(Resources.posixSeparator) ||
+      ((shell?.takesWindowsNames ?? this.isWindows) && value.includes(Resources.windowsSeparator)) ||
+      value.startsWith(Resources.hiddenPrefix) ||
+      value.startsWith(Resources.homeWord);
   }
 
   private static keyOf(text: string, ignoresCase: boolean): string {

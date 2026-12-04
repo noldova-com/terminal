@@ -896,7 +896,8 @@ describe("the runtime part with real shells", () => {
     await fixture.part.deactivateAsync();
   });
 
-  const promptShells: readonly PromptShellCase[] = IS_WINDOWS ? [new PromptShellCase("powershell", String.empty), new PromptShellCase("git-bash", "\\w\\$ ")]
+  const promptShells: readonly PromptShellCase[] = IS_WINDOWS
+    ? [new PromptShellCase("powershell", String.empty), new PromptShellCase("git-bash", "\\w\\$ ")]
     : [new PromptShellCase("bash", "\\w\\$ "), new PromptShellCase("zsh", "%~%# ")];
   for (const { shellId, prompt } of promptShells) {
     it(`[${shellId}] draws a Run's command on its prompt's row in a new ${shellId} terminal whose prompt is over 80 columns`,
@@ -904,7 +905,8 @@ describe("the runtime part with real shells", () => {
       const home: string = join(folder, `${shellId}-home`);
       await mkdir(join(home, ".config", "git"), { recursive: true });
       await writeFile(join(home, ".config", "git", "git-prompt.sh"), `PS1='${prompt}'\n`);
-      const fixture: RuntimeFixture = new RuntimeFixture(false, prompt === String.empty ? process.env
+      const fixture: RuntimeFixture = new RuntimeFixture(false, prompt === String.empty
+        ? process.env
         : { ...process.env, PS1: prompt, ...shellId === "git-bash" ? { HOME: home } : {} });
       await fixture.part.activateAsync(fixture.context);
       const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));

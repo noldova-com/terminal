@@ -635,7 +635,9 @@ describe("TerminalHost", () => {
     const fixture: HostFixture = await HostFixture.createAsync();
 
     await assert.rejects(fixture.openAsync({ shellId: "zsh", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 }),
-      (error: unknown) => error instanceof ShellNotFoundException && error.shellId === "zsh" && error.message === "No shell has the id zsh." &&
+      (error: unknown) => error instanceof ShellNotFoundException &&
+        error.shellId === "zsh" &&
+        error.message === "No shell has the id zsh." &&
         error.failure.code === FailureCode.NotFound);
   });
 
@@ -1396,8 +1398,10 @@ describe("TerminalHost", () => {
       assert.equal(await fixture.host.handleAsync("terminal.ack", { sessionId, paneId, offset: 0 }, APP), null);
       assert.equal(await fixture.host.handleAsync("terminal.detach", { sessionId, paneId }, APP), null);
     }
-    const isRefusal: (error: unknown) => boolean = error => error instanceof SessionNotFoundException && error instanceof MethodFailureException &&
-      error.failure.code === FailureCode.NotFound && error.failure.message === error.message;
+    const isRefusal: (error: unknown) => boolean = error => error instanceof SessionNotFoundException &&
+      error instanceof MethodFailureException &&
+      error.failure.code === FailureCode.NotFound &&
+      error.failure.message === error.message;
     await assert.rejects(fixture.host.handleAsync("terminal.resize", { sessionId, size: SIZE }, APP), isRefusal);
     await assert.rejects(fixture.host.handleAsync("terminal.input", { sessionId, data: "x" }, APP), isRefusal);
   });
@@ -2915,7 +2919,8 @@ describe("TerminalHost", () => {
       await assert.rejects(launchAsync(fixture, { ...launch, folder: "C:\\work" }),
         (error: unknown) => error instanceof ArgumentException && error.parameterName === "folder");
       await assert.rejects(launchAsync(fixture, { ...launch, environment: { ZDOTDIR: "secret-value" } }),
-        (error: unknown) => error instanceof JsonException && error.message.includes("environment.ZDOTDIR") &&
+        (error: unknown) => error instanceof JsonException &&
+          error.message.includes("environment.ZDOTDIR") &&
           !error.message.includes("secret-value"));
       assert.deepEqual(fixture.spawner.calls, []);
     });

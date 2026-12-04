@@ -46,7 +46,8 @@ class ShellCase {
   }
 
   public toRun(file: string, args: readonly string[]): RecordedRun {
-    return this.root === String.empty ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
+    return this.root === String.empty
+      ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
       : new RecordedRun(this.shell.file, [...this.shell.args, "--exec", file, ...args], Resources.completionCommandMilliseconds);
   }
 }

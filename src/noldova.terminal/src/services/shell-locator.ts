@@ -209,7 +209,8 @@ export class ShellLocator {
   private async findGitOnSearchPathAsync(searchPath: readonly string[]): Promise<readonly string[]> {
     const folders: string[] = [];
     for (const folder of searchPath) {
-      if (path.win32.basename(folder).toLowerCase() === Resources.gitCommandFolder && await this.fileSystem.isProgramAsync(path.win32.join(folder, Resources.gitExecutableFile)))
+      if (path.win32.basename(folder).toLowerCase() === Resources.gitCommandFolder &&
+        await this.fileSystem.isProgramAsync(path.win32.join(folder, Resources.gitExecutableFile)))
         folders.push(path.win32.dirname(folder));
     }
     return folders;

@@ -61,11 +61,13 @@ export class ProcessState {
   private static readOnPosix(pid: number): ProcessReading {
     const cpu: string | null = ProcessState.read("ps", ["-o", "time=", "-p", String(pid)]);
     const table: string | null = ProcessState.read("ps", ["-A", "-o", "pid=,ppid=,comm="]);
-    const children: readonly string[] = Object.isNull(table) ? ["unreadable"] : table
-      .split("\n")
-      .map(t => t.trim().split(/\s+/u))
-      .filter(t => t[1] === String(pid))
-      .map(t => [t[0] ?? String.empty, ...t.slice(2)].join(" "));
+    const children: readonly string[] = Object.isNull(table)
+      ? ["unreadable"]
+      : table
+        .split("\n")
+        .map(t => t.trim().split(/\s+/u))
+        .filter(t => t[1] === String(pid))
+        .map(t => [t[0] ?? String.empty, ...t.slice(2)].join(" "));
     const time: string = cpu?.trim() ?? String.empty;
     return new ProcessReading(time === String.empty ? "unreadable" : time, children);
   }

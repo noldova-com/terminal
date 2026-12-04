@@ -151,7 +151,9 @@ export class TerminalOwners {
       ArgumentValidator.findScriptProblem(Resources.commandArgument, command) ??
       (Object.isNull(folder) ? null : ArgumentValidator.findAbsolutePathProblem(Resources.folderArgument, folder)) ??
       ArgumentValidator.findEachOneOfProblem(Resources.shellKindsArgument, shellKinds, Object.values(TerminalShellKind)) ??
-      (Object.isNull(target) ? null : ArgumentValidator.findIdentifierProblem(Resources.sessionIdArgument, target.sessionId) ??
+      (Object.isNull(target)
+        ? null
+        : ArgumentValidator.findIdentifierProblem(Resources.sessionIdArgument, target.sessionId) ??
         ArgumentValidator.findOneOfProblem(Resources.whenBusyArgument, target.whenBusy, Object.values(TerminalRunBusy)));
   }
 
