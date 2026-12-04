@@ -19,8 +19,8 @@ import type { FolderEntry } from "../../src/models/folder-entry.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 
 describe("FileSystemReader", () => {
-  let folder: string = String.empty;
-  let file: string = String.empty;
+  let folder: string = "";
+  let file: string = "";
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "terminal-file-system-reader-"));
@@ -76,7 +76,7 @@ describe("FileSystemReader", () => {
     const links: string = await mkdtemp(join(tmpdir(), "terminal-file-system-locked-"));
     const locked: string = join(links, "locked");
     await mkdir(locked);
-    await writeFile(join(locked, "pwsh"), String.empty);
+    await writeFile(join(locked, "pwsh"), "");
     await symlink(join(locked, "pwsh"), join(links, "pwsh"));
     await chmod(locked, 0o000);
     try {
@@ -91,7 +91,7 @@ describe("FileSystemReader", () => {
 
   it("takes an app execution alias as a program, though it isn't a file to stat", async context => {
     context.skip(process.platform !== "win32", "Only Windows has app execution aliases.");
-    const aliasFolder: string = join(process.env["LOCALAPPDATA"] ?? String.empty, "Microsoft", "WindowsApps");
+    const aliasFolder: string = join(process.env["LOCALAPPDATA"] ?? "", "Microsoft", "WindowsApps");
     const names: readonly string[] = await readdir(aliasFolder).catch((error: unknown) => {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
         throw error;
@@ -102,8 +102,8 @@ describe("FileSystemReader", () => {
     context.skip(Object.isUndefined(alias), "This Windows has no app execution alias.");
     const reader: FileSystemReader = new FileSystemReader();
 
-    assert.equal(await reader.isFileAsync(join(aliasFolder, alias ?? String.empty)), false);
-    assert.equal(await reader.isProgramAsync(join(aliasFolder, alias ?? String.empty)), true);
+    assert.equal(await reader.isFileAsync(join(aliasFolder, alias ?? "")), false);
+    assert.equal(await reader.isProgramAsync(join(aliasFolder, alias ?? "")), true);
   });
 
   it("reads the real path a link leads to, and null where nothing exists or a link loops", async () => {
@@ -143,7 +143,7 @@ describe("FileSystemReader", () => {
     const outer: string = await mkdtemp(join(tmpdir(), "terminal-file-system-folders-"));
     try {
       await mkdir(join(outer, "inner"));
-      await writeFile(join(outer, "file"), String.empty);
+      await writeFile(join(outer, "file"), "");
 
       assert.deepEqual(await reader.readFolderNamesAsync(outer), ["inner"]);
       assert.deepEqual(await reader.readFolderNamesAsync(join(outer, "gone")), []);
@@ -157,7 +157,7 @@ describe("FileSystemReader", () => {
   it("lists a folder's names, telling folders and links to them from files and links to nothing, and none where it can't be read", async () => {
     const reader: FileSystemReader = new FileSystemReader();
     const entries: string = await mkdtemp(join(tmpdir(), "terminal-file-system-entries-"));
-    await writeFile(join(entries, "file"), String.empty);
+    await writeFile(join(entries, "file"), "");
     await mkdir(join(entries, "folder"));
     await symlink(join(entries, "folder"), join(entries, "to-folder"), "junction");
     await symlink(join(entries, "gone"), join(entries, "to-nothing"), "junction");

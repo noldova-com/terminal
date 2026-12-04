@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, type PathLike, type RmOptions, statSync, truncateSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -23,7 +21,7 @@ import { StoredLinesUnwritableException } from "../../src/exceptions/stored-line
 import { TerminalHistoryPaths } from "../../src/models/terminal-history-paths.ts";
 import { TerminalHistory } from "../../src/services/terminal-history.ts";
 
-const removal: { failing: string } = vi.hoisted(() => ({ failing: String.empty }));
+const removal: { failing: string } = vi.hoisted(() => ({ failing: "" }));
 
 vi.mock("node:fs/promises", async importOriginal => {
   const actual: typeof import("node:fs/promises") = await importOriginal<typeof import("node:fs/promises")>();
@@ -50,7 +48,7 @@ function numbered(index: number): TerminalLine {
 const BYTES: number = Buffer.byteLength(`${JSON.stringify(numbered(0).toJson())}\n`);
 
 describe("TerminalHistory", () => {
-  let folder: string = String.empty;
+  let folder: string = "";
 
   function files(name: string = "t"): [string, string] {
     return [join(folder, `${name}-1.jsonl`), join(folder, `${name}-2.jsonl`)];
@@ -128,7 +126,7 @@ describe("TerminalHistory", () => {
       history.append(numbered(index));
 
     const page: TerminalLinePage = await history.readAsync(0, 10);
-    removal.failing = String.empty;
+    removal.failing = "";
 
     assert.deepEqual([page.start, page.lines.map(t => t.text), page.stored.toJson()], [4, ["line 0004", "line 0005", "line 0006"],
       { start: 4, end: 7, dropped: 4 }]);
@@ -359,7 +357,7 @@ describe("TerminalHistory", () => {
     const history: TerminalHistory = create();
     history.append(line("one"));
     await history.readAsync(0, 1);
-    const empty: string = JSON.stringify({ other: String.empty });
+    const empty: string = JSON.stringify({ other: "" });
 
     writeFileSync(paths[0], `${JSON.stringify({ other: "x".repeat(BYTES - 1 - empty.length) })}\n`);
 

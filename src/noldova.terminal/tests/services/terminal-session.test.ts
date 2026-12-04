@@ -352,7 +352,7 @@ describe("TerminalSession", () => {
       sessionId: "s1",
       shellId: "bash",
       folder: "/work",
-      title: String.empty,
+      title: "",
       exit: { exitCode: 3, endedBy: "Exit" },
       isAgentTerminal: true,
       isPanelTerminal: false,
@@ -583,7 +583,7 @@ describe("TerminalSession", () => {
     const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 3));
     const modes: readonly string[] = ["\u001b[?1h", "\u001b[?1000h", "\u001b[?2004h", "\u001b[?1049h"];
     process.emitData("old output\r\n");
-    process.emitData(modes.join(String.empty) + "in the program");
+    process.emitData(modes.join("") + "in the program");
     const before: TerminalAttachment = await session.attachAsync("p1", []);
     process.exit(1);
     session.write("ignored\r");
@@ -599,7 +599,7 @@ describe("TerminalSession", () => {
     assert.deepEqual(modes.map(t => before.snapshot.includes(t)), [true, true, true, true]);
     assert.deepEqual(modes.map(t => after.snapshot.includes(t)), [false, false, false, false]);
     assert.ok(after.snapshot.indexOf("old output") < after.snapshot.indexOf("new prompt$"));
-    assert.equal(recorder.text, `old output\r\n${modes.join(String.empty)}in the program\u001b[?1047l\u001b[!p\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1006l\u001b[?2004l\r\n\n\n\n\u001b[Hnew prompt$ `);
+    assert.equal(recorder.text, `old output\r\n${modes.join("")}in the program\u001b[?1047l\u001b[!p\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1006l\u001b[?2004l\r\n\n\n\n\u001b[Hnew prompt$ `);
     assert.deepEqual([after.size.columns, after.size.rows], [80, 4]);
     assert.equal(after.offset, recorder.text.length);
     assert.equal(after.exit, null);
@@ -717,7 +717,7 @@ describe("TerminalSession", () => {
     const session: TerminalSession = new TerminalSession("s1", "bash", new TerminalSize(20, 5), process, null, null, null,
       ProtocolResources.defaultStoredLimit, recorder, Resources.maximumAgentTextLength, TerminalShellKind.Other, false);
 
-    process.emitData(Array.from({ length: 1_010 }, (_t, index) => `line ${index}\r\n`).join(String.empty));
+    process.emitData(Array.from({ length: 1_010 }, (_t, index) => `line ${index}\r\n`).join(""));
     const attachment: TerminalAttachment = await session.attachAsync("p1", []);
     const reading: Promise<TerminalLinePage> = session.readLinesAsync(0, 500);
 
@@ -727,8 +727,8 @@ describe("TerminalSession", () => {
   });
 
   describe("with stored lines", () => {
-    let folder: string = String.empty;
-    let paths: TerminalHistoryPaths = new TerminalHistoryPaths(String.empty, String.empty);
+    let folder: string = "";
+    let paths: TerminalHistoryPaths = new TerminalHistoryPaths("", "");
 
     beforeEach(async () => {
       folder = await mkdtemp(join(tmpdir(), "terminal-session-"));
@@ -749,7 +749,7 @@ describe("TerminalSession", () => {
       const recorder: SessionRecorder = new SessionRecorder();
       const session: TerminalSession = createStoring(process, recorder);
 
-      process.emitData(Array.from({ length: 1_010 }, (_t, index) => `line ${index}\r\n`).join(String.empty));
+      process.emitData(Array.from({ length: 1_010 }, (_t, index) => `line ${index}\r\n`).join(""));
       const attachment: TerminalAttachment = await session.attachAsync("p1", []);
       const page: TerminalLinePage = await session.readLinesAsync(0, 500);
       process.emitData("$ ");
@@ -766,7 +766,7 @@ describe("TerminalSession", () => {
     it("keeps its stored lines when its shell restarts, and stores the old screen as it scrolls away", async () => {
       const process: FakePtyProcess = new FakePtyProcess();
       const session: TerminalSession = createStoring(process, new SessionRecorder());
-      process.emitData(Array.from({ length: 1_010 }, (_t, index) => `line ${index}\r\n`).join(String.empty));
+      process.emitData(Array.from({ length: 1_010 }, (_t, index) => `line ${index}\r\n`).join(""));
       process.exit(0);
 
       session.restart(new FakePtyProcess(4_243), null, new TerminalSize(20, 5));
@@ -1184,7 +1184,7 @@ describe("TerminalSession marking the shell's line", () => {
     const rightPrompt: string = "\u001b[30G\u001b]6973;R;n1\u0007~/repo\u001b]6973;E;n1\u0007\u001b[3G";
 
     process.emitData(`${PROMPT}${rightPrompt}`);
-    await vi.waitFor(() => assert.equal(session.readPromptLine(), String.empty));
+    await vi.waitFor(() => assert.equal(session.readPromptLine(), ""));
     process.emitData("ls");
     process.emitData(`${rightPrompt}x`);
     await vi.waitFor(() => assert.equal(session.readPromptLine(), "lsx"));

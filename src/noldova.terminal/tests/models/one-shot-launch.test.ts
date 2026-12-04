@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -21,7 +19,7 @@ const NODE_PTY: { argsToCommandLine(file: string, args: readonly string[]): stri
 describe("OneShotLaunch", () => {
   it("shows an argument list on one line as node-pty quotes it for a Windows pseudo console", () => {
     const lists: readonly (readonly string[])[] = [
-      ["-d", "Ubuntu", "-e", "sh", "-c", "echo \"a b\"", String.empty],
+      ["-d", "Ubuntu", "-e", "sh", "-c", "echo \"a b\"", ""],
       ["-NoProfile", "-Command", "Write-Output 'a\\b'; dir \"C:\\Program Files\\\""],
       ["\"already quoted\"", "\"lopsided", "tab\there", " ", "trailing\\", "trailing space\\", "back\\\\\"quote", "plain"]
     ];
@@ -31,7 +29,7 @@ describe("OneShotLaunch", () => {
 
       assert.equal(launch.commandLine, NODE_PTY.argsToCommandLine("C:\\Program Files\\WSL\\wsl.exe", args));
     }
-    assert.equal(new OneShotLaunch("wsl.exe", ["-c", "echo \"a b\"", String.empty]).commandLine, "wsl.exe -c \"echo \\\"a b\\\"\" \"\"");
+    assert.equal(new OneShotLaunch("wsl.exe", ["-c", "echo \"a b\"", ""]).commandLine, "wsl.exe -c \"echo \\\"a b\\\"\" \"\"");
   });
 
   it("shows a command line as it is, after its program", () => {

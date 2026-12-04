@@ -29,7 +29,7 @@ const UNREADABLE: string = "The shell list leaves out Visual Studio's developer 
 
 function readAsync(output: string | Error | Promise<string>, runner: FakeCommandRunner = new FakeCommandRunner()): Promise<readonly VisualStudioInstallation[]> {
   const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
-  fileSystem.files.set(VSWHERE, String.empty);
+  fileSystem.files.set(VSWHERE, "");
   runner.answers.set(VSWHERE, output);
   return new VisualStudioReader(runner, fileSystem, "C:\\Program Files (x86)").readAsync();
 }
@@ -67,7 +67,7 @@ describe("VisualStudioReader", () => {
 
     assert.deepEqual(await new VisualStudioReader(runner, fileSystem, "C:\\Program Files (x86)").readAsync(), []);
     assert.deepEqual(await new VisualStudioReader(runner, fileSystem, undefined).readAsync(), []);
-    assert.deepEqual(await new VisualStudioReader(runner, fileSystem, String.empty).readAsync(), []);
+    assert.deepEqual(await new VisualStudioReader(runner, fileSystem, "").readAsync(), []);
     assert.deepEqual(runner.runs, []);
   });
 

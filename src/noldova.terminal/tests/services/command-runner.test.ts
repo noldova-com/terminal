@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
@@ -116,7 +114,7 @@ describe("CommandRunner", () => {
       `const t = setInterval(() => { if (require("fs").existsSync(${JSON.stringify(signal)})) { clearInterval(t); process.stdout.write("late"); } }, 20);`], 200, RUN_MS);
     try {
       await assert.rejects(run.answer, new CommandTimedOutException(NODE, 200));
-      await writeFile(signal, String.empty);
+      await writeFile(signal, "");
       await run.ended;
 
       assert.deepEqual(await Promise.all(programs.programs.map(t => t.exited)), [new ProcessExit(0, null)]);
@@ -166,7 +164,7 @@ describe("CommandRunner", () => {
   it("reports a program a signal ended", async () => {
     context.answer("startProcessAsync", t => programs.startAsync(t, Promise.resolve(new ProcessExit(null, "SIGKILL"))));
 
-    await assert.rejects(new CommandRunner(context).runAsync(process.execPath, ["-e", String.empty], RUN_MS), new CommandExitedException(NODE, new ProcessExit(null, "SIGKILL")));
+    await assert.rejects(new CommandRunner(context).runAsync(process.execPath, ["-e", ""], RUN_MS), new CommandExitedException(NODE, new ProcessExit(null, "SIGKILL")));
   });
 
   it("gives the output of a program that exited within its time, though its output closes only after that time, before its end", async () => {
@@ -180,7 +178,7 @@ describe("CommandRunner", () => {
       await vi.advanceTimersByTimeAsync(399);
       await program.stopAsync();
 
-      assert.equal(await run.answer, String.empty);
+      assert.equal(await run.answer, "");
     }
     finally {
       vi.useRealTimers();
@@ -193,9 +191,9 @@ describe("CommandRunner", () => {
     const scripts: string[] = [`const child = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(STAY)}], `
       + `{ stdio: ["ignore", "inherit", "inherit"], detached: true }); require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid)); child.unref();`,
     "process.stdout.write('0\\n');"];
-    context.answer("startProcessAsync", t => programs.startAsync(new ProcessRequest(process.execPath, ["-e", scripts.shift() ?? String.empty], t.workingFolder, t.environment, [], t.signal)));
+    context.answer("startProcessAsync", t => programs.startAsync(new ProcessRequest(process.execPath, ["-e", scripts.shift() ?? ""], t.workingFolder, t.environment, [], t.signal)));
     const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), new CommandRunner(context), process.platform, tmpdir(), new FakeModuleLog());
-    const shell: CommandTracker = new CommandTracker(() => String.empty);
+    const shell: CommandTracker = new CommandTracker(() => "");
     const names: ReadonlySet<string> = new Set(["ll"]);
     try {
       const started: Promise<OwnedProcess> = programs.nextStartAsync();

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,7 +21,7 @@ import { Resources } from "../../src/resources.ts";
 import { TerminalHistory } from "../../src/services/terminal-history.ts";
 import { TerminalMirror } from "../../src/services/terminal-mirror.ts";
 
-let folder: string = String.empty;
+let folder: string = "";
 let histories: number = 0;
 
 class MirrorRecorder {
@@ -87,7 +85,7 @@ async function textsAsync(mirror: TerminalMirror, start: MirrorLine, end: Mirror
 }
 
 function joined(lines: readonly TerminalLine[]): string {
-  return lines.map(t => (t.isWrapped ? String.empty : "\n") + t.text).join(String.empty).replace(/\n+$/u, "\n");
+  return lines.map(t => (t.isWrapped ? "" : "\n") + t.text).join("").replace(/\n+$/u, "\n");
 }
 
 describe("TerminalMirror", () => {
@@ -130,7 +128,7 @@ describe("TerminalMirror", () => {
     await mirror.snapshotAsync();
 
     assert.equal(recorder.replies.length, 1);
-    assert.match(recorder.replies[0] ?? String.empty, /^\u001b\[\?[\d;]+c$/u);
+    assert.match(recorder.replies[0] ?? "", /^\u001b\[\?[\d;]+c$/u);
     mirror.dispose();
   });
 
@@ -159,7 +157,7 @@ describe("TerminalMirror", () => {
     await mirror.snapshotAsync();
     titles.push(mirror.title);
 
-    assert.deepEqual(titles.slice(0, 2), [String.empty, "build"]);
+    assert.deepEqual(titles.slice(0, 2), ["", "build"]);
     assert.equal(titles[2]?.length, 4_096);
     assert.deepEqual(recorder.titles.map(t => t.length), [5, 4_096]);
     mirror.dispose();
@@ -180,7 +178,7 @@ describe("TerminalMirror", () => {
   it("stores the lines that leave the scrollback in order, and keeps the latest rows for a snapshot", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
-    let text: string = String.empty;
+    let text: string = "";
     for (let index: number = 1; index <= 2600; index++)
       text += `line ${index}\r\n`;
 
@@ -313,7 +311,7 @@ describe("TerminalMirror", () => {
 
     mirror.resize(new TerminalSize(2, 5));
     const parsed: Promise<void> = recorder.nextParsedAsync();
-    mirror.write(String.empty);
+    mirror.write("");
     mirror.dispose();
     await parsed;
 
@@ -344,7 +342,7 @@ describe("TerminalMirror", () => {
     const mirror: TerminalMirror = recorder.create(20, 5);
     await writeAsync(mirror, "first\r\n");
     const firstCursor: number = await cursorAsync(mirror);
-    await writeAsync(mirror, Array.from({ length: 2000 }, (_t, index) => `line ${index + 1}\r\n`).join(String.empty));
+    await writeAsync(mirror, Array.from({ length: 2000 }, (_t, index) => `line ${index + 1}\r\n`).join(""));
 
     const cursor: number = await cursorAsync(mirror);
     const tail: TerminalRunOutput = await mirror.readLinesAsync(at(1999), null, 10);
@@ -354,9 +352,9 @@ describe("TerminalMirror", () => {
     const all: TerminalRunOutput = await mirror.readLinesAsync(at(1), at(2001), 5_000);
 
     assert.deepEqual([firstCursor, cursor], [1, 2001]);
-    assert.deepEqual([tail.lines.map(t => t.text), tail.cutLines], [["line 1999", "line 2000", String.empty], 0]);
+    assert.deepEqual([tail.lines.map(t => t.text), tail.cutLines], [["line 1999", "line 2000", ""], 0]);
     assert.deepEqual([middle.lines.map(t => t.text), middle.cutLines], [["line 1500", "line 1501"], 0]);
-    assert.deepEqual([latest.lines.map(t => t.text), latest.cutLines], [["line 1997", "line 1998", "line 1999", "line 2000", String.empty], 1997]);
+    assert.deepEqual([latest.lines.map(t => t.text), latest.cutLines], [["line 1997", "line 1998", "line 1999", "line 2000", ""], 1997]);
     assert.deepEqual([gone.lines, gone.cutLines], [[], 3]);
     assert.ok(recorder.history.stored.end > 0 && all.cutLines > 0);
     assert.deepEqual([all.cutLines + all.lines.length, all.lines[0]?.text, all.lines.at(-1)?.text], [2000, `line ${all.cutLines + 1}`, "line 2000"]);
@@ -374,8 +372,8 @@ describe("TerminalMirror", () => {
     const limited: TerminalRunOutput = await mirror.readLinesAsync(at(1), null, 3);
 
     assert.deepEqual(whole.lines.map(t => [t.text, t.isWrapped]), [["a".repeat(10), false], ["a".repeat(10), true], ["a".repeat(5), true]]);
-    assert.deepEqual([continued.lines.map(t => t.text), continued.cutLines], [[String.empty], 2]);
-    assert.deepEqual([limited.lines.map(t => t.text), limited.cutLines], [[String.empty], 3]);
+    assert.deepEqual([continued.lines.map(t => t.text), continued.cutLines], [[""], 2]);
+    assert.deepEqual([limited.lines.map(t => t.text), limited.cutLines], [[""], 3]);
     mirror.dispose();
     await recorder.history.closeAsync();
   });
@@ -406,7 +404,7 @@ describe("TerminalMirror", () => {
     const late: MirrorLine = await mirror.anchorAsync(first);
 
     assert.deepEqual(numbers, [[2, 3], [3, 4], [1, 2]]);
-    assert.deepEqual([narrower, wider], [[["run a"], ["run b", String.empty], ["run a"]], [["run a"], ["run b", String.empty], ["run a"]]]);
+    assert.deepEqual([narrower, wider], [[["run a"], ["run b", ""], ["run a"]], [["run a"], ["run b", ""], ["run a"]]]);
     assert.deepEqual([first.number, first.index, copy.number, second.number, late.number, late.index], [1, null, 3, 4, 1, null]);
     mirror.dispose();
     await recorder.history.closeAsync();
@@ -440,7 +438,7 @@ describe("TerminalMirror", () => {
     const afterReset: TerminalRunOutput = await reset.readLinesAsync(at(0), null, 10);
     const afterErase: TerminalRunOutput = await erased.readLinesAsync(at(0), null, 20);
 
-    assert.deepEqual([await cursorAsync(reset), afterReset.lines.map(t => t.text), afterReset.cutLines], [6, ["after", String.empty], 5]);
+    assert.deepEqual([await cursorAsync(reset), afterReset.lines.map(t => t.text), afterReset.cutLines], [6, ["after", ""], 5]);
     assert.deepEqual([erasedCursor, await cursorAsync(erased)], [9, 9]);
     assert.deepEqual([afterErase.lines.map(t => t.text), afterErase.cutLines], [["l5", "l6", "l7", "l8", "l9"], 5]);
     reset.dispose();

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { ProcessExit } from "@noldova/desktop.runtime";
@@ -23,7 +21,7 @@ const FOLDER: string = "/var/folders/xy/T/noldova-terminal-a1";
 describe("MacFolderAccess", () => {
   it("removes the folder's ACL, with every entry it inherited", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
-    runner.answers.set("/bin/chmod", String.empty);
+    runner.answers.set("/bin/chmod", "");
 
     await new MacFolderAccess(runner).restrictAsync(FOLDER);
 

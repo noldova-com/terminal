@@ -116,7 +116,7 @@ class RuntimeFixture {
   }
 
   public text(sessionId: string): string {
-    return this.chunksOf(sessionId).join(String.empty);
+    return this.chunksOf(sessionId).join("");
   }
 
   public textLength(sessionId: string): number {
@@ -160,7 +160,7 @@ class RuntimeFixture {
 
   public async waitForMatchAsync(sessionId: string, pattern: RegExp): Promise<string> {
     await this.waitForOutputAsync(`Terminal ${sessionId}'s output matching ${pattern.source}`, () => pattern.test(this.text(sessionId)));
-    return pattern.exec(this.text(sessionId))?.[1] ?? String.empty;
+    return pattern.exec(this.text(sessionId))?.[1] ?? "";
   }
 
   public async callAsync(method: string, payload: JsonValue, client: string = ShellClients.mainProcess, connection: number = 1,
@@ -200,8 +200,8 @@ class RuntimeFixture {
       return "No terminal sent output.";
     return sessionIds.map(t => {
       const text: string = this.text(t);
-      const kinds: string = [...text.matchAll(MARK_KIND)].map(m => m[1] ?? String.empty).join(String.empty);
-      return `Terminal ${t}: marks ${kinds === String.empty ? "none" : kinds}; its output ends with ${JSON.stringify(text.slice(-OUTPUT_TAIL))}`;
+      const kinds: string = [...text.matchAll(MARK_KIND)].map(m => m[1] ?? "").join("");
+      return `Terminal ${t}: marks ${kinds === "" ? "none" : kinds}; its output ends with ${JSON.stringify(text.slice(-OUTPUT_TAIL))}`;
     }).join("\n");
   }
 
@@ -247,11 +247,11 @@ class RuntimeFixture {
 
   public async waitForTextAsync(sessionId: string, text: string): Promise<void> {
     let searched: number = 0;
-    let tail: string = String.empty;
+    let tail: string = "";
     await this.waitForOutputAsync(`Terminal ${sessionId}'s output ${JSON.stringify(text)}`, () => {
       const chunks: readonly string[] = this.chunksOf(sessionId);
       for (; searched < chunks.length; searched++) {
-        const searchable: string = tail + (chunks[searched] ?? String.empty);
+        const searchable: string = tail + (chunks[searched] ?? "");
         if (searchable.includes(text))
           return true;
         tail = searchable.slice(Math.max(searchable.length - text.length + 1, 0));
@@ -288,13 +288,13 @@ async function drawAsync(snapshot: string, columns: number, rows: number): Promi
   await new Promise<void>(resolve => screen.write(snapshot, resolve));
   const buffer: IBuffer = screen.buffer.active;
   const drawn: string[] = [];
-  let line: string = String.empty;
+  let line: string = "";
   for (let i = 0; i < buffer.length; i++) {
     if (i > 0 && buffer.getLine(i)?.isWrapped !== true) {
       drawn.push(line);
-      line = String.empty;
+      line = "";
     }
-    line += buffer.getLine(i)?.translateToString(buffer.getLine(i + 1)?.isWrapped !== true) ?? String.empty;
+    line += buffer.getLine(i)?.translateToString(buffer.getLine(i + 1)?.isWrapped !== true) ?? "";
   }
   drawn.push(line);
   screen.dispose();
@@ -310,7 +310,7 @@ describe("the wait for a shell's prompt", () => {
 });
 
 describe("the runtime part with real shells", () => {
-  let folder: string = String.empty;
+  let folder: string = "";
 
   beforeAll(async () => {
     folder = await mkdtemp(join(tmpdir(), "noldova-terminal-runtime-"));
@@ -430,7 +430,7 @@ describe("the runtime part with real shells", () => {
     assert.deepEqual(await fixture.callAsync("terminal.sessions", null), { sessions: [] });
     const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch",
       { ...launch, environment: { NOLDOVA_LAUNCH_CASE: "launched-value" } }));
-    const sessionId: string = launched.sessionId ?? String.empty;
+    const sessionId: string = launched.sessionId ?? "";
     await fixture.typeAsync(sessionId, IS_WINDOWS ? "echo \"read=$env:noldova_launch_case.\"\r" : "echo \"read=$NOLDOVA_LAUNCH_CASE $noldova_launch_case.\"\r");
 
     await fixture.waitForTextAsync(sessionId, IS_WINDOWS ? "read=launched-value." : "read=launched-value inherited-value.");
@@ -446,7 +446,7 @@ describe("the runtime part with real shells", () => {
 
     const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch", { shellId: null, folder,
       size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, environment: { NOLDOVA_LAUNCH_COMMAND: "launched" }, notice: null, command, opensTab: true }));
-    const sessionId: string = launched.sessionId ?? String.empty;
+    const sessionId: string = launched.sessionId ?? "";
 
     await fixture.waitForTextAsync(sessionId, "ran=launched.");
     assert.match(fixture.text(sessionId), /NOLDOVA_LAUNCH_COMMAND/u);
@@ -461,7 +461,7 @@ describe("the runtime part with real shells", () => {
 
     const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch", { shellId: null, folder,
       size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, environment: {}, notice: null, command: IS_WINDOWS ? "cmd /c exit 3" : "sh -c \"exit 3\"", opensTab: true }));
-    const sessionId: string = launched.sessionId ?? String.empty;
+    const sessionId: string = launched.sessionId ?? "";
     await fixture.waitForEventsAsync("terminal.launchCommandEnded", 1);
     await fixture.typeAsync(sessionId, IS_WINDOWS ? "echo \"after=$(1+1).\"\r" : "echo \"after=$((1+1)).\"\r");
     await fixture.waitForTextAsync(sessionId, "after=2.");
@@ -479,14 +479,14 @@ describe("the runtime part with real shells", () => {
 
     const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch", { shellId: null, folder,
       size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, environment: {}, notice: null, command: null, opensTab: false }));
-    const sessionId: string = launched.sessionId ?? String.empty;
+    const sessionId: string = launched.sessionId ?? "";
     await fixture.waitForEventsAsync("terminal.promptStarted", 1);
     await fixture.callAsync("terminal.write", { sessionId, text: "noldova-written-line", enter: false });
     await fixture.waitForMatchAsync(sessionId, /noldova-written-line/u);
 
     assert.deepEqual(fixture.published("terminal.promptStarted"), [{ sessionId }]);
     assert.deepEqual(fixture.published("terminal.commandStarted"), []);
-    await fixture.callAsync("terminal.write", { sessionId, text: String.empty, enter: true });
+    await fixture.callAsync("terminal.write", { sessionId, text: "", enter: true });
     await fixture.waitForEventsAsync("terminal.commandStarted", 1);
     assert.deepEqual(fixture.published("terminal.commandStarted"), [{ sessionId, command: "noldova-written-line" }]);
     await fixture.callAsync("terminal.close", { sessionId });
@@ -504,7 +504,7 @@ describe("the runtime part with real shells", () => {
 
       const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch", { shellId, folder,
         size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, environment: {}, notice: null, command: "(exit 3)", opensTab: true }));
-      const sessionId: string = launched.sessionId ?? String.empty;
+      const sessionId: string = launched.sessionId ?? "";
       await fixture.waitForEventsAsync("terminal.launchCommandEnded", 1);
       await fixture.typeAsync(sessionId, file.startsWith("/") ? `echo "after=$((1+1)) in $BASH."\r` : `echo "after=$((1+1)) in ${file}."\r`);
       await fixture.waitForTextAsync(sessionId, `after=2 in ${file}.`);
@@ -527,7 +527,7 @@ describe("the runtime part with real shells", () => {
   ];
   for (const { shellId, platformGap, setPrompt, sum } of wrappedShells)
     it(`[${shellId}] runs into the owner's ${shellId} at its prompt when the prompt wraps over several rows`, async context => {
-      context.skip(!Object.isNull(platformGap), platformGap ?? String.empty);
+      context.skip(!Object.isNull(platformGap), platformGap ?? "");
       const fixture: RuntimeFixture = new RuntimeFixture();
       await fixture.part.activateAsync(fixture.context);
       const shells: readonly string[] = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null)).shells.map(t => t.id);
@@ -537,7 +537,7 @@ describe("the runtime part with real shells", () => {
           size: { cols: 20, rows: 10 }, storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true });
 
       const first: TerminalRunResult = await run(`${setPrompt}; ${sum("first", 1, 1)}`);
-      const sessionId: string = first.sessionId ?? String.empty;
+      const sessionId: string = first.sessionId ?? "";
       await fixture.waitForTextAsync(sessionId, "columns> ");
       await fixture.waitForPromptAfterAsync(sessionId, "first=2.");
       const second: TerminalRunResult = await run(sum("second", 3, 3));
@@ -551,7 +551,7 @@ describe("the runtime part with real shells", () => {
   for (const { shellId, platformGap } of wrappedShells)
     it(`[${shellId}] tells the window that asked of a run's end in the owner's ${shellId}, with its code, its last line's for two lines, or as TerminalEnded when its terminal closes first`,
       async context => {
-        context.skip(!Object.isNull(platformGap), platformGap ?? String.empty);
+        context.skip(!Object.isNull(platformGap), platformGap ?? "");
         const fixture: RuntimeFixture = new RuntimeFixture();
         await fixture.part.activateAsync(fixture.context);
         const shells: readonly string[] = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null)).shells.map(t => t.id);
@@ -606,7 +606,7 @@ describe("the runtime part with real shells", () => {
 
     const result: TerminalRunResult = await fixture.runAsync({ owner: OWNER, command: "echo done", folder,
       shellKinds: [], shellId: "cmd", size: { cols: 120, rows: 30 }, storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true });
-    await fixture.waitForTextAsync(result.sessionId ?? String.empty, "done");
+    await fixture.waitForTextAsync(result.sessionId ?? "", "done");
 
     assert.deepEqual([result.outcome, result.endedRuns.map(t => t.toJson()), fixture.published("terminal.runEnded")],
       ["Typed", [{ sessionId: result.sessionId, runId: result.runId, endedBy: "NoIntegration", exitCode: null }], []]);
@@ -625,7 +625,7 @@ describe("the runtime part with real shells", () => {
     const sum = (name: string, left: number, right: number): string => IS_WINDOWS ? `echo "${name}=$(${left}+${right})."` : `echo "${name}=$((${left}+${right}))."`;
 
     const first: TerminalRunResult = await run(sum("first", 1, 1), null);
-    const sessionId: string = first.sessionId ?? String.empty;
+    const sessionId: string = first.sessionId ?? "";
     await fixture.waitForPromptAfterAsync(sessionId, "first=2.");
     await fixture.typeAsync(sessionId, `${sum("own", 2, 2)}\r`);
     await fixture.waitForPromptAfterAsync(sessionId, "own=4.");
@@ -884,7 +884,7 @@ describe("the runtime part with real shells", () => {
     await fixture.part.deactivateAsync();
   });
 
-  const promptShells: readonly PromptShellCase[] = IS_WINDOWS ? [new PromptShellCase("powershell", String.empty), new PromptShellCase("git-bash", "\\w\\$ ")]
+  const promptShells: readonly PromptShellCase[] = IS_WINDOWS ? [new PromptShellCase("powershell", ""), new PromptShellCase("git-bash", "\\w\\$ ")]
     : [new PromptShellCase("bash", "\\w\\$ "), new PromptShellCase("zsh", "%~%# ")];
   for (const { shellId, prompt } of promptShells) {
     it(`[${shellId}] draws a Run's command on its prompt's row in a new ${shellId} terminal whose prompt is over 80 columns`,
@@ -892,7 +892,7 @@ describe("the runtime part with real shells", () => {
       const home: string = join(folder, `${shellId}-home`);
       await mkdir(join(home, ".config", "git"), { recursive: true });
       await writeFile(join(home, ".config", "git", "git-prompt.sh"), `PS1='${prompt}'\n`);
-      const fixture: RuntimeFixture = new RuntimeFixture(false, prompt === String.empty ? process.env
+      const fixture: RuntimeFixture = new RuntimeFixture(false, prompt === "" ? process.env
         : { ...process.env, PS1: prompt, ...shellId === "git-bash" ? { HOME: home } : {} });
       await fixture.part.activateAsync(fixture.context);
       const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));

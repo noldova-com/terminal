@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { ProcessExit } from "@noldova/desktop.runtime";
@@ -43,7 +41,7 @@ describe("WindowsFolderAccess", () => {
   it("fails without running anything when Windows' folder isn't known", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
 
-    for (const systemRoot of [undefined, String.empty])
+    for (const systemRoot of [undefined, ""])
       await assert.rejects(new WindowsFolderAccess(runner, systemRoot).restrictAsync(FOLDER),
         new CommandVariableNotSetException("icacls.exe", "SystemRoot"));
     assert.deepEqual(runner.runs, []);

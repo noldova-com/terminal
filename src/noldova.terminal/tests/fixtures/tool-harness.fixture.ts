@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import type { JsonObject } from "@noldova/context.json";
@@ -56,7 +54,7 @@ export class ToolHarness {
   }
 
   public static textOf(answer: ToolResult | ToolFailure): string {
-    return answer.content.map(t => t.value).join(String.empty);
+    return answer.content.map(t => t.value).join("");
   }
 
   public static originOf(answer: ToolResult | ToolFailure): string | null {

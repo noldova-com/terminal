@@ -22,12 +22,12 @@ export class FakeFileSystemWriter implements IFileSystemWriter {
   public fileRemovalFailure: Error | string | null = null;
   public writeFailure: Error | string | null = null;
   public missingFolderFailure: Error | string | null = null;
-  public missingFolderFailurePath: string = String.empty;
-  public writeFailurePath: string = String.empty;
+  public missingFolderFailurePath: string = "";
+  public writeFailurePath: string = "";
 
   public nonceFor(environment: Readonly<Record<string, string>> | undefined): string {
-    const file: string = (environment?.["NOLDOVA_TERMINAL_NONCE_FILE"] ?? String.empty).replaceAll("\\", "/");
-    return [...this.files].find(([t]) => t.replaceAll("\\", "/") === file)?.[1].trim() ?? String.empty;
+    const file: string = (environment?.["NOLDOVA_TERMINAL_NONCE_FILE"] ?? "").replaceAll("\\", "/");
+    return [...this.files].find(([t]) => t.replaceAll("\\", "/") === file)?.[1].trim() ?? "";
   }
 
   public createPrivateFolderAsync(prefix: string): Promise<string> {
@@ -51,7 +51,7 @@ export class FakeFileSystemWriter implements IFileSystemWriter {
   public appendTextAsync(path: string, text: string): Promise<void> {
     if (!Object.isNull(this.failure))
       return Promise.reject(this.failure);
-    this.files.set(path, (this.files.get(path) ?? String.empty) + text);
+    this.files.set(path, (this.files.get(path) ?? "") + text);
     return Promise.resolve();
   }
 

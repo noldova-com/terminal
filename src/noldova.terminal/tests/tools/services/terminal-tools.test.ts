@@ -42,7 +42,7 @@ class ToolsFixture {
 }
 
 function structuredOf(answer: ToolResult | ToolFailure): JsonObject {
-  assert.ok(answer instanceof ToolResult, answer instanceof ToolFailure ? `${answer.code}: ${answer.message}` : String.empty);
+  assert.ok(answer instanceof ToolResult, answer instanceof ToolFailure ? `${answer.code}: ${answer.message}` : "");
   return answer.structured ?? {};
 }
 

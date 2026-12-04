@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
@@ -92,6 +90,6 @@ describe("ToolCallContext", () => {
 
     assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": "shared-1" })), { name: "ArgumentException", message });
     assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": [1] })), { name: "ArgumentException", message });
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": [String.empty] })), ArgumentException);
+    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": [""] })), ArgumentException);
   });
 });

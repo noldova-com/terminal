@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { afterEach, describe, it, vi } from "vitest";
@@ -101,7 +99,7 @@ describe("MacEnvironment", () => {
   it("falls back to the runtime's locale when the region setting isn't a locale", async () => {
     const fixture: MacFixture = new MacFixture();
     const reading: Promise<Readonly<Record<string, string | undefined>>> = fixture.source.readAsync();
-    fixture.process.line(String.empty);
+    fixture.process.line("");
 
     assert.deepEqual(await reading, { PATH: "/usr/bin", LANG: "en_US.UTF-8" });
   });
@@ -188,10 +186,10 @@ describe("MacEnvironment", () => {
       fixture.source.end();
     }
 
-    const empty: MacFixture = new MacFixture({ LANG: String.empty, LC_ALL: String.empty, LC_CTYPE: String.empty });
+    const empty: MacFixture = new MacFixture({ LANG: "", LC_ALL: "", LC_CTYPE: "" });
     const reading: Promise<Readonly<Record<string, string | undefined>>> = empty.source.readAsync();
     empty.process.line("en_GB");
-    assert.deepEqual(await reading, { LANG: "en_GB.UTF-8", LC_ALL: String.empty, LC_CTYPE: String.empty });
+    assert.deepEqual(await reading, { LANG: "en_GB.UTF-8", LC_ALL: "", LC_CTYPE: "" });
   });
 
   it("finds no locale that macOS's locale folder lacks", async () => {

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import type { TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalScreen,
   TerminalTitle } from "@noldova/terminal.protocol";
 
@@ -30,7 +28,7 @@ export class SessionRecorder implements ITerminalSessionListener {
   private readonly failureWaiters: ((message: string) => void)[] = [];
 
   public get text(): string {
-    return this.outputs.map(t => t.data).join(String.empty);
+    return this.outputs.map(t => t.data).join("");
   }
 
   public onOutput(output: TerminalOutput): void {

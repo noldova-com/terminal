@@ -69,7 +69,7 @@ describe("a terminal's stored lines", () => {
   it("are readable by the person's account alone on Linux, whatever default ACL their parent has",
     async test => {
       test.skip(process.platform !== "linux", "POSIX default access lists are set with setfacl, which only Linux has.");
-      test.skip(!Object.isNull(PrivateFolder.linuxAclMissing), PrivateFolder.linuxAclMissing ?? String.empty);
+      test.skip(!Object.isNull(PrivateFolder.linuxAclMissing), PrivateFolder.linuxAclMissing ?? "");
       await checkStoredAsync(t => PrivateFolder.passOnLinuxDefaultAcl(t), t => {
         PrivateFolder.assertPrivate(t);
         PrivateFolder.assertLinuxEntriesMasked(t);

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -32,7 +30,7 @@ describe("AgentTerminalOpening", () => {
 
   it("refuses a blank shell, a blank owner and a relative folder", () => {
     assert.throws(() => new AgentTerminalOpening("session-1", " ", "/work"), ArgumentException);
-    assert.throws(() => new AgentTerminalOpening(String.empty, null, "/work"), ArgumentException);
+    assert.throws(() => new AgentTerminalOpening("", null, "/work"), ArgumentException);
     assert.throws(() => new AgentTerminalOpening("session-1", null, "work"), { name: "ArgumentException", message: "The value must be an absolute path. (Parameter 'cwd')" });
   });
 });

@@ -52,7 +52,7 @@ describe("TerminalLineReader", () => {
 
   it("reads every style", async () => {
     const codes: readonly number[] = [1, 2, 3, 4, 5, 7, 8, 9, 53];
-    const [line] = await readAsync(codes.map(t => `\u001b[${t}mx\u001b[0m`).join(String.empty), 20);
+    const [line] = await readAsync(codes.map(t => `\u001b[${t}mx\u001b[0m`).join(""), 20);
 
     assert.deepEqual(line?.runs.map(t => t.style), [
       TerminalTextStyle.Bold, TerminalTextStyle.Dim, TerminalTextStyle.Italic, TerminalTextStyle.Underline, TerminalTextStyle.Blink,

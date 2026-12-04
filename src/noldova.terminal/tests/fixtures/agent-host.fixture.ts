@@ -44,8 +44,8 @@ export class AgentHostFixture {
 
   public constructor() {
     this.fileSystem.files.set("/etc/shells", "/bin/bash\n/usr/bin/fish\n");
-    this.fileSystem.files.set("/bin/bash", String.empty);
-    this.fileSystem.files.set("/usr/bin/fish", String.empty);
+    this.fileSystem.files.set("/bin/bash", "");
+    this.fileSystem.files.set("/usr/bin/fish", "");
     this.fileSystem.folders.add("/work");
     this.host = new TerminalHost(
       this.spawner,
@@ -90,6 +90,6 @@ export class AgentHostFixture {
 
   public markFor(process: FakePtyProcess, kind: string, value?: string): string {
     const nonce: string = this.writer.nonceFor(this.spawner.environments[this.spawner.spawned.indexOf(process)]);
-    return `\u001b]6973;${kind};${nonce}${Object.isUndefined(value) ? String.empty : `;${value}`}\u0007`;
+    return `\u001b]6973;${kind};${nonce}${Object.isUndefined(value) ? "" : `;${value}`}\u0007`;
   }
 }

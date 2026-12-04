@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -25,7 +23,7 @@ describe("TerminalOwnerService", () => {
 
     assert.throws(() => service.bindAgentSession(" ", "example.chat/7"), { name: "ArgumentException", parameterName: "agentSessionId" });
     assert.throws(() => service.bindAgentSession("session-1", " "), { name: "ArgumentException", parameterName: "owner" });
-    assert.throws(() => service.unbindAgentSession(String.empty), { name: "ArgumentException", parameterName: "agentSessionId" });
+    assert.throws(() => service.unbindAgentSession(""), { name: "ArgumentException", parameterName: "agentSessionId" });
     assert.equal(fixture.host.findAgentSessionOwner("session-1"), "example.chat/42");
     service.unbindAgentSession("session-1");
     assert.equal(fixture.host.findAgentSessionOwner("session-1"), null);

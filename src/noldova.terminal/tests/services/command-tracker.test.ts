@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -20,7 +18,7 @@ import { CommandTracker } from "../../src/services/command-tracker.ts";
 class TrackedText {
   private readonly text: string;
 
-  public constructor(text: string = String.empty) {
+  public constructor(text: string = "") {
     this.text = text;
   }
 
@@ -185,7 +183,7 @@ describe("CommandTracker", () => {
   });
 
   it("keeps the names a shell reports apart by spaces, none for an empty list, and forgets them at a reset, which it tells from none reported yet", () => {
-    const unreported: boolean = new CommandTracker(() => String.empty).isNamesReset;
+    const unreported: boolean = new CommandTracker(() => "").isNamesReset;
     const tracker: CommandTracker = new TrackedText().track(new ShellMark(MarkKind.Property, "Names=ll  gs __git_ps1 ", 5));
     const reported: readonly string[] = [...tracker.names ?? []];
     tracker.apply(new ShellMark(MarkKind.Property, "Names=", 10));
@@ -217,7 +215,7 @@ describe("CommandTracker", () => {
     const reset: readonly (string | boolean | null)[] = [tracker.path, tracker.isPathReset, tracker.cwd];
     tracker.apply(new ShellMark(MarkKind.Property, "Path=/bin", 20));
 
-    assert.deepEqual([...reported, emptied, ...reset, tracker.path, tracker.isPathReset], ["/usr/bin", false, String.empty, null, true, null, "/bin", false]);
+    assert.deepEqual([...reported, emptied, ...reset, tracker.path, tracker.isPathReset], ["/usr/bin", false, "", null, true, null, "/bin", false]);
   });
 
   it("keeps the temporary folder Git Bash reports for its /tmp apart from its PATH, and forgets it at a reset", () => {
@@ -268,7 +266,7 @@ describe("CommandTracker", () => {
     assert.equal(new TrackedText().track(new ShellMark(MarkKind.CommandEnd, "0", 70)).lastCommand?.outputStart, 70);
   });
 
-  for (const value of [null, String.empty, "x", "1.5", "12345678901"])
+  for (const value of [null, "", "x", "1.5", "12345678901"])
     it(`has no exit code for the end value ${JSON.stringify(value)}`, () => {
       assert.equal(new TrackedText().track(new ShellMark(MarkKind.CommandEnd, value, 70)).lastCommand?.exitCode, null);
     });

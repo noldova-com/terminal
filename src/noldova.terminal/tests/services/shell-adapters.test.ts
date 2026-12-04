@@ -29,7 +29,7 @@ class ShellCase {
   public readonly shellNames: ReadonlySet<string> | null;
   public readonly root: string;
 
-  public constructor(shell: Shell, platform: string, ownName: string, shellNames: ReadonlySet<string> | null, root: string = String.empty) {
+  public constructor(shell: Shell, platform: string, ownName: string, shellNames: ReadonlySet<string> | null, root: string = "") {
     this.shell = shell;
     this.platform = platform;
     this.ownName = ownName;
@@ -42,11 +42,11 @@ class ShellCase {
   }
 
   public toLocal(value: string): string {
-    return this.root === String.empty ? value : `${this.root}${value.replaceAll("/", "\\")}`;
+    return this.root === "" ? value : `${this.root}${value.replaceAll("/", "\\")}`;
   }
 
   public toRun(file: string, args: readonly string[]): RecordedRun {
-    return this.root === String.empty ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
+    return this.root === "" ? new RecordedRun(file, args, Resources.completionCommandMilliseconds)
       : new RecordedRun(this.shell.file, [...this.shell.args, "--exec", file, ...args], Resources.completionCommandMilliseconds);
   }
 }
@@ -72,11 +72,11 @@ class CaseFixture {
   public constructor(shell: ShellCase) {
     this.shell = shell;
     this.source = new CompletionSource(this.fileSystem, this.runner, shell.platform, "/home/a", new FakeModuleLog());
-    this.fileSystem.files.set(shell.toLocal("/work/setup.sh"), String.empty);
+    this.fileSystem.files.set(shell.toLocal("/work/setup.sh"), "");
     this.fileSystem.folders.add(shell.toLocal("/work/src"));
-    this.fileSystem.files.set(shell.toLocal("/work/src/main.ts"), String.empty);
-    this.fileSystem.files.set(shell.toLocal("/usr/bin/git"), String.empty);
-    this.fileSystem.files.set(shell.toLocal("/home/a/notes.md"), String.empty);
+    this.fileSystem.files.set(shell.toLocal("/work/src/main.ts"), "");
+    this.fileSystem.files.set(shell.toLocal("/usr/bin/git"), "");
+    this.fileSystem.files.set(shell.toLocal("/home/a/notes.md"), "");
   }
 
   public async labelsAsync(line: string): Promise<readonly string[]> {

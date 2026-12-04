@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -29,7 +27,7 @@ describe("WaitingRun", () => {
   });
 
   it("holds no window for a run no window started", () => {
-    const run: WaitingRun = new WaitingRun("r2", 3, null, 1, 0, String.empty);
+    const run: WaitingRun = new WaitingRun("r2", 3, null, 1, 0, "");
 
     assert.equal(run.window, null);
   });

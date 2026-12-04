@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -39,7 +37,7 @@ describe("WindowsEnvironment on Windows", () => {
 
   it("reads the machine's variables with reg.exe, beyond what it inherited, and leaves no export behind", async test => {
     test.skip(process.platform !== "win32", "reg.exe and the machine's and the person's Environment keys exist only on Windows.");
-    const systemRoot: string = process.env["SystemRoot"] ?? String.empty;
+    const systemRoot: string = process.env["SystemRoot"] ?? "";
     const parent: string = await mkdtemp(path.join(tmpdir(), "noldova-terminal-environment-test-"));
     const context: FakeRuntimePartContext = new FakeRuntimePartContext();
     context.answer("startProcessAsync", t => terminals.processes.startAsync(SupervisedTerminals.moduleId, t));
@@ -62,7 +60,7 @@ describe("WindowsEnvironment on Windows", () => {
       assert.deepEqual([folders.length, exports], [1, []]);
       for (const environment of [first, second]) {
         assert.equal(environment?.["ComSpec"]?.toLowerCase(), path.win32.join(systemRoot, "system32", "cmd.exe").toLowerCase());
-        assert.ok((environment?.["Path"] ?? String.empty).toLowerCase().split(";").includes(path.win32.join(systemRoot, "system32").toLowerCase()), String(environment?.["Path"]));
+        assert.ok((environment?.["Path"] ?? "").toLowerCase().split(";").includes(path.win32.join(systemRoot, "system32").toLowerCase()), String(environment?.["Path"]));
       }
     }
     finally {

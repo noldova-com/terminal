@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { PermissionDecision, ToolAbortReason, type ToolFailure, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
@@ -48,7 +46,7 @@ describe("TerminalReadTool", () => {
     assert.equal(first.structured?.["exit_code"], 0);
     assert.equal(first.structured?.["cwd"], "/work/project");
     assert.deepEqual(terminal.nextCommand.outputWaits.map(t => [t.offset, t.timeoutMilliseconds]), [[7, 5_000], [14, 0]]);
-    assert.equal(second.structured?.["output"], String.empty);
+    assert.equal(second.structured?.["output"], "");
     assert.deepEqual([harness.permissions.requests[1]?.action, harness.permissions.requests[1]?.risk, harness.permissions.requests[1]?.isAsking],
       ["terminal.read", "Low", false]);
   });

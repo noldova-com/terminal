@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -28,9 +26,9 @@ describe("OutputChunk", () => {
   });
 
   it("refuses a negative or fractional offset or trimmed count", () => {
-    assert.throws(() => new OutputChunk(String.empty, -1), ArgumentException);
-    assert.throws(() => new OutputChunk(String.empty, 1.5), ArgumentException);
-    assert.throws(() => new OutputChunk(String.empty, 1, -1), ArgumentException);
-    assert.throws(() => new OutputChunk(String.empty, 1, 1.5), ArgumentException);
+    assert.throws(() => new OutputChunk("", -1), ArgumentException);
+    assert.throws(() => new OutputChunk("", 1.5), ArgumentException);
+    assert.throws(() => new OutputChunk("", 1, -1), ArgumentException);
+    assert.throws(() => new OutputChunk("", 1, 1.5), ArgumentException);
   });
 });

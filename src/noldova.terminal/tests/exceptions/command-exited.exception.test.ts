@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { ProcessExit } from "@noldova/desktop.runtime";
@@ -25,7 +23,7 @@ describe("CommandExitedException", () => {
     assert.equal(error.command, "reg.exe");
     assert.equal(error.exitCode, 1);
     assert.equal(error.signal, null);
-    assert.equal(error.errorText, String.empty);
+    assert.equal(error.errorText, "");
     assert.equal(error.message, "reg.exe exited with 1.");
   });
 
@@ -34,7 +32,7 @@ describe("CommandExitedException", () => {
     const blank: CommandExitedException = new CommandExitedException("reg.exe", new ProcessExit(1, null), " \r\n\t");
 
     assert.deepEqual([said.errorText, said.message], ["ERROR: The system was unable to find the key.", "reg.exe exited with 1: ERROR: The system was unable to find the key."]);
-    assert.deepEqual([blank.errorText, blank.message], [String.empty, "reg.exe exited with 1."]);
+    assert.deepEqual([blank.errorText, blank.message], ["", "reg.exe exited with 1."]);
   });
 
   it("names the signal that ended the command when it has no code", () => {

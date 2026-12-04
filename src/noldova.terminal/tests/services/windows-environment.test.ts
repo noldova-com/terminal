@@ -90,7 +90,7 @@ function unwritten(text: string = WRITE_FAILURE): CommandExitedException {
 }
 
 function exportsOf(runner: ExportRunner): readonly string[] {
-  return runner.runs.filter(t => t.args[0] === "export").map(t => t.args[2] ?? String.empty);
+  return runner.runs.filter(t => t.args[0] === "export").map(t => t.args[2] ?? "");
 }
 
 function plain(variables: Readonly<Record<string, string>>): Scope {
@@ -102,7 +102,7 @@ function quoted(text: string): string {
 }
 
 function exported(key: string, scope: Scope): Uint8Array {
-  const lines: string[] = ["Windows Registry Editor Version 5.00", String.empty, `[${key}]`];
+  const lines: string[] = ["Windows Registry Editor Version 5.00", "", `[${key}]`];
   for (const [name, { text: value, isExpandable }] of Object.entries(scope)) {
     if (!isExpandable) {
       lines.push(`${quoted(name)}=${quoted(value)}`);
@@ -142,7 +142,7 @@ class ExportRunner implements ICommandRunner {
       this.entered.resolve();
       await this.held.promise;
     }
-    const [verb, key = String.empty, target = String.empty] = args;
+    const [verb, key = "", target = ""] = args;
     if (verb === "query")
       return this.query(key);
     const failure: Error | undefined = this.failures.get(key)?.shift();
@@ -533,7 +533,7 @@ describe("WindowsEnvironment", () => {
     await fixture.runner.entered.promise;
     await new Promise<void>(resolve => setImmediate(resolve));
 
-    const whileMachine: readonly string[] = fixture.runner.runs.map(t => t.args[1] ?? String.empty);
+    const whileMachine: readonly string[] = fixture.runner.runs.map(t => t.args[1] ?? "");
     fixture.runner.held.resolve();
 
     assert.equal((await reading)?.["USER"], "yes");
@@ -605,7 +605,7 @@ describe("WindowsEnvironment", () => {
   });
 
   it("makes a SystemRoot that is set but empty count as not set, giving no read, so it never runs a reg.exe relative to its folder", async () => {
-    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: String.empty, Path: "C:\\bin" });
+    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: "", Path: "C:\\bin" });
 
     assert.equal(await fixture.source.readAsync(), null);
     assert.deepEqual([fixture.runner.runs, fixture.writer.folders], [[], 0]);
@@ -679,7 +679,7 @@ describe("WindowsEnvironment", () => {
     assert.deepEqual([fixture.writer.folders, fixture.runner.runs.length, fixture.log.callsOf("write").map(t => t[0])], [1, 2, []]);
   });
 
-  it.each([new RemovalCase(String.empty, null, [FOLDER], [FOLDER, FOLDER], []),
+  it.each([new RemovalCase("", null, [FOLDER], [FOLDER, FOLDER], []),
     new RemovalCase(", and reads on and logs each time when it can't", new Error("The folder is in use."), [], [], [`${CLEANUP}The folder is in use.`, `${CLEANUP}The folder is in use.`])])(
     "removes its folder again once an export under way when it ended settles, as Windows refuses while reg.exe holds a file$name", async ({ failure, atEnd, settled, logged }) => {
       const fixture: EnvironmentFixture = new EnvironmentFixture();

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -32,8 +30,8 @@ describe("TerminalWriteInput", () => {
   it("refuses missing keys, unknown fields and a long explanation", () => {
     assert.throws(() => TerminalWriteInput.fromJson({ terminal_id: "t1" }), { name: "JsonException", path: "$.keys" });
     assert.throws(() => TerminalWriteInput.fromJson({ terminal_id: "t1", keys: "q", enter: true }), { name: "JsonException", path: "$.enter" });
-    assert.throws(() => TerminalWriteInput.fromJson({ terminal_id: "t1", keys: String.empty }), ArgumentException);
+    assert.throws(() => TerminalWriteInput.fromJson({ terminal_id: "t1", keys: "" }), ArgumentException);
     assert.throws(() => new TerminalWriteInput("t1", new KeySequence("q"), "x".repeat(2_001)), ArgumentException);
-    assert.throws(() => new TerminalWriteInput(String.empty, new KeySequence("q"), null), ArgumentException);
+    assert.throws(() => new TerminalWriteInput("", new KeySequence("q"), null), ArgumentException);
   });
 });

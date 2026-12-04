@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -23,7 +21,7 @@ describe("SharedReads", () => {
   it("shares one read of a folder's entries between callers while it runs", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     reader.folders.add("/work/src");
-    reader.files.set("/work/a.txt", String.empty);
+    reader.files.set("/work/a.txt", "");
     const reads: SharedReads = new SharedReads(reader);
 
     const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -27,8 +25,8 @@ describe("ShellWords", () => {
     });
 
     it("starts an empty word at the cursor after a space, and on an empty line", () => {
-      assert.deepEqual(read("ls "), [["ls"], 3, String.empty, null]);
-      assert.deepEqual(read(String.empty), [[], 0, String.empty, null]);
+      assert.deepEqual(read("ls "), [["ls"], 3, "", null]);
+      assert.deepEqual(read(""), [[], 0, "", null]);
     });
 
     it("reads quotes and the backslash away, and keeps an open quote", () => {
@@ -57,7 +55,7 @@ describe("ShellWords", () => {
       assert.deepEqual(read("cd x;npm run b"), [["npm", "run"], 13, "b", null]);
       assert.deepEqual(read("make && ls s"), [["ls"], 11, "s", null]);
       assert.deepEqual(read("echo \"a|b"), [["echo"], 5, "a|b", "\""]);
-      assert.deepEqual(read("ls |"), [[], 4, String.empty, null]);
+      assert.deepEqual(read("ls |"), [[], 4, "", null]);
     });
 
     it("reads a backtick as any other character", () => {

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -18,7 +16,7 @@ describe("TerminalTextEscaper", () => {
   it("finds C0, DEL and C1 controls", () => {
     for (const text of ["\u0000", "\u001f", "\u007f", "\u0080", "\u009f", "a\rb"])
       assert.equal(TerminalTextEscaper.hasControls(text), true, JSON.stringify(text));
-    for (const text of [String.empty, "plain", " ", "é", "😀"])
+    for (const text of ["", "plain", " ", "é", "😀"])
       assert.equal(TerminalTextEscaper.hasControls(text), false, JSON.stringify(text));
   });
 

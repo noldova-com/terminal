@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import type { ToolResult } from "@noldova/desktop.runtime";
@@ -75,7 +73,7 @@ describe("TerminalOutputReport", () => {
 
   it("reports a running command with no exit code yet", () => {
     const terminal: FakeAgentTerminal = new FakeAgentTerminal("t1", "s1");
-    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), new FakeAgentCommand(), new OutputExcerpt(String.empty, 1), null).toResult();
+    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), new FakeAgentCommand(), new OutputExcerpt("", 1), null).toResult();
 
     assert.equal(result.structured?.["status"], "Running");
     assert.equal(result.structured?.["exit_code"], null);

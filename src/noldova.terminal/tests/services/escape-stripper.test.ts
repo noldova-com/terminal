@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -16,7 +14,7 @@ import { EscapeStripper } from "../../src/services/escape-stripper.ts";
 
 function strip(...chunks: readonly string[]): string {
   const stripper: EscapeStripper = new EscapeStripper();
-  return chunks.map(t => stripper.strip(t)).join(String.empty);
+  return chunks.map(t => stripper.strip(t)).join("");
 }
 
 describe("EscapeStripper", () => {

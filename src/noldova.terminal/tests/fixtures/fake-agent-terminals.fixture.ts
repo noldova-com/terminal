@@ -44,7 +44,7 @@ export class FakeTerminalPrompt implements ITerminalPrompt {
 }
 
 export class FakeOutputSource implements IOutputSource {
-  public output: string = String.empty;
+  public output: string = "";
   public onWait: (() => void) | null = null;
   public readonly outputWaits: OutputWait[] = [];
 

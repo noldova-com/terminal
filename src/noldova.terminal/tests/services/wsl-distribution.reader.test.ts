@@ -35,10 +35,10 @@ function readAsync(output: string | Error): Promise<readonly string[]> {
 describe("WslDistributionReader", () => {
   it("reads the distributions from the registry through Windows PowerShell, the default first", async () => {
     const runner: FakeCommandRunner = new FakeCommandRunner();
-    runner.answers.set(POWERSHELL, [line("docker-desktop", false), line("Ubuntu", true), line("Débian 日本", false), "End", String.empty].join("\r\n"));
+    runner.answers.set(POWERSHELL, [line("docker-desktop", false), line("Ubuntu", true), line("Débian 日本", false), "End", ""].join("\r\n"));
 
     assert.deepEqual(await new WslDistributionReader(runner, "C:\\Windows").readAsync(), ["Ubuntu", "docker-desktop", "Débian 日本"]);
-    assert.deepEqual(runner.runs.map(t => [t.file, t.args.slice(0, 4), Buffer.from(t.args[4] ?? String.empty, "base64").toString("utf16le"), t.timeoutMilliseconds]),
+    assert.deepEqual(runner.runs.map(t => [t.file, t.args.slice(0, 4), Buffer.from(t.args[4] ?? "", "base64").toString("utf16le"), t.timeoutMilliseconds]),
       [[POWERSHELL, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"], Resources.wslDistributionScript, 60_000]]);
   });
 

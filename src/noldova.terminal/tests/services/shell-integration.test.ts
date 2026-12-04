@@ -67,11 +67,11 @@ function changed(value: boolean | null): SettingChange {
 }
 
 function decode(encoded: string | undefined): string {
-  return Buffer.from(encoded ?? String.empty, "base64").toString("utf16le");
+  return Buffer.from(encoded ?? "", "base64").toString("utf16le");
 }
 
 function assertNonceFile(fixture: IntegrationFixture, launch: ShellLaunch, variable: string | undefined): string {
-  const nonceFile: string = launch.nonceFile ?? String.empty;
+  const nonceFile: string = launch.nonceFile ?? "";
   assert.equal(path.dirname(nonceFile), FOLDER);
   assert.match(path.basename(nonceFile), NONCE_FILE);
   assert.equal(fixture.writer.files.get(nonceFile), `${NONCE}\n`);
@@ -155,12 +155,12 @@ describe("ShellIntegration", () => {
 
     const login: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", ["-l"]);
     const configured: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", [], { XDG_DATA_DIRS: "/opt/share:/usr/share" });
-    const blank: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", [], { XDG_DATA_DIRS: String.empty });
+    const blank: ShellLaunch = await fixture.prepareAsync("/usr/bin/fish", [], { XDG_DATA_DIRS: "" });
 
     assert.deepEqual([login.file, login.args, login.nonce], ["/usr/bin/fish", ["-l"], NONCE]);
     assertNonceFile(fixture, login, login.environment["NOLDOVA_TERMINAL_NONCE_FILE"]);
     assert.deepEqual([login, configured, blank].map(t => [t.environment["XDG_DATA_DIRS"], t.environment["NOLDOVA_TERMINAL_DATA_DIRS"]]), [
-      [`${FOLDER}:/usr/local/share:/usr/share`, String.empty], [`${FOLDER}:/opt/share:/usr/share`, "/opt/share:/usr/share"], [`${FOLDER}:/usr/local/share:/usr/share`, String.empty]
+      [`${FOLDER}:/usr/local/share:/usr/share`, ""], [`${FOLDER}:/opt/share:/usr/share`, "/opt/share:/usr/share"], [`${FOLDER}:/usr/local/share:/usr/share`, ""]
     ]);
     assert.deepEqual(Object.keys(configured.environment), ["NOLDOVA_TERMINAL_NONCE_FILE", "XDG_DATA_DIRS", "NOLDOVA_TERMINAL_DATA_DIRS"]);
     assert.equal(fixture.writer.files.get(path.join(FOLDER, "fish", "vendor_conf.d", "noldova.fish")), Resources.shellIntegrationFishScript);
@@ -182,7 +182,7 @@ describe("ShellIntegration", () => {
   it("starts a login pwsh on macOS as pwsh's own login does, through zsh as a login sh with pwsh's login check marked done, passing every argument on", async () => {
     const fixture: IntegrationFixture = new IntegrationFixture(false, "darwin");
     const file: string = "/Users/a b/Power Shell/pwsh";
-    const odd: readonly string[] = ["-WorkingDirectory", "a b", "it's \"x\"", "$HOME", "-$x", String.empty];
+    const odd: readonly string[] = ["-WorkingDirectory", "a b", "it's \"x\"", "$HOME", "-$x", ""];
 
     const login: ShellLaunch = await fixture.prepareAsync(file, ["-l", ...odd]);
     const named: ShellLaunch = await fixture.prepareAsync("pwsh", ["-Login"]);
@@ -272,7 +272,7 @@ describe("ShellIntegration", () => {
 
     for (const file of ["/bin/bash", "/bin/zsh", "/usr/bin/fish"])
       await linux.prepareAsync(file, [], { XDG_RUNTIME_DIR: "/run/user/1000" });
-    for (const environment of [{}, { XDG_RUNTIME_DIR: String.empty }, { XDG_RUNTIME_DIR: undefined }, { XDG_RUNTIME_DIR: "run/user/1000" }])
+    for (const environment of [{}, { XDG_RUNTIME_DIR: "" }, { XDG_RUNTIME_DIR: undefined }, { XDG_RUNTIME_DIR: "run/user/1000" }])
       await linux.prepareAsync("/usr/bin/pwsh", [], environment);
     for (const fixture of others)
       await fixture.prepareAsync("pwsh", [], { XDG_RUNTIME_DIR: "/run/user/1000" });
@@ -427,7 +427,7 @@ describe("ShellIntegration", () => {
     assert.deepEqual(plain, new ShellLaunch("/bin/bash", [], {}, null));
     assert.deepEqual(fixture.writer.removed, [FOLDER]);
     assert.deepEqual(fixture.access.restricted, [new RestrictedFolder(FOLDER, 0), new RestrictedFolder(path.join("/tmp", "noldova-terminal-2"), 0)]);
-    assert.equal(path.dirname(integrated.nonceFile ?? String.empty), path.join("/tmp", "noldova-terminal-2"));
+    assert.equal(path.dirname(integrated.nonceFile ?? ""), path.join("/tmp", "noldova-terminal-2"));
     assert.deepEqual(fixture.messages, [
       "Shells start without the module's shell integration, whose folder could not be made private or whose scripts could not be written: icacls.exe exited with 5."
     ]);
@@ -444,7 +444,7 @@ describe("ShellIntegration", () => {
 
     assert.deepEqual(plain, new ShellLaunch("/bin/bash", [], {}, null));
     assert.deepEqual(fixture.writer.removed, [FOLDER]);
-    assert.equal(path.dirname(integrated.nonceFile ?? String.empty), path.join("/tmp", "noldova-terminal-2"));
+    assert.equal(path.dirname(integrated.nonceFile ?? ""), path.join("/tmp", "noldova-terminal-2"));
     assert.deepEqual(fixture.messages, [
       "Shells start without the module's shell integration, whose folder could not be made private or whose scripts could not be written: ENOSPC: no space left on device"
     ]);

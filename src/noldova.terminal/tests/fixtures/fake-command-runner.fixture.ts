@@ -30,7 +30,7 @@ export class FakeCommandRunner implements ICommandRunner {
   public async runAsync(file: string, args: readonly string[], timeoutMilliseconds: number, environment: Readonly<Record<string, string>> = {}): Promise<string> {
     this.runs.push(new RecordedRun(file, args, timeoutMilliseconds));
     this.environments.push(environment);
-    const answer: string | Error | Promise<string> | undefined = this.answersByLastArgument.get(args.at(-1) ?? String.empty) ?? this.answers.get(file);
+    const answer: string | Error | Promise<string> | undefined = this.answersByLastArgument.get(args.at(-1) ?? "") ?? this.answers.get(file);
     if (Object.isUndefined(answer))
       throw new CommandNotStartedException(file, new Error("not found"));
     if (answer instanceof Error)

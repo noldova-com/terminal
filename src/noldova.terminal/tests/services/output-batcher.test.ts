@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import assert from "node:assert/strict";
 
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
@@ -119,7 +117,7 @@ describe("OutputBatcher", () => {
     const recorder: BatchRecorder = new BatchRecorder();
     const batcher: OutputBatcher = recorder.create();
 
-    batcher.append(String.empty);
+    batcher.append("");
     batcher.flush();
     await vi.advanceTimersByTimeAsync(16);
 
