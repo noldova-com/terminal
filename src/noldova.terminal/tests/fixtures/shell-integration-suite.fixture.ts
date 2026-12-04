@@ -384,15 +384,15 @@ function defineRealShellTests(covered: readonly string[]): void {
   const plainShells: readonly string[] = PLAIN_SHELL_IDS.filter(t => covered.includes(t));
   const fishShells: readonly string[] = FISH_IDS.filter(t => covered.includes(t));
   const fixture: RuntimeFixture = new RuntimeFixture();
-  let folder: string = "";
-  let workFolder: string = "";
-  let home: string = "";
+  let folder: string = String.empty;
+  let workFolder: string = String.empty;
+  let home: string = String.empty;
   let shellIds: readonly string[] = [];
   let warmings: ReadonlyMap<string, Promise<void>> = new Map<string, Promise<void>>();
 
   async function openWithProfilesAsync(shellId: string): Promise<string> {
     const times: string = join(folder, PROFILE_TIMES_FILE);
-    await writeFile(times, "", "utf8");
+    await writeFile(times, String.empty, "utf8");
     const opened: string = new Date().toISOString();
     const sessionId: string = await fixture.openAsync(shellId, workFolder);
     try {
@@ -401,8 +401,8 @@ function defineRealShellTests(covered: readonly string[]): void {
     catch (error: unknown) {
       if (!(error instanceof Error))
         throw error;
-      const written: string = (await readFile(times, "utf8").catch(() => "")).trim().replaceAll(/\r?\n/gu, ", ");
-      assert.fail(`${error.message} The terminal opened at ${opened}, and its profiles wrote: ${written === "" ? "nothing" : written}.`);
+      const written: string = (await readFile(times, "utf8").catch(() => String.empty)).trim().replaceAll(/\r?\n/gu, ", ");
+      assert.fail(`${error.message} The terminal opened at ${opened}, and its profiles wrote: ${written === String.empty ? "nothing" : written}.`);
     }
     return sessionId;
   }
@@ -413,7 +413,7 @@ function defineRealShellTests(covered: readonly string[]): void {
     workFolder = join(folder, WORK_FOLDER);
     await mkdir(home);
     await mkdir(workFolder);
-    await writeFile(join(workFolder, READY_FILE), "", "utf8");
+    await writeFile(join(workFolder, READY_FILE), String.empty, "utf8");
     await writeFile(join(home, ".bashrc"), BASH_STARTUP, "utf8");
     await writeFile(join(home, ".bash_profile"), ". ~/.bashrc\n", "utf8");
     await writeFile(join(home, ".zshrc"), ZSH_STARTUP, "utf8");
@@ -451,7 +451,7 @@ function defineRealShellTests(covered: readonly string[]): void {
   if (powerShells.includes("pwsh"))
     it("starts a pwsh on macOS after sh's login files ran once, and keeps pwsh's login check variable from pwsh and its commands", async context => {
       context.skip(process.platform !== "darwin" || !shellIds.includes("pwsh"), "pwsh starts through sh's login on macOS alone.");
-      await writeFile(join(home, PROFILE_RUNS_FILE), "", "utf8");
+      await writeFile(join(home, PROFILE_RUNS_FILE), String.empty, "utf8");
       const sessionId: string = await fixture.openAsync("pwsh", workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
 
@@ -470,7 +470,7 @@ function defineRealShellTests(covered: readonly string[]): void {
 
       const started: number = performance.now();
       const error: unknown = await fixture.waitForAsync(sessionId, () => false, "Nothing came.", SHELL_COLD_START_MS).then(() => null, (t: unknown) => t);
-      const exitCode: string = process.platform === "win32" ? "" : " with exit code 7";
+      const exitCode: string = process.platform === "win32" ? String.empty : " with exit code 7";
 
       assert.ok(error instanceof Error && error.message.startsWith(`Nothing came. The shell ended first, by Exit${exitCode}`), String(error));
       assert.ok(performance.now() - started < WAIT_MS, `The wait failed after ${String(performance.now() - started)} ms.`);
@@ -481,7 +481,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-      const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? "";
+      const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? String.empty;
       assert.deepEqual(await SuiteSteps.nonceFilesAsync(nonce), [], "The shell's nonce file stayed.");
 
       await fixture.typeAsync(sessionId, "echo \"[startup-$NOLDOVA_TEST_STARTUP] [nonce-$NOLDOVA_TERMINAL_NONCE_FILE]\"; (exit 3)\r");
@@ -512,7 +512,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       try {
         const sessionId: string = await fixture.openAsync(shellId, workFolder);
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-        const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? "";
+        const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? String.empty;
 
         await fixture.typeAsync(sessionId, "echo \"[promptvars-$(shopt -q promptvars && echo on || echo off)]\"; (exit 3)\r");
 
@@ -546,7 +546,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("D"), "No command end mark arrived.", 2 * WAIT_MS);
       await fixture.waitForAsync(sessionId, () => /D.*B/u.test(fixture.kinds(sessionId)), "No prompt followed the command.", 2 * WAIT_MS);
       const marks: readonly ShellMarkView[] = fixture.marks(sessionId);
-      const kinds: string = marks.map(t => t.kind).join("");
+      const kinds: string = marks.map(t => t.kind).join(String.empty);
       if (hasStart)
         SuiteSteps.assertMarks(marks, "4");
       else
@@ -603,7 +603,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-      assert.deepEqual(await SuiteSteps.nonceFilesAsync(fixture.marks(sessionId)[0]?.nonce ?? ""), [], "The shell's nonce file stayed.");
+      assert.deepEqual(await SuiteSteps.nonceFilesAsync(fixture.marks(sessionId)[0]?.nonce ?? String.empty), [], "The shell's nonce file stayed.");
 
       await fixture.typeAsync(sessionId, "\"[nonce-$env:NOLDOVA_TERMINAL_NONCE_FILE]\"; gi nx\r");
 
@@ -630,7 +630,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         assert.ok(folders.some(t => text.includes(`[searched-${t}]`)),
           `The first profile's program didn't search the integration folder, one of ${folders.join(", ")}.`);
         assert.ok(text.includes("The first profile failed."), "The first profile's error was not written.");
-        assert.equal(text.includes(`[found-${fixture.marks(sessionId)[0]?.nonce ?? ""}]`), false, "A program a profile started read the nonce file.");
+        assert.equal(text.includes(`[found-${fixture.marks(sessionId)[0]?.nonce ?? String.empty}]`), false, "A program a profile started read the nonce file.");
         await fixture.callAsync("terminal.close", { sessionId });
       });
     });
@@ -721,15 +721,15 @@ function defineRealShellTests(covered: readonly string[]): void {
       const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId: "p1" }));
 
       const note: string = `The folder ${missing.replaceAll("\u0007", "?")} does not exist, so this terminal opened in the home folder.`;
-      const text: string = attachment.snapshot.replace(STYLES, "");
-      const noteStart: number = text.replaceAll("\r\n", "").indexOf(note);
+      const text: string = attachment.snapshot.replace(STYLES, String.empty);
+      const noteStart: number = text.replaceAll("\r\n", String.empty).indexOf(note);
       assert.match(attachment.snapshot, NOTE_STYLE);
       assert.equal(noteStart, 0, `The note is not the terminal's first rows: ${JSON.stringify(text)}`);
       const rows: string[] = text.split("\r\n");
-      const noteEnd: number = rows.findIndex((_, i) => rows.slice(0, i + 1).join("").length >= note.length);
+      const noteEnd: number = rows.findIndex((_, i) => rows.slice(0, i + 1).join(String.empty).length >= note.length);
       const typedRow: number = rows.findIndex(t => t.includes(`echo ${word.slice(0, -1)}`));
       assert.ok(noteEnd < typedRow && rows[noteEnd]?.endsWith("home folder.") === true, `The prompt is not below the note: ${JSON.stringify(text)}`);
-      assert.doesNotMatch(text.replaceAll("\r\n", ""), /(?<!echo )ran-[abc]/u, "The folder's name ran as script.");
+      assert.doesNotMatch(text.replaceAll("\r\n", String.empty), /(?<!echo )ran-[abc]/u, "The folder's name ran as script.");
       const powerShell: boolean = POWERSHELL_IDS.includes(shellId);
       await fixture.typeAsync(sessionId, powerShell
         ? "\"[note-$env:NOLDOVA_TERMINAL_NOTE] [child-$(& (Get-Process -Id $PID).Path -NoProfile -Command '$env:NOLDOVA_TERMINAL_NOTE')]\"\r"
@@ -748,7 +748,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       const result: SpawnSyncReturns<string> = spawnSync(executableOf(shellId), ["-NoProfile", "-NonInteractive", "-Command",
         script], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true, env: { ...process.env, NOLDOVA_TERMINAL_NOTE: "a terminal's note" } });
 
-      assert.equal(result.stderr, "");
+      assert.equal(result.stderr, String.empty);
       assert.equal(result.stdout.trim(), "a terminal's note[gone-]");
     });
 
@@ -765,14 +765,14 @@ function defineRealShellTests(covered: readonly string[]): void {
         const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId: "p1" }));
 
         const note: string = `The folder ${missing} does not exist, so this terminal opened in the home folder.`;
-        const text: string = attachment.snapshot.replace(STYLES, "");
+        const text: string = attachment.snapshot.replace(STYLES, String.empty);
         assert.match(attachment.snapshot, NOTE_STYLE);
-        assert.equal(text.replaceAll("\r\n", "").indexOf(note), 0, `The note is not the terminal's first rows: ${JSON.stringify(text)}`);
+        assert.equal(text.replaceAll("\r\n", String.empty).indexOf(note), 0, `The note is not the terminal's first rows: ${JSON.stringify(text)}`);
         const rows: string[] = text.split("\r\n");
-        const noteEnd: number = rows.findIndex((_, i) => rows.slice(0, i + 1).join("").length >= note.length);
+        const noteEnd: number = rows.findIndex((_, i) => rows.slice(0, i + 1).join(String.empty).length >= note.length);
         const typedRow: number = rows.findIndex(t => t.includes(`echo ${word.slice(0, -1)}`));
         assert.ok(noteEnd < typedRow && rows[noteEnd]?.endsWith("home folder.") === true, `The prompt is not below the note: ${JSON.stringify(text)}`);
-        assert.doesNotMatch(text.replaceAll("\r\n", ""), /(?<!echo )ran-[def]/u, "The folder's name ran as commands.");
+        assert.doesNotMatch(text.replaceAll("\r\n", String.empty), /(?<!echo )ran-[def]/u, "The folder's name ran as commands.");
         const held: string = "[child-%NOLDOVA_TERMINAL_NOTE%]";
         await fixture.typeAsync(sessionId, `cmd /d /c echo ${held}\r`);
         await fixture.waitForAsync(sessionId, t => t.split(held).length > 2, "The shell or its programs hold the note's variable.");
@@ -782,7 +782,7 @@ function defineRealShellTests(covered: readonly string[]): void {
     for (const expansion of ["/v:off", "/v:on"])
       it(`has Command Prompt write a note as it is, and clear its variable, with delayed expansion ${expansion.slice(3)}`, context => {
         context.skip(process.platform !== "win32", "Command Prompt runs on Windows only.");
-        const commandPrompt: string = join(process.env["SystemRoot"] ?? "", "System32", "cmd.exe");
+        const commandPrompt: string = join(process.env["SystemRoot"] ?? String.empty, "System32", "cmd.exe");
         const note: string = "\u001b[2;3mThe folder C:\\a & echo ran-x | %PATH% !PATH! ^& (y) <z> \"q\" does not exist.\u001b[0m";
         const line: string = Resources.formatCmdNoteLine(commandPrompt, "NOLDOVA_TERMINAL_NOTE",
           `"${commandPrompt}" /d /c echo [gone-%NOLDOVA_TERMINAL_NOTE^%]`)
@@ -791,7 +791,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         const result: SpawnSyncReturns<string> = spawnSync(commandPrompt, [`/d ${expansion} ${line}`],
           { encoding: "utf8", timeout: WAIT_MS, windowsVerbatimArguments: true, env: { ...process.env, NOLDOVA_TERMINAL_NOTE: note } });
 
-        assert.equal(result.stderr, "");
+        assert.equal(result.stderr, String.empty);
         assert.equal(result.stdout, `${note}\r\n[gone-%NOLDOVA_TERMINAL_NOTE%]\r\n`);
       });
   }
@@ -809,7 +809,7 @@ function defineRealShellTests(covered: readonly string[]): void {
           [["echo noldova-317"], ["echo noldova-317"]]), { timeout: WAIT_MS, interval: TEXT_POLL_MS });
         await fixture.waitForAsync(sessionId, () => /C[^B]*B[^C]*$/u.test(fixture.kinds(sessionId)), "No prompt after the command.");
         await fixture.typeAsync(sessionId, "echo nol");
-        await fixture.waitForAsync(sessionId, t => t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The typed text was not echoed.");
+        await fixture.waitForAsync(sessionId, t => t.slice(t.lastIndexOf("\u0007")).replace(STYLES, String.empty).includes("echo nol"), "The typed text was not echoed.");
         await fixture.waitForQuietAsync(sessionId);
         const typing: TerminalAttachment = TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId: "p1" }));
 
@@ -836,7 +836,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         const waitForCommandAsync: (command: string) => Promise<void> = command => vi.waitFor(() => assert.ok(fixture.commandsAdded(sessionId).includes(command),
           `The commands kept were ${JSON.stringify(fixture.commandsAdded(sessionId))}.`), { timeout: WAIT_MS, interval: TEXT_POLL_MS });
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-        await fixture.typeAsync(sessionId, `${REDRAW_BINDINGS.get(shellId) ?? ""}\r`);
+        await fixture.typeAsync(sessionId, `${REDRAW_BINDINGS.get(shellId) ?? String.empty}\r`);
         await fixture.waitForAsync(sessionId, prompted, "No prompt after the key binding.");
 
         await fixture.typeAsync(sessionId, `echo noldova-one ${continuation}\r`);
@@ -845,13 +845,13 @@ function defineRealShellTests(covered: readonly string[]): void {
         await waitForCommandAsync(`echo noldova-one ${continuation}`);
         await fixture.waitForAsync(sessionId, prompted, "No prompt after the command over several lines.");
         await fixture.typeAsync(sessionId, "echo nol");
-        await fixture.waitForAsync(sessionId, t => t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The typed text was not echoed.");
+        await fixture.waitForAsync(sessionId, t => t.slice(t.lastIndexOf("\u0007")).replace(STYLES, String.empty).includes("echo nol"), "The typed text was not echoed.");
         await fixture.waitForQuietAsync(sessionId);
         const marked: number = fixture.kinds(sessionId).length;
         await fixture.typeAsync(sessionId, "\u0007");
         await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked &&
           fixture.kinds(sessionId).endsWith("B") &&
-          t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The prompt was not redrawn with the typed text.");
+          t.slice(t.lastIndexOf("\u0007")).replace(STYLES, String.empty).includes("echo nol"), "The prompt was not redrawn with the typed text.");
         await fixture.typeAsync(sessionId, "dova-redrawn\r");
 
         await waitForCommandAsync("echo noldova-redrawn");
@@ -864,7 +864,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       const names: string = join(folder, `names-${shellId}`);
       await mkdir(names);
       for (const name of COMPLETED_NAMES)
-        await writeFile(join(names, name), "", "utf8");
+        await writeFile(join(names, name), String.empty, "utf8");
       const isPowerShell: boolean = POWERSHELL_IDS.includes(shellId);
       const sessionId: string = await fixture.openAsync(shellId, names);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
@@ -873,24 +873,24 @@ function defineRealShellTests(covered: readonly string[]): void {
         const line: string = `${isPowerShell ? "Get-Item -Path " : "printf '[%s]\\n' "}${name.startsWith("~") ? "~r" : name.charAt(0)}`;
         const completion: TerminalCompletion = await fixture.completeAsync(sessionId, line);
         assert.deepEqual(completion.items.map(t => t.label), [name]);
-        const text: string = `${line.slice(0, completion.replaceFrom)}${completion.items[0]?.text ?? ""}`;
+        const text: string = `${line.slice(0, completion.replaceFrom)}${completion.items[0]?.text ?? String.empty}`;
         const typed: number = fixture.kinds(sessionId).length;
-        await fixture.typeAsync(sessionId, `${text}${isPowerShell ? " | ForEach-Object { \"[$($_.Name)]\" }" : ""}\r`);
+        await fixture.typeAsync(sessionId, `${text}${isPowerShell ? " | ForEach-Object { \"[$($_.Name)]\" }" : String.empty}\r`);
         await fixture.waitForAsync(sessionId, t => t.includes(`[${name}]`), `${shellId} did not read ${JSON.stringify(text)} as ${JSON.stringify(name)}.`);
         await fixture.waitForPromptAsync(sessionId, typed, `${shellId} did not prompt again after ${JSON.stringify(text)}.`);
       }
 
       await mkdir(join(names, "g[1]"));
-      await writeFile(join(names, "g[1]", "in.txt"), "", "utf8");
+      await writeFile(join(names, "g[1]", "in.txt"), String.empty, "utf8");
       const folderLine: string = isPowerShell ? "Get-Item -Path g" : "printf '[%s]\\n' g";
       const folderCompletion: TerminalCompletion = await fixture.completeAsync(sessionId, folderLine);
       assert.equal(folderCompletion.items.length, 1);
-      const fileLine: string = `${folderLine.slice(0, folderCompletion.replaceFrom)}${folderCompletion.items[0]?.text ?? ""}i`;
+      const fileLine: string = `${folderLine.slice(0, folderCompletion.replaceFrom)}${folderCompletion.items[0]?.text ?? String.empty}i`;
       const fileCompletion: TerminalCompletion = await fixture.completeAsync(sessionId, fileLine);
       assert.deepEqual(fileCompletion.items.map(t => t.label), ["in.txt"]);
-      const fileText: string = `${fileLine.slice(0, fileCompletion.replaceFrom)}${fileCompletion.items[0]?.text ?? ""}`;
+      const fileText: string = `${fileLine.slice(0, fileCompletion.replaceFrom)}${fileCompletion.items[0]?.text ?? String.empty}`;
       const fileTyped: number = fixture.kinds(sessionId).length;
-      await fixture.typeAsync(sessionId, `${fileText}${isPowerShell ? " | ForEach-Object { \"[$($_.Name)]\" }" : ""}\r`);
+      await fixture.typeAsync(sessionId, `${fileText}${isPowerShell ? " | ForEach-Object { \"[$($_.Name)]\" }" : String.empty}\r`);
       await fixture.waitForAsync(sessionId, t => t.includes("in.txt]"), `${shellId} did not read ${JSON.stringify(fileText)} as g[1]/in.txt.`);
       await fixture.waitForPromptAsync(sessionId, fileTyped, `${shellId} did not prompt again after ${JSON.stringify(fileText)}.`);
 
@@ -898,7 +898,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         const nativeLine: string = `& '${process.execPath.replaceAll("'", "''")}' -e "console.log('<'+process.argv[1]+'>')" e`;
         const nativeCompletion: TerminalCompletion = await fixture.completeAsync(sessionId, nativeLine);
         assert.deepEqual(nativeCompletion.items.map(t => t.label), ["e[1]"]);
-        const nativeText: string = `${nativeLine.slice(0, nativeCompletion.replaceFrom)}${nativeCompletion.items[0]?.text ?? ""}`;
+        const nativeText: string = `${nativeLine.slice(0, nativeCompletion.replaceFrom)}${nativeCompletion.items[0]?.text ?? String.empty}`;
         const nativeTyped: number = fixture.kinds(sessionId).length;
         await fixture.typeAsync(sessionId, `${nativeText}\r`);
         await fixture.waitForAsync(sessionId, t => t.includes("<e[1]>"), `${shellId} did not pass ${JSON.stringify(nativeText)} to a native program as e[1].`);
@@ -988,12 +988,12 @@ function defineRealShellTests(covered: readonly string[]): void {
         const after: string = await screen("p2");
         const answeredMarks: string = fixture.kinds(sessionId).slice(marked.length);
         const answer: string = `The completion answered in ${returnedIn} ms, and the options mark ` +
-          `${Object.isNull(optionsIn) ? `didn't come within ${OPTIONS_WAIT_MS} ms of the ask` : `came ${optionsIn} ms after the ask`}. It answered ${JSON.stringify(completion.toJson())}, with marks ${answeredMarks === "" ? "none" : answeredMarks} after ` +
+          `${Object.isNull(optionsIn) ? `didn't come within ${OPTIONS_WAIT_MS} ms of the ask` : `came ${optionsIn} ms after the ask`}. It answered ${JSON.stringify(completion.toJson())}, with marks ${answeredMarks === String.empty ? "none" : answeredMarks} after ` +
           `it asked and the last options mark ${JSON.stringify(fixture.marks(sessionId).findLast(t => t.kind === "O")?.value ?? null)}. ` +
           `Marks: ${fixture.kinds(sessionId)}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
         await fixture.typeAsync(sessionId, "\u007f".repeat(14));
         await promptAsync(historyLine);
-        const counts: readonly string[] = [...fixture.text(sessionId).matchAll(/\[history-(\d+)\]/gu)].map(t => t[1] ?? "");
+        const counts: readonly string[] = [...fixture.text(sessionId).matchAll(/\[history-(\d+)\]/gu)].map(t => t[1] ?? String.empty);
 
         assert.deepEqual([completion.isShellTab, completion.items.map(t => [t.label, t.kind])],
           [false, isPowerShell ? [["-Alpha", "Option"], ["-Beta", "Option"]] : [["--alpha", "Option"], ["--beta", "Option"]]], answer);
@@ -1121,7 +1121,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B"),
         `${shellId} did not prompt again after the names changed.`);
 
-      const names: readonly string[] = (fixture.marks(sessionId).findLast(t => t.value?.startsWith("Names=") === true)?.value ?? "").split(" ");
+      const names: readonly string[] = (fixture.marks(sessionId).findLast(t => t.value?.startsWith("Names=") === true)?.value ?? String.empty).split(" ");
       await findsAsync(["noldovanone"]);
       assert.deepEqual([names.includes("noldovafunction"), names.includes("_noldovahelper")], [true, false]);
       await fixture.waitForCompletionsAsync(sessionId, false);
@@ -1160,7 +1160,7 @@ function defineRealShellTests(covered: readonly string[]): void {
           const missing: readonly string[] = TerminalMissingCommands.fromJson(await fixture.callAsync("terminal.findCommands", { sessionId,
             names: ["Get-NoldovaProfileRuns", "NoldovaProfileRuns", "Invoke-NoldovaProbe", "NoldovaProbe", "Invoke-NoldovaBare", "whoami", "noldovanone",
               "nöldovanone"] })).names;
-          const names: readonly string[] = (fixture.marks(sessionId).findLast(t => t.value?.startsWith("Names=") === true)?.value ?? "").split(" ");
+          const names: readonly string[] = (fixture.marks(sessionId).findLast(t => t.value?.startsWith("Names=") === true)?.value ?? String.empty).split(" ");
           const isImported: boolean = await stat(imported).then(() => true, () => false);
           const lookups: readonly ProcessRequest[] = fixture.context.requests.slice(requested).filter(t => t.arguments.includes("-EncodedCommand"));
           const found: readonly unknown[] = [missing, names.includes("Get-NoldovaProfileRuns"), names.includes("Invoke-NoldovaProbe"), isImported];
@@ -1181,7 +1181,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       const folder: string = join(dirname(workFolder), `autocd-${shellId}`);
       await mkdir(join(folder, "noldovafolder"), { recursive: true });
-      await writeFile(join(folder, READY_FILE), "", "utf8");
+      await writeFile(join(folder, READY_FILE), String.empty, "utf8");
       const sessionId: string = await fixture.openAsync(shellId, folder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
       if (shellId === "git-bash" && !fixture.marks(sessionId).some(t => t.value?.startsWith("Names=") === true)) {
@@ -1263,13 +1263,13 @@ function defineRealShellTests(covered: readonly string[]): void {
         const cmdId: string = await fixture.openAsync("cmd", workFolder);
         await fixture.typeAsync(cmdId, "echo [%TEMP%]\r");
         await fixture.waitForAsync(cmdId, t => START_TEMP.test(t), "Command Prompt did not print the TEMP a shell starts with.");
-        const startTemp: string = START_TEMP.exec(fixture.text(cmdId))?.[1] ?? "";
+        const startTemp: string = START_TEMP.exec(fixture.text(cmdId))?.[1] ?? String.empty;
         await fixture.callAsync("terminal.close", { sessionId: cmdId });
         const failing: string = join(folder, "bin-failing-cygpath-at-start");
         const probe: string = `noldova-temp-${randomUUID().slice(0, 8)}`;
         await mkdir(failing);
         await writeFile(join(failing, "cygpath"), "#!/bin/sh\nexit 1\n", { encoding: "utf8", mode: 0o755 });
-        await writeFile(join(startTemp, probe), "", "utf8");
+        await writeFile(join(startTemp, probe), String.empty, "utf8");
         await writeFile(join(home, ".bashrc"), `${BASH_STARTUP}export PATH="$(cygpath -u '${failing}'):$PATH"\n`, "utf8");
         try {
           const sessionId: string = await fixture.openAsync("git-bash", workFolder);
@@ -1301,15 +1301,15 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
       const sent: readonly string[] = fixture
         .marks(sessionId)
-        .map(t => t.value ?? "")
+        .map(t => t.value ?? String.empty)
         .filter(t => t.startsWith(Resources.temporaryFolderProperty))
         .map(t => t.slice(Resources.temporaryFolderProperty.length).replace(Resources.markScannerEscapedCharacter,
           (_, code: string) => String.fromCharCode(Number.parseInt(code, Resources.hexadecimalRadix))));
       await fixture.typeAsync(sessionId, "printf '<tmp=%s>\\n' \"$(cygpath -w /tmp)\"\r");
       await fixture.waitForAsync(sessionId, t => PRINTED_TEMP.test(t), "Git Bash did not print cygpath -w /tmp.");
-      const printed: string = PRINTED_TEMP.exec(fixture.text(sessionId))?.[1] ?? "";
+      const printed: string = PRINTED_TEMP.exec(fixture.text(sessionId))?.[1] ?? String.empty;
       const probe: string = `noldova-temp-${randomUUID().slice(0, 8)}`;
-      await writeFile(join(printed, probe), "", "utf8");
+      await writeFile(join(printed, probe), String.empty, "utf8");
       try {
         const line: string = `printf '[%s]\\n' /tmp/${probe.slice(0, -2)}`;
         const completion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line, cursor: line.length }));
@@ -1337,7 +1337,7 @@ function defineRealShellTests(covered: readonly string[]): void {
           "No prompt with the right prompt after setting it.");
 
         await fixture.typeAsync(sessionId, "echo nol");
-        await fixture.waitForAsync(sessionId, t => t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The typed text was not echoed.");
+        await fixture.waitForAsync(sessionId, t => t.slice(t.lastIndexOf("\u0007")).replace(STYLES, String.empty).includes("echo nol"), "The typed text was not echoed.");
         await fixture.waitForQuietAsync(sessionId);
         const marked: number = fixture.kinds(sessionId).length;
         await fixture.typeAsync(sessionId, "\u0007");
@@ -1364,7 +1364,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
         const sessionId: string = await fixture.openAsync(shellId, workFolder);
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-        const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? "";
+        const nonce: string = fixture.marks(sessionId)[0]?.nonce ?? String.empty;
         assert.deepEqual(await SuiteSteps.nonceFilesAsync(nonce), [], "The shell's nonce file stayed.");
 
         await fixture.typeAsync(sessionId, "echo \"[startup-$NOLDOVA_TEST_STARTUP] [nonce-$NOLDOVA_TERMINAL_NONCE_FILE] [data-$XDG_DATA_DIRS]\"; false\r");
@@ -1414,7 +1414,7 @@ function defineRealShellTests(covered: readonly string[]): void {
 
   for (const shellId of UNOFFERED_SHELL_IDS.filter(t => covered.includes(t)))
     it(`[${shellId}] leaves ${shellId} out of the shells it offers, though the shells file lists it, since it can't integrate it`, async context => {
-      const listed: readonly string[] = (await readFile("/etc/shells", "utf8").catch(() => "")).split("\n").map(t => t.trim());
+      const listed: readonly string[] = (await readFile("/etc/shells", "utf8").catch(() => String.empty)).split("\n").map(t => t.trim());
       context.skip(!listed.some(t => t.endsWith(`/${shellId}`)), `The shells file doesn't list ${shellId}.`);
 
       assert.deepEqual([shellIds.includes(shellId), shellIds.length > 0], [false, true]);
@@ -1469,7 +1469,7 @@ function defineNonceFileTests(): void {
     try {
       PrivateFolder.passOnRead(parent);
       const launch: ShellLaunch = await integration.prepareAsync(new Shell("bash", "Bash", TerminalShellKind.Bash, "/bin/bash", [], false), TEST_NONCE, {});
-      const nonceFile: string = launch.nonceFile ?? "";
+      const nonceFile: string = launch.nonceFile ?? String.empty;
 
       assert.equal(await readFile(nonceFile, "utf8"), `${TEST_NONCE}\n`);
       for (const path of [dirname(nonceFile), nonceFile])
@@ -1484,7 +1484,7 @@ function defineNonceFileTests(): void {
 }
 
 function defineStoreInstallTests(): void {
-  const storePowerShell: string = join(process.env["LOCALAPPDATA"] ?? "", "Microsoft", "WindowsApps", "pwsh.exe");
+  const storePowerShell: string = join(process.env["LOCALAPPDATA"] ?? String.empty, "Microsoft", "WindowsApps", "pwsh.exe");
 
   it("is the default shell when no other PowerShell 7 is installed, and starts as PowerShell 7 with its integration", async context => {
     context.skip(process.platform !== "win32", "The Microsoft Store and its app execution aliases exist only on Windows.");
@@ -1494,7 +1494,7 @@ function defineStoreInstallTests(): void {
     const workFolder: string = join(folder, WORK_FOLDER);
     await mkdir(workFolder);
     vi.stubEnv("ProgramFiles", folder);
-    vi.stubEnv("PATH", join(process.env["SystemRoot"] ?? "", "System32"));
+    vi.stubEnv("PATH", join(process.env["SystemRoot"] ?? String.empty, "System32"));
     try {
       await fixture.part.activateAsync(fixture.context);
       const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));
@@ -1556,11 +1556,11 @@ function defineReadProfileTests(): void {
     const held: string[] = [];
     await SuiteSteps.withProfilesAsync(context, "powershell", [POLICY_PROFILE], async profiles => {
       held.push(...profiles);
-      await SuiteSteps.holdAsync(profiles[0] ?? "");
+      await SuiteSteps.holdAsync(profiles[0] ?? String.empty);
     });
 
     assert.equal(held.length, 1);
-    assert.equal(await stat(held[0] ?? "").then(() => true, () => false), false);
+    assert.equal(await stat(held[0] ?? String.empty).then(() => true, () => false), false);
   });
 
   it("replaces an ended run's profile once the other PowerShell lets it go", async context => {
@@ -1576,10 +1576,10 @@ function defineReadProfileTests(): void {
     assert.ok(isNew || Object.isUndefined(process.env["CI"]), `powershell already has ${profile}; move it aside.`);
     context.skip(!isNew, `powershell already has ${profile}.`);
     await SuiteSteps.holdAsync(profile);
-    let replaced: string = "";
+    let replaced: string = String.empty;
 
     await SuiteSteps.withProfilesAsync(context, "powershell", [POLICY_PROFILE], async profiles => {
-      replaced = await readFile(profiles[0] ?? "", "utf8");
+      replaced = await readFile(profiles[0] ?? String.empty, "utf8");
     });
 
     assert.equal(PROFILE_GUARD.exec(replaced)?.[1], String(process.pid));

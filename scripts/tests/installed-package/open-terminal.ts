@@ -26,7 +26,7 @@ import { OpenTerminalResources } from "./open-terminal.resources.ts";
 class InstalledTerminal {
   private readonly handlers: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
   private readonly echoed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-  private output: string = "";
+  private output: string = String.empty;
 
   private static field(value: unknown, name: string): unknown {
     return Object.isObject(value) && !Array.isArray(value) ? Object.fromEntries(Object.entries(value))[name] : undefined;
@@ -117,7 +117,7 @@ class InstalledTerminal {
     const logged: readonly string[] = context.log.callsOf("write").map(t => String(t[0]));
     if (logged.length > 0)
       throw new InstalledPartFailedException(OpenTerminalResources.formatLogged(logged));
-    const statements: readonly string[] = context.database.callsOf("run").map(t => String(t[0]).split(OpenTerminalResources.statementSeparator)[0] ?? "");
+    const statements: readonly string[] = context.database.callsOf("run").map(t => String(t[0]).split(OpenTerminalResources.statementSeparator)[0] ?? String.empty);
     if (statements[0] !== OpenTerminalResources.insertStatement || statements.at(-1) !== OpenTerminalResources.deleteStatement)
       throw new InstalledPartFailedException(OpenTerminalResources.formatStatements(statements));
     const tools: readonly string[] = context.tools.callsOf("register").map(t => String(InstalledTerminal.field(t[0], OpenTerminalResources.nameField)));
