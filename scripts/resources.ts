@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 export class Resources {
   public static readonly posixSeparator: string = "/";
   public static readonly windowsSeparator: string = "\\";
@@ -272,11 +274,11 @@ export class Resources {
   public static readonly installedServiceSource: string = [
     "import type { IRuntimePartContext } from \"@noldova/desktop.runtime\";",
     "import { RuntimeTerminalOwners } from \"@noldova/terminal.protocol\";",
-    "",
+    String.empty,
     "export async function closeChatTerminalsAsync(context: IRuntimePartContext, chatId: string): Promise<void> {",
     "  await context.getService(\"terminal.owners\", RuntimeTerminalOwners).closeAsync(`example.chat/${chatId}`);",
     "}",
-    ""
+    String.empty
   ].join("\n");
   public static readonly installedArchivesMissing: string = "_packages must hold the module's three archives; run npm run build first.";
   public static readonly installedPeersMissing: string = "node_modules must hold Noldova Desktop's runtime and the packages it depends on; run npm ci first.";
@@ -692,7 +694,7 @@ export class Resources {
     const over: string = isAccepted
       ? `, over the ${Resources.specMedianBudget} ms the bar sets, which README.md accepts`
       : `, over the ${Resources.specMedianBudget} ms the bar sets, with its margin; make it faster, or have a maintainer accept it in README.md, Spec files over a 100 ms median test`;
-    return `${!isOver ? "ok" : isAccepted ? "accepted" : "OVER"} ${file}: median test ${median.toFixed(1)} ms over ${tests} tests${isOver ? over : ""}.`;
+    return `${!isOver ? "ok" : isAccepted ? "accepted" : "OVER"} ${file}: median test ${median.toFixed(1)} ms over ${tests} tests${isOver ? over : String.empty}.`;
   }
 
   public static formatNothingTimed(report: string): string {

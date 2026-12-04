@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -43,14 +45,14 @@ class RegistryNpm extends NpmCommand {
   public override async runAsync(npmArguments: readonly string[]): Promise<ProcessResult> {
     const [command, name] = npmArguments;
     if (command === "view")
-      return new ProcessResult(0, JSON.stringify(this.published.get(name ?? "") ?? []), "");
+      return new ProcessResult(0, JSON.stringify(this.published.get(name ?? String.empty) ?? []), String.empty);
     const specs = npmArguments.filter(t => t.startsWith("@noldova/"));
     this.installs.push(specs);
     for (const spec of specs) {
       const at = spec.lastIndexOf("@");
       await JsonFile.writeAsync(path.join(this.root, "node_modules", ...spec.slice(0, at).split("/"), "package.json"), { version: spec.slice(at + 1) });
     }
-    return new ProcessResult(0, "", "");
+    return new ProcessResult(0, String.empty, String.empty);
   }
 }
 

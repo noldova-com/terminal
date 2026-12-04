@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -61,7 +63,7 @@ export default abstract class Script {
         if (t === 0)
           resolve();
         else
-          reject(new CommandFailedException(Script.commandFailed(command, t, output.join(""))));
+          reject(new CommandFailedException(Script.commandFailed(command, t, output.join(String.empty))));
       });
 
       child.on("error", t => { reject(t); });

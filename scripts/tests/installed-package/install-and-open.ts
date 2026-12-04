@@ -82,7 +82,7 @@ class InstalledPackage {
         return 1;
       }
     }
-    const packed: readonly string[] = await InstalledPackage.listAsync(peers, "");
+    const packed: readonly string[] = await InstalledPackage.listAsync(peers, String.empty);
     if (packed.length !== Resources.installedPeers.length) {
       console.error(Resources.installedPeersMissing);
       return 1;

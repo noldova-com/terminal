@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 
 export class VersionRange {
@@ -21,7 +23,7 @@ export class VersionRange {
     const match = Resources.rangePattern.exec(text);
     if (match === null)
       return null;
-    const [, lowest = "", refused = ""] = match;
+    const [, lowest = String.empty, refused = String.empty] = match;
     return VersionRange.compare(lowest, refused) < 0 ? new VersionRange(lowest, refused) : null;
   }
 

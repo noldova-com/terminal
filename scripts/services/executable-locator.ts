@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
 
 import { Resources } from "../resources.ts";
 
 export class ExecutableLocator {
-  public static locate(name: string, platform: string = process.platform, searchPath: string = process.env[Resources.pathVariable] ?? ""): string {
+  public static locate(name: string, platform: string = process.platform, searchPath: string = process.env[Resources.pathVariable] ?? String.empty): string {
     if (platform === Resources.windowsPlatform)
       return name;
     for (const directory of searchPath.split(path.delimiter)) {

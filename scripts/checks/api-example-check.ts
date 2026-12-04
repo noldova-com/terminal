@@ -53,7 +53,7 @@ export class ApiExampleCheck {
   }
 
   private static readTagLines(source: ts.SourceFile, tag: ts.JSDocTag): readonly string[] {
-    return source.text.slice(tag.getStart(source), tag.end).split(ApiResources.lineBreakPattern).map(t => t.replace(ApiResources.docLinePrefix, ""));
+    return source.text.slice(tag.getStart(source), tag.end).split(ApiResources.lineBreakPattern).map(t => t.replace(ApiResources.docLinePrefix, String.empty));
   }
 
   private static findUnfenced(source: ts.SourceFile, tags: readonly ts.JSDocTag[], shown: string): readonly string[] {
