@@ -44,7 +44,7 @@ export class RegistryExport {
       if (this.text[this.index] === Resources.registryExportQuote) {
         const value: string = this.readQuoted();
         this.readData();
-        if (name !== "")
+        if (name !== String.empty)
           values.set(name, new RegistryValue(value, false));
         continue;
       }
@@ -55,14 +55,14 @@ export class RegistryExport {
       const type: string = this.text.slice(this.index, typeEnd);
       this.index = typeEnd + 1;
       const data: string = this.readData();
-      if (name !== "" && (type === Resources.registryExportExpandableType || type === Resources.registryExportTextType))
+      if (name !== String.empty && (type === Resources.registryExportExpandableType || type === Resources.registryExportTextType))
         values.set(name, new RegistryValue(RegistryExport.decode(data), type === Resources.registryExportExpandableType));
     }
     return values;
   }
 
   private readQuoted(): string {
-    let value: string = "";
+    let value: string = String.empty;
     this.index++;
     for (;;) {
       const character: string | undefined = this.text[this.index];
@@ -87,7 +87,7 @@ export class RegistryExport {
   }
 
   private readData(): string {
-    let data: string = "";
+    let data: string = String.empty;
     let isFirst: boolean = true;
     for (;;) {
       const end: number = this.text.indexOf(Resources.lineFeed, this.index);
@@ -105,7 +105,7 @@ export class RegistryExport {
   }
 
   private static decode(data: string): string {
-    const bytes: number[] = data.trim() === "" ? [] : data.split(Resources.registryExportByteSeparator).map(t => {
+    const bytes: number[] = data.trim() === String.empty ? [] : data.split(Resources.registryExportByteSeparator).map(t => {
       const digits: string = t.trim();
       if (!Resources.registryExportByteDigits.test(digits))
         throw new EnvironmentExportInvalidException();

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 
 import assert from "node:assert/strict";
 
@@ -32,7 +34,7 @@ describe("FishShellAdapter", () => {
       [["grep"], 18, "x y", null, false],
       [["ls"], 9, "a", Resources.singleQuote, true],
       [["cat"], 4, "a bc", null, true],
-      [["git", "and"], 8, "", null, false],
+      [["git", "and"], 8, String.empty, null, false],
       [["echo"], 5, "a\\", null, false]
     ]);
   });

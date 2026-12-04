@@ -22,7 +22,7 @@ const CMD: string = "C:\\Windows\\System32\\cmd.exe";
 
 function runToExitAsync(process: IPtyProcess): Promise<string> {
   return new Promise<string>(resolve => {
-    let output: string = "";
+    let output: string = String.empty;
     process.onData(t => output += t);
     process.onExit(() => resolve(output));
   });

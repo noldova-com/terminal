@@ -15,7 +15,7 @@ export class ShellWords {
   public static read(text: string, isPowerShell: boolean): ShellLine {
     const escape: string = isPowerShell ? Resources.powerShellEscape : Resources.posixEscape;
     let words: string[] = [];
-    let value: string = "";
+    let value: string = String.empty;
     let start: number = text.length;
     let isInWord: boolean = false;
     let quote: string | null = null;
@@ -58,12 +58,12 @@ export class ShellWords {
       else if (Resources.wordBreaks.includes(character)) {
         if (isInWord)
           words.push(value);
-        value = "";
+        value = String.empty;
         isInWord = false;
       }
       else if (Resources.commandBreaks.includes(character)) {
         words = [];
-        value = "";
+        value = String.empty;
         isInWord = false;
       }
       else
@@ -77,12 +77,12 @@ export class ShellWords {
     const literal: string = isPowerShell && escapesWildcards ? value.replace(Resources.powerShellWildcards, Resources.shellWordsPowerShellEscapeReplacement) : value;
     const quoted: string | null = quote ?? (isPowerShell && (literal !== value || Resources.powerShellSpecial.test(value)) ? Resources.singleQuote : null);
     if (Object.isNull(quoted))
-      return isPowerShell ? literal : `${!keepsHome && value.startsWith(Resources.homeWord) ? Resources.posixEscape : ""}${value.replace(Resources.posixSpecial,
+      return isPowerShell ? literal : `${!keepsHome && value.startsWith(Resources.homeWord) ? Resources.posixEscape : String.empty}${value.replace(Resources.posixSpecial,
         Resources.shellWordsPosixEscapeReplacement)}`;
     const body: string = quoted === Resources.singleQuote
       ? literal.replaceAll(Resources.singleQuote, isPowerShell ? Resources.shellWordsPowerShellQuotedSingleQuote : Resources.shellWordsPosixQuotedSingleQuote)
       : literal.replace(isPowerShell ? Resources.powerShellQuotedSpecial : Resources.posixQuotedSpecial,
         isPowerShell ? Resources.shellWordsPowerShellEscapeReplacement : Resources.shellWordsPosixEscapeReplacement);
-    return `${quoted}${body}${closesQuote ? quoted : ""}`;
+    return `${quoted}${body}${closesQuote ? quoted : String.empty}`;
   }
 }

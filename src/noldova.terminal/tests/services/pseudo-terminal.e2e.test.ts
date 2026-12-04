@@ -91,7 +91,7 @@ async function waitUntilEndedAsync(pid: number): Promise<void> {
 }
 
 describe("pseudo-terminal", () => {
-  let home: string = "";
+  let home: string = String.empty;
   let terminals: SupervisedTerminals;
 
   beforeAll(async () => {
@@ -111,7 +111,7 @@ describe("pseudo-terminal", () => {
   });
 
   it(`runs ${SHELL}, reads an echo back, and ends it as the runtime does, with no process left`, async () => {
-    let output: string = "";
+    let output: string = String.empty;
     let childPid: number | null = null;
     const hostsBefore: readonly number[] = consoleHostPids();
     const environment: Record<string, string> = {

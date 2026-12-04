@@ -45,7 +45,7 @@ export class OutputBatcher {
 
   public flush(): void {
     this.cancelTimer();
-    const data: string = this.parts.join("");
+    const data: string = this.parts.join(String.empty);
     this.parts = [];
     this.length = 0;
     let start: number = 0;

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Resources } from "../resources.ts";
 import { EscapeStripper } from "./escape-stripper.ts";
 
@@ -36,10 +38,10 @@ export class PrintedText {
   }
 
   private static isBlank(line: readonly string[]): boolean {
-    return line.join("").trim().length === 0;
+    return line.join(String.empty).trim().length === 0;
   }
 
   private static isLineEndMark(line: readonly string[]): boolean {
-    return Resources.lineEndMarks.includes(line.join("").trimEnd());
+    return Resources.lineEndMarks.includes(line.join(String.empty).trimEnd());
   }
 }

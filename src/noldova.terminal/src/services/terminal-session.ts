@@ -190,7 +190,7 @@ export class TerminalSession {
     if (isKey)
       this.options.cancel();
     this.beforeInput();
-    for (let lines = data.replace(Resources.bracketedPastes, "").split(Resources.lineBreaks).length - 1; lines > 0; lines--) {
+    for (let lines = data.replace(Resources.bracketedPastes, String.empty).split(Resources.lineBreaks).length - 1; lines > 0; lines--) {
       this.commands.enterLine();
       this.enteredAt = Date.now();
     }

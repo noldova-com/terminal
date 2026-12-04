@@ -62,7 +62,7 @@ export class TerminalHistorySegment {
   }
 
   public take(): Buffer {
-    const buffer: Buffer = Buffer.from(this.batch.join(""), Resources.utf8Encoding);
+    const buffer: Buffer = Buffer.from(this.batch.join(String.empty), Resources.utf8Encoding);
     this.discard();
     return buffer;
   }

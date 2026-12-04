@@ -258,7 +258,7 @@ export class CompletionSource {
     let current: string = folder;
     for (;;) {
       const entries: readonly FolderEntry[] = await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder));
-      const names: readonly string[] = [...new Set(entries.filter(t => !t.isFolder).map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, "") : t.name))];
+      const names: readonly string[] = [...new Set(entries.filter(t => !t.isFolder).map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
       if (names.length > 0 || this.paths.dirname(current) === current)
         return names.map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Command, true));
       current = this.paths.dirname(current);
@@ -285,13 +285,13 @@ export class CompletionSource {
     takesBareNames: boolean = false): Promise<readonly CompletionCandidate[]> {
     const extensions: readonly string[] | null = shell.takesWindowsNames
       ? (this.readVariable(environment, Resources.pathExtensionsVariable) ?? Resources.defaultPathExtensions).toLowerCase()
-        .split(path.win32.delimiter).filter(t => t !== "")
+        .split(path.win32.delimiter).filter(t => t !== String.empty)
       : null;
     const entries: readonly (readonly FolderEntry[])[] = await Promise.all(this.searchFolders(shell, environment).map(t => reads.readEntriesAsync(t)));
     const names: string[] = [...builtins];
     for (const entry of entries.flat()) {
       const extension: string = this.paths.extname(entry.name).toLowerCase();
-      if (!entry.isFolder && (Object.isNull(extensions) || extensions.includes(extension) || takesBareNames && extension === ""))
+      if (!entry.isFolder && (Object.isNull(extensions) || extensions.includes(extension) || takesBareNames && extension === String.empty))
         names.push(Object.isNull(extensions) ? entry.name : entry.name.slice(0, entry.name.length - extension.length));
     }
     return names.map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Command, true));
@@ -315,8 +315,8 @@ export class CompletionSource {
     return output.split(Resources.lineBreaks)
       .filter(t => !t.endsWith(Resources.remoteHeadSuffix))
       .map(t => t.startsWith(Resources.headsPrefix) ? t.slice(Resources.headsPrefix.length)
-        : t.startsWith(Resources.remotesPrefix) ? t.slice(Resources.remotesPrefix.length) : "")
-      .filter(t => t !== "")
+        : t.startsWith(Resources.remotesPrefix) ? t.slice(Resources.remotesPrefix.length) : String.empty)
+      .filter(t => t !== String.empty)
       .map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Branch, true));
   }
 
@@ -356,7 +356,7 @@ export class CompletionSource {
   }
 
   private searchFolders(shell: IShellAdapter, environment: Readonly<Record<string, string>>): readonly string[] {
-    return [...new Set(shell.readSearchFolders(this.readVariable(environment, Resources.pathVariable) ?? ""))];
+    return [...new Set(shell.readSearchFolders(this.readVariable(environment, Resources.pathVariable) ?? String.empty))];
   }
 
   private homeOf(shell: IShellAdapter, environment: Readonly<Record<string, string>>): string | null {
@@ -393,7 +393,7 @@ export class CompletionSource {
 
   private toCommandName(shell: IShellAdapter, word: string): string {
     const name: string = (shell.takesWindowsNames ? path.win32 : path.posix).basename(word);
-    return shell.takesWindowsNames ? name.toLowerCase().replace(Resources.windowsProgramExtension, "") : name;
+    return shell.takesWindowsNames ? name.toLowerCase().replace(Resources.windowsProgramExtension, String.empty) : name;
   }
 
   private isHome(shell: IShellAdapter, value: string): boolean {

@@ -21,7 +21,7 @@ const CANCELS: readonly string[] = [Resources.cancel, Resources.substitute];
 
 export class MarkScanner {
   private readonly nonce: string;
-  private carry: string = "";
+  private carry: string = String.empty;
 
   public constructor(nonce: string) {
     this.nonce = nonce;
@@ -31,7 +31,7 @@ export class MarkScanner {
     const text: string = this.carry + data;
     const textOffset: number = offset - this.carry.length;
     const marks: ShellMark[] = [];
-    this.carry = "";
+    this.carry = String.empty;
     let index: number = 0;
     while (index < text.length) {
       const introducer: MarkIntroducer = MarkScanner.findIntroducer(text, index);
@@ -65,7 +65,7 @@ export class MarkScanner {
   }
 
   private parse(payload: string, offset: number): ShellMark | null {
-    const [kindText, nonce, ...values] = payload.replace(Resources.markScannerIgnoredControl, "").split(Resources.markScannerFieldSeparator);
+    const [kindText, nonce, ...values] = payload.replace(Resources.markScannerIgnoredControl, String.empty).split(Resources.markScannerFieldSeparator);
     const kind: MarkKind | undefined = Resources.markKindLetters.get(String(kindText));
     if (Object.isUndefined(kind) || nonce !== this.nonce)
       return null;
@@ -93,7 +93,7 @@ export class MarkScanner {
   }
 
   private static findIntroducer(text: string, from: number): MarkIntroducer {
-    let found: MarkIntroducer = new MarkIntroducer(-1, "");
+    let found: MarkIntroducer = new MarkIntroducer(-1, String.empty);
     for (const introducer of INTRODUCERS) {
       const start: number = text.indexOf(introducer, from);
       if (start >= 0 && (found.start < 0 || start < found.start))
@@ -108,6 +108,6 @@ export class MarkScanner {
       if (INTRODUCERS.some(t => t.startsWith(prefix)))
         return prefix;
     }
-    return "";
+    return String.empty;
   }
 }

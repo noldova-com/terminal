@@ -31,9 +31,9 @@ export class OneShotLaunch {
   }
 
   private static quote(argument: string): string {
-    const isQuoted: boolean = argument === "" || (Resources.oneShotLaunchArgumentBreak.test(argument) && argument.length > 1
+    const isQuoted: boolean = argument === String.empty || (Resources.oneShotLaunchArgumentBreak.test(argument) && argument.length > 1
       && !(argument.startsWith(Resources.doubleQuote) && argument.endsWith(Resources.doubleQuote)));
-    let quoted: string = isQuoted ? Resources.doubleQuote : "";
+    let quoted: string = isQuoted ? Resources.doubleQuote : String.empty;
     let backslashes: number = 0;
     for (const unit of argument) {
       if (unit === Resources.backslash)

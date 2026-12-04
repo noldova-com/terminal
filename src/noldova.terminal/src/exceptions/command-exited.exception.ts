@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { ProcessExit } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
@@ -17,7 +19,7 @@ export class CommandExitedException extends CommandFailedException {
   public readonly signal: NodeJS.Signals | null;
   public readonly errorText: string;
 
-  public constructor(command: string, exit: ProcessExit, errorText: string = "") {
+  public constructor(command: string, exit: ProcessExit, errorText: string = String.empty) {
     const text: string = errorText.replace(Resources.whitespaceRuns, " ").trim();
     super(Resources.formatCommandExited(command, exit.code, exit.signal, text));
 

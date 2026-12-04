@@ -34,7 +34,7 @@ export class TerminalLineReader {
 
   private readRuns(line: IBufferLine, end: number): TerminalLine {
     const runs: TerminalTextRun[] = [];
-    let text: string = "";
+    let text: string = String.empty;
     let length: number = 0;
     let foreground: number = ProtocolResources.defaultColor;
     let background: number = ProtocolResources.defaultColor;

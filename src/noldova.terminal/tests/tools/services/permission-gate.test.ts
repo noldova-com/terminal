@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { type IPermissionRequest, PermissionDecision, PermissionDetailKind, ToolAbortReason, type ToolFailure, ToolFailureCode,
@@ -57,7 +59,7 @@ describe("PermissionGate", () => {
     const requests: FakePermissionRequests = new FakePermissionRequests();
     requests.answerNext(PermissionDecision.AllowedOnce);
     const detail = (value: string): PermissionAsk => new PermissionAsk("terminal_run", "run", "Run", ToolRisk.High, [{ label: "C", kind: PermissionDetailKind.Code, value }], "s");
-    const fits: string = "é".repeat((81_920 - JSON.stringify([{ label: "C", kind: "Code", value: "" }]).length) / 2);
+    const fits: string = "é".repeat((81_920 - JSON.stringify([{ label: "C", kind: "Code", value: String.empty }]).length) / 2);
 
     await new PermissionGate().requireGrantAsync(detail(fits), createContext(undefined, [], requests));
     const failure: ToolFailure = await ToolHarness.assertFailsAsync(

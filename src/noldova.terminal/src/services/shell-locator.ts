@@ -91,7 +91,7 @@ export class ShellLocator {
     const programFiles: string | undefined = this.environment[Resources.programFilesVariable];
     const localAppData: string | undefined = this.environment[Resources.localAppDataVariable];
     const systemRoot: string | undefined = this.environment[Resources.systemRootVariable];
-    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? "").split(path.win32.delimiter).filter(t => path.win32.isAbsolute(t));
+    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? String.empty).split(path.win32.delimiter).filter(t => path.win32.isAbsolute(t));
     const gitFolders: readonly string[] = [
       ...ShellLocator.joinIfSet(programFiles, Resources.gitFolder),
       ...ShellLocator.joinIfSet(this.environment[Resources.programFilesX86Variable], Resources.gitFolder),
@@ -120,7 +120,7 @@ export class ShellLocator {
   }
 
   private async locateOnUnixAsync(): Promise<readonly Shell[]> {
-    const listed: readonly string[] = (await this.fileSystem.readTextOrNullAsync(Resources.shellsFile) ?? "")
+    const listed: readonly string[] = (await this.fileSystem.readTextOrNullAsync(Resources.shellsFile) ?? String.empty)
       .split(Resources.lineFeed)
       .map(t => t.trim())
       .filter(t => t.startsWith(Resources.posixRoot));

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { IModuleLog } from "@noldova/desktop.runtime";
 import { TerminalCommandDescription, TerminalCommandDescriptions, TerminalShellKind } from "@noldova/terminal.protocol";
 
@@ -129,8 +131,8 @@ export class CommandDescriber {
         continue;
       for (const [index, entry] of line.slice(0, dash.index).split(Resources.whatisEntrySeparator).entries()) {
         const page: RegExpExecArray | null = Resources.whatisEntry.exec(entry);
-        const name: string = page?.[1] ?? "";
-        const section: string = page?.[2] ?? "";
+        const name: string = page?.[1] ?? String.empty;
+        const section: string = page?.[2] ?? String.empty;
         const rank: number = Resources.whatisSections.findIndex(t => section.startsWith(t));
         const order: number = (rank < 0 ? Resources.whatisSections.length : rank) * 2 + (index === 0 ? 0 : 1);
         if (asked.has(name) && order < (ranks.get(name) ?? Number.POSITIVE_INFINITY)) {
@@ -144,6 +146,6 @@ export class CommandDescriber {
 
   private static toLine(text: string): string | null {
     const line: string = text.replace(Resources.controlCharacters, " ").replace(Resources.whitespaceRuns, " ").trim();
-    return line.length === 0 ? null : [...line].slice(0, Resources.maximumDescribedLength).join("");
+    return line.length === 0 ? null : [...line].slice(0, Resources.maximumDescribedLength).join(String.empty);
   }
 }

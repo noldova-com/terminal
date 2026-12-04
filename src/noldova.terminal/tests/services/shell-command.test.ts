@@ -27,7 +27,7 @@ import { SessionRecorder } from "../fixtures/session-recorder.fixture.ts";
 const SIGNAL: AbortSignal = new AbortController().signal;
 
 function mark(kind: string, value?: string): string {
-  return `\u001b]6973;${kind};n1${Object.isUndefined(value) ? "" : `;${value}`}\u0007`;
+  return `\u001b]6973;${kind};n1${Object.isUndefined(value) ? String.empty : `;${value}`}\u0007`;
 }
 
 class CommandFixture {

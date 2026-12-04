@@ -75,10 +75,10 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
       .spawnAsync(launch.file, launch.args, folder, 200, 30, { ...environment, ...launch.environment }, false);
     const limit: AbortSignal = AbortSignal.timeout(RUN_MS);
     return await new Promise<OneShotRun>((resolve, reject) => {
-      let output: string = "";
+      let output: string = String.empty;
       limit.addEventListener("abort", () => reject(new Error(`${shell.id} did not exit within ${RUN_MS} ms: ${output}`)), { once: true });
       pty.onData(t => output += t);
-      pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/gu, ""), t.exitCode)));
+      pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/gu, String.empty), t.exitCode)));
     });
   }
 
@@ -113,7 +113,7 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     try {
       const start: string = path.join(folder, "start&go (x86).bat");
       await writeFile(start, ["@set NOLDOVA_PROBE=probe", ...[1, 2, 3, 4, 5].map(t => `@set "NOLDOVA_ARGUMENT_${t}=%~${t}"`), "@set NOLDOVA_ARGUMENT_",
-        "@if \"!!\"==\"\" (echo DELAYED) else (echo NOT DELAYED)", ""].join("\r\n"));
+        "@if \"!!\"==\"\" (echo DELAYED) else (echo NOT DELAYED)", String.empty].join("\r\n"));
       await writeFile(path.join(folder, "cmd.bat"), "@echo WRONG COMMAND PROMPT\r\n");
       const shell: Shell = new Shell("cmd-start", "Started Command Prompt", TerminalShellKind.CommandPrompt, CMD,
         ["/k", start, "-x=c^d", "a!b", "%OS%", "100%", "with space"], false);

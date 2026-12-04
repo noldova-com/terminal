@@ -31,7 +31,7 @@ export class TerminalMirror {
   private readonly anchors: Map<MirrorLine, IMarker> = new Map<MirrorLine, IMarker>();
   private writtenOffset: number = 0;
   private removedLines: number = 0;
-  private currentTitle: string = "";
+  private currentTitle: string = String.empty;
   private oldest: TerminalLine | null = null;
   private oldestMarker: IMarker | null = null;
   private inputStart: IMarker | undefined = undefined;
@@ -67,18 +67,18 @@ export class TerminalMirror {
   }
 
   public resize(size: TerminalSize): void {
-    this.terminal.write("", () => this.resizeNow(size));
+    this.terminal.write(String.empty, () => this.resizeNow(size));
   }
 
   public snapshotAsync(): Promise<MirrorSnapshot> {
     const offset: number = this.writtenOffset;
     const pending: string = this.tracker.pending;
-    return new Promise<MirrorSnapshot>(resolve => this.terminal.write("", () => resolve(new MirrorSnapshot(this.serializer.serialize({ scrollback: Resources.scrollback }), pending, offset,
+    return new Promise<MirrorSnapshot>(resolve => this.terminal.write(String.empty, () => resolve(new MirrorSnapshot(this.serializer.serialize({ scrollback: Resources.scrollback }), pending, offset,
       this.readInputStart()))));
   }
 
   public startInput(): void {
-    this.terminal.write("", () => {
+    this.terminal.write(String.empty, () => {
       this.inputStart?.dispose();
       const buffer: IBuffer = this.terminal.buffer.active;
       this.inputStart = buffer.type === Resources.normalBufferType ? this.terminal.registerMarker(0) : undefined;
@@ -88,7 +88,7 @@ export class TerminalMirror {
   }
 
   public markRightPrompt(): void {
-    this.terminal.write("", () => {
+    this.terminal.write(String.empty, () => {
       const start: IMarker | undefined = this.inputStart;
       const buffer: IBuffer = this.terminal.buffer.active;
       if (!Object.isUndefined(start) && !start.isDisposed && buffer.baseY + buffer.cursorY === start.line)
@@ -97,7 +97,7 @@ export class TerminalMirror {
   }
 
   public endInput(): Promise<string | null> {
-    return new Promise<string | null>(resolve => this.terminal.write("", () => {
+    return new Promise<string | null>(resolve => this.terminal.write(String.empty, () => {
       const line: string | null = this.isDisposed ? null : this.readInput();
       this.inputStart?.dispose();
       this.inputStart = undefined;
@@ -106,11 +106,11 @@ export class TerminalMirror {
   }
 
   public isBracketedPasteAsync(): Promise<boolean> {
-    return new Promise<boolean>(resolve => this.terminal.write("", () => resolve(this.terminal.modes.bracketedPasteMode)));
+    return new Promise<boolean>(resolve => this.terminal.write(String.empty, () => resolve(this.terminal.modes.bracketedPasteMode)));
   }
 
   public anchorAsync(at: MirrorLine | null): Promise<MirrorLine> {
-    return new Promise<MirrorLine>(resolve => this.terminal.write("", () => {
+    return new Promise<MirrorLine>(resolve => this.terminal.write(String.empty, () => {
       const buffer: IBuffer = this.terminal.buffer.normal;
       const cursor: number = buffer.baseY + buffer.cursorY;
       const index: number | null = Object.isNull(at) ? cursor : at.index;
@@ -126,7 +126,7 @@ export class TerminalMirror {
   }
 
   public readLinesAsync(start: MirrorLine, end: MirrorLine | null, maximum: number): Promise<TerminalRunOutput> {
-    return new Promise<TerminalRunOutput>(resolve => this.terminal.write("", () => resolve(this.readLines(start.number, end?.number ?? null, maximum))));
+    return new Promise<TerminalRunOutput>(resolve => this.terminal.write(String.empty, () => resolve(this.readLines(start.number, end?.number ?? null, maximum))));
   }
 
   public dispose(): void {
@@ -140,7 +140,7 @@ export class TerminalMirror {
     if (Object.isUndefined(start) || start.isDisposed)
       return null;
     const buffer: IBuffer = this.terminal.buffer.normal;
-    let text: string = "";
+    let text: string = String.empty;
     let line: IBufferLine | undefined = buffer.getLine(start.line);
     for (let index: number = start.line; !Object.isUndefined(line); index++) {
       const next: IBufferLine | undefined = buffer.getLine(index + 1);

@@ -98,7 +98,7 @@ export class AgentTerminal implements IAgentTerminal {
   }
 
   public get hasPendingLine(): boolean {
-    return this.hosted.hasRecentTyping || (this.hasShellIntegration && (this.session.readPromptLine() ?? "").length > 0);
+    return this.hosted.hasRecentTyping || (this.hasShellIntegration && (this.session.readPromptLine() ?? String.empty).length > 0);
   }
 
   private get hasUnechoedInput(): boolean {
@@ -116,7 +116,7 @@ export class AgentTerminal implements IAgentTerminal {
     if (!this.hasShellIntegration)
       return new TerminalPrompt(this.isRunning && this.oneShot?.isRunning !== true && !this.hasUnechoedInput, null, null, this.isAwaitingSecret,
         this.hosted.inputCount);
-    const isIdle: boolean = this.isRunning && !this.hasUnechoedInput && this.session.readPromptLine() === "";
+    const isIdle: boolean = this.isRunning && !this.hasUnechoedInput && this.session.readPromptLine() === String.empty;
     return new TerminalPrompt(isIdle, this.session.commands.cwd, this.session.commands.promptIdentity, this.isAwaitingSecret, this.hosted.inputCount);
   }
 

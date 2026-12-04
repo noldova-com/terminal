@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -27,7 +29,7 @@ describe("RegistryExport", () => {
   it("reads text values with their escapes, and expandable ones from their UTF-16 bytes, across continued lines and up to their terminator", () => {
     const values: Readonly<Record<string, readonly [string, boolean]>> = parseValues(`${HEADER}"A \\"b\\""="C:\\\\x \\"y\\""\r\n"Path"=hex(2):25,00,41,00,\\\r\n  25,00,00,00,7a,00\r\n"EMPTY"=hex(2):\r\n"ZERO"=hex(2):00,00\r\n`);
 
-    assert.deepEqual(values, { "A \"b\"": ["C:\\x \"y\"", false], Path: ["%A%", true], EMPTY: ["", true], ZERO: ["", true] });
+    assert.deepEqual(values, { "A \"b\"": ["C:\\x \"y\"", false], Path: ["%A%", true], EMPTY: [String.empty, true], ZERO: [String.empty, true] });
   });
 
   it("reads a text value written as bytes and one that spans lines, and a last line with no line break", () => {

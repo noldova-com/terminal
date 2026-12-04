@@ -20,7 +20,7 @@ export class TerminalTextEscaper {
   }
 
   public static escape(text: string): string {
-    let escaped: string = "";
+    let escaped: string = String.empty;
     for (const character of text)
       escaped += TerminalTextEscaper.escapeCharacter(character);
     return escaped;

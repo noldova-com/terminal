@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -35,7 +37,7 @@ describe("VisualStudioInstallation", () => {
 
     assert.deepEqual([
       parameterOf(() => new VisualStudioInstallation(" ", "n", "p")),
-      parameterOf(() => new VisualStudioInstallation("i", "", "p")),
+      parameterOf(() => new VisualStudioInstallation("i", String.empty, "p")),
       parameterOf(() => new VisualStudioInstallation("i", "n", " ")),
       parameterOf(() => new VisualStudioInstallation("i".repeat(201), "n", "p")),
       parameterOf(() => new VisualStudioInstallation("i", "n".repeat(201), "p")),

@@ -35,7 +35,7 @@ export class WslDistributionReader {
         throw new WslDistributionsUnreadableException(error);
       throw error;
     }
-    return WslDistributionReader.parse(output.replace(Resources.wslDistributionReaderByteOrderMark, ""));
+    return WslDistributionReader.parse(output.replace(Resources.wslDistributionReaderByteOrderMark, String.empty));
   }
 
   private static parse(output: string): readonly string[] {

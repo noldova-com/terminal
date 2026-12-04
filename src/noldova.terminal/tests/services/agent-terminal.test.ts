@@ -83,7 +83,7 @@ describe("AgentTerminal", () => {
     assert.notEqual(fixture.host.findTerminal(terminal.id), undefined);
     assert.deepEqual(
       [terminal.title, terminal.shellId, terminal.shellPath, terminal.startFolder, terminal.ownerSessionId, terminal.owner, terminal.isRunning],
-      ["", "bash", "/bin/bash", "/work", "session-1", "example.chat/42", true]);
+      [String.empty, "bash", "/bin/bash", "/work", "session-1", "example.chat/42", true]);
   });
 
   it("waits for the shell's first prompt, then reads it with its folder and offset", async () => {

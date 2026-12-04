@@ -73,7 +73,7 @@ describe("MarkScanner", () => {
     ]);
   });
 
-  for (const payload of [`A;beef`, `A`, `X;${NONCE}`, ""])
+  for (const payload of [`A;beef`, `A`, `X;${NONCE}`, String.empty])
     it(`ignores the mark ${JSON.stringify(payload)}, which a program could print`, () => {
       assert.deepEqual(new MarkScanner(NONCE).scan(`${mark(payload)}${mark(`B;${NONCE}`)}`, 0).map(t => t.kind), ["PromptEnd"]);
     });

@@ -72,6 +72,6 @@ export class ToolCallContext {
 
   public isInsideWorkingFolder(folder: string): boolean {
     const path: string = relative(this.workingFolder, folder);
-    return path === "" || (path !== Resources.toolCallContextParentFolder && !path.startsWith(`${Resources.toolCallContextParentFolder}${sep}`) && !isAbsolute(path));
+    return path === String.empty || (path !== Resources.toolCallContextParentFolder && !path.startsWith(`${Resources.toolCallContextParentFolder}${sep}`) && !isAbsolute(path));
   }
 }

@@ -29,7 +29,7 @@ export class PseudoTerminal {
   private isRequestShared: boolean = false;
   private requestTime: number = Number.NEGATIVE_INFINITY;
   private hasOutput: boolean = false;
-  private outputEnd: string = "";
+  private outputEnd: string = String.empty;
   private answerLimit: NodeJS.Timeout | undefined = undefined;
 
   public constructor(process: IPtyProcess, listener: IPseudoTerminalListener, isConPty: boolean = false, asksAfterResize: boolean = isConPty) {

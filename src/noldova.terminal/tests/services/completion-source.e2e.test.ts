@@ -79,8 +79,8 @@ describe("CompletionSource with this computer's PowerShell, Windows PowerShell o
     const log: FakeModuleLog = new FakeModuleLog();
     const runner: WatchedRunner = new WatchedRunner(runtime);
     const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), runner, process.platform, homedir(), log);
-    const shell: CommandTracker = new CommandTracker(() => "");
-    const environment: Readonly<Record<string, string>> = { PATH: process.env["PATH"] ?? "" };
+    const shell: CommandTracker = new CommandTracker(() => String.empty);
+    const environment: Readonly<Record<string, string>> = { PATH: process.env["PATH"] ?? String.empty };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const steps: StepTrail = new StepTrail();
 
@@ -107,6 +107,6 @@ function findPowerShell(): string | null {
     : "pwsh";
   const found: SpawnSyncReturns<string> = spawnSync(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id $PID).Path"],
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-  const file: string = found.status === 0 ? found.stdout.trim() : "";
+  const file: string = found.status === 0 ? found.stdout.trim() : String.empty;
   return path.isAbsolute(file) ? file : null;
 }

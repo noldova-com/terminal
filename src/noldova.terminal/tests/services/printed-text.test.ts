@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -14,7 +16,7 @@ import { PrintedText } from "../../src/services/printed-text.ts";
 
 describe("PrintedText", () => {
   it("finds text other than spaces and control characters, outside escape sequences, at a line's end or at the end of what arrived", () => {
-    assert.deepEqual(["a.txt\r\n", "\u001b[32mdone", "\t\u001b]0;title\u0007 \r\n\r\n", "\u001b[?1049h\u001b[2J\u001b[H", "日本", "\u001b[7m top \u001b[0m", ""]
+    assert.deepEqual(["a.txt\r\n", "\u001b[32mdone", "\t\u001b]0;title\u0007 \r\n\r\n", "\u001b[?1049h\u001b[2J\u001b[H", "日本", "\u001b[7m top \u001b[0m", String.empty]
       .map(t => new PrintedText().isVisible(t)), [true, true, false, false, true, true, false]);
   });
 

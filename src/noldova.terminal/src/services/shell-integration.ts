@@ -281,7 +281,7 @@ export class ShellIntegration {
 
   private static toWslEnvironment(environment: Readonly<Record<string, string | undefined>>, hasNote: boolean): string {
     const passed: string | undefined = Object.entries(environment).find(([t]) => t.toUpperCase() === Resources.wslEnvironmentVariable)?.[1];
-    return [...Object.isUndefined(passed) || passed === "" ? [] : [passed], `${Resources.nonceFileVariable}${Resources.wslPathFlag}`,
+    return [...Object.isUndefined(passed) || passed === String.empty ? [] : [passed], `${Resources.nonceFileVariable}${Resources.wslPathFlag}`,
       `${Resources.integrationFolderVariable}${Resources.wslPathFlag}`, Resources.loginVariable, ...hasNote ? [Resources.noteVariable] : []]
       .join(Resources.wslEnvironmentSeparator);
   }

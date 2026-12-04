@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
@@ -21,20 +23,20 @@ function track(...chunks: string[]): string {
 
 describe("EscapeSequenceTracker", () => {
   const cases: readonly (readonly [string, readonly string[], string])[] = [
-    ["plain text", ["hello\r\n"], ""],
+    ["plain text", ["hello\r\n"], String.empty],
     ["an unfinished control sequence", ["a\u001b[3"], "\u001b[3"],
-    ["a control sequence finished in the next chunk", ["a\u001b[3", "1m"], ""],
+    ["a control sequence finished in the next chunk", ["a\u001b[3", "1m"], String.empty],
     ["a control sequence carried over two chunks", ["\u001b[3", "8;5"], "\u001b[38;5"],
     ["a control sequence with intermediates and a delete", ["\u001b[ \u007f"], "\u001b[ \u007f"],
-    ["a control sequence ended by a character above the final range", ["\u001b[1é"], ""],
+    ["a control sequence ended by a character above the final range", ["\u001b[1é"], String.empty],
     ["an unfinished title", ["\u001b]0;ti"], "\u001b]0;ti"],
-    ["a title ended by a bell", ["\u001b]0;ti", "tle\u0007"], ""],
-    ["a title ended by an 8-bit string terminator", ["\u001b]0;title\u009c"], ""],
+    ["a title ended by a bell", ["\u001b]0;ti", "tle\u0007"], String.empty],
+    ["a title ended by an 8-bit string terminator", ["\u001b]0;title\u009c"], String.empty],
     ["a title whose string terminator is split", ["\u001b]0;title\u001b"], "\u001b"],
-    ["a title whose split string terminator ends", ["\u001b]0;title\u001b", "\\"], ""],
+    ["a title whose split string terminator ends", ["\u001b]0;title\u001b", "\\"], String.empty],
     ["a device control string", ["\u001bPq#0"], "\u001bPq#0"],
     ["a device control string that a bell does not end", ["\u001bPq\u0007"], "\u001bPq\u0007"],
-    ["a device control string ended by an 8-bit string terminator", ["\u001bPq\u009c"], ""],
+    ["a device control string ended by an 8-bit string terminator", ["\u001bPq\u009c"], String.empty],
     ["a start of string", ["\u001bXs"], "\u001bXs"],
     ["a privacy message", ["\u001b^p"], "\u001b^p"],
     ["an application program command", ["\u001b_a"], "\u001b_a"],
@@ -44,15 +46,15 @@ describe("EscapeSequenceTracker", () => {
     ["an 8-bit start of string", ["\u0098s"], "\u0098s"],
     ["an 8-bit privacy message", ["\u009ep"], "\u009ep"],
     ["an 8-bit application program command", ["\u009fa"], "\u009fa"],
-    ["a sequence cancelled", ["\u001b[3\u0018"], ""],
-    ["a sequence substituted", ["\u001b]0;t\u001a"], ""],
+    ["a sequence cancelled", ["\u001b[3\u0018"], String.empty],
+    ["a sequence substituted", ["\u001b]0;t\u001a"], String.empty],
     ["an escape with an intermediate", ["\u001b("], "\u001b("],
     ["an escape with an intermediate, a control and a delete", ["\u001b(\n\u007f"], "\u001b(\n\u007f"],
-    ["an escape with an intermediate finished", ["\u001b(", "B"], ""],
+    ["an escape with an intermediate finished", ["\u001b(", "B"], String.empty],
     ["an escape with a control inside", ["\u001b\n"], "\u001b\n"],
     ["an escape with a delete inside", ["\u001b\u007f"], "\u001b\u007f"],
-    ["a finished escape", ["\u001b7"], ""],
-    ["an escape ended by a character above the final range", ["\u001bé"], ""],
+    ["a finished escape", ["\u001b7"], String.empty],
+    ["an escape ended by a character above the final range", ["\u001bé"], String.empty],
     ["an escape that restarts", ["\u001b[1", "\u001b[2"], "\u001b[2"],
     ["an escape inside an escape", ["\u001b\u001b["], "\u001b["],
     ["a sequence after a finished one in the same chunk", ["\u001b[1", "m\u001b]x"], "\u001b]x"],
@@ -73,9 +75,9 @@ describe("EscapeSequenceTracker", () => {
     tracker.track(`\u001b]${"a".repeat(1_048_574)}`);
     assert.equal(tracker.pending.length, 1_048_576);
     tracker.track("a");
-    assert.equal(tracker.pending, "");
+    assert.equal(tracker.pending, String.empty);
     tracker.track("b");
-    assert.equal(tracker.pending, "");
+    assert.equal(tracker.pending, String.empty);
     tracker.track("\u0007\u001b[");
 
     assert.equal(tracker.pending, "\u001b[");
