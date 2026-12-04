@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -50,7 +48,7 @@ export class PackageImports {
   }
 
   private static withoutComments(text: string): string {
-    let code = String.empty;
+    let code = "";
     let quote: string | null = null;
     for (let index = 0; index < text.length; index++) {
       const character: string = text.charAt(index);

@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { readFile } from "node:fs/promises";
 import zlib from "node:zlib";
 
@@ -55,6 +53,6 @@ export class ArchiveReader {
   }
 
   private static readField(header: Buffer, start: number, end: number): string {
-    return header.toString(Resources.textEncoding, start, end).replace(Resources.archiveFieldEnd, String.empty);
+    return header.toString(Resources.textEncoding, start, end).replace(Resources.archiveFieldEnd, "");
   }
 }
