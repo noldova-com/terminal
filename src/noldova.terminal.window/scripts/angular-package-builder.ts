@@ -81,8 +81,9 @@ export class AngularPackageBuilder {
       throw new AngularCompilerMissingException(project);
     const parsed: unknown = JSON.parse(await readFile(manifest, Resources.textEncoding));
     const commands: unknown = typeof parsed === "object" && parsed !== null && "bin" in parsed ? parsed.bin : undefined;
-    const command: unknown = typeof commands === "object" && commands !== null ? new Map<string, unknown>(Object.entries(commands))
-      .get(Resources.compilerCommand) : undefined;
+    const command: unknown = typeof commands === "object" && commands !== null
+      ? new Map<string, unknown>(Object.entries(commands)).get(Resources.compilerCommand)
+      : undefined;
     if (typeof command !== "string")
       throw new AngularCompilerCommandMissingException(manifest, Resources.compilerCommand);
     return path.join(path.dirname(manifest), command);
