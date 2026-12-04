@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { IModulePackage } from "../interfaces/i-module-package.ts";
 import { ModulePackage } from "../models/module-package.ts";
 import { ProcessResult } from "../models/process-result.ts";
+import { Resources } from "../resources.ts";
 import { NpmCommand } from "../services/npm-command.ts";
 import { PackageLayout } from "../services/package-layout.ts";
 import { PeerMove } from "../services/peer-move.ts";
@@ -43,14 +44,14 @@ class RegistryNpm extends NpmCommand {
   public override async runAsync(npmArguments: readonly string[]): Promise<ProcessResult> {
     const [command, name] = npmArguments;
     if (command === "view")
-      return new ProcessResult(0, JSON.stringify(this.published.get(name ?? "") ?? []), "");
+      return new ProcessResult(0, JSON.stringify(this.published.get(name ?? Resources.empty) ?? []), Resources.empty);
     const specs = npmArguments.filter(t => t.startsWith("@noldova/"));
     this.installs.push(specs);
     for (const spec of specs) {
       const at = spec.lastIndexOf("@");
       await JsonFile.writeAsync(path.join(this.root, "node_modules", ...spec.slice(0, at).split("/"), "package.json"), { version: spec.slice(at + 1) });
     }
-    return new ProcessResult(0, "", "");
+    return new ProcessResult(0, Resources.empty, Resources.empty);
   }
 }
 
@@ -91,10 +92,9 @@ class PeerMoveFixture {
   public async moveAsync(root: string, published: ReadonlyMap<string, readonly string[]>): Promise<PeerMoveRun> {
     const npm = new RegistryNpm(root, published);
     const lines: string[] = [];
-    const report = (line: string): void => {
-      lines.push(line);
-    };
-    const exitCode = await new PeerMove(root, new OnePartLayout(root), npm, report).runAsync();
+    const exitCode = await new PeerMove(root, new OnePartLayout(root), npm, t => {
+      lines.push(t);
+    }).runAsync();
     return new PeerMoveRun(exitCode, lines, npm);
   }
 
