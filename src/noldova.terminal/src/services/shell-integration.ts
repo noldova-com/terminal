@@ -131,8 +131,8 @@ export class ShellIntegration {
       }, nonce, nonceFile, !Object.isNull(note));
     if (family === ShellFamily.PowerShell)
       return new ShellLaunch(shell.file, [...shell.args, ...Resources.powerShellIntegrationArguments, ShellIntegration.encode(
-        [Resources.shellIntegrationPowerShellNonce, Resources.shellIntegrationPowerShellNote, Resources.shellIntegrationPowerShellProfiles, shell.startCommand,
-          Resources.shellIntegrationPowerShellScript].filter(t => !Object.isNull(t)).join(Resources.lineFeed))], {
+        [Resources.shellIntegrationPowerShellModules, Resources.shellIntegrationPowerShellNonce, Resources.shellIntegrationPowerShellNote,
+          Resources.shellIntegrationPowerShellProfiles, shell.startCommand, Resources.shellIntegrationPowerShellScript].filter(t => !Object.isNull(t)).join(Resources.lineFeed))], {
         [Resources.nonceFileVariable]: nonceFile,
         ...noteVariables
       }, nonce, nonceFile, !Object.isNull(note));

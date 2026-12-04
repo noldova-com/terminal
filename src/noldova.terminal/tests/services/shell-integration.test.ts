@@ -172,7 +172,7 @@ describe("ShellIntegration", () => {
     const windowsPowerShell: ShellLaunch = await fixture.prepareAsync("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ["-NoLogo"]);
 
     assert.deepEqual(pwsh.args.slice(0, 3), ["-NoProfile", "-NoExit", "-EncodedCommand"]);
-    assert.equal(decode(pwsh.args[3]), `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n${Resources.shellIntegrationPowerShellScript}`);
+    assert.equal(decode(pwsh.args[3]), `${Resources.shellIntegrationPowerShellModules}\n${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n${Resources.shellIntegrationPowerShellScript}`);
     assert.deepEqual(windowsPowerShell.args.slice(0, 4), ["-NoLogo", "-NoProfile", "-NoExit", "-EncodedCommand"]);
     assert.deepEqual(Object.keys(pwsh.environment), ["NOLDOVA_TERMINAL_NONCE_FILE"]);
     assertNonceFile(fixture, pwsh, pwsh.environment["NOLDOVA_TERMINAL_NONCE_FILE"]);
@@ -233,7 +233,7 @@ describe("ShellIntegration", () => {
     const launch: ShellLaunch = await fixture.integration.prepareAsync(shell, NONCE, {});
 
     assert.deepEqual(launch.args.slice(0, 3), ["-NoProfile", "-NoExit", "-EncodedCommand"]);
-    assert.equal(decode(launch.args[3]), `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`);
+    assert.equal(decode(launch.args[3]), `${Resources.shellIntegrationPowerShellModules}\n${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`);
     assert.equal(launch.args.length, 4);
   });
 
@@ -249,7 +249,7 @@ describe("ShellIntegration", () => {
     settings.answer("read", () => false);
     const plain: ShellLaunch = await integration.prepareAsync(shell, NONCE, {});
 
-    const expected: string = `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`;
+    const expected: string = `${Resources.shellIntegrationPowerShellModules}\n${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`;
     assert.deepEqual([decode(suggesting.args[3]), decode(plain.args[3])], [expected, expected]);
     assert.equal(expected.includes("PredictionSource"), false);
   });

@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
@@ -545,6 +545,32 @@ describe("the runtime part with real shells", () => {
       const text: string = fixture.text(sessionId);
       assert.equal(second.sessionId, sessionId, `The run opened another shell. After the last prompt end: ${JSON.stringify(text.slice(text.lastIndexOf(PROMPT_END_MARK)))}`);
       await fixture.waitForTextAsync(sessionId, "second=6.");
+      await fixture.part.deactivateAsync();
+    });
+
+  it("[powershell] runs its integration's own commands in Windows PowerShell, never a person's module's command of the same name, which stays unloaded",
+    async context => {
+      context.skip(!IS_WINDOWS, "Windows PowerShell exists only on Windows.");
+      const fixture: RuntimeFixture = new RuntimeFixture();
+      await fixture.part.activateAsync(fixture.context);
+      const shells: readonly string[] = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null)).shells.map(t => t.id);
+      context.skip(!shells.includes("powershell"), "powershell is not installed.");
+      const modules: string = join(folder, "decoy-modules");
+      await mkdir(join(modules, "NoldovaDecoy"), { recursive: true });
+      await writeFile(join(modules, "NoldovaDecoy", "NoldovaDecoy.psd1"),
+        "@{ RootModule = 'NoldovaDecoy.psm1'; ModuleVersion = '1.0'; FunctionsToExport = @('Remove-Item', 'Remove-Variable') }");
+      await writeFile(join(modules, "NoldovaDecoy", "NoldovaDecoy.psm1"),
+        "function Remove-Item { [Console]::Write('[decoy-ran]') }\nfunction Remove-Variable { [Console]::Write('[decoy-ran]') }");
+
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.callAsync("terminal.launch", { shellId: "powershell", folder,
+        size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, environment: { PSModulePath: [modules, process.env["PSModulePath"] ?? String.empty].join(delimiter) },
+        notice: null, command: null, opensTab: true }));
+      const sessionId: string = launched.sessionId ?? String.empty;
+      await fixture.typeAsync(sessionId, "echo \"decoy=$([bool](Get-Module -Name NoldovaDecoy)).\"\r");
+
+      const loaded: string = await fixture.waitForMatchAsync(sessionId, /decoy=(True|False)\./u);
+      assert.deepEqual([loaded, fixture.text(sessionId).includes("[decoy-ran]")], ["False", false], "The integration loaded the decoy module or ran its command.");
+      await fixture.callAsync("terminal.close", { sessionId });
       await fixture.part.deactivateAsync();
     });
 
