@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { afterEach, describe, it, vi } from "vitest";
@@ -30,9 +32,20 @@ class MacFixture {
   }
 }
 
-async function isWaitingAsync(promise: Promise<unknown>): Promise<boolean> {
-  const waiting: unique symbol = Symbol("waiting");
-  return await Promise.race([promise, Promise.resolve(waiting)]) === waiting;
+class PendingPromise {
+  public static async isWaitingAsync(promise: Promise<unknown>): Promise<boolean> {
+    const waiting: unique symbol = Symbol("waiting");
+    return await Promise.race([promise, Promise.resolve(waiting)]) === waiting;
+  }
+}
+
+class RegionSetting {
+  public static async readAsync(setting: string): Promise<Readonly<Record<string, string | undefined>>> {
+    const fixture: MacFixture = new MacFixture();
+    const reading: Promise<Readonly<Record<string, string | undefined>>> = fixture.source.readAsync();
+    fixture.process.line(setting);
+    return await reading;
+  }
 }
 
 describe("MacEnvironment", () => {
@@ -47,7 +60,7 @@ describe("MacEnvironment", () => {
 
     assert.equal(fixture.process.file, "/usr/bin/defaults");
     assert.deepEqual(fixture.process.args, ["read", "-g", "AppleLocale"]);
-    assert.ok(await isWaitingAsync(reading));
+    assert.ok(await PendingPromise.isWaitingAsync(reading));
     fixture.process.line("fr_FR@rg=dezzzz");
 
     assert.deepEqual(await reading, { PATH: "/usr/bin", LANG: "fr_FR.UTF-8" });
@@ -75,16 +88,9 @@ describe("MacEnvironment", () => {
   });
 
   it("takes the language and region from a region setting with a script, or a language alone", async () => {
-    const readAsync = async (setting: string): Promise<Readonly<Record<string, string | undefined>>> => {
-      const fixture: MacFixture = new MacFixture();
-      const reading: Promise<Readonly<Record<string, string | undefined>>> = fixture.source.readAsync();
-      fixture.process.line(setting);
-      return await reading;
-    };
-
-    assert.deepEqual(await readAsync("zh-Hant_TW"), { PATH: "/usr/bin", LANG: "zh_TW.UTF-8" });
-    assert.deepEqual(await readAsync("fr"), { PATH: "/usr/bin", LANG: "fr_FR.UTF-8" });
-    assert.deepEqual(await readAsync("qaa"), { PATH: "/usr/bin", LC_CTYPE: "UTF-8" });
+    assert.deepEqual(await RegionSetting.readAsync("zh-Hant_TW"), { PATH: "/usr/bin", LANG: "zh_TW.UTF-8" });
+    assert.deepEqual(await RegionSetting.readAsync("fr"), { PATH: "/usr/bin", LANG: "fr_FR.UTF-8" });
+    assert.deepEqual(await RegionSetting.readAsync("qaa"), { PATH: "/usr/bin", LC_CTYPE: "UTF-8" });
   });
 
   it("gives only UTF-8 characters when macOS has no locale for the language and region, asking once", async () => {
@@ -99,7 +105,7 @@ describe("MacEnvironment", () => {
   it("falls back to the runtime's locale when the region setting isn't a locale", async () => {
     const fixture: MacFixture = new MacFixture();
     const reading: Promise<Readonly<Record<string, string | undefined>>> = fixture.source.readAsync();
-    fixture.process.line("");
+    fixture.process.line(String.empty);
 
     assert.deepEqual(await reading, { PATH: "/usr/bin", LANG: "en_US.UTF-8" });
   });
@@ -159,7 +165,7 @@ describe("MacEnvironment", () => {
     const reading: Promise<Readonly<Record<string, string | undefined>>> = fixture.source.readAsync();
 
     vi.advanceTimersByTime(1_999);
-    assert.ok(await isWaitingAsync(reading));
+    assert.ok(await PendingPromise.isWaitingAsync(reading));
     vi.advanceTimersByTime(1);
 
     assert.deepEqual(await reading, { PATH: "/usr/bin", LANG: "en_US.UTF-8" });
@@ -186,10 +192,10 @@ describe("MacEnvironment", () => {
       fixture.source.end();
     }
 
-    const empty: MacFixture = new MacFixture({ LANG: "", LC_ALL: "", LC_CTYPE: "" });
+    const empty: MacFixture = new MacFixture({ LANG: String.empty, LC_ALL: String.empty, LC_CTYPE: String.empty });
     const reading: Promise<Readonly<Record<string, string | undefined>>> = empty.source.readAsync();
     empty.process.line("en_GB");
-    assert.deepEqual(await reading, { LANG: "en_GB.UTF-8", LC_ALL: "", LC_CTYPE: "" });
+    assert.deepEqual(await reading, { LANG: "en_GB.UTF-8", LC_ALL: String.empty, LC_CTYPE: String.empty });
   });
 
   it("finds no locale that macOS's locale folder lacks", async () => {

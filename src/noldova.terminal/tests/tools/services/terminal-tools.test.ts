@@ -41,16 +41,6 @@ class ToolsFixture {
   }
 }
 
-function structuredOf(answer: ToolResult | ToolFailure): JsonObject {
-  assert.ok(answer instanceof ToolResult, answer instanceof ToolFailure ? `${answer.code}: ${answer.message}` : "");
-  return answer.structured ?? {};
-}
-
-function failureOf(answer: ToolResult | ToolFailure): ToolFailure {
-  assert.ok(answer instanceof ToolFailure);
-  return answer;
-}
-
 class UnrunCase {
   public readonly name: string;
   public readonly decisions: readonly PermissionDecision[];
@@ -62,6 +52,18 @@ class UnrunCase {
     this.decisions = decisions;
     this.endsCall = endsCall;
     this.code = code;
+  }
+}
+
+class ToolAnswers {
+  public static structuredOf(answer: ToolResult | ToolFailure): JsonObject {
+    assert.ok(answer instanceof ToolResult, answer instanceof ToolFailure ? `${answer.code}: ${answer.message}` : String.empty);
+    return answer.structured ?? {};
+  }
+
+  public static failureOf(answer: ToolResult | ToolFailure): ToolFailure {
+    assert.ok(answer instanceof ToolFailure);
+    return answer;
   }
 }
 
@@ -88,8 +90,8 @@ describe("TerminalTools", () => {
     const session: ToolSession = fixture.openSession();
     fixture.permissions.answerNext(PermissionDecision.AllowedOnce, PermissionDecision.Denied);
 
-    const opened: JsonObject = structuredOf(await session.callAsync("terminal_open", { explanation: "Builds the project." }));
-    const denied: ToolFailure = failureOf(await session.callAsync("terminal_close", { terminal_id: String(opened["terminal_id"]) }));
+    const opened: JsonObject = ToolAnswers.structuredOf(await session.callAsync("terminal_open", { explanation: "Builds the project." }));
+    const denied: ToolFailure = ToolAnswers.failureOf(await session.callAsync("terminal_close", { terminal_id: String(opened["terminal_id"]) }));
 
     assert.deepEqual(fixture.permissions.questions.map(t => [t.module, t.session, t.scope, t.request.action, t.request.title]), [
       ["terminal", "session-1", SCOPE, "terminal.open", "Open a terminal"],
@@ -105,7 +107,7 @@ describe("TerminalTools", () => {
     const terminal: FakeAgentTerminal = fixture.terminals.add("t1", "session-1");
     fixture.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const ran: JsonObject = structuredOf(await fixture.openSession().callAsync("terminal_run", { terminal_id: "t1", command: "make test" }));
+    const ran: JsonObject = ToolAnswers.structuredOf(await fixture.openSession().callAsync("terminal_run", { terminal_id: "t1", command: "make test" }));
 
     assert.equal(ran["terminal_id"], "t1");
     assert.equal(fixture.permissions.questions[0]?.request.details.find(t => t.label === "Command")?.value, "make test");
@@ -126,7 +128,7 @@ describe("TerminalTools", () => {
       if (endsCall)
         fixture.permissions.whenRaised(() => controller.abort(ToolAbortReason.Cancelled));
 
-      const failure: ToolFailure = failureOf(await fixture.openSession().callAsync("terminal_run", { terminal_id: "t1", command: "make test" },
+      const failure: ToolFailure = ToolAnswers.failureOf(await fixture.openSession().callAsync("terminal_run", { terminal_id: "t1", command: "make test" },
         { signal: controller.signal }));
 
       assert.equal(failure.code, code);
@@ -141,8 +143,8 @@ describe("TerminalTools", () => {
     const session: ToolSession = fixture.openSession();
     fixture.permissions.answerNext(PermissionDecision.AllowedAlways, PermissionDecision.AllowedOnce);
 
-    const refused: ToolFailure = failureOf(await session.callAsync("terminal_write", { terminal_id: "t1", keys: "y\r" }));
-    structuredOf(await session.callAsync("terminal_write", { terminal_id: "t1", keys: "y\r" }));
+    const refused: ToolFailure = ToolAnswers.failureOf(await session.callAsync("terminal_write", { terminal_id: "t1", keys: "y\r" }));
+    ToolAnswers.structuredOf(await session.callAsync("terminal_write", { terminal_id: "t1", keys: "y\r" }));
 
     assert.equal(refused.code, ToolFailureCode.Denied);
     assert.deepEqual(fixture.permissions.questions.map(t => t.request.options), [["AllowOnce", "Deny"], ["AllowOnce", "Deny"]]);
@@ -155,9 +157,9 @@ describe("TerminalTools", () => {
     const other: ToolSession = fixture.openSession();
     fixture.permissions.answerNext(PermissionDecision.AllowedOnce, PermissionDecision.AllowedOnce);
 
-    const terminalId: string = String(structuredOf(await session.callAsync("terminal_open", {}))["terminal_id"]);
-    const ran: JsonObject = structuredOf(await session.callAsync("terminal_run", { terminal_id: terminalId, command: "pwd" }));
-    const refused: ToolFailure = failureOf(await other.callAsync("terminal_run", { terminal_id: terminalId, command: "pwd" }));
+    const terminalId: string = String(ToolAnswers.structuredOf(await session.callAsync("terminal_open", {}))["terminal_id"]);
+    const ran: JsonObject = ToolAnswers.structuredOf(await session.callAsync("terminal_run", { terminal_id: terminalId, command: "pwd" }));
+    const refused: ToolFailure = ToolAnswers.failureOf(await other.callAsync("terminal_run", { terminal_id: terminalId, command: "pwd" }));
 
     assert.equal(ran["terminal_id"], terminalId);
     assert.deepEqual([refused.code, refused.moduleCode], [ToolFailureCode.Refused, "terminal.notFound"]);
@@ -166,7 +168,7 @@ describe("TerminalTools", () => {
   it("refuses a call whose session has no working folder bound", async () => {
     const fixture: ToolsFixture = new ToolsFixture();
 
-    const refused: ToolFailure = failureOf(await fixture.context.tools.openSession(SCOPE, {}).callAsync("terminal_list", {}));
+    const refused: ToolFailure = ToolAnswers.failureOf(await fixture.context.tools.openSession(SCOPE, {}).callAsync("terminal_list", {}));
 
     assert.deepEqual([refused.code, refused.moduleCode], [ToolFailureCode.Refused, "terminal.invalidBinding"]);
   });
@@ -225,7 +227,7 @@ describe("TerminalTools", () => {
     fixture.terminals.sessionOwners.set("session-1", "example.chat/42");
     fixture.permissions.answerNext(...Array<PermissionDecision>(5).fill(PermissionDecision.AllowedOnce));
 
-    const terminalId: string = String(structuredOf(await session.callAsync("terminal_open", {}))["terminal_id"]);
+    const terminalId: string = String(ToolAnswers.structuredOf(await session.callAsync("terminal_open", {}))["terminal_id"]);
     for (const terminal of fixture.terminals.terminals)
       terminal.output = "abc";
     const ended: Promise<string> = new Promise<string>(resolve => fixture.terminals.onSessionEnded = resolve);
@@ -235,9 +237,9 @@ describe("TerminalTools", () => {
     const otherChat: ToolSession = fixture.openSession();
     fixture.terminals.sessionOwners.set("session-2", "example.chat/42");
     fixture.terminals.sessionOwners.set("session-3", "example.chat/7");
-    const listed: JsonObject = structuredOf(await next.callAsync("terminal_list", {}));
-    const read: JsonObject = structuredOf(await next.callAsync("terminal_read", { terminal_id: terminalId }));
-    const ran: JsonObject = structuredOf(await next.callAsync("terminal_run", { terminal_id: terminalId, command: "pwd" }));
+    const listed: JsonObject = ToolAnswers.structuredOf(await next.callAsync("terminal_list", {}));
+    const read: JsonObject = ToolAnswers.structuredOf(await next.callAsync("terminal_read", { terminal_id: terminalId }));
+    const ran: JsonObject = ToolAnswers.structuredOf(await next.callAsync("terminal_run", { terminal_id: terminalId, command: "pwd" }));
 
     assert.deepEqual([fixture.terminals.terminals[0]?.owner, fixture.terminals.terminals[0]?.closes], ["example.chat/42", 0]);
     const terminals: unknown = listed["terminals"];
@@ -246,8 +248,8 @@ describe("TerminalTools", () => {
     assert.deepEqual(terminals.map((t: unknown) => Object.isPlainObject(t) && "terminal_id" in t ? t.terminal_id : t), [terminalId]);
     assert.equal(read["output"], "abc");
     assert.equal(ran["terminal_id"], terminalId);
-    assert.deepEqual(structuredOf(await otherChat.callAsync("terminal_list", {}))["terminals"], []);
-    assert.equal(failureOf(await otherChat.callAsync("terminal_read", { terminal_id: terminalId })).code, ToolFailureCode.Refused);
+    assert.deepEqual(ToolAnswers.structuredOf(await otherChat.callAsync("terminal_list", {}))["terminals"], []);
+    assert.equal(ToolAnswers.failureOf(await otherChat.callAsync("terminal_read", { terminal_id: terminalId })).code, ToolFailureCode.Refused);
   });
 
   it("fails a run as Stale when the session lost its owner's terminal while the run waited for its grant, and runs nothing", async () => {
@@ -259,7 +261,7 @@ describe("TerminalTools", () => {
     fixture.permissions.whenRaised(() => fixture.terminals.sessionOwners.delete("session-2"));
     fixture.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const failure: ToolFailure = failureOf(await next.callAsync("terminal_run", { terminal_id: "chat", command: "pwd" }));
+    const failure: ToolFailure = ToolAnswers.failureOf(await next.callAsync("terminal_run", { terminal_id: "chat", command: "pwd" }));
 
     assert.equal(failure.code, ToolFailureCode.Stale);
     assert.deepEqual(chat.runs, []);

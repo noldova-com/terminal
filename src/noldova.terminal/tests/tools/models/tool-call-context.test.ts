@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
@@ -17,13 +19,15 @@ import { describe, it } from "vitest";
 import { ToolCallContext } from "../../../src/tools/models/tool-call-context.ts";
 import { SCOPE } from "../../fixtures/tool-call-contexts.fixture.ts";
 
-function createCall(bindings: JsonObject, signal: AbortSignal = new AbortController().signal): ToolCall {
-  return new ToolCall("session-1", SCOPE, bindings, {}, Date.now() + 1_000, signal);
+class ToolCalls {
+  public static createCall(bindings: JsonObject, signal: AbortSignal = new AbortController().signal): ToolCall {
+    return new ToolCall("session-1", SCOPE, bindings, {}, Date.now() + 1_000, signal);
+  }
 }
 
 describe("ToolCallContext", () => {
   const signal: AbortSignal = new AbortController().signal;
-  const context: ToolCallContext = new ToolCallContext(createCall({ "terminal.folder": "/work/project", "terminal.shared": ["shared-1"] }, signal));
+  const context: ToolCallContext = new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work/project", "terminal.shared": ["shared-1"] }, signal));
 
   it("keeps the call's session and signal, and the folder and terminals bound to its session", () => {
     assert.equal(context.agentSessionId, "session-1");
@@ -33,26 +37,26 @@ describe("ToolCallContext", () => {
   });
 
   it("reads the owner bound to its session, or none when none is bound", () => {
-    assert.equal(new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.owner": "example.chat/42" })).owner, "example.chat/42");
+    assert.equal(new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.owner": "example.chat/42" })).owner, "example.chat/42");
     assert.equal(context.owner, null);
   });
 
   it("refuses an owner that isn't a string, is blank or is longer than 256 code units", () => {
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.owner": 42 })), JsonException);
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.owner": " " })), {
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.owner": 42 })), JsonException);
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.owner": " " })), {
       name: "ArgumentException",
       parameterName: "terminal.owner"
     });
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.owner": "o".repeat(257) })), JsonException);
-    assert.equal(new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.owner": "o".repeat(256) })).owner?.length, 256);
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.owner": "o".repeat(257) })), JsonException);
+    assert.equal(new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.owner": "o".repeat(256) })).owner?.length, 256);
   });
 
   it("reads no shared terminals when none are bound", () => {
-    assert.deepEqual(new ToolCallContext(createCall({ "terminal.folder": "/work" })).boundTerminalIds, []);
+    assert.deepEqual(new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work" })).boundTerminalIds, []);
   });
 
   it("marks sending on the call once the tool is about to send input", () => {
-    const call: ToolCall = createCall({ "terminal.folder": "/work" });
+    const call: ToolCall = ToolCalls.createCall({ "terminal.folder": "/work" });
     const sending: ToolCallContext = new ToolCallContext(call);
 
     assert.equal(sending.hasMarkedSending, false);
@@ -77,9 +81,9 @@ describe("ToolCallContext", () => {
   });
 
   it("refuses a missing, blank or relative working folder", () => {
-    assert.throws(() => new ToolCallContext(createCall({})), JsonException);
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": " " })), JsonException);
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "project" })), {
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({})), JsonException);
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": " " })), JsonException);
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "project" })), {
       name: "ArgumentException",
       message: /terminal\.folder/u
     });
@@ -88,8 +92,8 @@ describe("ToolCallContext", () => {
   it("refuses shared terminals that aren't a list of ids", () => {
     const message: string = "The value must be a list of terminal ids. (Parameter 'terminal.shared')";
 
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": "shared-1" })), { name: "ArgumentException", message });
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": [1] })), { name: "ArgumentException", message });
-    assert.throws(() => new ToolCallContext(createCall({ "terminal.folder": "/work", "terminal.shared": [""] })), ArgumentException);
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.shared": "shared-1" })), { name: "ArgumentException", message });
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.shared": [1] })), { name: "ArgumentException", message });
+    assert.throws(() => new ToolCallContext(ToolCalls.createCall({ "terminal.folder": "/work", "terminal.shared": [String.empty] })), ArgumentException);
   });
 });

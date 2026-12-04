@@ -89,32 +89,12 @@ function unwritten(text: string = WRITE_FAILURE): CommandExitedException {
   return new CommandExitedException("reg.exe", new ProcessExit(1, null), `${text}\r\n`);
 }
 
-function exportsOf(runner: ExportRunner): readonly string[] {
-  return runner.runs.filter(t => t.args[0] === "export").map(t => t.args[2] ?? "");
-}
-
 function plain(variables: Readonly<Record<string, string>>): Scope {
   return Object.fromEntries(Object.entries(variables).map(([name, value]) => [name, new RegistryValue(value, false)]));
 }
 
 function quoted(text: string): string {
   return `"${text.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
-}
-
-function exported(key: string, scope: Scope): Uint8Array {
-  const lines: string[] = ["Windows Registry Editor Version 5.00", "", `[${key}]`];
-  for (const [name, { text: value, isExpandable }] of Object.entries(scope)) {
-    if (!isExpandable) {
-      lines.push(`${quoted(name)}=${quoted(value)}`);
-      continue;
-    }
-    const bytes: string[] = [...Buffer.from(`${value}\u0000`, "utf16le")].map(t => t.toString(16).padStart(2, "0"));
-    const rows: string[] = [];
-    for (let start = 0; start < bytes.length; start += 25)
-      rows.push(bytes.slice(start, start + 25).join(","));
-    lines.push(`${quoted(name)}=hex(2):${rows.join(",\\\r\n  ")}`);
-  }
-  return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n\r\n`, "utf16le");
 }
 
 class ExportRunner implements ICommandRunner {
@@ -142,7 +122,7 @@ class ExportRunner implements ICommandRunner {
       this.entered.resolve();
       await this.held.promise;
     }
-    const [verb, key = "", target = ""] = args;
+    const [verb, key = String.empty, target = String.empty] = args;
     if (verb === "query")
       return this.query(key);
     const failure: Error | undefined = this.failures.get(key)?.shift();
@@ -152,7 +132,7 @@ class ExportRunner implements ICommandRunner {
     if (answer instanceof Error)
       throw answer;
     if (!Object.isUndefined(answer))
-      this.reader.bytes.set(target, exported(key, answer));
+      this.reader.bytes.set(target, RegistryExports.exported(key, answer));
     return "The operation completed successfully.\r\n";
   }
 
@@ -221,6 +201,28 @@ class EnvironmentFixture {
 async function isWaitingAsync(promise: Promise<unknown>): Promise<boolean> {
   const waiting: unique symbol = Symbol("waiting");
   return await Promise.race([promise, Promise.resolve(waiting)]) === waiting;
+}
+
+class RegistryExports {
+  public static exportsOf(runner: ExportRunner): readonly string[] {
+    return runner.runs.filter(t => t.args[0] === "export").map(t => t.args[2] ?? String.empty);
+  }
+
+  public static exported(key: string, scope: Scope): Uint8Array {
+    const lines: string[] = ["Windows Registry Editor Version 5.00", String.empty, `[${key}]`];
+    for (const [name, { text: value, isExpandable }] of Object.entries(scope)) {
+      if (!isExpandable) {
+        lines.push(`${quoted(name)}=${quoted(value)}`);
+        continue;
+      }
+      const bytes: string[] = [...Buffer.from(`${value}\u0000`, "utf16le")].map(t => t.toString(16).padStart(2, "0"));
+      const rows: string[] = [];
+      for (let start = 0; start < bytes.length; start += 25)
+        rows.push(bytes.slice(start, start + 25).join(","));
+      lines.push(`${quoted(name)}=hex(2):${rows.join(",\\\r\n  ")}`);
+    }
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n\r\n`, "utf16le");
+  }
 }
 
 describe("WindowsEnvironment", () => {
@@ -411,10 +413,10 @@ describe("WindowsEnvironment", () => {
       fixture.answer({}, plain({ STEP: "later" }));
 
       const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
-      const exportsAfterFirst: number = exportsOf(fixture.runner).length;
+      const exportsAfterFirst: number = RegistryExports.exportsOf(fixture.runner).length;
       const second: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
 
-      assert.deepEqual([first?.["STEP"], exportsAfterFirst, second?.["STEP"], exportsOf(fixture.runner).length], ["start", 2, "later", 4]);
+      assert.deepEqual([first?.["STEP"], exportsAfterFirst, second?.["STEP"], RegistryExports.exportsOf(fixture.runner).length], ["start", 2, "later", 4]);
     }
     finally {
       vi.useRealTimers();
@@ -432,7 +434,7 @@ describe("WindowsEnvironment", () => {
 
       const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
 
-      assert.deepEqual([first?.["STEP"], exportsOf(fixture.runner).length], ["later", 4]);
+      assert.deepEqual([first?.["STEP"], RegistryExports.exportsOf(fixture.runner).length], ["later", 4]);
     }
     finally {
       vi.useRealTimers();
@@ -453,7 +455,7 @@ describe("WindowsEnvironment", () => {
 
     const next: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
 
-    assert.deepEqual([(await shared)?.["STEP"], next?.["STEP"], exportsOf(fixture.runner).length], ["start", "later", 4]);
+    assert.deepEqual([(await shared)?.["STEP"], next?.["STEP"], RegistryExports.exportsOf(fixture.runner).length], ["start", "later", 4]);
   });
 
   it("has the first shell read again when the start's read failed", async () => {
@@ -464,7 +466,7 @@ describe("WindowsEnvironment", () => {
 
     const first: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
 
-    assert.deepEqual([first?.["STEP"], exportsOf(fixture.runner).length], ["later", 4]);
+    assert.deepEqual([first?.["STEP"], RegistryExports.exportsOf(fixture.runner).length], ["later", 4]);
   });
 
   it("gives no read when reg.exe fails or runs too long, and exports again for the next read", async () => {
@@ -533,7 +535,7 @@ describe("WindowsEnvironment", () => {
     await fixture.runner.entered.promise;
     await new Promise<void>(resolve => setImmediate(resolve));
 
-    const whileMachine: readonly string[] = fixture.runner.runs.map(t => t.args[1] ?? "");
+    const whileMachine: readonly string[] = fixture.runner.runs.map(t => t.args[1] ?? String.empty);
     fixture.runner.held.resolve();
 
     assert.equal((await reading)?.["USER"], "yes");
@@ -554,7 +556,7 @@ describe("WindowsEnvironment", () => {
 
       assert.deepEqual([read?.["MACHINE"], read?.["USER"]], ["yes", "yes"]);
       assert.ok(waited >= 240, `${waited}`);
-      const files: readonly string[] = exportsOf(fixture.runner);
+      const files: readonly string[] = RegistryExports.exportsOf(fixture.runner);
       assert.deepEqual(files.filter(t => path.win32.basename(t).startsWith(file)), [path.win32.join(FOLDER, `${file}.reg`), path.win32.join(FOLDER, `${file}-2.reg`)]);
       assert.deepEqual(fixture.runner.runs.filter(t => t.args[0] === "query").map(t => t.args), [["query", key]]);
       assert.deepEqual([...fixture.writer.removedFiles].sort(), [...files].sort());
@@ -580,7 +582,7 @@ describe("WindowsEnvironment", () => {
 
     assert.equal(await fixture.source.readAsync(), null);
     assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), [`${UNREAD}${USER_UNREAD}reg.exe exited with 1: ${WRITE_FAILURE}`]);
-    assert.deepEqual(exportsOf(fixture.runner), [path.win32.join(FOLDER, "machine-1.reg"), path.win32.join(FOLDER, "user-1.reg")]);
+    assert.deepEqual(RegistryExports.exportsOf(fixture.runner), [path.win32.join(FOLDER, "machine-1.reg"), path.win32.join(FOLDER, "user-1.reg")]);
   });
 
   it("exports nothing more once it ended while it waited to export again, and removes its folder", async () => {
@@ -600,12 +602,12 @@ describe("WindowsEnvironment", () => {
 
     assert.equal(ended, INHERITED);
     assert.deepEqual(logged, [retried(MACHINE_KEY)]);
-    assert.deepEqual([exportsOf(fixture.runner), fixture.writer.removed, fixture.writer.removedFiles],
+    assert.deepEqual([RegistryExports.exportsOf(fixture.runner), fixture.writer.removed, fixture.writer.removedFiles],
       [[path.win32.join(FOLDER, "machine-1.reg")], [FOLDER, FOLDER], [path.win32.join(FOLDER, "machine-1.reg")]]);
   });
 
   it("makes a SystemRoot that is set but empty count as not set, giving no read, so it never runs a reg.exe relative to its folder", async () => {
-    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: "", Path: "C:\\bin" });
+    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: String.empty, Path: "C:\\bin" });
 
     assert.equal(await fixture.source.readAsync(), null);
     assert.deepEqual([fixture.runner.runs, fixture.writer.folders], [[], 0]);
@@ -679,7 +681,7 @@ describe("WindowsEnvironment", () => {
     assert.deepEqual([fixture.writer.folders, fixture.runner.runs.length, fixture.log.callsOf("write").map(t => t[0])], [1, 2, []]);
   });
 
-  it.each([new RemovalCase("", null, [FOLDER], [FOLDER, FOLDER], []),
+  it.each([new RemovalCase(String.empty, null, [FOLDER], [FOLDER, FOLDER], []),
     new RemovalCase(", and reads on and logs each time when it can't", new Error("The folder is in use."), [], [], [`${CLEANUP}The folder is in use.`, `${CLEANUP}The folder is in use.`])])(
     "removes its folder again once an export under way when it ended settles, as Windows refuses while reg.exe holds a file$name", async ({ failure, atEnd, settled, logged }) => {
       const fixture: EnvironmentFixture = new EnvironmentFixture();

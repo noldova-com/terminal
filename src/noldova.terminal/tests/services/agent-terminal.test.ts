@@ -59,6 +59,15 @@ class SilentEnd {
   }
 }
 
+class StaleRefusal {
+  public static check(error: unknown, terminalId: string): boolean {
+    assert.ok(error instanceof StaleTerminalException);
+    assert.equal(error.terminalId, terminalId);
+    assert.equal(error.message, `Terminal ${terminalId} changed after the person allowed the action, so nothing was sent.`);
+    return true;
+  }
+}
+
 describe("AgentTerminal", () => {
   it("names its terminal by the hosted terminal's name and its shell's name, which differs from the shell's id", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
@@ -83,7 +92,7 @@ describe("AgentTerminal", () => {
     assert.notEqual(fixture.host.findTerminal(terminal.id), undefined);
     assert.deepEqual(
       [terminal.title, terminal.shellId, terminal.shellPath, terminal.startFolder, terminal.ownerSessionId, terminal.owner, terminal.isRunning],
-      ["", "bash", "/bin/bash", "/work", "session-1", "example.chat/42", true]);
+      [String.empty, "bash", "/bin/bash", "/work", "session-1", "example.chat/42", true]);
   });
 
   it("waits for the shell's first prompt, then reads it with its folder and offset", async () => {
@@ -337,18 +346,12 @@ describe("AgentTerminal", () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
     const terminal: AgentTerminal = await fixture.openBashAsync();
     const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0);
-    const isStale = (error: unknown): boolean => {
-      assert.ok(error instanceof StaleTerminalException);
-      assert.equal(error.terminalId, terminal.id);
-      assert.equal(error.message, `Terminal ${terminal.id} changed after the person allowed the action, so nothing was sent.`);
-      return true;
-    };
 
     fixture.showPrompt();
 
-    assert.throws(() => terminal.run("make", shown, 0), isStale);
-    assert.throws(() => terminal.write("y\r", shown), isStale);
-    assert.throws(() => terminal.interrupt(shown), isStale);
+    assert.throws(() => terminal.run("make", shown, 0), t => StaleRefusal.check(t, terminal.id));
+    assert.throws(() => terminal.write("y\r", shown), t => StaleRefusal.check(t, terminal.id));
+    assert.throws(() => terminal.interrupt(shown), t => StaleRefusal.check(t, terminal.id));
     assert.deepEqual(fixture.process.writes, []);
     assert.equal(fixture.writer.files.has(path.join(LOGS, `${terminal.id}.log`)), false);
   });

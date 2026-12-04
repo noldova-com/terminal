@@ -28,28 +28,30 @@ import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts
 
 let terminals: SupervisedTerminals;
 
-async function checkStoredAsync(passOn: (folder: string) => void, check: (path: string) => void): Promise<void> {
-  const parent: string = await mkdtemp(join(tmpdir(), "noldova-terminal-parent-"));
-  const context: FakeRuntimePartContext = new FakeRuntimePartContext();
-  context.answer("startProcessAsync", t => terminals.processes.startAsync(SupervisedTerminals.moduleId, t));
-  const writer: FileSystemWriter = new FileSystemWriter();
-  const log: FakeModuleLog = new FakeModuleLog();
-  const folder: TerminalHistoryFolder = new TerminalHistoryFolder(writer, new FileSystemReader(), new ProcessSignaller(), parent, process.pid,
-    log, FolderAccess.create(process.platform, new CommandRunner(context), process.env));
-  try {
-    passOn(parent);
+class StoredHistory {
+  public static async checkStoredAsync(passOn: (folder: string) => void, check: (path: string) => void): Promise<void> {
+    const parent: string = await mkdtemp(join(tmpdir(), "noldova-terminal-parent-"));
+    const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    context.answer("startProcessAsync", t => terminals.processes.startAsync(SupervisedTerminals.moduleId, t));
+    const writer: FileSystemWriter = new FileSystemWriter();
+    const log: FakeModuleLog = new FakeModuleLog();
+    const folder: TerminalHistoryFolder = new TerminalHistoryFolder(writer, new FileSystemReader(), new ProcessSignaller(), parent, process.pid,
+      log, FolderAccess.create(process.platform, new CommandRunner(context), process.env));
+    try {
+      passOn(parent);
 
-    const paths: TerminalHistoryPaths | null = await folder.pathsAsync("s1");
-    assert.ok(!Object.isNull(paths), log.callsOf("write").map(t => String(t[0])).join(" "));
-    const file: string = paths.first;
-    await writer.writeTextAsync(file, "{}\n");
+      const paths: TerminalHistoryPaths | null = await folder.pathsAsync("s1");
+      assert.ok(!Object.isNull(paths), log.callsOf("write").map(t => String(t[0])).join(" "));
+      const file: string = paths.first;
+      await writer.writeTextAsync(file, "{}\n");
 
-    for (const path of [dirname(file), file])
-      check(path);
-  }
-  finally {
-    await folder.removeAsync();
-    await rm(parent, { recursive: true, force: true });
+      for (const path of [dirname(file), file])
+        check(path);
+    }
+    finally {
+      await folder.removeAsync();
+      await rm(parent, { recursive: true, force: true });
+    }
   }
 }
 
@@ -63,14 +65,14 @@ describe("a terminal's stored lines", () => {
   });
 
   it("are readable by the person's account alone, in a folder only it reads, whatever its parent passes on", async () => {
-    await checkStoredAsync(t => PrivateFolder.passOnRead(t), t => PrivateFolder.assertPrivate(t));
+    await StoredHistory.checkStoredAsync(t => PrivateFolder.passOnRead(t), t => PrivateFolder.assertPrivate(t));
   });
 
   it("are readable by the person's account alone on Linux, whatever default ACL their parent has",
     async test => {
       test.skip(process.platform !== "linux", "POSIX default access lists are set with setfacl, which only Linux has.");
-      test.skip(!Object.isNull(PrivateFolder.linuxAclMissing), PrivateFolder.linuxAclMissing ?? "");
-      await checkStoredAsync(t => PrivateFolder.passOnLinuxDefaultAcl(t), t => {
+      test.skip(!Object.isNull(PrivateFolder.linuxAclMissing), PrivateFolder.linuxAclMissing ?? String.empty);
+      await StoredHistory.checkStoredAsync(t => PrivateFolder.passOnLinuxDefaultAcl(t), t => {
         PrivateFolder.assertPrivate(t);
         PrivateFolder.assertLinuxEntriesMasked(t);
       });

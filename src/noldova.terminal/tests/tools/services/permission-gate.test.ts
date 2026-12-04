@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { type IPermissionRequest, PermissionDecision, PermissionDetailKind, ToolAbortReason, type ToolFailure, ToolFailureCode,
@@ -23,9 +25,15 @@ const ASK: PermissionAsk = new PermissionAsk("terminal_run", "run", "Run a comma
 
 const CANCELLED: string = "terminal_run did not run: the call ended before it acted.";
 
-async function assertFailsAsync(action: Promise<void>, code: ToolFailureCode, message: string): Promise<void> {
-  const failure: ToolFailure = await ToolHarness.assertFailsAsync(action, code, null);
-  assert.equal(failure.message, message);
+class GateFailures {
+  public static async assertFailsAsync(action: Promise<void>, code: ToolFailureCode, message: string): Promise<void> {
+    const failure: ToolFailure = await ToolHarness.assertFailsAsync(action, code, null);
+    assert.equal(failure.message, message);
+  }
+
+  public static codeAsk(value: string): PermissionAsk {
+    return new PermissionAsk("terminal_run", "run", "Run", ToolRisk.High, [{ label: "C", kind: PermissionDetailKind.Code, value }], "s");
+  }
 }
 
 describe("PermissionGate", () => {
@@ -45,23 +53,22 @@ describe("PermissionGate", () => {
       const requests: FakePermissionRequests = new FakePermissionRequests();
       requests.answerNext(decision);
 
-      await assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(undefined, [], requests)), code,
+      await GateFailures.assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(undefined, [], requests)), code,
         `terminal_run did not run: its permission request ended as ${decision}.`);
     });
 
   it("fails as Denied when the call carries no permissions, as Noldova Desktop's call does then", async () => {
-    await assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext()), ToolFailureCode.Denied, "terminal_run did not run: its permission request ended as Denied.");
+    await GateFailures.assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext()), ToolFailureCode.Denied, "terminal_run did not run: its permission request ended as Denied.");
   });
 
   it("raises details of up to 80 KiB as JSON, and refuses longer ones before raising them", async () => {
     const requests: FakePermissionRequests = new FakePermissionRequests();
     requests.answerNext(PermissionDecision.AllowedOnce);
-    const detail = (value: string): PermissionAsk => new PermissionAsk("terminal_run", "run", "Run", ToolRisk.High, [{ label: "C", kind: PermissionDetailKind.Code, value }], "s");
-    const fits: string = "é".repeat((81_920 - JSON.stringify([{ label: "C", kind: "Code", value: "" }]).length) / 2);
+    const fits: string = "é".repeat((81_920 - JSON.stringify([{ label: "C", kind: "Code", value: String.empty }]).length) / 2);
 
-    await new PermissionGate().requireGrantAsync(detail(fits), createContext(undefined, [], requests));
+    await new PermissionGate().requireGrantAsync(GateFailures.codeAsk(fits), createContext(undefined, [], requests));
     const failure: ToolFailure = await ToolHarness.assertFailsAsync(
-      new PermissionGate().requireGrantAsync(detail(`${fits}a`), createContext(undefined, [], requests)), ToolFailureCode.Refused, "terminal.requestTooLarge");
+      new PermissionGate().requireGrantAsync(GateFailures.codeAsk(`${fits}a`), createContext(undefined, [], requests)), ToolFailureCode.Refused, "terminal.requestTooLarge");
 
     assert.equal(failure.message, "terminal_run did not run: its permission request can't show its exact input, which is more than 81920 bytes as JSON.");
     assert.deepEqual(requests.requests.map((t: IPermissionRequest) => t.details[0]?.value.length), [fits.length]);
@@ -72,7 +79,7 @@ describe("PermissionGate", () => {
     const controller: AbortController = new AbortController();
     requests.whenRaised(() => controller.abort(ToolAbortReason.Cancelled));
 
-    await assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(controller.signal, [], requests)), ToolFailureCode.Withdrawn,
+    await GateFailures.assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(controller.signal, [], requests)), ToolFailureCode.Withdrawn,
       "terminal_run did not run: its permission request ended as Withdrawn.");
   });
 
@@ -81,7 +88,7 @@ describe("PermissionGate", () => {
     const controller: AbortController = new AbortController();
     controller.abort(ToolAbortReason.Cancelled);
 
-    await assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(controller.signal, [], requests)), ToolFailureCode.Cancelled, CANCELLED);
+    await GateFailures.assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(controller.signal, [], requests)), ToolFailureCode.Cancelled, CANCELLED);
     assert.equal(requests.requests.length, 0);
   });
 
@@ -91,6 +98,6 @@ describe("PermissionGate", () => {
     requests.answerNext(PermissionDecision.AllowedOnce);
     requests.whenRaised(() => controller.abort(ToolAbortReason.DeadlineReached));
 
-    await assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(controller.signal, [], requests)), ToolFailureCode.TimedOut, CANCELLED);
+    await GateFailures.assertFailsAsync(new PermissionGate().requireGrantAsync(ASK, createContext(controller.signal, [], requests)), ToolFailureCode.TimedOut, CANCELLED);
   });
 });
