@@ -10,6 +10,9 @@ import "@noldova/context.core";
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { Writable } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
@@ -67,5 +70,25 @@ describe("ProcessState", () => {
       "process 7: running, CPU time 0:01, children none",
       "process 7: running, CPU time 0:02, children 8 sleep, 9 cat"
     ]);
+  });
+
+  it("lists a process's children on Windows with Windows PowerShell's own Get-CimInstance, never a module's command of the same name", async context => {
+    context.skip(process.platform !== "win32", "Only Windows reads children through Windows PowerShell.");
+    const modules: string = await mkdtemp(join(tmpdir(), "noldova-terminal-process-state-"));
+    const child: ChildProcess = spawn("ping", ["-n", "30", "127.0.0.1"], { stdio: "ignore", windowsHide: true });
+    try {
+      await mkdir(join(modules, "NoldovaDecoy"));
+      await writeFile(join(modules, "NoldovaDecoy", "NoldovaDecoy.psd1"),
+        "@{ RootModule = 'NoldovaDecoy.psm1'; ModuleVersion = '1.0'; FunctionsToExport = @('Get-CimInstance') }");
+      await writeFile(join(modules, "NoldovaDecoy", "NoldovaDecoy.psm1"), "function Get-CimInstance { }");
+      vi.stubEnv("PSModulePath", [modules, process.env["PSModulePath"] ?? String.empty].join(delimiter));
+
+      expect(ProcessState.describe(process.pid)).toMatch(new RegExp(`, children (?:.*, )?${child.pid ?? 0} PING\\.EXE`, "iu"));
+    }
+    finally {
+      child.kill();
+      vi.unstubAllEnvs();
+      await rm(modules, { force: true, recursive: true });
+    }
   });
 });
