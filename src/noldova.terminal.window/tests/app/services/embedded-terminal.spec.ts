@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ApplicationRef, EnvironmentInjector, signal, type WritableSignal } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -29,6 +31,21 @@ import { PaneHost } from "../../fixtures/pane-host.fixture.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
 const ROWS: number = 5;
+
+class EmbeddedText {
+  public static textOf(embedded: EmbeddedTerminal): string {
+    return embedded.element.querySelector(".xterm-rows")?.textContent ?? String.empty;
+  }
+
+  public static bottomOf(embedded: EmbeddedTerminal, text: string): number {
+    const row: Element | undefined = [...embedded.element.querySelectorAll(".xterm-rows > div")].find(t => (t.textContent ?? String.empty).includes(text));
+    return Object.isUndefined(row) ? Number.NaN : EmbeddedText.rem(row.getBoundingClientRect().bottom);
+  }
+
+  private static rem(pixels: number): number {
+    return pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }
+}
 
 describe("EmbeddedTerminal", () => {
   const opened: EmbeddedTerminal[] = [];
@@ -114,15 +131,6 @@ describe("EmbeddedTerminal", () => {
     return pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   }
 
-  function textOf(embedded: EmbeddedTerminal): string {
-    return embedded.element.querySelector(".xterm-rows")?.textContent ?? "";
-  }
-
-  function bottomOf(embedded: EmbeddedTerminal, text: string): number {
-    const row: Element | undefined = [...embedded.element.querySelectorAll(".xterm-rows > div")].find(t => (t.textContent ?? "").includes(text));
-    return Object.isUndefined(row) ? Number.NaN : rem(row.getBoundingClientRect().bottom);
-  }
-
   function viewChangedAsync(element: Element, isInView: boolean): Promise<void> {
     return new Promise(resolve => {
       const observer: IntersectionObserver = new IntersectionObserver(t => {
@@ -174,7 +182,7 @@ describe("EmbeddedTerminal", () => {
   it.each([0, 1.5, 1_001])("refuses to set %s rows, and keeps its rows", async rows => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     expect(() => embedded.setMaximumRows(rows)).toThrow(EmbeddedRowsRefusedException);
     expect(() => embedded.setMaximumRows(rows)).toThrow(`An embedded terminal's rows must be a whole number from 1 to 1000, not ${rows}.`);
@@ -184,7 +192,7 @@ describe("EmbeddedTerminal", () => {
   it("gives its shell fewer rows when the app lowers them below the rows drawn, shrinks, and scrolls inside", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
     runtime.output("s1", 0, ["line 0", "line 1", "line 2", "line 3"].join("\r\n"));
     await expectRowsShownAsync(embedded, 4);
 
@@ -192,14 +200,14 @@ describe("EmbeddedTerminal", () => {
 
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(/x2$/), { timeout: SpecWait.milliseconds });
     await expectRowsShownAsync(embedded, 2, 2);
-    expect(textOf(embedded)).toContain("line 3");
-    expect(textOf(embedded)).not.toContain("line 1");
+    expect(EmbeddedText.textOf(embedded)).toContain("line 3");
+    expect(EmbeddedText.textOf(embedded)).not.toContain("line 1");
   });
 
   it("gives its rows to the shell again when the app raises them", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     embedded.setMaximumRows(2);
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(/x2$/), { timeout: SpecWait.milliseconds });
@@ -213,7 +221,7 @@ describe("EmbeddedTerminal", () => {
     const tab: ComponentFixture<TerminalPaneComponent> = await openTabAsync();
     const tabTextarea: HTMLTextAreaElement = PaneHost.find(PaneHost.hostOf(tab), "textarea", HTMLTextAreaElement);
     tabTextarea.focus();
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toBe(sizeOf(tab.componentInstance)), { timeout: SpecWait.milliseconds });
     const tabSize: string = PaneHost.lastSize(runtime);
     const asked = vi.spyOn(SessionSizing, "isSizing");
@@ -285,7 +293,7 @@ describe("EmbeddedTerminal", () => {
 
     const embedded: EmbeddedTerminal = open();
 
-    await vi.waitFor(() => expect(textOf(embedded)).toContain("two"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(EmbeddedText.textOf(embedded)).toContain("two"), { timeout: SpecWait.milliseconds });
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`^\\d+x${ROWS}$`)), { timeout: SpecWait.milliseconds });
     await expectRowsShownAsync(embedded, 2);
     expect([embedded.isFullScreen(), embedded.hasEnded()]).toEqual([false, false]);
@@ -294,13 +302,13 @@ describe("EmbeddedTerminal", () => {
   it("grows up to the rows asked for, then scrolls inside", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     runtime.output("s1", 0, Array.from({ length: 12 }, (_, t) => `line ${t}`).join("\r\n"));
 
-    await vi.waitFor(() => expect(textOf(embedded)).toContain("line 11"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(EmbeddedText.textOf(embedded)).toContain("line 11"), { timeout: SpecWait.milliseconds });
     await expectRowsShownAsync(embedded, ROWS);
-    expect(textOf(embedded)).not.toContain("line 6");
+    expect(EmbeddedText.textOf(embedded)).not.toContain("line 6");
   });
 
   it("fills its host's height, gives its shell the rows that fit, keeps the prompt's row at its bottom with no background or border, and follows the host", async () => {
@@ -318,7 +326,7 @@ describe("EmbeddedTerminal", () => {
 
     const fitting: number = Math.floor((10 - 0.75) / rem(height));
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fitting}$`)), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom) - 0.375, 2),
+    await vi.waitFor(() => expect(EmbeddedText.bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom) - 0.375, 2),
       { timeout: SpecWait.milliseconds });
     expect([embedded.rows(), rem(embedded.element.getBoundingClientRect().height)]).toEqual([fitting, expect.closeTo(10, 2)]);
     for (const element of [embedded.element, PaneHost.find(embedded.element, "nol-terminal-pane", HTMLElement)])
@@ -329,7 +337,7 @@ describe("EmbeddedTerminal", () => {
 
     const fewer: number = Math.floor((6 - 0.75) / rem(height));
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fewer}$`)), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom) - 0.375, 2),
+    await vi.waitFor(() => expect(EmbeddedText.bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom) - 0.375, 2),
       { timeout: SpecWait.milliseconds });
 
     embedded.setMaximumRows(ROWS);
@@ -403,7 +411,7 @@ describe("EmbeddedTerminal", () => {
     const height: number = embedded.rowHeight();
     const edges = (): number[] => {
       const box: DOMRect = embedded.element.getBoundingClientRect();
-      return [rem(box.height - 3 * height), bottomOf(embedded, "one") - rem(height) - rem(box.top), rem(box.bottom) - bottomOf(embedded, "three")];
+      return [rem(box.height - 3 * height), EmbeddedText.bottomOf(embedded, "one") - rem(height) - rem(box.top), rem(box.bottom) - EmbeddedText.bottomOf(embedded, "three")];
     };
 
     embedded.setInsetShown(false);
@@ -416,7 +424,7 @@ describe("EmbeddedTerminal", () => {
     embedded.fillHost();
     const fitting: number = Math.floor(10 / rem(height));
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(new RegExp(`x${fitting}$`)), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom), 2),
+    await vi.waitFor(() => expect(EmbeddedText.bottomOf(embedded, "three")).toBeCloseTo(rem(embedded.element.getBoundingClientRect().bottom), 2),
       { timeout: SpecWait.milliseconds });
 
     embedded.setMaximumRows(ROWS);
@@ -441,7 +449,7 @@ describe("EmbeddedTerminal", () => {
   it("shows all its rows while a full-screen program has the alternate screen, and its drawn rows once it leaves", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     const enter: string = "\u001b[?1049hfull";
     runtime.output("s1", 0, enter);
@@ -458,12 +466,12 @@ describe("EmbeddedTerminal", () => {
     runtime.snapshot = "moved";
     runtime.offset = runtime.snapshot.length;
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(textOf(embedded)).toContain("moved"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(EmbeddedText.textOf(embedded)).toContain("moved"), { timeout: SpecWait.milliseconds });
 
     addHost().append(embedded.element);
     runtime.output("s1", runtime.offset, " on");
 
-    await vi.waitFor(() => expect(textOf(embedded)).toContain("moved on"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(EmbeddedText.textOf(embedded)).toContain("moved on"), { timeout: SpecWait.milliseconds });
     expect(runtime.attachCount).toBe(1);
   });
 
@@ -518,7 +526,7 @@ describe("EmbeddedTerminal", () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(runtime.context, new TerminalLaunch(null, {}, null, null, "agent login", false));
 
     const embedded: EmbeddedTerminal = open(launched.sessionId);
-    await vi.waitFor(() => expect(textOf(embedded)).toContain("Sign in at the page"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(EmbeddedText.textOf(embedded)).toContain("Sign in at the page"), { timeout: SpecWait.milliseconds });
     await launched.closeAsync();
 
     await vi.waitFor(() => expect(embedded.hasEnded()).toBe(true), { timeout: SpecWait.milliseconds });

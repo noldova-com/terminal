@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,15 +44,8 @@ const LETTERS: Readonly<Record<string, string>> = {
   "rgb(205, 49, 49)": "r"
 };
 
-describe("CommandColoring", () => {
-  let host: HTMLElement;
-  let terminal: Terminal;
-  let coloring: CommandColoring;
-  const logs: string[] = [];
-
-  const writeAsync = (data: string): Promise<void> => new Promise<void>(resolve => terminal.write(data, resolve));
-
-  const drawnOf = (row: number): string => {
+class DrawnRow {
+  public static of(host: HTMLElement, terminal: Terminal, row: number): string {
     const line: Element | undefined = [...host.querySelectorAll(".xterm-rows > div")][row];
     const screen: DOMRect = host.querySelector(".xterm-screen")?.getBoundingClientRect() ?? new DOMRect();
     const cellWidth: number = screen.width / terminal.cols;
@@ -64,12 +59,21 @@ describe("CommandColoring", () => {
       const count: number = Math.round(box.width / cellWidth);
       letters.length = Math.max(letters.length, first + count);
       letters.fill(LETTERS[getComputedStyle(node instanceof Element ? node : line ?? host).color] ?? "?", first, first + count);
-      const text: string = node.textContent ?? "";
+      const text: string = node.textContent ?? String.empty;
       if (text.trim().length > 0)
         end = Math.max(end, first + count - (text.length - text.trimEnd().length));
     }
-    return Array.from({ length: end }, (_, index) => letters[index] ?? ".").join("");
-  };
+    return Array.from({ length: end }, (_, index) => letters[index] ?? ".").join(String.empty);
+  }
+}
+
+describe("CommandColoring", () => {
+  let host: HTMLElement;
+  let terminal: Terminal;
+  let coloring: CommandColoring;
+  const logs: string[] = [];
+
+  const writeAsync = (data: string): Promise<void> => new Promise<void>(resolve => terminal.write(data, resolve));
 
   function open(columns: number): void {
     terminal = new Terminal({ cols: columns, rows: 5, fontSize: 16, fontFamily: "monospace", allowProposedApi: true,
@@ -103,7 +107,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("git commit -m \"fix\" ./src $HOME | wc # done");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CCC........OO.SSSSS.PPPPP.VVVVV.X.CC.######"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCC........OO.SSSSS.PPPPP.VVVVV.X.CC.######"), { timeout: DrawnWait.milliseconds });
   });
 
   it("colors keywords, and reads the line by PowerShell's rules once the shell is PowerShell", async () => {
@@ -113,18 +117,18 @@ describe("CommandColoring", () => {
 
     await writeAsync("if ($x) { gci $env:Path }");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("....KK.XVVX.X.CCC.VVVVVVVVV.X"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("....KK.XVVX.X.CCC.VVVVVVVVV.X"), { timeout: DrawnWait.milliseconds });
   });
 
   it("follows the line as it changes, and takes the colors off cells the shell erased", async () => {
     open(40);
     await promptAsync();
     await writeAsync("ls -la");
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OOO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.OOO"), { timeout: DrawnWait.milliseconds });
 
     await writeAsync("\b\b\b\u001b[K| wc");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.X.CC"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.X.CC"), { timeout: DrawnWait.milliseconds });
   });
 
   it("keeps the colors the shell drew itself, and colors only its cells in the default text color", async () => {
@@ -133,7 +137,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("\u001b[31mls\u001b[0m -la");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..rr.OOO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..rr.OOO"), { timeout: DrawnWait.milliseconds });
   });
 
   it("colors a part on the rows the line wraps to, a cell the shell skipped as a blank, and a wide character's two cells as one", async () => {
@@ -141,12 +145,12 @@ describe("CommandColoring", () => {
     await promptAsync();
 
     await writeAsync("echo \"aaaa bbbb\" -n");
-    await vi.waitFor(() => expect([drawnOf(0), drawnOf(1), drawnOf(2)]).toEqual(["..CCCC.SSS", "SSSSSSSS.O", "O"]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2)]).toEqual(["..CCCC.SSS", "SSSSSSSS.O", "O"]), { timeout: DrawnWait.milliseconds });
     await writeAsync("\r\n$ ");
     coloring.startInput();
     await writeAsync("ls\u001b[C中 -a");
 
-    await vi.waitFor(() => expect(drawnOf(3)).toBe("..CC....OO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 3)).toBe("..CC....OO"), { timeout: DrawnWait.milliseconds });
   });
 
   it("reads a command over several lines after each continuation prompt the shell marked, so a quote open at a line's end goes on", async () => {
@@ -160,12 +164,12 @@ describe("CommandColoring", () => {
     coloring.continueInput();
     await writeAsync("b' | wc");
 
-    await vi.waitFor(() => expect([drawnOf(0), drawnOf(1)]).toEqual(["..CCCC.SS", "..SS.X.CC"]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1)]).toEqual(["..CCCC.SS", "..SS.X.CC"]), { timeout: DrawnWait.milliseconds });
     coloring.endInput();
     await writeAsync("\r\n> ");
     coloring.continueInput();
     await writeAsync("ls");
-    await vi.waitFor(() => expect(drawnOf(2)).toBe("...."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 2)).toBe("...."), { timeout: DrawnWait.milliseconds });
   });
 
   it("reads a line's last row to its last cell that isn't blank, so a \\ there joins the next line", async () => {
@@ -176,7 +180,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("-a");
 
-    await vi.waitFor(() => expect([drawnOf(0), drawnOf(1)]).toEqual(["..CC..", "..OO"]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1)]).toEqual(["..CC..", "..OO"]), { timeout: DrawnWait.milliseconds });
   });
 
   it("ends a here-document at its closing word on the screen, so the command after it is read as one", async () => {
@@ -191,7 +195,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("echo done");
 
-    await vi.waitFor(() => expect([drawnOf(1), drawnOf(2), drawnOf(3)]).toEqual(["..S", "..SSS", "..CCCC....."]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2), DrawnRow.of(host, terminal, 3)]).toEqual(["..S", "..SSS", "..CCCC....."]), { timeout: DrawnWait.milliseconds });
   });
 
   it("colors nothing past the right prompt the shell marked on the line's row", async () => {
@@ -201,7 +205,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("ls ~/x");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.PPP" + ".".repeat(22) + "....."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.PPP" + ".".repeat(22) + "....."), { timeout: DrawnWait.milliseconds });
   });
 
   it("reads a right prompt marked on the line's row, but none marked before a line starts or on another row", async () => {
@@ -215,48 +219,48 @@ describe("CommandColoring", () => {
 
     await writeAsync("\u001b[A\u001b[3Gls ~/x");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.PPP" + ".".repeat(22) + "....."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.PPP" + ".".repeat(22) + "....."), { timeout: DrawnWait.milliseconds });
   });
 
   it("keeps a line's colors once the shell leaves it, colors nothing until the next line starts, and drops every color when turned off", async () => {
     open(40);
     await promptAsync();
     await writeAsync("ls -a");
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
     coloring.endInput();
 
     await writeAsync("\r\nls -x\r\n$ ");
     coloring.startInput();
     await writeAsync("cd");
 
-    await vi.waitFor(() => expect([drawnOf(0), drawnOf(1), drawnOf(2)]).toEqual(["..CC.OO", ".....", "..CC"]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2)]).toEqual(["..CC.OO", ".....", "..CC"]), { timeout: DrawnWait.milliseconds });
     coloring.enable(false);
-    await vi.waitFor(() => expect([drawnOf(0), drawnOf(2)]).toEqual([".......", "...."]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 2)]).toEqual([".......", "...."]), { timeout: DrawnWait.milliseconds });
   });
 
   it("colors nothing in fish, which colors its own line, and colors the line again once the terminal runs another shell", async () => {
     open(40);
     await promptAsync();
     await writeAsync("ls -a");
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
 
     coloring.setShell(TerminalShellKind.Fish);
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("......."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("......."), { timeout: DrawnWait.milliseconds });
     coloring.setShell(TerminalShellKind.Bash);
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.OO"), { timeout: DrawnWait.milliseconds });
   });
 
   it("takes a kept line's colors off once other text is written over its cells, so that text draws plain", async () => {
     open(40);
     await promptAsync();
     await writeAsync("ls -a ~/x");
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CC.OO.PPP"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.OO.PPP"), { timeout: DrawnWait.milliseconds });
     coloring.endInput();
 
     await writeAsync("\r\n\u001b[Hnotes.txt here");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe(".............."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe(".............."), { timeout: DrawnWait.milliseconds });
   });
 
   it("reads a # in a zsh line as a plain character, since an interactive zsh reads no comments", async () => {
@@ -266,7 +270,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("echo a # -b");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CCCC.....OO"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCCC.....OO"), { timeout: DrawnWait.milliseconds });
   });
 
   it("reads a zsh line by zsh's rules, with its modifiers, =name and &!", async () => {
@@ -276,7 +280,7 @@ describe("CommandColoring", () => {
 
     await writeAsync("noglob =ls -a &! ls");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..KKKKKK.PPP.OO.XX.CC"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..KKKKKK.PPP.OO.XX.CC"), { timeout: DrawnWait.milliseconds });
   });
 
   it("recolors the lines it keeps when the colors change, and leaves a part without a color in the cell's own", async () => {
@@ -290,7 +294,7 @@ describe("CommandColoring", () => {
 
     coloring.setColors(new CommandColors({ Command: COLORS.Keyword, Option: COLORS.Comment }));
 
-    await vi.waitFor(() => expect([drawnOf(0), drawnOf(1)]).toEqual(["..KK.##", "..KK.."]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1)]).toEqual(["..KK.##", "..KK.."]), { timeout: DrawnWait.milliseconds });
   });
 
   it("draws nothing on rows the terminal cleared, when the colors change", async () => {
@@ -301,12 +305,12 @@ describe("CommandColoring", () => {
     await writeAsync("\r\n$ ");
     coloring.startInput();
     await writeAsync("cd");
-    await vi.waitFor(() => expect(drawnOf(1)).toBe("..CC"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 1)).toBe("..CC"), { timeout: DrawnWait.milliseconds });
 
     terminal.clear();
     coloring.setColors(new CommandColors({ ...COLORS, Command: COLORS.Keyword }));
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("...."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("...."), { timeout: DrawnWait.milliseconds });
   });
 
   describe("for a command the shell would find nowhere", () => {
@@ -334,15 +338,15 @@ describe("CommandColoring", () => {
       await vi.waitFor(() => expect(asked).toEqual([["gti"]]), { timeout: ASK_WAIT_MS });
 
       await writeAsync(" | ls");
-      await vi.waitFor(() => expect(drawnOf(0)).toBe("..CCC.X.CC"), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCC.X.CC"), { timeout: DrawnWait.milliseconds });
       expect(asked).toEqual([["gti"]]);
       answers[0]?.(["gti"]);
       await vi.waitFor(() => expect(asked).toEqual([["gti"], ["ls"]]), { timeout: ASK_WAIT_MS });
       answers[1]?.([]);
-      await vi.waitFor(() => expect(drawnOf(0)).toBe("..NNN.X.CC"), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..NNN.X.CC"), { timeout: DrawnWait.milliseconds });
       await writeAsync(" | gti");
 
-      await vi.waitFor(() => expect(drawnOf(0)).toBe("..NNN.X.CC.X.NNN"), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..NNN.X.CC.X.NNN"), { timeout: DrawnWait.milliseconds });
       expect(asked).toEqual([["gti"], ["ls"]]);
     });
 
@@ -357,7 +361,7 @@ describe("CommandColoring", () => {
 
       await writeAsync("Get-ChildItem $x | gti");
 
-      await vi.waitFor(() => expect(drawnOf(0)).toBe("..CCCCCCCCCCCCC.VV.X.NNN"), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCCCCCCCCCCCC.VV.X.NNN"), { timeout: DrawnWait.milliseconds });
       expect(asked).toEqual([["Get-ChildItem", "gti"]]);
     });
 
@@ -374,10 +378,10 @@ describe("CommandColoring", () => {
 
       answers[0]?.(["gti"]);
       await vi.waitFor(() => expect(asked).toEqual([["gti"], ["gti"]]), { timeout: ASK_WAIT_MS });
-      await vi.waitFor(() => expect([drawnOf(0), drawnOf(1)]).toEqual(["..CCC", "..CCC"]), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1)]).toEqual(["..CCC", "..CCC"]), { timeout: DrawnWait.milliseconds });
       answers[1]?.(["gti"]);
 
-      await vi.waitFor(() => expect([drawnOf(0), drawnOf(1)]).toEqual(["..CCC", "..NNN"]), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1)]).toEqual(["..CCC", "..NNN"]), { timeout: DrawnWait.milliseconds });
     });
 
     it("asks nothing about a quoted or expanded name, nor for a shell other than bash, zsh or PowerShell, and nothing more once a request fails", async () => {
@@ -394,7 +398,7 @@ describe("CommandColoring", () => {
       await writeAsync("\r\n");
       await promptAsync();
       await writeAsync("gtx");
-      await vi.waitFor(() => expect(drawnOf(1)).toBe("..CCC"), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 1)).toBe("..CCC"), { timeout: DrawnWait.milliseconds });
       coloring.setShell(TerminalShellKind.Other);
       coloring.setFinder(async names => {
         asked.push(names);
@@ -402,7 +406,7 @@ describe("CommandColoring", () => {
       });
       await writeAsync(" | gty");
 
-      await vi.waitFor(() => expect(drawnOf(1)).toBe("..CCC.X.CCC"), { timeout: DrawnWait.milliseconds });
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 1)).toBe("..CCC.X.CCC"), { timeout: DrawnWait.milliseconds });
       expect(asked).toEqual([["gti"]]);
       expect(logs).toEqual(["The terminal could not look up typed commands, so it colors them without telling whether they exist: The runtime has no terminal.findCommands."]);
     });
@@ -426,12 +430,12 @@ describe("CommandColoring", () => {
       asked.push(names);
       return names;
     });
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..NNN"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..NNN"), { timeout: DrawnWait.milliseconds });
 
     fail(new Error("The terminal closed."));
     await writeAsync(" | gtx");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..NNN.X.NNN"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..NNN.X.NNN"), { timeout: DrawnWait.milliseconds });
     expect(asked).toEqual([["gti"], ["gti"], ["gtx"]]);
     expect(logs).toEqual(["The terminal could not look up typed commands, so it colors them without telling whether they exist: The terminal closed."]);
   });
@@ -450,12 +454,12 @@ describe("CommandColoring", () => {
     await writeAsync("gti");
     await vi.waitFor(() => expect(logs).toHaveLength(1), { timeout: ASK_WAIT_MS });
     await writeAsync(" | gtx");
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CCC.X.CCC"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCC.X.CCC"), { timeout: DrawnWait.milliseconds });
     expect(asked).toEqual([["gti"]]);
 
     coloring.resumeFinder();
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..NNN.X.NNN"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..NNN.X.NNN"), { timeout: DrawnWait.milliseconds });
     expect(asked).toEqual([["gti"], ["gti", "gtx"]]);
   });
 
@@ -480,7 +484,7 @@ describe("CommandColoring", () => {
 
     fail(new Error("The terminal closed."));
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..NNN.X.NNN"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..NNN.X.NNN"), { timeout: DrawnWait.milliseconds });
     expect(asked).toEqual([["gti"], ["gti", "gtx"]]);
   });
 
@@ -492,7 +496,7 @@ describe("CommandColoring", () => {
     await promptAsync();
     await writeAsync("gti");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("..CCC"), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCC"), { timeout: DrawnWait.milliseconds });
     expect(logs).toEqual([]);
   });
 
@@ -503,6 +507,6 @@ describe("CommandColoring", () => {
 
     await writeAsync("ls -a");
 
-    await vi.waitFor(() => expect(drawnOf(0)).toBe("....."), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("....."), { timeout: DrawnWait.milliseconds });
   });
 });

@@ -53,7 +53,7 @@ export class ClassMetadataCoverage implements IVitestPlugin {
   private classAt(lines: readonly string[], index: number): string | undefined {
     if (lines[index] !== ClassMetadataCoverage.OPENING)
       return undefined;
-    const name: string | undefined = ClassMetadataCoverage.CALL.exec(lines[index + 1] ?? "")?.[1];
+    const name: string | undefined = ClassMetadataCoverage.CALL.exec(lines[index + 1] ?? String.empty)?.[1];
     if (!lines.slice(index + 2).includes(ClassMetadataCoverage.CLOSING))
       return undefined;
     return name;

@@ -155,6 +155,13 @@ function addField(): HTMLInputElement {
   return field;
 }
 
+class CellColor {
+  public static of(element: HTMLElement, text: string): string {
+    const cell: Element | undefined = [...element.querySelectorAll(".xterm-rows span")].find(t => t.textContent === text);
+    return Object.isUndefined(cell) ? String.empty : getComputedStyle(cell).color;
+  }
+}
+
 describe("TerminalPaneComponent", () => {
   afterEach(async () => {
     await cdp().send("Emulation.setEmulatedMedia", { features: [] });
@@ -290,7 +297,7 @@ describe("TerminalPaneComponent", () => {
     wide.fixture.detectChanges();
     PaneHost.fill(wide.element);
     await wide.startAsync();
-    await vi.waitFor(() => expect(sent()).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(sent()).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
     const wideSize: string = sent();
     const narrow: ComponentFixture<TerminalPaneComponent> = TestBed.createComponent(TerminalPaneComponent);
     document.body.append(wide.element);
@@ -461,8 +468,8 @@ describe("TerminalPaneComponent", () => {
       { key: "e", code: "KeyE", keyCode: 69, ctrlKey: true }
     ]);
 
-    await vi.waitFor(() => expect(host.inputs.join("")).toBe(String.fromCharCode(1, 26, 23, 5)), { timeout: SpecWait.milliseconds });
-    expect(reached).toEqual(windowKeys.map(t => new ReachedKey(t.key.key ?? "", false)));
+    await vi.waitFor(() => expect(host.inputs.join(String.empty)).toBe(String.fromCharCode(1, 26, 23, 5)), { timeout: SpecWait.milliseconds });
+    expect(reached).toEqual(windowKeys.map(t => new ReachedKey(t.key.key ?? String.empty, false)));
     expect(new Set(windowKeys.map(t => t.command))).toEqual(Resources.desktopShellCommands);
   });
 
@@ -542,7 +549,7 @@ describe("TerminalPaneComponent", () => {
     const selected: SelectionRead | undefined = Object.isUndefined(source) ? undefined : SelectionRead.of(source);
     host.fixture.destroy();
 
-    expect(unselected).toEqual(new SelectionRead(false, ""));
+    expect(unselected).toEqual(new SelectionRead(false, String.empty));
     expect(selected).toEqual(new SelectionRead(true, "copy me"));
     expect(host.runtime.context.selectionSources.size).toBe(0);
   });
@@ -670,7 +677,7 @@ describe("TerminalPaneComponent", () => {
     host.runtime.snapshot = "https://noldova.com/docs";
     await host.startAsync();
     await vi.waitFor(() => expect(host.text).toContain("noldova"), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     host.pointAt("mousemove", 3, 1);
     await vi.waitFor(() => expect(host.element.getAttribute("title")).toBe("https://noldova.com/docs"), { timeout: SpecWait.milliseconds });
@@ -696,7 +703,7 @@ describe("TerminalPaneComponent", () => {
     host.runtime.snapshot = "https://noldova.com/docs";
     await host.startAsync();
     await vi.waitFor(() => expect(host.text).toContain("noldova"), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     host.pointAt("mousemove", 3, 1);
     await vi.waitFor(() => expect(host.element.getAttribute("title")).toBe("https://noldova.com/docs"), { timeout: SpecWait.milliseconds });
@@ -714,7 +721,7 @@ describe("TerminalPaneComponent", () => {
     host.runtime.context.inAppBrowser = IN_APP_BROWSER;
     await host.startAsync();
     await vi.waitFor(() => expect(host.text).toContain("alpha beta"), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
     host.pointAt("mousemove", 2, 1);
     await vi.waitFor(() => expect(host.element.getAttribute("title")).toBe("https://a.example/"), { timeout: SpecWait.milliseconds });
@@ -877,7 +884,7 @@ describe("TerminalPaneComponent", () => {
     const titles: string[] = [];
     host.fixture.componentInstance.titleChanged.subscribe(t => titles.push(t));
     await host.startAsync();
-    await vi.waitFor(() => expect(titles).toEqual([""]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(titles).toEqual([String.empty]), { timeout: SpecWait.milliseconds });
 
     host.runtime.retitle("s1", "x".repeat(300));
 
@@ -1438,8 +1445,8 @@ describe("TerminalPaneComponent", () => {
   it("draws on its host's background, and takes another host's when it moves there", async () => {
     const hosts: HTMLElement[] = [["rgb(255, 255, 255)", "rgb(0, 0, 0)"], ["rgb(0, 0, 0)", "rgb(255, 255, 255)"]].map(([background, text]) => {
       const element: HTMLElement = document.createElement("div");
-      element.style.backgroundColor = background ?? "";
-      element.style.color = text ?? "";
+      element.style.backgroundColor = background ?? String.empty;
+      element.style.color = text ?? String.empty;
       document.body.append(element);
       return element;
     });
@@ -1447,17 +1454,13 @@ describe("TerminalPaneComponent", () => {
     hosts[0]?.append(host.element);
     host.runtime.snapshot = "\u001b[38;2;200;200;200mpale\u001b[0m";
     host.runtime.offset = host.runtime.snapshot.length;
-    const pale = (): string => {
-      const cell: Element | undefined = [...host.element.querySelectorAll(".xterm-rows span")].find(t => t.textContent === "pale");
-      return Object.isUndefined(cell) ? "" : getComputedStyle(cell).color;
-    };
 
     await host.startAsync();
-    await vi.waitFor(() => expect(Contrast.of(pale(), "rgb(255, 255, 255)")).toBeGreaterThanOrEqual(4.5), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(Contrast.of(CellColor.of(host.element, "pale"), "rgb(255, 255, 255)")).toBeGreaterThanOrEqual(4.5), { timeout: SpecWait.milliseconds });
     await PaneHost.takeOutAsync(host.element);
     hosts[1]?.append(host.element);
 
-    await vi.waitFor(() => expect(pale()).toBe("rgb(200, 200, 200)"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(CellColor.of(host.element, "pale")).toBe("rgb(200, 200, 200)"), { timeout: SpecWait.milliseconds });
     host.fixture.destroy();
     for (const element of hosts)
       element.remove();

@@ -174,6 +174,60 @@ class DimmedCase {
   }
 }
 
+class PanelSquares {
+  public static async drawAsync(shown: PaneHost<TerminalPanelComponent>, screenshots: string, reference?: SquareColors): Promise<DrawnSquares> {
+    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
+    await shown.attachedAsync();
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
+    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference) ? String.empty
+      : `\r\n\r\n${PanelSquares.sgr(38, reference.text)}${PanelSquares.sgr(48, reference.background)}■■\u001b[0m`}`;
+    shown.runtime.output("mine", 0, squares);
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: squares.length }),
+      { timeout: DrawnWait.milliseconds });
+    await PanelSquares.framesAsync();
+    const size: TerminalSize = PanelSquares.sizeOf(shown);
+    const screen: DOMRect = shown.screen.getBoundingClientRect();
+    const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
+    return new DrawnSquares(
+      async name => {
+        const shot: ScreenShot = await ScreenShot.takeAsync(shown.element, `${screenshots}/${name}.png`);
+        const middle: number = screen.left + cell.width * 5.5;
+        return new DrawnCells(PanelSquares.cellPixels(shot, screen, cell, 0, 0), PanelSquares.cellPixels(shot, screen, cell, 1, 0),
+          PanelSquares.cellPixels(shot, screen, cell, 0, 2), shot.at(middle, screen.top + cell.height / 2), [
+          shot.at(middle, screen.top + shot.step * 2),
+          shot.at(middle, screen.top + cell.height - shot.step * 2),
+          shot.at(middle, screen.top + cell.height + shot.step * 2),
+          shot.at(screen.left + cell.width * (size.columns - 0.5), screen.top + cell.height / 2)
+        ]);
+      },
+      () => {
+        shown.textarea.focus();
+        for (const type of ["mousedown", "mouseup"])
+          shown.screen.dispatchEvent(new MouseEvent(type, {
+            bubbles: true, cancelable: true, detail: 3, button: 0, clientX: screen.left + cell.width / 2, clientY: screen.top + cell.height / 2
+          }));
+      },
+      () => shown.textarea.blur()
+    );
+  }
+
+  private static sgr(code: number, color: string): string {
+    return `\u001b[${code};2;${(color.match(/\d+/gu) ?? []).slice(0, 3).join(";")}m`;
+  }
+
+  private static cellPixels(shot: ScreenShot, screen: DOMRect, cell: Area, column: number, row: number): string[] {
+    return shot.inside(screen.left + cell.width * column, screen.top + cell.height * row, cell.width, cell.height);
+  }
+
+  private static framesAsync(): Promise<void> {
+    return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }
+
+  private static sizeOf(shown: PaneHost<TerminalPanelComponent>): TerminalSize {
+    return TerminalResizeParams.fromJson(shown.runtime.context.sent(TerminalNames.resizeMethod).at(-1) ?? null).size;
+  }
+}
+
 describe("TerminalPanelComponent in the kit's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
   const colors: readonly string[] = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
@@ -516,7 +570,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
       await shown.attachedAsync();
       await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
       const ansi: readonly string[] = [...colors, ...colors.map(t => `bright ${t}`)];
-      const glyphs: string = `${ansi.map((_, i) => `\u001b[${i < 8 ? 30 + i : 82 + i}mM`).join("")}\u001b[0m`;
+      const glyphs: string = `${ansi.map((_, i) => `\u001b[${i < 8 ? 30 + i : 82 + i}mM`).join(String.empty)}\u001b[0m`;
       shown.runtime.output("mine", 0, glyphs);
       await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: glyphs.length }),
         { timeout: DrawnWait.milliseconds });
@@ -571,7 +625,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
 
       const selectedText: string | undefined = Object.isUndefined(theme.selectionForeground) ? undefined : resolve(theme.selectionForeground);
 
-      expect([getComputedStyle(paneElement).color, resolve(theme.cursor ?? ""), resolve(theme.selectionBackground ?? ""), selectedText])
+      expect([getComputedStyle(paneElement).color, resolve(theme.cursor ?? String.empty), resolve(theme.selectionBackground ?? String.empty), selectedText])
         .toEqual([token("foreground"), token("cursor"), token("selection"), token("selection-foreground")]);
       await DrawnWait.untilAsync(`The cursor in ${name}`, () => drawnAsync(shown.element, screen.left + cell.width * 2.5, screen.top + cell.height / 2,
         `terminal-panel-cursor-${kitTheme.id}-${name.replaceAll(" ", "-")}`), token("cursor"));
@@ -615,46 +669,6 @@ describe("TerminalPanelComponent in the kit's look", () => {
     return `rgb(${channel(base[0] ?? 0, red ?? 0)}, ${channel(base[1] ?? 0, green ?? 0)}, ${channel(base[2] ?? 0, blue ?? 0)})`;
   };
 
-  const squaresAsync = async (reference?: SquareColors): Promise<DrawnSquares> => {
-    const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
-    host = shown;
-    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
-    await shown.attachedAsync();
-    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
-    const sgr = (code: number, color: string): string => `\u001b[${code};2;${(color.match(/\d+/gu) ?? []).slice(0, 3).join(";")}m`;
-    const squares: string = `\u001b[31m■■\u001b[0m${Object.isUndefined(reference) ? ""
-      : `\r\n\r\n${sgr(38, reference.text)}${sgr(48, reference.background)}■■\u001b[0m`}`;
-    shown.runtime.output("mine", 0, squares);
-    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: squares.length }),
-      { timeout: DrawnWait.milliseconds });
-    await framesAsync();
-    const size: TerminalSize = sizeOf(shown);
-    const screen: DOMRect = shown.screen.getBoundingClientRect();
-    const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
-    return new DrawnSquares(
-      async name => {
-        const shot: ScreenShot = await shotAsync(shown.element, name);
-        const cellPixels = (column: number, row: number): string[] =>
-          shot.inside(screen.left + cell.width * column, screen.top + cell.height * row, cell.width, cell.height);
-        const middle: number = screen.left + cell.width * 5.5;
-        return new DrawnCells(cellPixels(0, 0), cellPixels(1, 0), cellPixels(0, 2), shot.at(middle, screen.top + cell.height / 2), [
-          shot.at(middle, screen.top + shot.step * 2),
-          shot.at(middle, screen.top + cell.height - shot.step * 2),
-          shot.at(middle, screen.top + cell.height + shot.step * 2),
-          shot.at(screen.left + cell.width * (size.columns - 0.5), screen.top + cell.height / 2)
-        ]);
-      },
-      () => {
-        shown.textarea.focus();
-        for (const type of ["mousedown", "mouseup"])
-          shown.screen.dispatchEvent(new MouseEvent(type, {
-            bubbles: true, cancelable: true, detail: 3, button: 0, clientX: screen.left + cell.width / 2, clientY: screen.top + cell.height / 2
-          }));
-      },
-      () => shown.textarea.blur()
-    );
-  };
-
   const glyph = (pixels: readonly string[], background: string): string | undefined => {
     const counts: Map<string, number> = new Map<string, number>();
     for (const pixel of pixels.filter(t => t !== background))
@@ -669,7 +683,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
       const text: string = resolve("var(--nol-terminal-selection-foreground)");
       const background: string = windowBackground();
       const selection: string = selectionOver(background, resolve("var(--nol-terminal-selection)"));
-      const { drawnAsync, select } = await squaresAsync(new SquareColors(text, selection));
+      host = new PaneHost(TerminalPanelComponent, true);
+      const { drawnAsync, select } = await PanelSquares.drawAsync(host, screenshots, new SquareColors(text, selection));
       const shot: string = `terminal-panel-${theme.id}-${mode}`;
       const holds = (cells: readonly string[], drawnText: string | undefined): boolean => !Object.isUndefined(drawnText) && cells.includes(drawnText);
       const unselectedAsync = async (): Promise<UnselectedLine> => {
@@ -702,7 +717,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
       await KitStylesheetFixture.ensureAsync();
       AppearanceFixture.apply(theme, mode);
       await forcedColorsAsync("active");
-      const { drawnAsync, select } = await squaresAsync();
+      host = new PaneHost(TerminalPanelComponent, true);
+      const { drawnAsync, select } = await PanelSquares.drawAsync(host, screenshots);
       expect(await forcedAsync(drawnAsync, `terminal-panel-${theme.id}-forced-colors-unselected`)).toMatchObject({ own: true, empty: resolve("Canvas") });
 
       select();
@@ -717,7 +733,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await KitStylesheetFixture.ensureAsync();
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
     await forcedColorsAsync("active", "no-preference", scheme);
-    const { drawnAsync, select, blur } = await squaresAsync();
+    host = new PaneHost(TerminalPanelComponent, true);
+    const { drawnAsync, select, blur } = await PanelSquares.drawAsync(host, screenshots);
     const [red, green, blue, alpha] = (resolve("Highlight").match(/[\d.]+/gu) ?? []).map(Number);
     const focused: string = selectionOver(resolve("Canvas"), resolve("Highlight"));
     const unfocused: string = selectionOver(resolve("Canvas"), `rgba(${red ?? 0}, ${green ?? 0}, ${blue ?? 0}, ${(alpha ?? 1) * share})`);
@@ -737,7 +754,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
   it("redraws a selected line when forced colors turn on and off", async () => {
     await KitStylesheetFixture.ensureAsync();
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Dark);
-    const { drawnAsync, select } = await squaresAsync();
+    host = new PaneHost(TerminalPanelComponent, true);
+    const { drawnAsync, select } = await PanelSquares.drawAsync(host, screenshots);
     const kit: string = windowBackground();
     expect((await drawnAsync("terminal-panel-unselected")).empty).toBe(kit);
     select();

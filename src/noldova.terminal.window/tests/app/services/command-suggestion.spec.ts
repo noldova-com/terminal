@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal, type IMarker, type ITheme } from "@xterm/xterm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommandSuggestion } from "../../../src/app/services/command-suggestion.ts";
 import { Resources } from "../../../src/resources.ts";
@@ -19,446 +19,470 @@ import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
 const GREY: string = "rgb(127, 127, 127)";
 
-describe("CommandSuggestion", () => {
-  let host: HTMLElement;
-  let terminal: Terminal;
-  let suggestion: CommandSuggestion;
+class SuggestionHarness {
+  private static readonly opened: SuggestionHarness[] = [];
 
-  const writeAsync = (data: string): Promise<void> => new Promise<void>(resolve => terminal.write(data, resolve));
-  const writeFakedAsync = async (data: string): Promise<void> => {
-    const written: Promise<void> = writeAsync(data);
+  public readonly host: HTMLElement = document.createElement("div");
+  public readonly terminal: Terminal;
+  public readonly suggestion: CommandSuggestion;
+
+  private constructor(columns: number, rows: number, theme: ITheme) {
+    document.body.append(this.host);
+    this.terminal = new Terminal({ cols: columns, rows, fontSize: 16, fontFamily: "monospace", allowProposedApi: true, theme });
+    this.terminal.open(this.host);
+    this.suggestion = new CommandSuggestion(this.terminal);
+    this.suggestion.setCommands(["git status", "git stash", "ls -la", "echo one two three four five six"]);
+  }
+
+  public static open(columns: number, rows: number = 5, theme: ITheme = { brightBlack: "#7f7f7f" }): SuggestionHarness {
+    const harness: SuggestionHarness = new SuggestionHarness(columns, rows, theme);
+    SuggestionHarness.opened.push(harness);
+    return harness;
+  }
+
+  public static disposeAll(): void {
+    for (const harness of SuggestionHarness.opened.splice(0)) {
+      harness.suggestion.dispose();
+      harness.terminal.dispose();
+      harness.host.remove();
+    }
+  }
+
+  public static keyDown(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    return new KeyboardEvent(Resources.keyDownEvent, { key, ...init });
+  }
+
+  public static rem(pixels: number): number {
+    return pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  }
+
+  public writeAsync(data: string): Promise<void> {
+    return new Promise<void>(resolve => this.terminal.write(data, resolve));
+  }
+
+  public async writeFakedAsync(data: string): Promise<void> {
+    const written: Promise<void> = this.writeAsync(data);
     await vi.advanceTimersByTimeAsync(0);
     await written;
-  };
-  const keyDown = (key: string, init: KeyboardEventInit = {}): KeyboardEvent => new KeyboardEvent(Resources.keyDownEvent, { key, ...init });
-  const rem = (pixels: number): number => pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const shownElement = (): HTMLElement | null => host.querySelector<HTMLElement>(`.${Resources.suggestionClass}`);
+  }
 
-  async function restAsync(): Promise<string | null> {
-    const rest: string | null = suggestion.take(keyDown("End"));
+  public shownElement(): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`.${Resources.suggestionClass}`);
+  }
+
+  public async restAsync(): Promise<string | null> {
+    const rest: string | null = this.suggestion.take(SuggestionHarness.keyDown("End"));
     if (!Object.isNull(rest)) {
-      await writeAsync(`\u001b7${rest}`);
-      await writeAsync("\u001b8\u001b[J");
+      await this.writeAsync(`\u001b7${rest}`);
+      await this.writeAsync("\u001b8\u001b[J");
     }
     return rest;
   }
 
-  function open(columns: number, rows: number = 5, theme: ITheme = { brightBlack: "#7f7f7f" }): void {
-    terminal = new Terminal({ cols: columns, rows, fontSize: 16, fontFamily: "monospace", allowProposedApi: true, theme });
-    terminal.open(host);
-    suggestion = new CommandSuggestion(terminal);
-    suggestion.setCommands(["git status", "git stash", "ls -la", "echo one two three four five six"]);
+  public async promptAsync(prompt: string = "$ "): Promise<void> {
+    await this.writeAsync(prompt);
+    this.suggestion.startInput();
   }
 
-  async function promptAsync(prompt: string = "$ "): Promise<void> {
-    await writeAsync(prompt);
-    suggestion.startInput();
+  public async rightPromptAsync(column: number, text: string, back: number): Promise<void> {
+    await this.writeAsync(`\u001b[${column}G`);
+    this.suggestion.markRightPrompt();
+    await this.writeAsync(`${text}\u001b[${back}G`);
   }
+}
 
-  async function rightPromptAsync(column: number, text: string, back: number): Promise<void> {
-    await writeAsync(`\u001b[${column}G`);
-    suggestion.markRightPrompt();
-    await writeAsync(`${text}\u001b[${back}G`);
-  }
-
-  beforeEach(() => {
-    host = document.createElement("div");
-    document.body.append(host);
-  });
-
+describe("CommandSuggestion", () => {
   afterEach(() => {
     vi.useRealTimers();
-    suggestion.dispose();
-    terminal.dispose();
-    host.remove();
+    SuggestionHarness.disposeAll();
   });
 
   it("shows the rest of the newest earlier command that starts with what was typed, and follows each key", async () => {
-    open(40);
-    await promptAsync();
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
 
-    await writeAsync("git st");
-    expect(await restAsync()).toBe("atus");
-    await writeAsync("as");
-    expect(await restAsync()).toBe("h");
-    await writeAsync("\b \b");
-    expect(await restAsync()).toBe("tus");
-    await writeAsync("tus");
-    expect(await restAsync()).toBeNull();
+    await harness.writeAsync("git st");
+    expect(await harness.restAsync()).toBe("atus");
+    await harness.writeAsync("as");
+    expect(await harness.restAsync()).toBe("h");
+    await harness.writeAsync("\b \b");
+    expect(await harness.restAsync()).toBe("tus");
+    await harness.writeAsync("tus");
+    expect(await harness.restAsync()).toBeNull();
   });
 
   it("shows nothing in fish, which suggests on its own, and the rest again once the terminal runs another shell", async () => {
-    open(40);
-    await promptAsync();
-    suggestion.setShell(TerminalShellKind.Fish);
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    harness.suggestion.setShell(TerminalShellKind.Fish);
 
-    await writeAsync("git st");
+    await harness.writeAsync("git st");
 
-    expect(await restAsync()).toBeNull();
-    suggestion.setShell(TerminalShellKind.Bash);
-    expect(await restAsync()).toBe("atus");
+    expect(await harness.restAsync()).toBeNull();
+    harness.suggestion.setShell(TerminalShellKind.Bash);
+    expect(await harness.restAsync()).toBe("atus");
   });
 
   it("draws the rest in grey from the cursor's cell on the cursor's row, one cell a character", async () => {
-    open(40);
-    await writeAsync("first row\r\n");
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.writeAsync("first row\r\n");
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
 
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    const element: HTMLElement | null = shownElement();
-    const screen: HTMLElement | null = host.querySelector<HTMLElement>(".xterm-screen");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    const element: HTMLElement | null = harness.shownElement();
+    const screen: HTMLElement | null = harness.host.querySelector<HTMLElement>(".xterm-screen");
     expect(element).not.toBeNull();
     expect(screen).not.toBeNull();
     if (Object.isNull(element) || Object.isNull(screen))
       return;
     const drawn: DOMRect = screen.getBoundingClientRect();
-    const cellWidth: number = drawn.width / terminal.cols;
-    const cellHeight: number = drawn.height / terminal.rows;
-    expect(rem(Number.parseFloat(element.style.left))).toBeCloseTo(rem(8 * cellWidth), 2);
-    expect(rem(Number.parseFloat(element.style.top))).toBeCloseTo(rem(cellHeight), 2);
-    expect(rem(Number.parseFloat(element.style.width))).toBeCloseTo(rem(4 * cellWidth), 1);
-    expect(rem(Number.parseFloat(element.style.height))).toBeCloseTo(rem(cellHeight), 2);
+    const cellWidth: number = drawn.width / harness.terminal.cols;
+    const cellHeight: number = drawn.height / harness.terminal.rows;
+    expect(SuggestionHarness.rem(Number.parseFloat(element.style.left))).toBeCloseTo(SuggestionHarness.rem(8 * cellWidth), 2);
+    expect(SuggestionHarness.rem(Number.parseFloat(element.style.top))).toBeCloseTo(SuggestionHarness.rem(cellHeight), 2);
+    expect(SuggestionHarness.rem(Number.parseFloat(element.style.width))).toBeCloseTo(SuggestionHarness.rem(4 * cellWidth), 1);
+    expect(SuggestionHarness.rem(Number.parseFloat(element.style.height))).toBeCloseTo(SuggestionHarness.rem(cellHeight), 2);
     expect([...element.children].map(t => t.textContent)).toEqual(["a", "t", "u", "s"]);
     expect(getComputedStyle(element).color).toBe(GREY);
   });
 
   it("leaves the text's color to a theme without bright black", async () => {
-    open(40, 5, {});
-    await promptAsync();
+    const harness: SuggestionHarness = SuggestionHarness.open(40, 5, {});
+    await harness.promptAsync();
 
-    await writeAsync("git st");
+    await harness.writeAsync("git st");
 
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    expect(shownElement()?.style.color).toBe("");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    expect(harness.shownElement()?.style.color).toBe(String.empty);
   });
 
   it("cuts the rest at the row's end", async () => {
-    open(20);
-    await promptAsync();
+    const harness: SuggestionHarness = SuggestionHarness.open(20);
+    await harness.promptAsync();
 
-    await writeAsync("echo one two");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe(" three"), { timeout: SpecWait.milliseconds });
-    expect(await restAsync()).toBe(" three four five six");
+    await harness.writeAsync("echo one two");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe(" three"), { timeout: SpecWait.milliseconds });
+    expect(await harness.restAsync()).toBe(" three four five six");
   });
 
   it("draws nothing while the cursor waits past the row's last cell, and the rest once the next character wraps", async () => {
-    open(10);
-    await promptAsync();
-    const decorate = vi.spyOn(terminal, "registerDecoration");
+    const harness: SuggestionHarness = SuggestionHarness.open(10);
+    await harness.promptAsync();
+    const decorate = vi.spyOn(harness.terminal, "registerDecoration");
 
-    await writeAsync("git stat");
-    expect(terminal.buffer.active.cursorX).toBe(10);
+    await harness.writeAsync("git stat");
+    expect(harness.terminal.buffer.active.cursorX).toBe(10);
     expect(decorate).not.toHaveBeenCalled();
-    expect(await restAsync()).toBeNull();
-    await writeAsync("u");
-    expect(await restAsync()).toBe("s");
+    expect(await harness.restAsync()).toBeNull();
+    await harness.writeAsync("u");
+    expect(await harness.restAsync()).toBe("s");
   });
 
   it("draws nothing and lets its row's marker go when xterm gives no decoration", async () => {
-    open(40);
-    await promptAsync();
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
     const markers: IMarker[] = [];
-    const registerMarker = terminal.registerMarker.bind(terminal);
-    vi.spyOn(terminal, "registerMarker").mockImplementation(offset => {
+    const registerMarker = harness.terminal.registerMarker.bind(harness.terminal);
+    vi.spyOn(harness.terminal, "registerMarker").mockImplementation(offset => {
       const marker: IMarker = registerMarker(offset);
       markers.push(marker);
       return marker;
     });
-    vi.spyOn(terminal, "registerDecoration").mockReturnValue(undefined);
+    vi.spyOn(harness.terminal, "registerDecoration").mockReturnValue(undefined);
 
-    await writeAsync("git st");
+    await harness.writeAsync("git st");
 
-    expect(await restAsync()).toBeNull();
+    expect(await harness.restAsync()).toBeNull();
     expect(markers.length).toBeGreaterThan(0);
     expect(markers.filter(t => !t.isDisposed)).toEqual([]);
   });
 
   it("reads a command the shell wrapped over rows, and shows nothing on a later line of a command over several lines", async () => {
-    open(10);
-    await promptAsync();
+    const harness: SuggestionHarness = SuggestionHarness.open(10);
+    await harness.promptAsync();
 
-    await writeAsync("echo one two");
-    expect(terminal.buffer.active.cursorY).toBe(1);
-    expect(await restAsync()).toBe(" three four five six");
-    await writeAsync("\r\n> echo");
-    expect(await restAsync()).toBeNull();
+    await harness.writeAsync("echo one two");
+    expect(harness.terminal.buffer.active.cursorY).toBe(1);
+    expect(await harness.restAsync()).toBe(" three four five six");
+    await harness.writeAsync("\r\n> echo");
+    expect(await harness.restAsync()).toBeNull();
   });
 
   it("shows nothing before the line starts, at an empty line, while the line goes on after the cursor, or once the shell left it", async () => {
-    open(40);
-    await writeAsync("$ git st");
-    expect(await restAsync()).toBeNull();
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.writeAsync("$ git st");
+    expect(await harness.restAsync()).toBeNull();
 
-    await writeAsync("\r\u001b[K");
-    await promptAsync();
-    expect(await restAsync()).toBeNull();
-    await writeAsync("git st and more\u001b[9D");
-    expect(await restAsync()).toBeNull();
-    await writeAsync("\u001b[K");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    suggestion.endInput();
-    expect(await restAsync()).toBeNull();
-    await vi.waitFor(() => expect(shownElement()).toBeNull(), { timeout: SpecWait.milliseconds });
+    await harness.writeAsync("\r\u001b[K");
+    await harness.promptAsync();
+    expect(await harness.restAsync()).toBeNull();
+    await harness.writeAsync("git st and more\u001b[9D");
+    expect(await harness.restAsync()).toBeNull();
+    await harness.writeAsync("\u001b[K");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    harness.suggestion.endInput();
+    expect(await harness.restAsync()).toBeNull();
+    await vi.waitFor(() => expect(harness.shownElement()).toBeNull(), { timeout: SpecWait.milliseconds });
   });
 
   it("gives way to the shell's own suggestion drawn after the cursor, as PSReadLine's predictions, and shows the rest once the shell clears it", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st\u001b[90matus --short\u001b[39m\u001b[12D");
-    expect(await restAsync()).toBeNull();
-    expect(shownElement()).toBeNull();
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st\u001b[90matus --short\u001b[39m\u001b[12D");
+    expect(await harness.restAsync()).toBeNull();
+    expect(harness.shownElement()).toBeNull();
 
-    await writeAsync("\u001b[K");
+    await harness.writeAsync("\u001b[K");
 
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
   });
 
   it("shows the rest before the right prompt the shell marked, cut where it starts, and nothing while other text follows the cursor", async () => {
-    open(20);
-    await promptAsync();
-    await rightPromptAsync(14, "~/work", 3);
+    const harness: SuggestionHarness = SuggestionHarness.open(20);
+    await harness.promptAsync();
+    await harness.rightPromptAsync(14, "~/work", 3);
 
-    await writeAsync("git st");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    await writeAsync("\b\b\b\b\b\b      \u001b[3Gecho");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe(" one tw"), { timeout: SpecWait.milliseconds });
-    await writeAsync("\b\b\b\b    \u001b[3G");
-    await writeAsync(" bar\u001b[3Gg bar\u001b[4D");
-    expect(await restAsync()).toBeNull();
+    await harness.writeAsync("git st");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    await harness.writeAsync("\b\b\b\b\b\b      \u001b[3Gecho");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe(" one tw"), { timeout: SpecWait.milliseconds });
+    await harness.writeAsync("\b\b\b\b    \u001b[3G");
+    await harness.writeAsync(" bar\u001b[3Gg bar\u001b[4D");
+    expect(await harness.restAsync()).toBeNull();
   });
 
   it("takes the right prompt again from each redrawn prompt's mark, as after a redraw in place, a resize or a cleared screen", async () => {
-    open(20);
-    await promptAsync();
-    await rightPromptAsync(14, "~/work", 3);
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(20);
+    await harness.promptAsync();
+    await harness.rightPromptAsync(14, "~/work", 3);
+    await harness.writeAsync("git st");
 
-    await writeAsync("\r\u001b[K");
-    await promptAsync();
-    await rightPromptAsync(14, "~/work", 3);
-    await writeAsync("git st");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    terminal.resize(24, 5);
-    await writeAsync("\r\u001b[K");
-    await promptAsync();
-    await rightPromptAsync(18, "~/work", 3);
-    await writeAsync("git st");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    await writeAsync("\u001b[2J\u001b[H");
-    await promptAsync();
-    await rightPromptAsync(18, "~/work", 3);
-    await writeAsync("echo one");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe(" two th"), { timeout: SpecWait.milliseconds });
+    await harness.writeAsync("\r\u001b[K");
+    await harness.promptAsync();
+    await harness.rightPromptAsync(14, "~/work", 3);
+    await harness.writeAsync("git st");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    harness.terminal.resize(24, 5);
+    await harness.writeAsync("\r\u001b[K");
+    await harness.promptAsync();
+    await harness.rightPromptAsync(18, "~/work", 3);
+    await harness.writeAsync("git st");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    await harness.writeAsync("\u001b[2J\u001b[H");
+    await harness.promptAsync();
+    await harness.rightPromptAsync(18, "~/work", 3);
+    await harness.writeAsync("echo one");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe(" two th"), { timeout: SpecWait.milliseconds });
   });
 
   it("takes no right prompt from a mark before a line starts or on another row", async () => {
-    open(20);
-    suggestion.markRightPrompt();
-    await promptAsync();
-    await writeAsync("\r\n");
-    await rightPromptAsync(14, "~/work", 1);
-    await writeAsync("\u001b[A\u001b[3Ggit st");
+    const harness: SuggestionHarness = SuggestionHarness.open(20);
+    harness.suggestion.markRightPrompt();
+    await harness.promptAsync();
+    await harness.writeAsync("\r\n");
+    await harness.rightPromptAsync(14, "~/work", 1);
+    await harness.writeAsync("\u001b[A\u001b[3Ggit st");
 
-    await writeAsync("\u001b[14G~/work\u001b[9G");
-    expect(await restAsync()).toBeNull();
+    await harness.writeAsync("\u001b[14G~/work\u001b[9G");
+    expect(await harness.restAsync()).toBeNull();
   });
 
   it("shows nothing while text follows on a row the line wraps to, and the rest once that row is blank", async () => {
-    open(10);
-    await promptAsync();
-    await writeAsync("git status x");
+    const harness: SuggestionHarness = SuggestionHarness.open(10);
+    await harness.promptAsync();
+    await harness.writeAsync("git status x");
 
-    await writeAsync("\u001b[A\u001b[K");
-    expect(await restAsync()).toBeNull();
-    await writeAsync("\u001b[B\r    \u001b[A");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("t stat"), { timeout: SpecWait.milliseconds });
-    expect(suggestion.take(keyDown("End"))).toBe("t status");
+    await harness.writeAsync("\u001b[A\u001b[K");
+    expect(await harness.restAsync()).toBeNull();
+    await harness.writeAsync("\u001b[B\r    \u001b[A");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("t stat"), { timeout: SpecWait.milliseconds });
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("t status");
   });
 
   it("shows nothing on the alternate screen, as in a full-screen program", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
-    expect(await restAsync()).toBe("atus");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
+    expect(await harness.restAsync()).toBe("atus");
 
-    await writeAsync("\u001b[?1049h");
-    expect(await restAsync()).toBeNull();
-    suggestion.startInputAt(0, 0, 30);
-    await writeAsync("git st");
-    expect(await restAsync()).toBeNull();
+    await harness.writeAsync("\u001b[?1049h");
+    expect(await harness.restAsync()).toBeNull();
+    harness.suggestion.startInputAt(0, 0, 30);
+    await harness.writeAsync("git st");
+    expect(await harness.restAsync()).toBeNull();
   });
 
   it("reads the line again from where a prompt that redraws itself in place starts it", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
 
-    await writeAsync("\r\u001b[K");
-    await promptAsync("main $ ");
-    expect(await restAsync()).toBeNull();
-    await writeAsync("ls");
-    expect(await restAsync()).toBe(" -la");
+    await harness.writeAsync("\r\u001b[K");
+    await harness.promptAsync("main $ ");
+    expect(await harness.restAsync()).toBeNull();
+    await harness.writeAsync("ls");
+    expect(await harness.restAsync()).toBe(" -la");
   });
 
   it("starts the line where an attachment says, by rows above the cursor and a column", async () => {
-    open(10);
-    await writeAsync("$ echo one two");
+    const harness: SuggestionHarness = SuggestionHarness.open(10);
+    await harness.writeAsync("$ echo one two");
 
-    suggestion.startInputAt(1, 2);
+    harness.suggestion.startInputAt(1, 2);
 
-    expect(await restAsync()).toBe(" three four five six");
+    expect(await harness.restAsync()).toBe(" three four five six");
   });
 
   it("takes the right prompt from an attachment, on the line's first row", async () => {
-    open(20);
-    await writeAsync("$ git st\u001b[14G~/work\u001b[9G");
+    const harness: SuggestionHarness = SuggestionHarness.open(20);
+    await harness.writeAsync("$ git st\u001b[14G~/work\u001b[9G");
 
-    suggestion.startInputAt(0, 2);
-    const unmarked: string | null = await restAsync();
-    suggestion.startInputAt(0, 2, 13);
+    harness.suggestion.startInputAt(0, 2);
+    const unmarked: string | null = await harness.restAsync();
+    harness.suggestion.startInputAt(0, 2, 13);
 
-    expect([unmarked, await restAsync()]).toEqual([null, "atus"]);
+    expect([unmarked, await harness.restAsync()]).toEqual([null, "atus"]);
   });
 
   it("puts a command started since first, once, and shows nothing while turned off, dropping its commands", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git sta");
-    expect(await restAsync()).toBe("tus");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git sta");
+    expect(await harness.restAsync()).toBe("tus");
 
-    suggestion.remember("git stage");
-    suggestion.remember("git stage");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("ge"), { timeout: SpecWait.milliseconds });
-    suggestion.enable(false);
-    expect(await restAsync()).toBeNull();
-    await vi.waitFor(() => expect(shownElement()).toBeNull(), { timeout: SpecWait.milliseconds });
-    suggestion.enable(true);
-    expect(await restAsync()).toBeNull();
-    suggestion.remember("git stage");
-    expect(await restAsync()).toBe("ge");
+    harness.suggestion.remember("git stage");
+    harness.suggestion.remember("git stage");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("ge"), { timeout: SpecWait.milliseconds });
+    harness.suggestion.enable(false);
+    expect(await harness.restAsync()).toBeNull();
+    await vi.waitFor(() => expect(harness.shownElement()).toBeNull(), { timeout: SpecWait.milliseconds });
+    harness.suggestion.enable(true);
+    expect(await harness.restAsync()).toBeNull();
+    harness.suggestion.remember("git stage");
+    expect(await harness.restAsync()).toBe("ge");
   });
 
   it("holds the rest back while echoes of text the person sent are still on their way, until the line shows all of it", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("g");
-    await vi.waitFor(() => expect(shownElement()?.textContent).toBe("it status"), { timeout: SpecWait.milliseconds });
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("g");
+    await vi.waitFor(() => expect(harness.shownElement()?.textContent).toBe("it status"), { timeout: SpecWait.milliseconds });
 
-    terminal.input("i");
-    terminal.input("t");
-    await writeAsync("i");
-    expect(shownElement()).toBeNull();
-    expect(suggestion.take(keyDown("ArrowRight"))).toBeNull();
-    suggestion.remember("git stage");
-    expect(suggestion.take(keyDown("End"))).toBeNull();
-    await writeAsync("t");
+    harness.terminal.input("i");
+    harness.terminal.input("t");
+    await harness.writeAsync("i");
+    expect(harness.shownElement()).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
+    harness.suggestion.remember("git stage");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
+    await harness.writeAsync("t");
 
-    expect(await restAsync()).toBe(" stage");
+    expect(await harness.restAsync()).toBe(" stage");
   });
 
   it("reads the line as the screen shows it, and as the shell will have it with the text sent since, but not other input", async () => {
-    open(40);
-    expect([suggestion.readTyped(), suggestion.readLine()]).toEqual([null, null]);
-    await promptAsync();
-    await writeAsync("ls --a");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    expect([harness.suggestion.readTyped(), harness.suggestion.readLine()]).toEqual([null, null]);
+    await harness.promptAsync();
+    await harness.writeAsync("ls --a");
 
-    terminal.input("l");
-    expect([suggestion.readTyped(), suggestion.readLine()]).toEqual(["ls --a", "ls --al"]);
-    await writeAsync("l");
-    expect([suggestion.readTyped(), suggestion.readLine()]).toEqual(["ls --al", "ls --al"]);
-    terminal.input("\u007f");
-    expect([suggestion.readTyped(), suggestion.readLine()]).toEqual(["ls --al", null]);
-    suggestion.endInput();
+    harness.terminal.input("l");
+    expect([harness.suggestion.readTyped(), harness.suggestion.readLine()]).toEqual(["ls --a", "ls --al"]);
+    await harness.writeAsync("l");
+    expect([harness.suggestion.readTyped(), harness.suggestion.readLine()]).toEqual(["ls --al", "ls --al"]);
+    harness.terminal.input("\u007f");
+    expect([harness.suggestion.readTyped(), harness.suggestion.readLine()]).toEqual(["ls --al", null]);
+    harness.suggestion.endInput();
 
-    expect([suggestion.readTyped(), suggestion.readLine()]).toEqual([null, null]);
+    expect([harness.suggestion.readTyped(), harness.suggestion.readLine()]).toEqual([null, null]);
   });
 
   it("holds the rest back after a key the shell answers slowly, as Tab, until it answered and then nothing came for a moment", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
     IdleTimers.useFake();
 
-    terminal.input("\t");
+    harness.terminal.input("\t");
     await vi.advanceTimersByTimeAsync(150);
-    expect(suggestion.take(keyDown("ArrowRight"))).toBeNull();
-    await writeFakedAsync("\u0007");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
+    await harness.writeFakedAsync("\u0007");
     await vi.advanceTimersByTimeAsync(99);
-    expect(suggestion.take(keyDown("ArrowRight"))).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(suggestion.take(keyDown("ArrowRight"))).toBe("atus");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBe("atus");
   });
 
   it("holds the rest back after a key the shell doesn't answer until no input came for a second", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
     IdleTimers.useFake();
 
-    terminal.input("\u001b[D");
+    harness.terminal.input("\u001b[D");
     await vi.advanceTimersByTimeAsync(999);
-    expect(suggestion.take(keyDown("End"))).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(suggestion.take(keyDown("End"))).toBe("atus");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("atus");
   });
 
   it("holds the rest back past a second while the echo of text the person sent is still on its way", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
     IdleTimers.useFake();
 
-    terminal.input("a");
+    harness.terminal.input("a");
     await vi.advanceTimersByTimeAsync(1_500);
-    expect(suggestion.take(keyDown("End"))).toBeNull();
-    await writeFakedAsync("a");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
+    await harness.writeFakedAsync("a");
 
-    expect(suggestion.take(keyDown("End"))).toBe("tus");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("tus");
   });
 
   it("holds the rest back after text the shell drew otherwise until nothing came for a moment", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
     IdleTimers.useFake();
 
-    terminal.input("u");
-    await writeFakedAsync("a");
+    harness.terminal.input("u");
+    await harness.writeFakedAsync("a");
     await vi.advanceTimersByTimeAsync(99);
-    expect(suggestion.take(keyDown("End"))).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(suggestion.take(keyDown("End"))).toBe("tus");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("tus");
   });
 
   it("gives the rest for → or End with no modifier, and nothing for another key, a modifier, a key up or with nothing shown", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
 
-    expect(suggestion.take(keyDown("ArrowLeft"))).toBeNull();
-    expect(suggestion.take(keyDown("ArrowRight", { shiftKey: true }))).toBeNull();
-    expect(suggestion.take(keyDown("End", { ctrlKey: true }))).toBeNull();
-    expect(suggestion.take(new KeyboardEvent("keyup", { key: "End" }))).toBeNull();
-    expect(suggestion.take(keyDown("End"))).toBe("atus");
-    expect(suggestion.take(keyDown("ArrowRight"))).toBeNull();
-    await writeAsync("at");
-    expect(suggestion.take(keyDown("ArrowRight"))).toBeNull();
-    await writeAsync("us");
-    await writeAsync("\b\b\b\b\b\b\u001b[K");
-    expect(suggestion.take(keyDown("ArrowRight"))).toBe("status");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowLeft"))).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight", { shiftKey: true }))).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End", { ctrlKey: true }))).toBeNull();
+    expect(harness.suggestion.take(new KeyboardEvent("keyup", { key: "End" }))).toBeNull();
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("atus");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
+    await harness.writeAsync("at");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
+    await harness.writeAsync("us");
+    await harness.writeAsync("\b\b\b\b\b\b\u001b[K");
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBe("status");
   });
 
   it("leaves the keys an input method composes with to it, and gives the rest once the composition ends", async () => {
-    open(40);
-    await promptAsync();
-    await writeAsync("git st");
-    const composing: readonly KeyboardEvent[] = [keyDown("ArrowRight", { isComposing: true }), keyDown("End", { isComposing: true }), keyDown("Process")];
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
+    const composing: readonly KeyboardEvent[] = [SuggestionHarness.keyDown("ArrowRight", { isComposing: true }), SuggestionHarness.keyDown("End", { isComposing: true }), SuggestionHarness.keyDown("Process")];
 
-    expect([composing.map(t => suggestion.take(t)), suggestion.take(keyDown("End"))]).toEqual([[null, null, null], "atus"]);
+    expect([composing.map(t => harness.suggestion.take(t)), harness.suggestion.take(SuggestionHarness.keyDown("End"))]).toEqual([[null, null, null], "atus"]);
   });
 });
 
