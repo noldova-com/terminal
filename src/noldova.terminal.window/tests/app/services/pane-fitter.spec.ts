@@ -22,6 +22,8 @@ class FitHarness {
   public readonly sent: string[] = [];
   public readonly fitter: PaneFitter;
 
+  private static readonly created: FitHarness[] = [];
+
   private readonly height: string;
   private readonly frames: Map<number, FrameRequestCallback> = new Map<number, FrameRequestCallback>();
   private lastFrame: number = 0;
@@ -47,6 +49,17 @@ class FitHarness {
       isShown);
   }
 
+  public static create(isSizing?: () => boolean, fixedRows?: () => number | null, isShown?: () => boolean, height?: string): FitHarness {
+    const harness: FitHarness = new FitHarness(isSizing, fixedRows, isShown, height);
+    FitHarness.created.push(harness);
+    return harness;
+  }
+
+  public static disposeAll(): void {
+    for (const harness of FitHarness.created.splice(0))
+      harness.dispose();
+  }
+
   public get size(): string {
     return `${this.terminal.cols}x${this.terminal.rows}`;
   }
@@ -63,9 +76,9 @@ class FitHarness {
   }
 
   public hide(isHidden: boolean): void {
-    this.host.style.display = isHidden ? "none" : "";
-    this.host.style.width = isHidden ? "" : "40rem";
-    this.host.style.height = isHidden ? "" : this.height;
+    this.host.style.display = isHidden ? "none" : String.empty;
+    this.host.style.width = isHidden ? String.empty : "40rem";
+    this.host.style.height = isHidden ? String.empty : this.height;
   }
 
   public runFrame(): void {
@@ -83,22 +96,13 @@ class FitHarness {
 }
 
 describe("PaneFitter", () => {
-  const harnesses: FitHarness[] = [];
-
-  function createHarness(isSizing?: () => boolean, fixedRows?: () => number | null, isShown?: () => boolean, height?: string): FitHarness {
-    const harness: FitHarness = new FitHarness(isSizing, fixedRows, isShown, height);
-    harnesses.push(harness);
-    return harness;
-  }
-
   afterEach(() => {
-    for (const harness of harnesses.splice(0))
-      harness.dispose();
+    FitHarness.disposeAll();
     vi.restoreAllMocks();
   });
 
   it("resizes the terminal to its box and reports the size once a frame, however often it is asked", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     const { cols, rows } = harness.proposed();
     const proposals: MockInstance<FitAddon["proposeDimensions"]> = harness.proposals();
 
@@ -112,7 +116,7 @@ describe("PaneFitter", () => {
   });
 
   it("reports the first fit's size though the terminal has it, so the runtime knows a pane sized the shell, and nothing for a later fit that changes nothing", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     const { cols, rows } = harness.proposed();
     harness.terminal.resize(cols, rows);
 
@@ -125,7 +129,7 @@ describe("PaneFitter", () => {
   });
 
   it("keeps the terminal's size for no proposal, as for a terminal out of its host", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     harness.terminal.element?.remove();
 
     harness.fitter.request();
@@ -135,7 +139,7 @@ describe("PaneFitter", () => {
   });
 
   it("keeps the terminal's size for columns that are not a number, as for a pane with no box", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     harness.hide(true);
 
     harness.fitter.request();
@@ -145,7 +149,7 @@ describe("PaneFitter", () => {
   });
 
   it("keeps the terminal's size for rows that are not a number", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     harness.proposals().mockReturnValue({ cols: 80, rows: Number.NaN });
 
     harness.fitter.request();
@@ -156,7 +160,7 @@ describe("PaneFitter", () => {
 
   it("reports the terminal's own size once for a pane that isn't shown and can't fit, so its shell starts there, and the fit's once it shows", () => {
     let isShown: boolean = false;
-    const harness: FitHarness = createHarness(undefined, undefined, () => isShown);
+    const harness: FitHarness = FitHarness.create(undefined, undefined, () => isShown);
     const { cols, rows } = harness.proposed();
     harness.hide(true);
 
@@ -175,7 +179,7 @@ describe("PaneFitter", () => {
 
   it("reports nothing for a pane that isn't shown once it has reported a fit", () => {
     let isShown: boolean = true;
-    const harness: FitHarness = createHarness(undefined, undefined, () => isShown);
+    const harness: FitHarness = FitHarness.create(undefined, undefined, () => isShown);
     const { cols, rows } = harness.proposed();
 
     harness.fitter.request();
@@ -190,7 +194,7 @@ describe("PaneFitter", () => {
 
   it("reports the next fit's size though it changes nothing once asked to report again, as a pane does when it attaches", () => {
     let isShown: boolean = false;
-    const harness: FitHarness = createHarness(undefined, undefined, () => isShown);
+    const harness: FitHarness = FitHarness.create(undefined, undefined, () => isShown);
     const { cols, rows } = harness.proposed();
     harness.hide(true);
 
@@ -210,7 +214,7 @@ describe("PaneFitter", () => {
   });
 
   it("starts a shown pane too small for one row at the smallest size, and resizes it as the pane grows", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     const { cols, rows } = harness.proposed();
     harness.proposals().mockReturnValueOnce({ cols: 0, rows: 0 }).mockReturnValueOnce({ cols: 80, rows: 0 });
 
@@ -225,7 +229,7 @@ describe("PaneFitter", () => {
   });
 
   it("caps the size at the protocol's largest", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     harness.proposals().mockReturnValue({ cols: 5_000, rows: 2_000 });
 
     harness.fitter.request();
@@ -236,7 +240,7 @@ describe("PaneFitter", () => {
 
   it("fits nothing while another pane sizes the session's shell, and fits once it sizes it", () => {
     let isSizing: boolean = false;
-    const harness: FitHarness = createHarness(() => isSizing);
+    const harness: FitHarness = FitHarness.create(() => isSizing);
     const { cols, rows } = harness.proposed();
     const proposals: MockInstance<FitAddon["proposeDimensions"]> = harness.proposals();
 
@@ -252,7 +256,7 @@ describe("PaneFitter", () => {
   });
 
   it("fits only the columns of a pane with fixed rows, even when its box holds fewer rows", () => {
-    const harness: FitHarness = createHarness(undefined, () => 15, undefined, "2rem");
+    const harness: FitHarness = FitHarness.create(undefined, () => 15, undefined, "2rem");
     const { cols, rows } = harness.proposed();
 
     harness.fitter.request();
@@ -263,7 +267,7 @@ describe("PaneFitter", () => {
   });
 
   it("cancels a pending fit when disposed, and disposing twice is harmless", () => {
-    const harness: FitHarness = createHarness();
+    const harness: FitHarness = FitHarness.create();
     const proposals: MockInstance<FitAddon["proposeDimensions"]> = harness.proposals();
 
     harness.fitter.request();

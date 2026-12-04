@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { JsonValue } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
 
@@ -28,7 +30,7 @@ describe("TerminalTabKey", () => {
       { tab: "document/notes.note/3" },
       { tab: "view" },
       { tab: "view//s1" },
-      { tab: "" },
+      { tab: String.empty },
       { tab: 3 },
       {},
       null,

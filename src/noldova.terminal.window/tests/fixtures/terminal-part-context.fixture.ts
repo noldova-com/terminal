@@ -47,7 +47,7 @@ export class OpenedTab {
 
 export class TerminalPartContext extends FakeWindowPartContext {
   private static readonly defaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
-    ["terminal.defaultShell", ""],
+    ["terminal.defaultShell", String.empty],
     ["terminal.outputLimit", 100],
     ["terminal.fontSize", 13],
     ["terminal.suggestions", true],

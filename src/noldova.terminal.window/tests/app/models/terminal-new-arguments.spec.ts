@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
@@ -13,24 +15,25 @@ import { describe, expect, it } from "vitest";
 import { TerminalNewArguments } from "../../../src/app/models/terminal-new-arguments.ts";
 
 describe("TerminalNewArguments", () => {
-  const fields = (value: TerminalNewArguments): readonly unknown[] => [value.folder, value.shellId, value.tabGroup, value.owner, value.takesNewOwner];
-
   it("holds each argument it is given, and no group, owner or new owner by default", () => {
-    expect(fields(new TerminalNewArguments("/work", "bash", "g1", "example.chat/42"))).toEqual(["/work", "bash", "g1", "example.chat/42", false]);
-    expect(fields(new TerminalNewArguments("C:\\work", null, null, null, true))).toEqual(["C:\\work", null, null, null, true]);
-    expect(fields(new TerminalNewArguments(null, null))).toEqual([null, null, null, null, false]);
+    expect(new TerminalNewArguments("/work", "bash", "g1", "example.chat/42"))
+      .toMatchObject({ folder: "/work", shellId: "bash", tabGroup: "g1", owner: "example.chat/42", takesNewOwner: false });
+    expect(new TerminalNewArguments("C:\\work", null, null, null, true))
+      .toMatchObject({ folder: "C:\\work", shellId: null, tabGroup: null, owner: null, takesNewOwner: true });
+    expect(new TerminalNewArguments(null, null)).toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: false });
   });
 
   it("gives a terminal with no folder, shell, group or owner that takes a new owner, for the toggle", () => {
-    expect(fields(TerminalNewArguments.forNewOwner())).toEqual([null, null, null, null, true]);
+    expect(TerminalNewArguments.forNewOwner()).toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: true });
   });
 
   it("reads the command's arguments, and none from null or an empty object", () => {
-    expect(fields(TerminalNewArguments.fromJson({ folder: "/work", shellId: "zsh", tabGroup: "g2", owner: "example.chat/1" })))
-      .toEqual(["/work", "zsh", "g2", "example.chat/1", false]);
-    expect(fields(TerminalNewArguments.fromJson({ folder: null, takesNewOwner: true }))).toEqual([null, null, null, null, true]);
-    expect(fields(TerminalNewArguments.fromJson(null))).toEqual([null, null, null, null, false]);
-    expect(fields(TerminalNewArguments.fromJson({}))).toEqual([null, null, null, null, false]);
+    expect(TerminalNewArguments.fromJson({ folder: "/work", shellId: "zsh", tabGroup: "g2", owner: "example.chat/1" }))
+      .toMatchObject({ folder: "/work", shellId: "zsh", tabGroup: "g2", owner: "example.chat/1", takesNewOwner: false });
+    expect(TerminalNewArguments.fromJson({ folder: null, takesNewOwner: true }))
+      .toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: true });
+    expect(TerminalNewArguments.fromJson(null)).toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: false });
+    expect(TerminalNewArguments.fromJson({})).toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: false });
   });
 
   it("is plain only with no folder, shell, group, owner or new owner", () => {
@@ -44,7 +47,7 @@ describe("TerminalNewArguments", () => {
       () => new TerminalNewArguments("work", null),
       () => new TerminalNewArguments(" ", null),
       () => new TerminalNewArguments(null, " "),
-      () => new TerminalNewArguments(null, null, ""),
+      () => new TerminalNewArguments(null, null, String.empty),
       () => new TerminalNewArguments(null, null, null, " "),
       () => new TerminalNewArguments(null, null, null, "o".repeat(257)),
       () => new TerminalNewArguments(null, null, null, "example.chat/1", true)
