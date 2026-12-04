@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalInputEdge, TerminalInputMark, TerminalLineRange, TerminalOutput } from "@noldova/terminal.protocol";
@@ -43,8 +45,8 @@ export class TerminalOutputTests {
     for (const inputs of [[new TerminalInputMark(9, TerminalInputEdge.Start)], [new TerminalInputMark(14, TerminalInputEdge.Start)],
       [new TerminalInputMark(12, TerminalInputEdge.Start), new TerminalInputMark(11, TerminalInputEdge.End)]])
       Expect.throwsMatching(() => new TerminalOutput("s1", 10, "abc", stored, inputs), { name: "ArgumentException", parameterName: "inputs" });
-    Expect.throwsMatching(() => TerminalOutput.fromJson({ sessionId: "s1", offset: 0, data: "", stored: { start: 0, end: 0, dropped: 0 } }), { name: "JsonException", path: "$.inputs" });
-    Expect.throwsMatching(() => TerminalOutput.fromJson({ sessionId: "s1", offset: 0, data: "", stored: { start: 0, end: 0, dropped: 0 },
+    Expect.throwsMatching(() => TerminalOutput.fromJson({ sessionId: "s1", offset: 0, data: String.empty, stored: { start: 0, end: 0, dropped: 0 } }), { name: "JsonException", path: "$.inputs" });
+    Expect.throwsMatching(() => TerminalOutput.fromJson({ sessionId: "s1", offset: 0, data: String.empty, stored: { start: 0, end: 0, dropped: 0 },
       inputs: [{ offset: 0, edge: "Middle" }] }), { name: "JsonException", path: "$.inputs.0.edge" });
   }
 
@@ -55,16 +57,16 @@ export class TerminalOutputTests {
 
   @TestMethod
   public refusesAFractionalOffset(): void {
-    Assert.throws(() => new TerminalOutput("s1", 0.5, "", new TerminalLineRange(0, 0)), ArgumentException);
-    Expect.throwsMatching(() => TerminalOutput.fromJson({ sessionId: "s1", offset: 0.5, data: "", stored: { start: 0, end: 0, dropped: 0 }, inputs: [] }), { name: "JsonException", path: "$.offset" });
+    Assert.throws(() => new TerminalOutput("s1", 0.5, String.empty, new TerminalLineRange(0, 0)), ArgumentException);
+    Expect.throwsMatching(() => TerminalOutput.fromJson({ sessionId: "s1", offset: 0.5, data: String.empty, stored: { start: 0, end: 0, dropped: 0 }, inputs: [] }), { name: "JsonException", path: "$.offset" });
   }
 
   @TestMethod
   public refusesABlankSessionAndDataLongerThanOneBatch(): void {
     const stored: TerminalLineRange = new TerminalLineRange(0, 0);
 
-    for (const sessionId of ["", " "])
-      Expect.throwsMatching(() => new TerminalOutput(sessionId, 0, "", stored), { name: "ArgumentException", parameterName: "sessionId" });
+    for (const sessionId of [String.empty, " "])
+      Expect.throwsMatching(() => new TerminalOutput(sessionId, 0, String.empty, stored), { name: "ArgumentException", parameterName: "sessionId" });
     Expect.throwsMatching(() => new TerminalOutput("s1", 0, "d".repeat(1_048_577), stored), { name: "ArgumentException", parameterName: "data" });
   }
 

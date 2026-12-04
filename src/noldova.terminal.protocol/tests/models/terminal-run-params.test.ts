@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalRunBusy, TerminalRunParams, TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
@@ -54,17 +56,17 @@ export class TerminalRunParamsTests {
 
   @TestMethod
   public refusesBlankOrOverLongCommandsAndAControlCharacterOtherThanALineBreakOrATabWithoutTheCommandsInItsMessage(): void {
-    for (const command of ["", " \n\t ", "c".repeat(16_385), "echo a\r", "echo a\rmore", "echo \u001b[31m", "echo \u0000", "echo \u000b", "echo \u000c",
+    for (const command of [String.empty, " \n\t ", "c".repeat(16_385), "echo a\r", "echo a\rmore", "echo \u001b[31m", "echo \u0000", "echo \u000b", "echo \u000c",
       "echo \u007f", "echo \u009b"]) {
       const error: ArgumentException = Assert.throws(() => new TerminalRunParams("chat", command, null, [], null, SIZE), ArgumentException);
       Assert.areEqual("command", error.parameterName);
-      Assert.isTrue(command.trim() === "" || !error.message.includes(command), error.message);
+      Assert.isTrue(command.trim() === String.empty || !error.message.includes(command), error.message);
     }
   }
 
   @TestMethod
   public refusesABlankOrOverLongOwnerARelativeFolderAnUnknownKindABlankShellOrALimitOutOfRange(): void {
-    for (const owner of ["", "  ", "o".repeat(257)])
+    for (const owner of [String.empty, "  ", "o".repeat(257)])
       Expect.throwsMatching(() => new TerminalRunParams(owner, "ls", null, [], null, SIZE), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", "work", [], null, SIZE), { name: "ArgumentException", parameterName: "folder" });
     Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [TerminalShellKind.Bash, "Csh" as TerminalShellKind], null, SIZE), { name: "ArgumentException", parameterName: "shellKinds.1" });
@@ -74,7 +76,7 @@ export class TerminalRunParamsTests {
 
   @TestMethod
   public refusesABlankOrOverLongTerminalAndABusyChoiceThatIsntOne(): void {
-    for (const sessionId of ["", " ", "s".repeat(201)])
+    for (const sessionId of [String.empty, " ", "s".repeat(201)])
       Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 104_857_600, sessionId), { name: "ArgumentException", parameterName: "sessionId" });
     Expect.throwsMatching(() => new TerminalRunParams("chat", "ls", null, [], null, SIZE, 104_857_600, "session-1", "Wait" as TerminalRunBusy), { name: "ArgumentException", parameterName: "whenBusy", message: "The value must be one of Refuse, Interrupt. (Parameter 'whenBusy')" });
   }

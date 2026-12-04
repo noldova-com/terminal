@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalResizeParams, TerminalSize } from "@noldova/terminal.protocol";
@@ -24,7 +26,7 @@ export class TerminalResizeParamsTests {
 
   @TestMethod
   public refusesABlankSessionId(): void {
-    Assert.throws(() => new TerminalResizeParams("", new TerminalSize(80, 24)), ArgumentException);
+    Assert.throws(() => new TerminalResizeParams(String.empty, new TerminalSize(80, 24)), ArgumentException);
     Expect.throwsMatching(() => TerminalResizeParams.fromJson({ sessionId: "s1", size: null }), { name: "JsonException", path: "$.size" });
   }
 }

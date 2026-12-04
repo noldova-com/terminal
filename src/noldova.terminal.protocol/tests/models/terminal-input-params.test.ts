@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalInputParams } from "@noldova/terminal.protocol";
@@ -19,7 +21,7 @@ export class TerminalInputParamsTests {
     const params: TerminalInputParams = TerminalInputParams.fromJson({ sessionId: "s1", data: "ls\r\u0003" });
 
     Assert.areEqual("ls\r\u0003", params.data);
-    Expect.same({ sessionId: "s1", data: "" }, new TerminalInputParams("s1", "").toJson());
+    Expect.same({ sessionId: "s1", data: String.empty }, new TerminalInputParams("s1", String.empty).toJson());
   }
 
   @TestMethod
@@ -32,7 +34,7 @@ export class TerminalInputParamsTests {
 
   @TestMethod
   public refusesABlankSession(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalInputParams(id, "ls"), { name: "ArgumentException", parameterName: "sessionId" });
   }
 }

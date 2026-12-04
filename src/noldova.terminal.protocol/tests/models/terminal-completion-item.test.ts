@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProtocolReader, TerminalCompletionItem, TerminalCompletionKind } from "@noldova/terminal.protocol";
 
@@ -34,7 +36,7 @@ export class TerminalCompletionItemTests {
   @TestMethod
   public refusesABlankOrTooLongTextOrLabel(): void {
     Expect.throwsMatching(() => new TerminalCompletionItem(" ", "ls", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "text", message: "The value must not be blank. (Parameter 'text')" });
-    Expect.throwsMatching(() => new TerminalCompletionItem("ls", "", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label", message: "The value must not be blank. (Parameter 'label')" });
+    Expect.throwsMatching(() => new TerminalCompletionItem("ls", String.empty, TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label", message: "The value must not be blank. (Parameter 'label')" });
     Expect.throwsMatching(() => new TerminalCompletionItem("t".repeat(4_097), "ls", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "text", message: "The value must have at most 4096 characters. (Parameter 'text')" });
     Expect.throwsMatching(() => new TerminalCompletionItem("ls", "l".repeat(4_097), TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label", message: "The value must have at most 4096 characters. (Parameter 'label')" });
   }
@@ -57,7 +59,7 @@ export class TerminalCompletionItemTests {
     Expect.throwsMatching(() => read({ text: "ls", label: "l".repeat(4_097), kind: "File" }), { name: "JsonException", path: "$.label" });
     Expect.throwsMatching(() => read({ text: "ls", label: "ls" }), { name: "JsonException", path: "$.kind" });
     Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "file" }), { name: "JsonException", path: "$.kind" });
-    Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "File", detail: "" }), { name: "JsonException", path: "$.detail" });
+    Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "File", detail: String.empty }), { name: "JsonException", path: "$.detail" });
   }
 
   @TestMethod
@@ -76,7 +78,7 @@ export class TerminalCompletionItemTests {
 
     Expect.throwsMatching(() => new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command, " "), { name: "ArgumentException", parameterName: "description" });
     Expect.throwsMatching(() => new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command, "d".repeat(501)), { name: "ArgumentException", parameterName: "description" });
-    Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: "" }), { name: "JsonException", path: "$.description" });
+    Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: String.empty }), { name: "JsonException", path: "$.description" });
     Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: 1 }), { name: "JsonException", path: "$.description" });
   }
 }

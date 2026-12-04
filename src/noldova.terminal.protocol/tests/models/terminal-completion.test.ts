@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind } from "@noldova/terminal.protocol";
 
@@ -57,7 +59,7 @@ export class TerminalCompletionTests {
       Expect.throwsMatching(() => new TerminalCompletion(replaceFrom, []), { name: "ArgumentOutOfRangeException", parameterName: "replaceFrom" });
     Expect.throwsMatching(() => new TerminalCompletion(0, Array.from({ length: 501 }, () => item)), { name: "ArgumentException", parameterName: "items", message: "The value must hold at most 500 choices. (Parameter 'items')" });
     Expect.throwsMatching(() => new TerminalCompletionItem(" ", "ls", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "text" });
-    Expect.throwsMatching(() => new TerminalCompletionItem("ls", "", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label" });
+    Expect.throwsMatching(() => new TerminalCompletionItem("ls", String.empty, TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label" });
     Expect.throwsMatching(() => new TerminalCompletionItem("x".repeat(4_097), "x", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "text" });
   }
 
@@ -65,7 +67,7 @@ export class TerminalCompletionTests {
   public namesTheFieldItCannotRead(): void {
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [{ text: "ls", label: "ls", kind: "Flag" }] }), { name: "JsonException", path: "$.items.0.kind" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [], isShellTab: 1 }), { name: "JsonException", path: "$.isShellTab" });
-    Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [{ text: "ls", label: "ls", kind: "File", detail: "" }] }), { name: "JsonException" });
+    Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [{ text: "ls", label: "ls", kind: "File", detail: String.empty }] }), { name: "JsonException" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: {} }), { name: "JsonException", path: "$.items" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ items: [] }), { name: "JsonException", path: "$.replaceFrom" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: Array.from({ length: 501 }, () => ({ text: "ls", label: "ls", kind: "Command" })) }), { name: "JsonException", path: "$.items", message: "$.items: Expected at most 500 items." });

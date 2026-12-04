@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalCommandStart, TerminalCommandStarted, TerminalScreen } from "@noldova/terminal.protocol";
 
@@ -18,7 +20,7 @@ export class TerminalSessionEventsTests {
     const started: TerminalCommandStarted = TerminalCommandStarted.fromJson({ sessionId: "s1", command: "npm test" });
 
     Expect.same(["s1", "npm test"], [started.sessionId, started.command]);
-    Expect.same({ sessionId: "s1", command: "" }, new TerminalCommandStarted("s1", "").toJson());
+    Expect.same({ sessionId: "s1", command: String.empty }, new TerminalCommandStarted("s1", String.empty).toJson());
   }
 
   @TestMethod
@@ -49,6 +51,6 @@ export class TerminalSessionEventsTests {
     Expect.same([true, false], [TerminalScreen.fromJson({ sessionId: "s1", alternate: true }).isAlternate, new TerminalScreen("s1", false).isAlternate]);
     Expect.same({ sessionId: "s1", alternate: false }, new TerminalScreen("s1", false).toJson());
     Expect.throwsMatching(() => TerminalScreen.fromJson({ sessionId: "s1", isAlternate: true }), { name: "JsonException" });
-    Expect.throwsMatching(() => new TerminalScreen("", true), { name: "ArgumentException", parameterName: "sessionId" });
+    Expect.throwsMatching(() => new TerminalScreen(String.empty, true), { name: "ArgumentException", parameterName: "sessionId" });
   }
 }

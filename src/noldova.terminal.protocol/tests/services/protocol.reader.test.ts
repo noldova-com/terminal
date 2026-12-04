@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { JsonException, JsonReader } from "@noldova/context.json";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
@@ -136,7 +138,7 @@ export class ProtocolReaderTests {
   @TestMethod
   public readStringReadsAStringUpToItsMaximumLength(): void {
     Assert.areEqual("abc", ProtocolReader.fromValue({ a: "abc" }).readString("a", 3));
-    Assert.areEqual("", ProtocolReader.fromValue({ a: "" }).readString("a", 3));
+    Assert.areEqual(String.empty, ProtocolReader.fromValue({ a: String.empty }).readString("a", 3));
   }
 
   @TestMethod
@@ -237,7 +239,7 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readNullableStringReadsNullAndAnyStringWithinTheLimitButNotAMissingField(): void {
-    Expect.same([null, "", " "], [ProtocolReader.fromValue({ a: null }).readNullableString("a", 5), ProtocolReader.fromValue({ a: "" }).readNullableString("a", 5),
+    Expect.same([null, String.empty, " "], [ProtocolReader.fromValue({ a: null }).readNullableString("a", 5), ProtocolReader.fromValue({ a: String.empty }).readNullableString("a", 5),
       ProtocolReader.fromValue({ a: " " }).readNullableString("a", 5)]);
     Assert.throws(() => ProtocolReader.fromValue({}).readNullableString("a", 5), JsonException);
     assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readNullableString("a", 5), "$.a", "Expected at most 5 characters.");

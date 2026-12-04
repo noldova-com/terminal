@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalSessions, TerminalShellKind, TerminalSummary } from "@noldova/terminal.protocol";
 
@@ -17,15 +19,15 @@ export class TerminalSessionsTests {
   public writesAndReadsItsSessionsInOrder(): void {
     const json: object = {
       sessions: [
-        { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false },
-        { sessionId: "s2", shellId: "zsh", folder: "/work", title: "", exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false }
+        { sessionId: "s1", shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false },
+        { sessionId: "s2", shellId: "zsh", folder: "/work", title: String.empty, exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false }
       ]
     };
 
     Expect.same(["s1", "s2"], TerminalSessions.fromJson(json).sessions.map(t => t.sessionId));
     Expect.same(json, new TerminalSessions([
-        new TerminalSummary("s1", "bash", "/work", "", null, false, true, null, true, null, null, TerminalShellKind.Other),
-        new TerminalSummary("s2", "zsh", "/work", "", null, true, false, null, true, null, null, TerminalShellKind.Other)
+        new TerminalSummary("s1", "bash", "/work", String.empty, null, false, true, null, true, null, null, TerminalShellKind.Other),
+        new TerminalSummary("s2", "zsh", "/work", String.empty, null, true, false, null, true, null, null, TerminalShellKind.Other)
       ]).toJson());
   }
 
@@ -33,7 +35,7 @@ export class TerminalSessionsTests {
   public keepsItsOwnCopyOfTheSessions(): void {
     const sessions: TerminalSummary[] = [];
     const answer: TerminalSessions = new TerminalSessions(sessions);
-    sessions.push(new TerminalSummary("s1", "bash", "/work", "", null, false, true, null, true, null, null, TerminalShellKind.Other));
+    sessions.push(new TerminalSummary("s1", "bash", "/work", String.empty, null, false, true, null, true, null, null, TerminalShellKind.Other));
 
     Expect.same([], answer.sessions);
   }

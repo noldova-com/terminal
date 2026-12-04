@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException, ArgumentOutOfRangeException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ArgumentProblem, ArgumentValidator } from "@noldova/terminal.protocol";
@@ -61,7 +63,7 @@ export class ArgumentValidatorTests {
 
   @TestMethod
   public requireNonBlankRefusesAnEmptyString(): void {
-    assertArgumentError(() => ArgumentValidator.requireNonBlank("name", "", 3), "name", "name must not be blank.");
+    assertArgumentError(() => ArgumentValidator.requireNonBlank("name", String.empty, 3), "name", "name must not be blank.");
   }
 
   @TestMethod
@@ -124,7 +126,7 @@ export class ArgumentValidatorTests {
 
   @TestMethod
   public requireMaximumLengthAcceptsAnEmptyString(): void {
-    ArgumentValidator.requireMaximumLength("data", "", 3);
+    ArgumentValidator.requireMaximumLength("data", String.empty, 3);
   }
 
   @TestMethod
@@ -151,18 +153,18 @@ export class ArgumentValidatorTests {
     ArgumentValidator.requireEnvironment("environment", {});
     ArgumentValidator.requireEnvironment("environment", Object.fromEntries(Array.from({ length: 256 }, (_, t) => [`_V${String(t).padStart(3, "0")}`, "v".repeat(507)])));
     ArgumentValidator.requireEnvironment("environment", { A: "v".repeat(32_767), B: "v".repeat(32_767), C: "v".repeat(32_767), D: "v".repeat(32_767) });
-    ArgumentValidator.requireEnvironment("environment", { ["N".repeat(256)]: "", path_2: "x", TERMINAL: "x", NOLDOVA_TERMINALS: "x" });
+    ArgumentValidator.requireEnvironment("environment", { ["N".repeat(256)]: String.empty, path_2: "x", TERMINAL: "x", NOLDOVA_TERMINALS: "x" });
   }
 
   @TestMethod
   public requireEnvironmentRefusesA257thVariable(): void {
-    assertArgumentError(() => ArgumentValidator.requireEnvironment("environment", Object.fromEntries(Array.from({ length: 257 }, (_, t) => [`V${t}`, ""]))),
+    assertArgumentError(() => ArgumentValidator.requireEnvironment("environment", Object.fromEntries(Array.from({ length: 257 }, (_, t) => [`V${t}`, String.empty]))),
       "environment", "environment must have at most 256 variables.");
   }
 
   @TestMethod
   public requireEnvironmentRefusesNamesThatArentPortableWithoutRepeatingThem(): void {
-    for (const name of ["", "1A", "A-B", "A B", "A=B", "Ä","N".repeat(257)])
+    for (const name of [String.empty, "1A", "A-B", "A B", "A=B", "Ä","N".repeat(257)])
       assertArgumentError(() => ArgumentValidator.requireEnvironment("environment", { [name]: "x" }), "environment",
         "environment holds a name that isn't a portable variable name: a letter or _, then letters, digits or _.");
   }
@@ -177,7 +179,7 @@ export class ArgumentValidatorTests {
   @TestMethod
   public requireEnvironmentRefusesNamesAndValuesOfMoreThan131072CharactersInAllNeverRepeatingThem(): void {
     assertArgumentError(() => ArgumentValidator.requireEnvironment("environment", { A: "s".repeat(32_767), B: "s".repeat(32_767), C: "s".repeat(32_767),
-      D: "s".repeat(32_767), E: "" }), "environment", "environment must have at most 131072 characters of names and values in all.");
+      D: "s".repeat(32_767), E: String.empty }), "environment", "environment must have at most 131072 characters of names and values in all.");
   }
 
   @TestMethod
@@ -254,7 +256,7 @@ export class ArgumentValidatorTests {
       ArgumentValidator.findIdentifierProblem("id", "session-1"),
       ArgumentValidator.findNonBlankProblem("notice", "abc", 3),
       ArgumentValidator.findAbsolutePathProblem("folder", "/work"),
-      ArgumentValidator.findMaximumLengthProblem("title", "", 2),
+      ArgumentValidator.findMaximumLengthProblem("title", String.empty, 2),
       ArgumentValidator.findEnvironmentProblem("environment", { API_URL: "https://example.com" }),
       ArgumentValidator.findCommandNamesProblem("names", ["git"]),
       ArgumentValidator.findCommandProblem("command", "ls"),

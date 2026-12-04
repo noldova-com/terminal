@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalOwnerReference } from "@noldova/terminal.protocol";
 
@@ -21,7 +23,7 @@ export class TerminalOwnerReferenceTests {
 
   @TestMethod
   public refusesABlankOrOverLongOwnerAndAnotherField(): void {
-    for (const owner of ["", " ", "o".repeat(257)])
+    for (const owner of [String.empty, " ", "o".repeat(257)])
       Expect.throwsMatching(() => new TerminalOwnerReference(owner), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => TerminalOwnerReference.fromJson({ owner: 42 }), { name: "JsonException", path: "$.owner" });
     Expect.throwsMatching(() => TerminalOwnerReference.fromJson({ owner: "a", sessionId: "s1" }), { name: "JsonException", path: "$.sessionId" });

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalOpenParams, TerminalSize } from "@noldova/terminal.protocol";
@@ -53,7 +55,7 @@ export class TerminalOpenParamsTests {
 
   @TestMethod
   public refusesABlankOrOverLongOwnerAndAnOwnerForAPanelTerminal(): void {
-    for (const owner of ["", " ", "o".repeat(257)])
+    for (const owner of [String.empty, " ", "o".repeat(257)])
       Expect.throwsMatching(() => new TerminalOpenParams(null, null, new TerminalSize(80, 24), 104_857_600, false, owner), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => new TerminalOpenParams(null, null, new TerminalSize(80, 24), 104_857_600, true, "example.chat/42"), { name: "ArgumentException", parameterName: "owner", message: "A panel terminal has no owner. (Parameter 'owner')" });
     Expect.throwsMatching(() => TerminalOpenParams.fromJson({ shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, owner: 42 }), { name: "JsonException", path: "$.owner" });
@@ -62,7 +64,7 @@ export class TerminalOpenParamsTests {
   @TestMethod
   public refusesABlankShellOrFolder(): void {
     Assert.throws(() => new TerminalOpenParams(" ", null, new TerminalSize(80, 24)), ArgumentException);
-    Assert.throws(() => new TerminalOpenParams("bash", "", new TerminalSize(80, 24)), ArgumentException);
+    Assert.throws(() => new TerminalOpenParams("bash", String.empty, new TerminalSize(80, 24)), ArgumentException);
   }
 
   @TestMethod

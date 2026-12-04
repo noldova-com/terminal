@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalRunOutputParams } from "@noldova/terminal.protocol";
 
@@ -31,7 +33,7 @@ export class TerminalRunOutputParamsTests {
   @TestMethod
   public refusesABlankTerminalOrRunAndANumberOfLinesOutOfRangeOrNotWhole(): void {
     Expect.throwsMatching(() => new TerminalRunOutputParams(" ", "run-1", 1), { name: "ArgumentException", parameterName: "sessionId" });
-    Expect.throwsMatching(() => new TerminalRunOutputParams("session-1", "", 1), { name: "ArgumentException", parameterName: "runId" });
+    Expect.throwsMatching(() => new TerminalRunOutputParams("session-1", String.empty, 1), { name: "ArgumentException", parameterName: "runId" });
     for (const maximumLines of [0, 5001, 1.5])
       Expect.throwsMatching(() => new TerminalRunOutputParams("session-1", "run-1", maximumLines), { name: "ArgumentOutOfRangeException", parameterName: "maximumLines",
         message: "The value must be a whole number from 1 to 5000. (Parameter 'maximumLines')" });
@@ -42,7 +44,7 @@ export class TerminalRunOutputParamsTests {
     const json: Record<string, unknown> = { sessionId: "session-1", runId: "run-1", maximumLines: 10 };
 
     Expect.throwsMatching(() => TerminalRunOutputParams.fromJson({ ...json, runId: undefined }), { name: "JsonException", path: "$.runId" });
-    Expect.throwsMatching(() => TerminalRunOutputParams.fromJson({ ...json, sessionId: "" }), { name: "JsonException", path: "$.sessionId" });
+    Expect.throwsMatching(() => TerminalRunOutputParams.fromJson({ ...json, sessionId: String.empty }), { name: "JsonException", path: "$.sessionId" });
     Expect.throwsMatching(() => TerminalRunOutputParams.fromJson({ ...json, maximumLines: 0 }), { name: "JsonException", path: "$.maximumLines" });
     Expect.throwsMatching(() => TerminalRunOutputParams.fromJson({ ...json, maximumLines: 5001 }), { name: "JsonException", path: "$.maximumLines" });
     Expect.throwsMatching(() => TerminalRunOutputParams.fromJson({ ...json, offset: 0 }), { name: "JsonException", path: "$.offset" });

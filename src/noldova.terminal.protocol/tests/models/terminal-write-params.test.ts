@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalWriteParams } from "@noldova/terminal.protocol";
@@ -19,7 +21,7 @@ export class TerminalWriteParamsTests {
     const params: TerminalWriteParams = TerminalWriteParams.fromJson({ sessionId: "s1", text: "git add .\ngit commit", enter: true });
 
     Expect.same(["git add .\ngit commit", true], [params.text, params.isEnter]);
-    Expect.same({ sessionId: "s1", text: "", enter: false }, new TerminalWriteParams("s1", "", false).toJson());
+    Expect.same({ sessionId: "s1", text: String.empty, enter: false }, new TerminalWriteParams("s1", String.empty, false).toJson());
   }
 
   @TestMethod
@@ -32,7 +34,7 @@ export class TerminalWriteParamsTests {
 
   @TestMethod
   public refusesABlankSessionAMissingEnterAndAnUnknownField(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalWriteParams(id, "ls", false), { name: "ArgumentException", parameterName: "sessionId" });
     Expect.throwsMatching(() => TerminalWriteParams.fromJson({ sessionId: "s1", text: "ls" }), { name: "JsonException", path: "$.enter" });
     Expect.throwsMatching(() => TerminalWriteParams.fromJson({ sessionId: "s1", text: "ls", enter: "yes" }), { name: "JsonException", path: "$.enter" });

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { EndedBy, TerminalAttachment, TerminalExit, TerminalInputStart, TerminalLineRange, TerminalShellKind, TerminalSize, WindowsPty,
@@ -49,15 +51,15 @@ export class TerminalAttachmentTests {
   @TestMethod
   public writesAndReadsAnEndedWindowsTerminal(): void {
     const attachment: TerminalAttachment = new TerminalAttachment(
-      "s1", "", "", 0, new TerminalSize(120, 30), "", null, new TerminalExit(1, EndedBy.Close), new WindowsPty(26100), new TerminalLineRange(0, 0), null, [],
+      "s1", String.empty, String.empty, 0, new TerminalSize(120, 30), String.empty, null, new TerminalExit(1, EndedBy.Close), new WindowsPty(26100), new TerminalLineRange(0, 0), null, [],
       TerminalShellKind.Other);
     const json: object = {
       sessionId: "s1",
-      snapshot: "",
-      pending: "",
+      snapshot: String.empty,
+      pending: String.empty,
       offset: 0,
       size: { cols: 120, rows: 30 },
-      title: "",
+      title: String.empty,
       cwd: null,
       exit: { exitCode: 1, endedBy: "Close" },
       windowsPty: { backend: "conpty", buildNumber: 26100 },
@@ -74,13 +76,13 @@ export class TerminalAttachmentTests {
 
   @TestMethod
   public refusesANegativeOffset(): void {
-    Assert.throws(() => new TerminalAttachment("s1", "", "", -1, new TerminalSize(80, 24), "", null, null, null, new TerminalLineRange(0, 0), null, [],
+    Assert.throws(() => new TerminalAttachment("s1", String.empty, String.empty, -1, new TerminalSize(80, 24), String.empty, null, null, null, new TerminalLineRange(0, 0), null, [],
       TerminalShellKind.Bash), ArgumentException);
   }
 
   @TestMethod
   public refusesABlankWorkingFolder(): void {
-    Assert.throws(() => new TerminalAttachment("s1", "", "", 0, new TerminalSize(80, 24), "", " ", null, null, new TerminalLineRange(0, 0), null, [],
+    Assert.throws(() => new TerminalAttachment("s1", String.empty, String.empty, 0, new TerminalSize(80, 24), String.empty, " ", null, null, new TerminalLineRange(0, 0), null, [],
       TerminalShellKind.Bash), ArgumentException);
   }
 
@@ -89,17 +91,17 @@ export class TerminalAttachmentTests {
     const size: TerminalSize = new TerminalSize(80, 24);
     const stored: TerminalLineRange = new TerminalLineRange(0, 0);
 
-    for (const sessionId of ["", " "])
-      Expect.throwsMatching(() => new TerminalAttachment(sessionId, "", "", 0, size, "", null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "sessionId" });
-    Expect.throwsMatching(() => new TerminalAttachment("s1", "s".repeat(16_777_217), "", 0, size, "", null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "snapshot" });
-    Expect.throwsMatching(() => new TerminalAttachment("s1", "", "p".repeat(1_048_577), 0, size, "", null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "pending" });
-    Expect.throwsMatching(() => new TerminalAttachment("s1", "", "", 0, size, "t".repeat(4_097), null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "title" });
+    for (const sessionId of [String.empty, " "])
+      Expect.throwsMatching(() => new TerminalAttachment(sessionId, String.empty, String.empty, 0, size, String.empty, null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "sessionId" });
+    Expect.throwsMatching(() => new TerminalAttachment("s1", "s".repeat(16_777_217), String.empty, 0, size, String.empty, null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "snapshot" });
+    Expect.throwsMatching(() => new TerminalAttachment("s1", String.empty, "p".repeat(1_048_577), 0, size, String.empty, null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "pending" });
+    Expect.throwsMatching(() => new TerminalAttachment("s1", String.empty, String.empty, 0, size, "t".repeat(4_097), null, null, null, stored, null, [], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "title" });
   }
 
   @TestMethod
   public keepsItsOwnCopyOfTheCommands(): void {
     const commands: string[] = ["npm test"];
-    const attachment: TerminalAttachment = new TerminalAttachment("s1", "", "", 0, new TerminalSize(80, 24), "", null, null, null, new TerminalLineRange(0, 0),
+    const attachment: TerminalAttachment = new TerminalAttachment("s1", String.empty, String.empty, 0, new TerminalSize(80, 24), String.empty, null, null, null, new TerminalLineRange(0, 0),
       null, commands, TerminalShellKind.Bash);
     commands.push("ls");
 
@@ -109,7 +111,7 @@ export class TerminalAttachmentTests {
   @TestMethod
   public refusesAStoredRangeThatEndsBeforeItStartsAtTheRangesFieldWhenItReadsOne(): void {
     const json: object = {
-      sessionId: "s1", snapshot: "", pending: "", offset: 0, size: { cols: 80, rows: 24 }, title: "", cwd: null, exit: null, windowsPty: null,
+      sessionId: "s1", snapshot: String.empty, pending: String.empty, offset: 0, size: { cols: 80, rows: 24 }, title: String.empty, cwd: null, exit: null, windowsPty: null,
       stored: { start: 5, end: 4, dropped: 0 }, input: null, commands: [], shellKind: "Bash"
     };
 
@@ -123,16 +125,16 @@ export class TerminalAttachmentTests {
     const input: TerminalInputStart = new TerminalInputStart(0, 2);
     const most: readonly string[] = Array.from({ length: 200 }, (_, index) => `echo ${index}`);
 
-    Assert.areEqual(200, new TerminalAttachment("s1", "", "", 0, size, "", null, null, null, stored, input, most, TerminalShellKind.Bash).commands.length);
-    Expect.throwsMatching(() => new TerminalAttachment("s1", "", "", 0, size, "", null, null, null, stored, input, [...most, "ls"], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "commands" });
-    Assert.throws(() => new TerminalAttachment("s1", "", "", 0, size, "", null, null, null, stored, input, [" "], TerminalShellKind.Bash), ArgumentException);
-    Assert.throws(() => new TerminalAttachment("s1", "", "", 0, size, "", null, null, null, stored, input, ["c".repeat(4_097)], TerminalShellKind.Bash), ArgumentException);
+    Assert.areEqual(200, new TerminalAttachment("s1", String.empty, String.empty, 0, size, String.empty, null, null, null, stored, input, most, TerminalShellKind.Bash).commands.length);
+    Expect.throwsMatching(() => new TerminalAttachment("s1", String.empty, String.empty, 0, size, String.empty, null, null, null, stored, input, [...most, "ls"], TerminalShellKind.Bash), { name: "ArgumentException", parameterName: "commands" });
+    Assert.throws(() => new TerminalAttachment("s1", String.empty, String.empty, 0, size, String.empty, null, null, null, stored, input, [" "], TerminalShellKind.Bash), ArgumentException);
+    Assert.throws(() => new TerminalAttachment("s1", String.empty, String.empty, 0, size, String.empty, null, null, null, stored, input, ["c".repeat(4_097)], TerminalShellKind.Bash), ArgumentException);
     const json: object = {
-      sessionId: "s1", snapshot: "", pending: "", offset: 0, size: { cols: 80, rows: 24 }, title: "", cwd: null, exit: null, windowsPty: null,
+      sessionId: "s1", snapshot: String.empty, pending: String.empty, offset: 0, size: { cols: 80, rows: 24 }, title: String.empty, cwd: null, exit: null, windowsPty: null,
       stored: { start: 0, end: 0, dropped: 0 }, input: null
     };
     Expect.throwsMatching(() => TerminalAttachment.fromJson(json), { name: "JsonException", path: "$.commands" });
-    Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commands: ["ls", ""] }), { name: "JsonException", path: "$.commands.1" });
+    Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commands: ["ls", String.empty] }), { name: "JsonException", path: "$.commands.1" });
     Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commands: [...most, "ls"] }), { name: "JsonException", path: "$.commands" });
     Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, input: { rowsAbove: -1, column: 0, rightPrompt: null }, commands: [] }), { name: "JsonException", path: "$.input.rowsAbove" });
   }
@@ -140,7 +142,7 @@ export class TerminalAttachmentTests {
   @TestMethod
   public refusesAShellKindItDoesntKnowOrNone(): void {
     const json: object = {
-      sessionId: "s1", snapshot: "", pending: "", offset: 0, size: { cols: 80, rows: 24 }, title: "", cwd: null, exit: null, windowsPty: null,
+      sessionId: "s1", snapshot: String.empty, pending: String.empty, offset: 0, size: { cols: 80, rows: 24 }, title: String.empty, cwd: null, exit: null, windowsPty: null,
       stored: { start: 0, end: 0, dropped: 0 }, input: null, commands: []
     };
 
@@ -152,7 +154,7 @@ export class TerminalAttachmentTests {
   @TestMethod
   public namesTheNestedFieldItCannotRead(): void {
     Expect.throwsMatching(() => TerminalAttachment.fromJson({
-        sessionId: "s1", snapshot: "", pending: "", offset: 0, size: { cols: 80, rows: 24 }, title: "", cwd: null, exit: { exitCode: 0 }, windowsPty: null, input: null
+        sessionId: "s1", snapshot: String.empty, pending: String.empty, offset: 0, size: { cols: 80, rows: 24 }, title: String.empty, cwd: null, exit: { exitCode: 0 }, windowsPty: null, input: null
       }), { name: "JsonException", path: "$.exit.endedBy" });
   }
 }

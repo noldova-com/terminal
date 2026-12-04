@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalVisibilityParams } from "@noldova/terminal.protocol";
@@ -22,13 +24,13 @@ export class TerminalVisibilityParamsTests {
 
   @TestMethod
   public refusesABlankPaneId(): void {
-    Assert.throws(() => new TerminalVisibilityParams("s1", "", true), ArgumentException);
+    Assert.throws(() => new TerminalVisibilityParams("s1", String.empty, true), ArgumentException);
     Expect.throwsMatching(() => TerminalVisibilityParams.fromJson({ sessionId: "s1", paneId: "p1", visible: 1 }), { name: "JsonException", path: "$.visible" });
   }
 
   @TestMethod
   public refusesABlankSession(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalVisibilityParams(id, "p1", true), { name: "ArgumentException", parameterName: "sessionId" });
   }
 }
