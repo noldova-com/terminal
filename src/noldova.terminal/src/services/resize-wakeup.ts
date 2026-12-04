@@ -21,7 +21,7 @@ export class ResizeWakeup {
 
   public watch(): void {
     this.stop();
-    this.output = "";
+    this.output = String.empty;
   }
 
   public receive(data: string): void {

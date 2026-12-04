@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { EscapeStripperState } from "../enums/escape-stripper-state.ts";
 import { Resources } from "../resources.ts";
 
@@ -14,13 +16,13 @@ export class EscapeStripper {
   private hasCarriageReturn: boolean = false;
 
   public strip(data: string): string {
-    let text: string = "";
+    let text: string = String.empty;
     let index: number = 0;
     while (index < data.length) {
       if (this.state === EscapeStripperState.Ground) {
         const end: number = EscapeStripper.findSpecial(data, index);
         if (end > index) {
-          text += (this.hasCarriageReturn ? Resources.lineFeed : "") + data.slice(index, end);
+          text += (this.hasCarriageReturn ? Resources.lineFeed : String.empty) + data.slice(index, end);
           this.hasCarriageReturn = false;
           index = end;
           continue;
@@ -65,13 +67,13 @@ export class EscapeStripper {
         this.state = character === Resources.escapeStripperStringTerminatorFinal ? EscapeStripperState.Ground : EscapeStripperState.String;
         break;
     }
-    return "";
+    return String.empty;
   }
 
   private readControl(code: number): string {
     if (code === Resources.escapeStripperEscape) {
       this.state = EscapeStripperState.Escape;
-      return "";
+      return String.empty;
     }
     this.hasCarriageReturn = false;
     return Resources.lineFeed;

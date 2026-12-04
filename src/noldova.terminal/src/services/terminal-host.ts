@@ -505,7 +505,7 @@ export class TerminalHost {
   private async typeCommandAsync(terminal: HostedTerminal, command: string, isPaste: boolean = false, waitsForFit: boolean = false,
     readRefusal: () => TerminalRunOutcome | null = () => null, folderKeys: string | null = null): Promise<TerminalRunOutcome> {
     const session: TerminalSession = terminal.session;
-    const typed: string = isPaste ? command.replace(Resources.leadingBlankLines, "") : command;
+    const typed: string = isPaste ? command.replace(Resources.leadingBlankLines, String.empty) : command;
     const pending: AbortController = new AbortController();
     terminal.pendingCommand = pending;
     const signal: AbortSignal = pending.signal;
@@ -534,7 +534,7 @@ export class TerminalHost {
     const isEnded = (): boolean => signal.aborted || session.hasExited || this.sessions.get(session.sessionId) !== terminal || this.isClosing(terminal);
     const isBracketed: boolean = isPaste && !isEnded() && await session.isBracketedPasteAsync();
     const outcome: TerminalRunOutcome = isEnded() ? TerminalRunOutcome.Ended
-      : isPaste && ((waitsForFit ? terminal.keyCount !== keyCount : terminal.inputCount !== inputCount) || !Object.isNull(session.commands.promptEndOffset) && session.readPromptLine() !== "") ? TerminalRunOutcome.Input
+      : isPaste && ((waitsForFit ? terminal.keyCount !== keyCount : terminal.inputCount !== inputCount) || !Object.isNull(session.commands.promptEndOffset) && session.readPromptLine() !== String.empty) ? TerminalRunOutcome.Input
       : isPaste && !isBracketed && typed.includes(Resources.tabKey) ? TerminalRunOutcome.Tab
       : readRefusal() ?? TerminalRunOutcome.Typed;
     if (outcome === TerminalRunOutcome.Typed && !Object.isNull(folderKeys))
@@ -542,7 +542,7 @@ export class TerminalHost {
     else if (outcome === TerminalRunOutcome.Typed) {
       const text: string = isPaste ? TerminalHost.toPaste(typed, isBracketed) : `${command}${Resources.enterKey}`;
       terminal.typedEnds = isBracketed || !isPaste ? 1 : text.split(Resources.enterKey).length - 1;
-      terminal.paste = isBracketed ? typed.replace(Resources.whitespace, "") : "";
+      terminal.paste = isBracketed ? typed.replace(Resources.whitespace, String.empty) : String.empty;
       if (isPaste)
         terminal.recordRunInput();
       session.write(text);
@@ -560,7 +560,7 @@ export class TerminalHost {
   }
 
   private static findEchoEnd(output: string, paste: string): number | null {
-    const start: number = output.replace(Resources.whitespace, "").indexOf(paste);
+    const start: number = output.replace(Resources.whitespace, String.empty).indexOf(paste);
     if (start < 0)
       return null;
     let index: number = 0;
@@ -571,7 +571,7 @@ export class TerminalHost {
   }
 
   private static toPaste(command: string, isBracketed: boolean): string {
-    const text: string = command.replace(Resources.trailingLineBreaks, "").replace(Resources.pasteLineBreaks, Resources.enterKey);
+    const text: string = command.replace(Resources.trailingLineBreaks, String.empty).replace(Resources.pasteLineBreaks, Resources.enterKey);
     return isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}${Resources.enterKey}` : `${text}${Resources.enterKey}`;
   }
 
@@ -742,7 +742,7 @@ export class TerminalHost {
     run.isAfterEndMark = isEndMark;
     run.exitCode = exitCode;
     run.offset = text.endOffset;
-    run.paste = "";
+    run.paste = String.empty;
     run.remainingEnds--;
     if (run.remainingEnds === 0)
       this.endRun(terminal, TerminalRunEndedBy.Command, exitCode);
@@ -887,7 +887,7 @@ export class TerminalHost {
     const terminal: HostedTerminal = await this.openTerminalAsync(hasShell ? saved.shellId : fallback, hasFolder ? saved.folder : this.homeFolder,
       params.size, null, params.storedLimit, note, saved.isPanelTerminal, saved.owner, client, saved.sessionId, null, false, saved.opensTab, saved);
     const name: string | null = saved.name;
-    terminal.name = !Object.isNull(name) && name.trim() !== "" && name.length <= ProtocolResources.maximumTitleLength ? name : null;
+    terminal.name = !Object.isNull(name) && name.trim() !== String.empty && name.length <= ProtocolResources.maximumTitleLength ? name : null;
     if (!hasShell)
       this.log.write(Resources.formatRestoredShellMissing(saved.sessionId, saved.shellId));
     if (!hasFolder)
@@ -972,7 +972,7 @@ export class TerminalHost {
   }
 
   private toFolderKey(folder: string): string {
-    const trimmed: string = folder.replace(Resources.trailingFolderSeparators, "");
+    const trimmed: string = folder.replace(Resources.trailingFolderSeparators, String.empty);
     return Object.isNull(this.windowsPty) ? trimmed : trimmed.replaceAll(Resources.posixRoot, Resources.windowsSeparator).toLowerCase();
   }
 
@@ -1138,11 +1138,11 @@ export class TerminalHost {
   private async writeAsync(params: TerminalWriteParams, client: RequestClient): Promise<void> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
     const session: TerminalSession = terminal.session;
-    const text: string = params.text.replace(Resources.pasteMarkers, "").replace(Resources.pasteLineBreaks, Resources.enterKey);
+    const text: string = params.text.replace(Resources.pasteMarkers, String.empty).replace(Resources.pasteLineBreaks, Resources.enterKey);
     const isBracketed: boolean = text.length > 0 && !session.hasExited && await session.isBracketedPasteAsync();
     if (session.hasExited || this.sessions.get(params.sessionId) !== terminal)
       throw new SessionNotFoundException(params.sessionId);
-    const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : ""}`;
+    const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : String.empty}`;
     if (written.length === 0)
       return;
     terminal.recordInput(false, written, true);
@@ -1189,7 +1189,7 @@ export class TerminalHost {
       return TerminalRunOutcome.NoShell;
     if (Object.isNull(commands.promptEndOffset))
       return TerminalRunOutcome.Busy;
-    return terminal.hasUnreadInput || terminal.session.readPromptLine() !== "" ? TerminalRunOutcome.Input : null;
+    return terminal.hasUnreadInput || terminal.session.readPromptLine() !== String.empty ? TerminalRunOutcome.Input : null;
   }
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {
@@ -1301,8 +1301,8 @@ export class TerminalHost {
     variables: Readonly<Record<string, string>>, deferredSessionId: string | null = null): Promise<StartedShell> {
     const environment: Readonly<Record<string, string>> = this.withVariables(await this.readEnvironmentAsync(), variables);
     const printedNote: string | null = Object.isNull(note) || Object.isNull(this.windowsPty) ? null
-      : note.split(Resources.lineBreaks).map(t => TerminalSession.toNote(t)).join("");
-    const launch: ShellLaunch = await this.integration.prepareAsync(shell, randomUUID().replaceAll(Resources.terminalHostUuidSeparator, ""), environment, printedNote);
+      : note.split(Resources.lineBreaks).map(t => TerminalSession.toNote(t)).join(String.empty);
+    const launch: ShellLaunch = await this.integration.prepareAsync(shell, randomUUID().replaceAll(Resources.terminalHostUuidSeparator, String.empty), environment, printedNote);
     const inheritsCursor: boolean = !Object.isNull(note) && !launch.printsNote;
     let process: IPtyProcess;
     let deferred: DeferredPtyProcess | null = null;

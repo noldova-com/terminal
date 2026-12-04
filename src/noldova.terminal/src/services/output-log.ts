@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Registration } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
@@ -16,7 +18,7 @@ export class OutputLog {
   private readonly stripper: EscapeStripper = new EscapeStripper();
   private readonly limit: number;
   private readonly listeners: Set<(text: string) => void> = new Set<(text: string) => void>();
-  private text: string = "";
+  private text: string = String.empty;
   private startOffset: number = 0;
 
   public constructor(limit: number = Resources.maximumAgentTextLength) {

@@ -61,7 +61,7 @@ export class HostedTerminal {
   public isRunStarting: boolean = false;
   public waitingRun: WaitingRun | null = null;
   public typedEnds: number = 1;
-  public paste: string = "";
+  public paste: string = String.empty;
 
   public constructor(session: TerminalSession, shell: Shell, folder: string, ownerSessionId: string | null, isPanelTerminal: boolean,
     owner: string | null, connection: number | null, environment: Readonly<Record<string, string>> | null = null) {
@@ -110,7 +110,7 @@ export class HostedTerminal {
 
   public get isFree(): boolean {
     return Object.isNull(this.ownerSessionId) && !this.session.hasExited && !this.isRestarting && Object.isNull(this.pendingCommand)
-      && this.session.commands.hasMarks && !this.hasUnreadInput && this.session.readPromptLine() === "";
+      && this.session.commands.hasMarks && !this.hasUnreadInput && this.session.readPromptLine() === String.empty;
   }
 
   public get isDrawingPrompt(): boolean {
@@ -118,7 +118,7 @@ export class HostedTerminal {
       && this.session.commands.isDrawingPrompt;
   }
 
-  public recordInput(isReply: boolean = false, data: string = "", isAgent: boolean = false): void {
+  public recordInput(isReply: boolean = false, data: string = String.empty, isAgent: boolean = false): void {
     this.inputReceivedLength = this.session.receivedLength;
     if (isReply)
       return;
@@ -173,7 +173,7 @@ export class HostedTerminal {
   }
 
   private static hasTextAfterLineBreak(data: string): boolean {
-    return data.replace(Resources.bracketedPastes, "").split(Resources.lineBreaks).slice(1).some(t => t !== "");
+    return data.replace(Resources.bracketedPastes, String.empty).split(Resources.lineBreaks).slice(1).some(t => t !== String.empty);
   }
 
   private forgetRun(runId: string, start: Promise<MirrorLine>): void {

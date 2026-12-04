@@ -846,7 +846,7 @@ exit 0
 
   public static formatCommandExited(name: string, exitCode: number | null, signal: string | null, errorText: string): string {
     const exited: string = `${name} exited with ${String(exitCode ?? signal)}`;
-    return errorText === "" ? `${exited}.` : `${exited}: ${errorText}`;
+    return errorText === String.empty ? `${exited}.` : `${exited}: ${errorText}`;
   }
 
   public static formatEnvironmentKeyUnread(key: string): string {
@@ -957,7 +957,7 @@ exit 0
   }
 
   public static formatShellLeftRunning(sessionId: string, pid: number | null): string {
-    return `The shell of terminal ${sessionId}${Object.isNull(pid) ? "" : `, process ${pid}`}, or a process it started, did not end in time.`;
+    return `The shell of terminal ${sessionId}${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, did not end in time.`;
   }
 
   public static formatTerminalHistoryFile(sessionId: string, index: number): string {
@@ -1008,7 +1008,7 @@ exit 0
   }
 
   public static formatLateShellLeftRunning(pid: number | null): string {
-    return `A shell that started as the terminals ended${Object.isNull(pid) ? "" : `, process ${pid}`}, or a process it started, did not end in time.`;
+    return `A shell that started as the terminals ended${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, did not end in time.`;
   }
 
   public static formatLogFailed(path: string, message: string): string {
@@ -1040,7 +1040,7 @@ exit 0
   }
 
   public static formatCmdNoteLine(commandPrompt: string, name: string, start: string): string {
-    return `/s /k ""${commandPrompt}" /d /v:on /s /c "echo(^!${name}^!"& set "${name}="${start === "" ? "" : ` & ${start}`}"`;
+    return `/s /k ""${commandPrompt}" /d /v:on /s /c "echo(^!${name}^!"& set "${name}="${start === String.empty ? String.empty : ` & ${start}`}"`;
   }
 
   public static formatOneShotFailed(message: string): string {
@@ -1152,7 +1152,7 @@ exit 0
   }
 
   public static formatCommandSummary(status: string | null, exitCode: number | null, cwd: string | null, isAwaitingSecret: boolean): string {
-    const secret: string = isAwaitingSecret ? " The terminal waits for a password or another secret: only the person types it, so ask them to." : "";
+    const secret: string = isAwaitingSecret ? " The terminal waits for a password or another secret: only the person types it, so ask them to." : String.empty;
     return `\n\n[Status: ${status ?? "no command"}. Exit code: ${exitCode ?? "none"}. Working folder: ${cwd ?? "unknown"}.${secret}]`;
   }
 

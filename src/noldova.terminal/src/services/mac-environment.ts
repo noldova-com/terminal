@@ -43,7 +43,7 @@ export class MacEnvironment implements IEnvironmentSource {
   }
 
   public readAsync(): Promise<Readonly<Record<string, string | undefined>>> {
-    this.reading ??= Resources.localeVariables.some(t => (this.environment[t] ?? "") !== "")
+    this.reading ??= Resources.localeVariables.some(t => (this.environment[t] ?? String.empty) !== String.empty)
       ? Promise.resolve(this.environment)
       : this.readLocaleAsync().then(t => this.withUtf8LocaleAsync(t)).catch((error: unknown) => {
         this.reading = null;
@@ -89,7 +89,7 @@ export class MacEnvironment implements IEnvironmentSource {
 
   private static toLocale(line: string): string | null {
     try {
-      return new Intl.Locale(line.replace(Resources.macEnvironmentLocaleModifier, "").replaceAll(Resources.macEnvironmentLocaleSeparator, Resources.macEnvironmentLanguageTagSeparator)).toString();
+      return new Intl.Locale(line.replace(Resources.macEnvironmentLocaleModifier, String.empty).replaceAll(Resources.macEnvironmentLocaleSeparator, Resources.macEnvironmentLanguageTagSeparator)).toString();
     }
     catch (error: unknown) {
       if (error instanceof RangeError)

@@ -56,7 +56,7 @@ export class TerminalOutputReport {
     this.cwd = cwd;
   }
 
-  public toResult(note: string = ""): ToolResult {
+  public toResult(note: string = String.empty): ToolResult {
     const status: CommandStatus | null = Object.isNull(this.command) ? null : this.command.status;
     const exitCode: number | null = Object.isNull(this.command) ? null : this.command.exitCode;
     const isAwaitingSecret: boolean = this.access.terminal.isAwaitingSecret;

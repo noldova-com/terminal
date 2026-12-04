@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentValidator, Resources as ProtocolResources } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
@@ -19,7 +21,7 @@ export class OutputExcerpt {
     ArgumentValidator.requireIntegerInRange(Resources.outputExcerptMaximumCharactersField, maximumCharacters, 1, Resources.maximumToolOutputCharacters);
     ArgumentValidator.requireIntegerInRange(Resources.outputExcerptTrimmedCharactersField, trimmedCharacters, 0, ProtocolResources.maximumOffset);
 
-    const trimmed: string = trimmedCharacters === 0 ? "" : Resources.formatOmittedCharacters(trimmedCharacters);
+    const trimmed: string = trimmedCharacters === 0 ? String.empty : Resources.formatOmittedCharacters(trimmedCharacters);
     if (output.length <= maximumCharacters) {
       this.text = trimmed + output;
       this.omittedCharacters = trimmedCharacters;

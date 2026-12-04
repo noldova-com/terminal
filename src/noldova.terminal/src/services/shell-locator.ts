@@ -72,26 +72,25 @@ export class ShellLocator {
   }
 
   public async findAsync(shellId: string | null): Promise<Shell | undefined> {
-    const isMatch = (shell: Shell): boolean => Object.isNull(shellId) ? shell.isDefault : shell.id === shellId;
     if (this.platform !== Resources.windowsPlatform)
-      return (await this.locateOnUnixAsync()).find(isMatch);
+      return (await this.locateOnUnixAsync()).find(t => ShellLocator.isMatch(t, shellId));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return installed.find(isMatch) ?? (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(isMatch));
+    return installed.find(t => ShellLocator.isMatch(t, shellId))
+      ?? (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(t => ShellLocator.isMatch(t, shellId)));
   }
 
   public async findKindAsync(kinds: readonly TerminalShellKind[]): Promise<Shell | undefined> {
-    const isMatch = (shell: Shell): boolean => kinds.includes(shell.kind);
     if (this.platform !== Resources.windowsPlatform)
-      return (await this.locateOnUnixAsync()).find(isMatch);
+      return (await this.locateOnUnixAsync()).find(t => kinds.includes(t.kind));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return installed.find(isMatch) ?? (await this.locateListedAsync(installed)).find(isMatch);
+    return installed.find(t => kinds.includes(t.kind)) ?? (await this.locateListedAsync(installed)).find(t => kinds.includes(t.kind));
   }
 
   private async locateOnWindowsAsync(): Promise<readonly Shell[]> {
     const programFiles: string | undefined = this.environment[Resources.programFilesVariable];
     const localAppData: string | undefined = this.environment[Resources.localAppDataVariable];
     const systemRoot: string | undefined = this.environment[Resources.systemRootVariable];
-    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? "").split(path.win32.delimiter).filter(t => path.win32.isAbsolute(t));
+    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? String.empty).split(path.win32.delimiter).filter(t => path.win32.isAbsolute(t));
     const gitFolders: readonly string[] = [
       ...ShellLocator.joinIfSet(programFiles, Resources.gitFolder),
       ...ShellLocator.joinIfSet(this.environment[Resources.programFilesX86Variable], Resources.gitFolder),
@@ -120,7 +119,7 @@ export class ShellLocator {
   }
 
   private async locateOnUnixAsync(): Promise<readonly Shell[]> {
-    const listed: readonly string[] = (await this.fileSystem.readTextOrNullAsync(Resources.shellsFile) ?? "")
+    const listed: readonly string[] = (await this.fileSystem.readTextOrNullAsync(Resources.shellsFile) ?? String.empty)
       .split(Resources.lineFeed)
       .map(t => t.trim())
       .filter(t => t.startsWith(Resources.posixRoot));
@@ -212,6 +211,10 @@ export class ShellLocator {
         folders.push(path.win32.dirname(folder));
     }
     return folders;
+  }
+
+  private static isMatch(shell: Shell, shellId: string | null): boolean {
+    return Object.isNull(shellId) ? shell.isDefault : shell.id === shellId;
   }
 
   private static joinIfSet(folder: string | undefined, names: readonly string[]): readonly string[] {

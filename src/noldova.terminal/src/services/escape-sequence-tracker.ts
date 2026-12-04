@@ -18,7 +18,7 @@ export class EscapeSequenceTracker {
   private isOverflowed: boolean = false;
 
   public get pending(): string {
-    return this.isOverflowed ? "" : this.parts.join("");
+    return this.isOverflowed ? String.empty : this.parts.join(String.empty);
   }
 
   public track(data: string): void {

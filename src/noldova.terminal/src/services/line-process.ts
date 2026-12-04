@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import path from "node:path";
 
 import { type IModuleLog, type IRuntimePartContext, type OwnedProcess, type ProcessExit, ProcessRequest, ProcessStartException } from "@noldova/desktop.runtime";
@@ -21,7 +23,7 @@ export class LineProcess implements ILineProcess {
   private readonly name: string;
   private readonly stopping: AbortController = new AbortController();
   private readonly started: Promise<OwnedProcess | null>;
-  private output: string = "";
+  private output: string = String.empty;
 
   public constructor(context: IRuntimePartContext, file: string, args: readonly string[], listener: ILineProcessListener) {
     this.name = path.basename(file);
@@ -78,7 +80,7 @@ export class LineProcess implements ILineProcess {
     const end: number = output.lastIndexOf(Resources.lineFeed) + 1;
     this.output = output.slice(end);
     for (const line of output.slice(0, end).split(Resources.lineFeed).slice(0, -1))
-      this.listener.onLine(line.replace(Resources.lineProcessTrailingCarriageReturn, ""));
+      this.listener.onLine(line.replace(Resources.lineProcessTrailingCarriageReturn, String.empty));
     if (this.output.length > Resources.maximumLineLength)
       this.kill();
   }

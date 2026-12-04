@@ -149,7 +149,7 @@ export class CommandTracker {
           this.isModulePathReset = true;
         }
         else if (mark.value?.startsWith(Resources.namesProperty) === true) {
-          this.names = new Set(mark.value.slice(Resources.namesProperty.length).split(Resources.namesSeparator).filter(t => t !== ""));
+          this.names = new Set(mark.value.slice(Resources.namesProperty.length).split(Resources.namesSeparator).filter(t => t !== String.empty));
           this.isNamesReset = false;
         }
         else if (mark.value === Resources.namesReset) {
@@ -157,7 +157,7 @@ export class CommandTracker {
           this.isNamesReset = true;
         }
         else if (mark.value?.startsWith(Resources.builtinsProperty) === true)
-          this.builtins = new Set(mark.value.slice(Resources.builtinsProperty.length).split(Resources.namesSeparator).filter(t => t !== ""));
+          this.builtins = new Set(mark.value.slice(Resources.builtinsProperty.length).split(Resources.namesSeparator).filter(t => t !== String.empty));
         else if (mark.value === Resources.builtinsReset)
           this.builtins = null;
         else if (mark.value?.startsWith(Resources.optionsProperty) === true)

@@ -56,16 +56,11 @@ export class ShellIntegration {
     const { nonce, nonceFile } = launch;
     if (Object.isNull(nonce) || Object.isNull(nonceFile))
       return;
-    const remove = (): void => {
-      data.dispose();
-      exit.dispose();
-      void this.removeNonceFileAsync(nonceFile);
-    };
-    const data: IDisposable = process.onData(t => {
+    const watchers: IDisposable[] = [];
+    watchers.push(process.onData(t => {
       if (t.includes(nonce))
-        remove();
-    });
-    const exit: IDisposable = process.onExit(() => remove());
+        this.endWatch(watchers, nonceFile);
+    }), process.onExit(() => this.endWatch(watchers, nonceFile)));
   }
 
   public async removeNonceFileAsync(nonceFile: string | null): Promise<void> {
@@ -103,6 +98,12 @@ export class ShellIntegration {
     catch (error: unknown) {
       this.log.write(Resources.formatSuggestionsUnwatched(FailureText.read(error)));
     }
+  }
+
+  private endWatch(watchers: readonly IDisposable[], nonceFile: string): void {
+    for (const watcher of watchers)
+      watcher.dispose();
+    void this.removeNonceFileAsync(nonceFile);
   }
 
   private async prepareShellAsync(shell: Shell, nonce: string, environment: Readonly<Record<string, string | undefined>>,
@@ -281,7 +282,7 @@ export class ShellIntegration {
 
   private static toWslEnvironment(environment: Readonly<Record<string, string | undefined>>, hasNote: boolean): string {
     const passed: string | undefined = Object.entries(environment).find(([t]) => t.toUpperCase() === Resources.wslEnvironmentVariable)?.[1];
-    return [...Object.isUndefined(passed) || passed === "" ? [] : [passed], `${Resources.nonceFileVariable}${Resources.wslPathFlag}`,
+    return [...Object.isUndefined(passed) || passed === String.empty ? [] : [passed], `${Resources.nonceFileVariable}${Resources.wslPathFlag}`,
       `${Resources.integrationFolderVariable}${Resources.wslPathFlag}`, Resources.loginVariable, ...hasNote ? [Resources.noteVariable] : []]
       .join(Resources.wslEnvironmentSeparator);
   }

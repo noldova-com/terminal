@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { addAbortListener } from "node:events";
 import path from "node:path";
 
@@ -63,7 +65,7 @@ export class CommandRunner implements ICommandRunner {
       process.errors.destroy();
     });
     let isTooLong: boolean = false;
-    let output: string = "";
+    let output: string = String.empty;
     process.output.setEncoding(Resources.utf8Encoding);
     process.output.on(Resources.dataEvent, (text: string) => {
       output += text;
@@ -72,7 +74,7 @@ export class CommandRunner implements ICommandRunner {
         stopping.abort();
       }
     });
-    let errors: string = "";
+    let errors: string = String.empty;
     process.errors.setEncoding(Resources.utf8Encoding);
     process.errors.on(Resources.dataEvent, (text: string) => {
       errors = (errors + text).slice(-Resources.maximumCommandErrorLength);

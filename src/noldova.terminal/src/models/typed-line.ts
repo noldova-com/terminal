@@ -13,7 +13,7 @@ import type { TrackedCommand } from "./tracked-command.ts";
 
 export class TypedLine {
   private readonly echo: string;
-  private tail: string = "";
+  private tail: string = String.empty;
   private isEchoed: boolean = false;
 
   public readonly startOffset: number;
@@ -46,6 +46,6 @@ export class TypedLine {
   }
 
   private static compact(text: string): string {
-    return text.replace(Resources.whiteSpace, "");
+    return text.replace(Resources.whiteSpace, String.empty);
   }
 }

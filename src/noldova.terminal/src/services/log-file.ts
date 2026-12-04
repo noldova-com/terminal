@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import type { IModuleLog } from "@noldova/desktop.runtime";
 
 import type { IFileSystemWriter } from "../interfaces/i-file-system-writer.ts";
@@ -15,7 +17,7 @@ import { FailureText } from "./failure-text.ts";
 export class LogFile {
   private readonly writer: IFileSystemWriter;
   private readonly log: IModuleLog;
-  private pending: string = "";
+  private pending: string = String.empty;
   private length: number = 0;
   private writing: Promise<void> = Promise.resolve();
   private isWriting: boolean = false;
@@ -52,7 +54,7 @@ export class LogFile {
   private async writePendingAsync(): Promise<void> {
     while (this.pending.length > 0 && !this.hasFailed) {
       const text: string = this.pending;
-      this.pending = "";
+      this.pending = String.empty;
       try {
         await this.writer.appendTextAsync(this.path, text);
       }
@@ -61,7 +63,7 @@ export class LogFile {
         this.log.write(Resources.formatLogFailed(this.path, FailureText.read(error)));
       }
     }
-    this.pending = "";
+    this.pending = String.empty;
     this.isWriting = false;
   }
 }
