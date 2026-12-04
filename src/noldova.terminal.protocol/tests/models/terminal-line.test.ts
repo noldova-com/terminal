@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalLine, TerminalTextRun } from "@noldova/terminal.protocol";
 
@@ -28,7 +30,7 @@ export class TerminalLineTests {
 
   @TestMethod
   public keepsABlankLineWithoutRuns(): void {
-    const line: TerminalLine = new TerminalLine("", false, []);
+    const line: TerminalLine = new TerminalLine(String.empty, false, []);
 
     Expect.same([0, false], [line.runs.length, line.isWrapped]);
   }

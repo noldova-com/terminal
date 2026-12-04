@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { ProtocolReader, TerminalCompletionItem, TerminalCompletionKind } from "@noldova/terminal.protocol";
 
@@ -34,7 +36,7 @@ export class TerminalCompletionItemTests {
   @TestMethod
   public refusesABlankOrTooLongTextOrLabel(): void {
     Expect.throwsMatching(() => new TerminalCompletionItem(" ", "ls", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "text", message: "The value must not be blank. (Parameter 'text')" });
-    Expect.throwsMatching(() => new TerminalCompletionItem("ls", "", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label", message: "The value must not be blank. (Parameter 'label')" });
+    Expect.throwsMatching(() => new TerminalCompletionItem("ls", String.empty, TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label", message: "The value must not be blank. (Parameter 'label')" });
     Expect.throwsMatching(() => new TerminalCompletionItem("t".repeat(4_097), "ls", TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "text", message: "The value must have at most 4096 characters. (Parameter 'text')" });
     Expect.throwsMatching(() => new TerminalCompletionItem("ls", "l".repeat(4_097), TerminalCompletionKind.File), { name: "ArgumentException", parameterName: "label", message: "The value must have at most 4096 characters. (Parameter 'label')" });
   }
@@ -51,32 +53,30 @@ export class TerminalCompletionItemTests {
 
   @TestMethod
   public namesTheFieldItCannotReadAndAnUnknownOne(): void {
-    const read = (value: object): TerminalCompletionItem => TerminalCompletionItem.fromReader(ProtocolReader.fromValue(value));
-
-    Expect.throwsMatching(() => read({ text: " ", label: "ls", kind: "File" }), { name: "JsonException", path: "$.text" });
-    Expect.throwsMatching(() => read({ text: "ls", label: "l".repeat(4_097), kind: "File" }), { name: "JsonException", path: "$.label" });
-    Expect.throwsMatching(() => read({ text: "ls", label: "ls" }), { name: "JsonException", path: "$.kind" });
-    Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "file" }), { name: "JsonException", path: "$.kind" });
-    Expect.throwsMatching(() => read({ text: "ls", label: "ls", kind: "File", detail: "" }), { name: "JsonException", path: "$.detail" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: " ", label: "ls", kind: "File" }), { name: "JsonException", path: "$.text" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: "ls", label: "l".repeat(4_097), kind: "File" }), { name: "JsonException", path: "$.label" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: "ls", label: "ls" }), { name: "JsonException", path: "$.kind" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: "ls", label: "ls", kind: "file" }), { name: "JsonException", path: "$.kind" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: "ls", label: "ls", kind: "File", detail: String.empty }), { name: "JsonException", path: "$.detail" });
   }
 
   @TestMethod
   public writesAndReadsADescriptionUpTo500CharactersAndLeavesOutNone(): void {
     const described: TerminalCompletionItem = TerminalCompletionItem.fromReader(ProtocolReader.fromValue({ text: "ci", label: "ci", kind: "Command", description: "d".repeat(500) }));
-    const read = (value: object): TerminalCompletionItem => TerminalCompletionItem.fromReader(ProtocolReader.fromValue(value));
-
     Expect.same([500, "d".repeat(500)], [described.description?.length, described.toJson()["description"]]);
-    Expect.same([null, null], [read({ text: "ci", label: "ci", kind: "Command" }).description, read({ text: "ci", label: "ci", kind: "Command", description: null }).description]);
+    Expect.same([null, null], [TerminalCompletionItemTests.read({ text: "ci", label: "ci", kind: "Command" }).description, TerminalCompletionItemTests.read({ text: "ci", label: "ci", kind: "Command", description: null }).description]);
     Expect.same({ text: "ci", label: "ci", kind: "Command" }, new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command).toJson());
   }
 
   @TestMethod
   public refusesABlankOrTooLongDescription(): void {
-    const read = (value: object): TerminalCompletionItem => TerminalCompletionItem.fromReader(ProtocolReader.fromValue(value));
-
     Expect.throwsMatching(() => new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command, " "), { name: "ArgumentException", parameterName: "description" });
     Expect.throwsMatching(() => new TerminalCompletionItem("ci", "ci", TerminalCompletionKind.Command, "d".repeat(501)), { name: "ArgumentException", parameterName: "description" });
-    Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: "" }), { name: "JsonException", path: "$.description" });
-    Expect.throwsMatching(() => read({ text: "ci", label: "ci", kind: "Command", description: 1 }), { name: "JsonException", path: "$.description" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: "ci", label: "ci", kind: "Command", description: String.empty }), { name: "JsonException", path: "$.description" });
+    Expect.throwsMatching(() => TerminalCompletionItemTests.read({ text: "ci", label: "ci", kind: "Command", description: 1 }), { name: "JsonException", path: "$.description" });
+  }
+
+  private static read(value: object): TerminalCompletionItem {
+    return TerminalCompletionItem.fromReader(ProtocolReader.fromValue(value));
   }
 }

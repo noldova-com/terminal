@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalLaunchParams, TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
 
@@ -13,10 +15,12 @@ import { Expect } from "../support/expect.ts";
 
 @TestClass
 export class TerminalLaunchParamsTests {
+  private static readonly unknownKind: TerminalShellKind = JSON.parse("\"Tcsh\"");
+
   @TestMethod
   public writesAndReadsItsWireForm(): void {
     const json: object = { shellId: "bash", folder: "/work/project", size: { cols: 100, rows: 40 }, storedLimit: 20_971_520,
-      environment: { API_URL: "https://example.com", EMPTY: "" }, notice: "Run login to sign in.\nThen start the agent.",
+      environment: { API_URL: "https://example.com", EMPTY: String.empty }, notice: "Run login to sign in.\nThen start the agent.",
       command: "curl -fsSL https://example.com/install.sh | bash", opensTab: true };
     const params: TerminalLaunchParams = TerminalLaunchParams.fromJson(json);
 
@@ -24,7 +28,7 @@ export class TerminalLaunchParamsTests {
     Assert.areEqual("/work/project", params.folder);
     Assert.areEqual(100, params.size.columns);
     Assert.areEqual(20_971_520, params.storedLimit);
-    Expect.same({ API_URL: "https://example.com", EMPTY: "" }, params.environment);
+    Expect.same({ API_URL: "https://example.com", EMPTY: String.empty }, params.environment);
     Assert.areEqual("Run login to sign in.\nThen start the agent.", params.notice);
     Assert.areEqual("curl -fsSL https://example.com/install.sh | bash", params.command);
     Expect.same(json, params.toJson());
@@ -74,7 +78,7 @@ export class TerminalLaunchParamsTests {
     const wire: Record<string, unknown> = { ...new TerminalLaunchParams(null, null, new TerminalSize(80, 24)).toJson() };
 
     Expect.throwsMatching(() => new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, null, null, true,
-      [TerminalShellKind.Bash, "Tcsh" as TerminalShellKind]), { name: "ArgumentException", parameterName: "shellKinds.1" });
+      [TerminalShellKind.Bash, TerminalLaunchParamsTests.unknownKind]), { name: "ArgumentException", parameterName: "shellKinds.1" });
     Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...wire, shellKinds: ["Tcsh"] }), { name: "JsonException", path: "$.shellKinds.0" });
     Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...wire, shellKinds: "Bash" }), { name: "JsonException", path: "$.shellKinds" });
   }
@@ -99,7 +103,7 @@ export class TerminalLaunchParamsTests {
   @TestMethod
   public refusesWhatOnlyTheConstructorChecksAsAJsonExceptionAtTheFieldsPathWhenItReadsThem(): void {
     const wire: Record<string, unknown> = { ...new TerminalLaunchParams(null, null, new TerminalSize(80, 24)).toJson() };
-    const many: Record<string, string> = Object.fromEntries(Array.from({ length: 257 }, (_, index) => [`V${index}`, ""]));
+    const many: Record<string, string> = Object.fromEntries(Array.from({ length: 257 }, (_, index) => [`V${index}`, String.empty]));
 
     Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...wire, folder: "work" }), { name: "JsonException", path: "$.folder" });
     Expect.throwsMatching(() => TerminalLaunchParams.fromJson({ ...wire, environment: { "1A": "x" } }), { name: "JsonException", path: "$.environment" });
@@ -118,7 +122,7 @@ export class TerminalLaunchParamsTests {
 
   @TestMethod
   public refusesABlankOrOverLongNoticeAndABlankShellARelativeFolderOrALimitOutOfRange(): void {
-    for (const notice of ["", " \n ", "n".repeat(4_097)])
+    for (const notice of [String.empty, " \n ", "n".repeat(4_097)])
       Expect.throwsMatching(() => new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, notice), { name: "ArgumentException", parameterName: "notice" });
     Assert.areEqual(4_096, new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, "n".repeat(4_096)).notice?.length);
     Expect.throwsMatching(() => new TerminalLaunchParams(" ", null, new TerminalSize(80, 24)), { name: "ArgumentException", parameterName: "shellId" });
@@ -128,7 +132,7 @@ export class TerminalLaunchParamsTests {
 
   @TestMethod
   public refusesABlankOrOverLongCommandAndOneHoldingALineBreakATabOrAnotherControlCharacter(): void {
-    for (const command of ["", "   ", "c".repeat(16_385), "npm install\nnpm test", "echo a\r", "echo\ta", "echo \u001b[31m", "echo \u0000",
+    for (const command of [String.empty, "   ", "c".repeat(16_385), "npm install\nnpm test", "echo a\r", "echo\ta", "echo \u001b[31m", "echo \u0000",
       "echo \u007f", "echo \u009b"])
       Expect.throwsMatching(() => new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, null, command), { name: "ArgumentException", parameterName: "command" });
     Assert.areEqual(16_384, new TerminalLaunchParams(null, null, new TerminalSize(80, 24), undefined, {}, null, "c".repeat(16_384)).command?.length);

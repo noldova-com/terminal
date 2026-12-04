@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunResult } from "@noldova/terminal.protocol";
 
@@ -74,7 +76,7 @@ export class TerminalRunResultTests {
     Expect.throwsMatching(() => TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Ran", runId: null, endedRuns: [] }), { name: "JsonException", path: "$.outcome" });
     Expect.throwsMatching(() => TerminalRunResult.fromJson({ sessionId: "session-1", runId: null, endedRuns: [] }), { name: "JsonException", path: "$.outcome" });
     Expect.throwsMatching(() => TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Typed", endedRuns: [] }), { name: "JsonException", path: "$.runId" });
-    Expect.throwsMatching(() => TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Typed", runId: "" }), { name: "JsonException", path: "$.runId" });
+    Expect.throwsMatching(() => TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Typed", runId: String.empty }), { name: "JsonException", path: "$.runId" });
     Expect.throwsMatching(() => TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Typed", runId: "run-1", endedRuns: [], command: "ls" }), { name: "JsonException", path: "$.command" });
   }
 }

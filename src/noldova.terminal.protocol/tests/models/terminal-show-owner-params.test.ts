@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalShowOwnerParams } from "@noldova/terminal.protocol";
 
@@ -24,7 +26,7 @@ export class TerminalShowOwnerParamsTests {
 
   @TestMethod
   public refusesABlankOrOverLongOwnerAMissingOneAndAnotherField(): void {
-    for (const owner of ["", " ", "o".repeat(257)])
+    for (const owner of [String.empty, " ", "o".repeat(257)])
       Expect.throwsMatching(() => new TerminalShowOwnerParams(owner), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => TerminalShowOwnerParams.fromJson({ owner: 42 }), { name: "JsonException", path: "$.owner" });
     Expect.throwsMatching(() => TerminalShowOwnerParams.fromJson({}), { name: "JsonException", path: "$.owner" });

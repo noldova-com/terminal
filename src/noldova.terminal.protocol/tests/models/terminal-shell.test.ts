@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
@@ -28,7 +30,7 @@ export class TerminalShellTests {
   @TestMethod
   public refusesABlankName(): void {
     Assert.throws(() => new TerminalShell("bash", " ", TerminalShellKind.Bash, false), ArgumentException);
-    Expect.throwsMatching(() => TerminalShell.fromJson({ id: "bash", name: "", kind: "Bash", isDefault: false }), { name: "JsonException", path: "$.name" });
+    Expect.throwsMatching(() => TerminalShell.fromJson({ id: "bash", name: String.empty, kind: "Bash", isDefault: false }), { name: "JsonException", path: "$.name" });
   }
 
   @TestMethod
@@ -41,7 +43,7 @@ export class TerminalShellTests {
 
   @TestMethod
   public refusesABlankIdAndANameLongerThanItsLimit(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalShell(id, "Bash", TerminalShellKind.Bash, false), { name: "ArgumentException", parameterName: "id" });
     Assert.areEqual(200, new TerminalShell("bash", "n".repeat(200), TerminalShellKind.Bash, false).name.length);
     Expect.throwsMatching(() => new TerminalShell("bash", "n".repeat(201), TerminalShellKind.Bash, false), { name: "ArgumentException", parameterName: "name" });

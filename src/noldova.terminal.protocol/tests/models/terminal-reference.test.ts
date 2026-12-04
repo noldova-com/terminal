@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalReference } from "@noldova/terminal.protocol";
@@ -22,7 +24,7 @@ export class TerminalReferenceTests {
 
   @TestMethod
   public refusesABlankSessionId(): void {
-    Assert.throws(() => new TerminalReference(""), ArgumentException);
+    Assert.throws(() => new TerminalReference(String.empty), ArgumentException);
     Expect.throwsMatching(() => TerminalReference.fromJson({ sessionId: 1 }), { name: "JsonException", path: "$.sessionId" });
   }
 }

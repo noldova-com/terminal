@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalCompleteParams } from "@noldova/terminal.protocol";
 
@@ -30,7 +32,7 @@ export class TerminalCompleteParamsTests {
 
   @TestMethod
   public takesAnEmptyLineAndALineOf4096CodeUnitsWithTheCursorAtEitherEnd(): void {
-    Assert.areEqual(0, new TerminalCompleteParams("s1", "", 0).cursor);
+    Assert.areEqual(0, new TerminalCompleteParams("s1", String.empty, 0).cursor);
     Assert.areEqual(4_096, new TerminalCompleteParams("s1", "x".repeat(4_096), 4_096).cursor);
     Assert.areEqual(0, new TerminalCompleteParams("s1", "x".repeat(4_096), 0).cursor);
   }

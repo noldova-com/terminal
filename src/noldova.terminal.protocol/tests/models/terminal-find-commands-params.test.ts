@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalFindCommandsParams } from "@noldova/terminal.protocol";
 
@@ -31,7 +33,7 @@ export class TerminalFindCommandsParamsTests {
   @TestMethod
   public refusesABlankSessionABlankNameAndA65thName(): void {
     Expect.throwsMatching(() => new TerminalFindCommandsParams(" ", ["ls"]), { name: "ArgumentException", parameterName: "sessionId" });
-    Expect.throwsMatching(() => new TerminalFindCommandsParams("s1", [""]), { name: "ArgumentException", parameterName: "names" });
+    Expect.throwsMatching(() => new TerminalFindCommandsParams("s1", [String.empty]), { name: "ArgumentException", parameterName: "names" });
     Expect.throwsMatching(() => new TerminalFindCommandsParams("s1", Array.from({ length: 65 }, () => "ls")), { name: "ArgumentException", parameterName: "names" });
   }
 

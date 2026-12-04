@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalCwd } from "@noldova/terminal.protocol";
@@ -24,12 +26,12 @@ export class TerminalCwdTests {
   public refusesABlankFolderOrOneLongerThan4096Characters(): void {
     Assert.throws(() => new TerminalCwd("s1", " "), ArgumentException);
     Assert.throws(() => new TerminalCwd("s1", "/".repeat(4097)), ArgumentException);
-    Expect.throwsMatching(() => TerminalCwd.fromJson({ sessionId: "s1", cwd: "" }), { name: "JsonException", path: "$.cwd" });
+    Expect.throwsMatching(() => TerminalCwd.fromJson({ sessionId: "s1", cwd: String.empty }), { name: "JsonException", path: "$.cwd" });
   }
 
   @TestMethod
   public refusesABlankSession(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalCwd(id, "/work"), { name: "ArgumentException", parameterName: "sessionId" });
   }
 }

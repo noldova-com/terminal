@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalAckParams } from "@noldova/terminal.protocol";
@@ -30,9 +32,9 @@ export class TerminalAckParamsTests {
 
   @TestMethod
   public refusesABlankSessionOrPane(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalAckParams(id, "p1", 0), { name: "ArgumentException", parameterName: "sessionId" });
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalAckParams("s1", id, 0), { name: "ArgumentException", parameterName: "paneId" });
   }
 }

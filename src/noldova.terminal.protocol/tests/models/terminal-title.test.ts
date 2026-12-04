@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalTitle } from "@noldova/terminal.protocol";
@@ -17,7 +19,7 @@ export class TerminalTitleTests {
   @TestMethod
   public writesAndReadsItsWireForm(): void {
     Assert.areEqual("vim notes.txt", TerminalTitle.fromJson({ sessionId: "s1", title: "vim notes.txt" }).title);
-    Expect.same({ sessionId: "s1", title: "" }, new TerminalTitle("s1", "").toJson());
+    Expect.same({ sessionId: "s1", title: String.empty }, new TerminalTitle("s1", String.empty).toJson());
   }
 
   @TestMethod
@@ -28,7 +30,7 @@ export class TerminalTitleTests {
 
   @TestMethod
   public refusesABlankSession(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalTitle(id, "bash"), { name: "ArgumentException", parameterName: "sessionId" });
   }
 }

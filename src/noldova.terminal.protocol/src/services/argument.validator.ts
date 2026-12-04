@@ -129,7 +129,7 @@ export class ArgumentValidator {
       return problem;
     if (Resources.scriptControlCharacters.test(value))
       return ArgumentValidator.createProblem(name, t => Resources.formatScriptControlCharacter(t));
-    const hidden: RegExpExecArray | null = Resources.scriptHiddenCharacters.exec(value.replace(Resources.scriptEmoji, ""));
+    const hidden: RegExpExecArray | null = Resources.scriptHiddenCharacters.exec(value.replace(Resources.scriptEmoji, String.empty));
     return Object.isNull(hidden) ? null : ArgumentValidator.createProblem(name, t => Resources.formatScriptHiddenCharacter(t, hidden[0]));
   }
 

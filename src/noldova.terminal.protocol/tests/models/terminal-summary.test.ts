@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { EndedBy, TerminalExit, TerminalShellKind, TerminalSummary } from "@noldova/terminal.protocol";
@@ -26,10 +28,10 @@ export class TerminalSummaryTests {
 
   @TestMethod
   public writesAndReadsWhetherItsShellMarksPromptsAndHasShownOne(): void {
-    const json: Record<string, unknown> = { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false,
+    const json: Record<string, unknown> = { sessionId: "s1", shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false,
       isPanelTerminal: false, owner: null, opensTab: false, name: null, shellName: null, shellKind: "Bash", marksPrompts: true, hasPrompted: true };
 
-    Expect.same(json, new TerminalSummary("s1", "bash", "/work", "", null, false, false, null, false, null, null, TerminalShellKind.Bash, true, true).toJson());
+    Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, false, null, null, TerminalShellKind.Bash, true, true).toJson());
     Expect.same([true, true], [TerminalSummary.fromJson(json).marksPrompts, TerminalSummary.fromJson(json).hasPrompted]);
     const earlier: TerminalSummary = TerminalSummary.fromJson(Object.fromEntries(Object.entries(json).filter(([t]) => t !== "marksPrompts" && t !== "hasPrompted")));
     Expect.same([false, false], [earlier.marksPrompts, earlier.hasPrompted]);
@@ -38,14 +40,14 @@ export class TerminalSummaryTests {
 
   @TestMethod
   public writesAndReadsAnEndedAgentTerminal(): void {
-    const summary: TerminalSummary = new TerminalSummary("s1", "bash", "/work", "", new TerminalExit(0, EndedBy.Exit), true, false, null, true, null, null,
+    const summary: TerminalSummary = new TerminalSummary("s1", "bash", "/work", String.empty, new TerminalExit(0, EndedBy.Exit), true, false, null, true, null, null,
       TerminalShellKind.Other);
 
     Expect.same({
       sessionId: "s1",
       shellId: "bash",
       folder: "/work",
-      title: "",
+      title: String.empty,
       exit: { exitCode: 0, endedBy: "Exit" },
       isAgentTerminal: true,
       isPanelTerminal: false,
@@ -57,12 +59,12 @@ export class TerminalSummaryTests {
 
   @TestMethod
   public writesAndReadsItsOwner(): void {
-    const json: object = { sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false,
+    const json: object = { sessionId: "s1", shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false,
       isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false };
 
     Assert.areEqual("example.chat/42", TerminalSummary.fromJson(json).owner);
-    Expect.same(json, new TerminalSummary("s1", "bash", "/work", "", null, false, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
-    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", "", null, false, false, " ", true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "owner" });
+    Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, "example.chat/42", true, null, null, TerminalShellKind.Other).toJson());
+    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, " ", true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "owner" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, owner: undefined }), { name: "JsonException", path: "$.owner" });
   }
 
@@ -73,35 +75,35 @@ export class TerminalSummaryTests {
 
     Assert.areEqual("Server", TerminalSummary.fromJson(json).name);
     Expect.same(json, new TerminalSummary("s1", "bash", "/work", "vim", null, false, false, null, true, "Server", null, TerminalShellKind.Other).toJson());
-    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", "", null, false, false, null, true, " ", null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "name" });
+    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, true, " ", null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "name" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, name: undefined }), { name: "JsonException", path: "$.name" });
   }
 
   @TestMethod
   public writesAndReadsItsShellsNameAndKindWhichAWindowNamesANewTabBy(): void {
-    const json: object = { sessionId: "s1", shellId: "pwsh", folder: "/work", title: "", exit: null, isAgentTerminal: false,
+    const json: object = { sessionId: "s1", shellId: "pwsh", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false,
       isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "PowerShell 7", shellKind: "PowerShell", marksPrompts: false, hasPrompted: false };
 
     Expect.same(["PowerShell 7", "PowerShell"], [TerminalSummary.fromJson(json).shellName, TerminalSummary.fromJson(json).shellKind]);
-    Expect.same(json, new TerminalSummary("s1", "pwsh", "/work", "", null, false, false, null, true, null, "PowerShell 7", TerminalShellKind.PowerShell).toJson());
-    Expect.throwsMatching(() => new TerminalSummary("s1", "pwsh", "/work", "", null, false, false, null, true, null, " ", TerminalShellKind.PowerShell), { name: "ArgumentException", parameterName: "shellName" });
+    Expect.same(json, new TerminalSummary("s1", "pwsh", "/work", String.empty, null, false, false, null, true, null, "PowerShell 7", TerminalShellKind.PowerShell).toJson());
+    Expect.throwsMatching(() => new TerminalSummary("s1", "pwsh", "/work", String.empty, null, false, false, null, true, null, " ", TerminalShellKind.PowerShell), { name: "ArgumentException", parameterName: "shellName" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, shellKind: "Tcsh" }), { name: "JsonException", path: "$.shellKind" });
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, shellName: undefined }), { name: "JsonException", path: "$.shellName" });
   }
 
   @TestMethod
   public refusesABlankShellIdOrFolderAndAnUnknownField(): void {
-    Assert.throws(() => new TerminalSummary("s1", "", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other), ArgumentException);
-    Assert.throws(() => new TerminalSummary("s1", "bash", " ", "", null, false, false, null, true, null, null, TerminalShellKind.Other), ArgumentException);
-    Expect.throwsMatching(() => TerminalSummary.fromJson({ sessionId: "s1", shellId: "bash", folder: "/work", title: "", exit: null, isAgentTerminal: false,
+    Assert.throws(() => new TerminalSummary("s1", String.empty, "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other), ArgumentException);
+    Assert.throws(() => new TerminalSummary("s1", "bash", " ", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other), ArgumentException);
+    Expect.throwsMatching(() => TerminalSummary.fromJson({ sessionId: "s1", shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false,
         isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", cwd: "/" }), { name: "JsonException", path: "$.cwd" });
   }
 
   @TestMethod
   public refusesABlankSessionAndAFolderOrTitleLongerThanItsLimit(): void {
-    for (const sessionId of ["", " "])
-      Expect.throwsMatching(() => new TerminalSummary(sessionId, "bash", "/work", "", null, false, false, null, true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "sessionId" });
-    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/".repeat(4_097), "", null, false, false, null, true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "folder" });
+    for (const sessionId of [String.empty, " "])
+      Expect.throwsMatching(() => new TerminalSummary(sessionId, "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "sessionId" });
+    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/".repeat(4_097), String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "folder" });
     Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", "t".repeat(4_097), null, false, false, null, true, null, null, TerminalShellKind.Other), { name: "ArgumentException", parameterName: "title" });
   }
 }

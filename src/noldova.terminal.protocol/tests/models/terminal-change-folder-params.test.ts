@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalChangeFolderParams } from "@noldova/terminal.protocol";
 
@@ -22,7 +24,7 @@ export class TerminalChangeFolderParamsTests {
 
   @TestMethod
   public refusesARelativeFolderOneWithAControlCharacterABlankSessionAndAMissingOrUnknownField(): void {
-    for (const folder of ["work", "", "/work/a\nb", "/work/a\tb", "/work/\u009b"])
+    for (const folder of ["work", String.empty, "/work/a\nb", "/work/a\tb", "/work/\u009b"])
       Expect.throwsMatching(() => new TerminalChangeFolderParams("s1", folder), { name: "ArgumentException", parameterName: "folder" });
     Expect.throwsMatching(() => new TerminalChangeFolderParams("s1", "/work/a\nb"), {
       message: "The value must not hold a control character, such as a line break, since the terminal types it as one line and enters it. (Parameter 'folder')" });

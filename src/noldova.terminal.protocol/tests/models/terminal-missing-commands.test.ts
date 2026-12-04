@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalMissingCommands } from "@noldova/terminal.protocol";
 
@@ -30,7 +32,7 @@ export class TerminalMissingCommandsTests {
 
   @TestMethod
   public namesTheFieldItCannotRead(): void {
-    Expect.throwsMatching(() => TerminalMissingCommands.fromJson({ names: [""] }), { name: "JsonException", path: "$.names.0" });
+    Expect.throwsMatching(() => TerminalMissingCommands.fromJson({ names: [String.empty] }), { name: "JsonException", path: "$.names.0" });
     Expect.throwsMatching(() => TerminalMissingCommands.fromJson({}), { name: "JsonException", path: "$.names" });
     Expect.throwsMatching(() => TerminalMissingCommands.fromJson({ names: [], extra: 1 }), { name: "JsonException" });
   }

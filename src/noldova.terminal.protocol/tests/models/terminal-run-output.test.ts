@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalLine, TerminalRunOutput, TerminalTextRun } from "@noldova/terminal.protocol";
 
@@ -18,7 +20,7 @@ export class TerminalRunOutputTests {
     const json: object = {
       lines: [
         { text: "$ ls", wrapped: false, runs: [{ length: 4, foreground: 2, background: -1, style: 1 }] },
-        { text: "", wrapped: false, runs: [] }
+        { text: String.empty, wrapped: false, runs: [] }
       ],
       cutLines: 3
     };
@@ -42,7 +44,7 @@ export class TerminalRunOutputTests {
 
   @TestMethod
   public refusesMoreThan5000LinesAndCutLinesThatArentAWholeNumberOfAtLeast0(): void {
-    const line: TerminalLine = new TerminalLine("", false, []);
+    const line: TerminalLine = new TerminalLine(String.empty, false, []);
 
     Expect.throwsMatching(() => new TerminalRunOutput(new Array<TerminalLine>(5001).fill(line), 0), { name: "ArgumentException", parameterName: "lines", message: "The value must hold at most 5000 lines. (Parameter 'lines')" });
     for (const cutLines of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1])

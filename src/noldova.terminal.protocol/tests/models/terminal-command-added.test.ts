@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalCommandAdded } from "@noldova/terminal.protocol";
@@ -27,13 +29,13 @@ export class TerminalCommandAddedTests {
     Assert.areEqual(4_096, new TerminalCommandAdded("s1", "c".repeat(4_096)).command.length);
     Assert.throws(() => new TerminalCommandAdded("s1", " "), ArgumentException);
     Assert.throws(() => new TerminalCommandAdded("s1", "c".repeat(4_097)), ArgumentException);
-    Expect.throwsMatching(() => TerminalCommandAdded.fromJson({ sessionId: "s1", command: "" }), { name: "JsonException", path: "$.command" });
+    Expect.throwsMatching(() => TerminalCommandAdded.fromJson({ sessionId: "s1", command: String.empty }), { name: "JsonException", path: "$.command" });
     Expect.throwsMatching(() => TerminalCommandAdded.fromJson({ sessionId: "s1", command: "ls", cwd: "/" }), { name: "JsonException", path: "$.cwd" });
   }
 
   @TestMethod
   public refusesABlankSession(): void {
-    for (const id of ["", " "])
+    for (const id of [String.empty, " "])
       Expect.throwsMatching(() => new TerminalCommandAdded(id, "ls"), { name: "ArgumentException", parameterName: "sessionId" });
   }
 }

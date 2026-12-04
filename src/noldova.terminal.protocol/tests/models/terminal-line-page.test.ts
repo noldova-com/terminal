@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
 import { TerminalLine, TerminalLinePage, TerminalLineRange, TerminalTextRun } from "@noldova/terminal.protocol";
 
@@ -19,7 +21,7 @@ export class TerminalLinePageTests {
       start: 10,
       lines: [
         { text: "one", wrapped: false, runs: [{ length: 3, foreground: -1, background: -1, style: 0 }] },
-        { text: "", wrapped: false, runs: [] }
+        { text: String.empty, wrapped: false, runs: [] }
       ],
       stored: { start: 10, end: 12, dropped: 4 }
     };
@@ -38,14 +40,14 @@ export class TerminalLinePageTests {
   public keepsItsOwnCopyOfItsLines(): void {
     const lines: TerminalLine[] = [new TerminalLine("a", false, [new TerminalTextRun(1, -1, -1, 0)])];
     const page: TerminalLinePage = new TerminalLinePage(0, lines, new TerminalLineRange(0, 2));
-    lines.push(new TerminalLine("", false, []));
+    lines.push(new TerminalLine(String.empty, false, []));
 
     Assert.areEqual(1, page.lines.length);
   }
 
   @TestMethod
   public refusesLinesOutsideTheStoredLines(): void {
-    const line: TerminalLine = new TerminalLine("", false, []);
+    const line: TerminalLine = new TerminalLine(String.empty, false, []);
     const stored: TerminalLineRange = new TerminalLineRange(10, 12);
 
     Expect.throwsMatching(() => new TerminalLinePage(9, [], stored), { name: "ArgumentException", parameterName: "lines" });
@@ -61,7 +63,7 @@ export class TerminalLinePageTests {
 
   @TestMethod
   public holdsUpTo500LinesTheMostAPageRequestAsksFor(): void {
-    const line: TerminalLine = new TerminalLine("", false, []);
+    const line: TerminalLine = new TerminalLine(String.empty, false, []);
     const stored: TerminalLineRange = new TerminalLineRange(0, 1_000);
 
     Assert.areEqual(500, new TerminalLinePage(0, new Array<TerminalLine>(500).fill(line), stored).lines.length);
