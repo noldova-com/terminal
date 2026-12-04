@@ -53,6 +53,6 @@ export class ArchiveReader {
   }
 
   private static readField(header: Buffer, start: number, end: number): string {
-    return header.toString(Resources.textEncoding, start, end).replace(Resources.archiveFieldEnd, "");
+    return header.toString(Resources.textEncoding, start, end).replace(Resources.archiveFieldEnd, Resources.empty);
   }
 }

@@ -61,7 +61,7 @@ class DeclarationCheck {
       this.problems.push(Resources.pseudoTerminalsRequired);
     for (const field of Resources.textFields) {
       const value: unknown = declaration[field];
-      if (!Object.isString(value) || value.trim() === String.empty)
+      if (!Object.isString(value) || value.trim() === Resources.empty)
         this.problems.push(Resources.formatModuleTextBlank(field));
     }
     for (const part of this.readTexts(declaration, Resources.partsField)) {
@@ -178,7 +178,7 @@ class DeclarationCheck {
       return;
     }
     for (const [name, needed] of Object.entries(peers)) {
-      const text: string = Object.isString(needed) ? needed : String.empty;
+      const text: string = Object.isString(needed) ? needed : Resources.empty;
       if (VersionRange.isCore(name)) {
         if (!Object.isNull(desktopCore) && text !== desktopCore.toString())
           this.problems.push(Resources.formatPackageCorePeerDiffers(name, desktopCore.toString()));

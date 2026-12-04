@@ -12,7 +12,7 @@ import path from "node:path";
 import { Resources } from "../resources.ts";
 
 export class ExecutableLocator {
-  public static locate(name: string, platform: string = process.platform, searchPath: string = process.env[Resources.pathVariable] ?? ""): string {
+  public static locate(name: string, platform: string = process.platform, searchPath: string = process.env[Resources.pathVariable] ?? Resources.empty): string {
     if (platform === Resources.windowsPlatform)
       return name;
     for (const directory of searchPath.split(path.delimiter)) {
