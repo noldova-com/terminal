@@ -70,7 +70,7 @@ describe("TerminalSessionComponent", () => {
       SessionHost.dock(host, DockSide.Bottom);
       await host.attachedAsync();
       await vi.waitFor(() => expect(host.runtime.context.grownDocks).toHaveLength(1), SOON);
-      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), SOON);
+      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), SOON);
 
       const screen: HTMLElement = PaneHost.find(host.element, ".nol-terminal-pane-screen", HTMLElement);
       const minimum: number = host.runtime.context.grownDocks[0]?.minimum ?? 0;
@@ -93,7 +93,7 @@ describe("TerminalSessionComponent", () => {
       const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
       SessionHost.dock(host, DockSide.Left);
       await host.attachedAsync();
-      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), SOON);
+      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), SOON);
 
       expect(host.runtime.context.grownDocks).toEqual([]);
     }
@@ -108,7 +108,7 @@ describe("TerminalSessionComponent", () => {
       const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
       SessionHost.dock(host, null);
       await host.attachedAsync();
-      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), SOON);
+      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), SOON);
 
       expect(host.runtime.context.grownDocks).toEqual([]);
     }
@@ -123,7 +123,7 @@ describe("TerminalSessionComponent", () => {
       const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
       SessionHost.dock(host, DockSide.Right);
       await host.attachedAsync();
-      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), SOON);
+      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), SOON);
       const beside: number = host.runtime.context.grownDocks.length;
 
       SessionHost.dock(host, DockSide.Bottom);
@@ -161,7 +161,7 @@ describe("TerminalSessionComponent", () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
 
     await host.attachedAsync();
-    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), SOON);
+    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), SOON);
 
     expect(host.runtime.context.grownDocks).toEqual([]);
   });

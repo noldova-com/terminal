@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { describe, expect, it } from "vitest";
 
 import { CommandLineTokens } from "../../../src/app/services/command-line-tokens.ts";
@@ -105,7 +103,7 @@ describe("CommandLineTokens", () => {
     });
 
     it("colors nothing on an empty or blank line", () => {
-      expect(describeTokens(String.empty, false)).toEqual([]);
+      expect(describeTokens("", false)).toEqual([]);
       expect(describeTokens(" \t ", false)).toEqual([]);
     });
   });

@@ -496,7 +496,7 @@ describe("TerminalOwners", () => {
       });
 
       it("refuses blank or over-long commands, and a control character other than a line break or a tab", () => {
-        expect([String.empty, " \n\t ", "c".repeat(16_385), "ls\u001b[A", "ls\rrm", "ls\u0000"].map(t => TerminalOwners.canRun(t)))
+        expect(["", " \n\t ", "c".repeat(16_385), "ls\u001b[A", "ls\rrm", "ls\u0000"].map(t => TerminalOwners.canRun(t)))
           .toEqual([false, false, false, false, false, false]);
       });
 
@@ -983,10 +983,10 @@ describe("TerminalOwners", () => {
         const owners: TerminalOwners = await provideAsync(runtime);
         const errors: TerminalRunNotFoundException[] = [];
 
-        for (const run of [new TerminalRun(String.empty, "r1"), new TerminalRun("c42", " "), new TerminalRun("c42", "r".repeat(201))])
+        for (const run of [new TerminalRun("", "r1"), new TerminalRun("c42", " "), new TerminalRun("c42", "r".repeat(201))])
           errors.push(await rejectionAsync(owners.readRunOutputAsync(run), TerminalRunNotFoundException));
 
-        expect(errors.map(t => [t.sessionId, t.runId])).toEqual([[String.empty, "r1"], ["c42", " "],
+        expect(errors.map(t => [t.sessionId, t.runId])).toEqual([["", "r1"], ["c42", " "],
           ["c42", "r".repeat(201)]]);
         expect(runtime.context.sent(TerminalNames.runOutputMethod)).toEqual([]);
       });

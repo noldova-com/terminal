@@ -130,7 +130,7 @@ describe("CommandSuggestion", () => {
     await writeAsync("git st");
 
     await vi.waitFor(() => expect(shownElement()?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
-    expect(shownElement()?.style.color).toBe(String.empty);
+    expect(shownElement()?.style.color).toBe("");
   });
 
   it("cuts the rest at the row's end", async () => {

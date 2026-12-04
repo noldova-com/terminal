@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { computed, type Signal } from "@angular/core";
 import { TerminalNames, TerminalShell, TerminalShellKind } from "@noldova/terminal.protocol";
 import { describe, expect, it } from "vitest";
@@ -66,7 +64,7 @@ describe("TerminalShellMenu", () => {
 
     await menu.loadAsync();
 
-    expect(menu.listOptions()?.map(t => [t.value, t.title])).toEqual([[String.empty, "System default (Bash)"], ["bash", "Bash"], ["zsh", "Zsh"]]);
+    expect(menu.listOptions()?.map(t => [t.value, t.title])).toEqual([["", "System default (Bash)"], ["bash", "Bash"], ["zsh", "Zsh"]]);
     expect(runtime.context.refreshedSettings).toEqual(["terminal.defaultShell"]);
   });
 
@@ -77,7 +75,7 @@ describe("TerminalShellMenu", () => {
 
     await menu.loadAsync();
 
-    expect(menu.listOptions()?.map(t => [t.value, t.title])).toEqual([[String.empty, "System default"], ["zsh", "Zsh"]]);
+    expect(menu.listOptions()?.map(t => [t.value, t.title])).toEqual([["", "System default"], ["zsh", "Zsh"]]);
     expect(menu.listRows().map(t => [t.command, t.label])).toEqual([["terminal.newWithShell", "Zsh"]]);
   });
 
@@ -90,7 +88,7 @@ describe("TerminalShellMenu", () => {
       await menu.loadAsync();
 
       expect(runtime.context.logs).toEqual(["The shells could not be listed, so the shell menu and the Default shell setting offer none: The runtime is gone."]);
-      expect([menu.listRows(), menu.listOptions()?.map(t => [t.value, t.title])]).toEqual([[], [[String.empty, "System default"]]]);
+      expect([menu.listRows(), menu.listOptions()?.map(t => [t.value, t.title])]).toEqual([[], [["", "System default"]]]);
       expect(runtime.context.refreshedSettings).toEqual(["terminal.defaultShell"]);
     }
   });

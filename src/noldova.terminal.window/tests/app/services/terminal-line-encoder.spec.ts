@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { TerminalLine, TerminalTextRun, TerminalTextStyle } from "@noldova/terminal.protocol";
 import { describe, expect, it } from "vitest";
 
@@ -18,7 +16,7 @@ describe("TerminalLineEncoder", () => {
     new TerminalLine(text, isWrapped, text.length === 0 ? [] : [new TerminalTextRun(text.length, -1, -1, 0)]);
 
   it("writes each line's text with a reset before it and a line break after it", () => {
-    expect(TerminalLineEncoder.encode([plain("one"), plain(String.empty), plain("three")], true))
+    expect(TerminalLineEncoder.encode([plain("one"), plain(""), plain("three")], true))
       .toBe("\u001b[0mone\u001b[0m\r\n\u001b[0m\r\n\u001b[0mthree\u001b[0m\r\n");
   });
 

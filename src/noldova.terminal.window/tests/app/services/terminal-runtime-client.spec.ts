@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
   EndedBy, TerminalExit, TerminalLaunchParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalReference, TerminalRestoreParams, TerminalShell, TerminalShellKind,
@@ -147,7 +145,7 @@ describe("TerminalRuntimeClient", () => {
     const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
 
     await client.openAsync(null, null);
-    for (const shellId of [String.empty, " ", "s".repeat(201)]) {
+    for (const shellId of ["", " ", "s".repeat(201)]) {
       runtime.context.settings.set("terminal.defaultShell", shellId);
       await client.openAsync(null, null);
     }

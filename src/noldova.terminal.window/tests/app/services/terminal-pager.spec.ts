@@ -68,10 +68,10 @@ describe("TerminalPager", () => {
   let pager: TerminalPager;
   let resetFailure: Error | null;
 
-  const parsedAsync = (): Promise<void> => new Promise<void>(resolve => terminal.write(String.empty, resolve));
+  const parsedAsync = (): Promise<void> => new Promise<void>(resolve => terminal.write("", resolve));
   const lines = (): string[] => {
     const buffer: IBuffer = terminal.buffer.active;
-    return Array.from({ length: buffer.length }, (_t, index) => buffer.getLine(index)?.translateToString(true) ?? String.empty).filter(t => t.length > 0);
+    return Array.from({ length: buffer.length }, (_t, index) => buffer.getLine(index)?.translateToString(true) ?? "").filter(t => t.length > 0);
   };
   const pageRequests = (): PageRequest[] =>
     runtime.context.sent(TerminalNames.linesMethod).map(t => TerminalLinesParams.fromJson(t)).map(t => new PageRequest(t.start, t.limit));
@@ -136,7 +136,7 @@ describe("TerminalPager", () => {
     const held: (() => void)[] = [];
     const write: Terminal["write"] = terminal.write.bind(terminal);
     vi.spyOn(terminal, "write").mockImplementation((data: string | Uint8Array, callback?: () => void) => {
-      if (data === String.empty && !Object.isUndefined(callback))
+      if (data === "" && !Object.isUndefined(callback))
         held.push(callback);
       else
         write(data, callback);
@@ -148,7 +148,7 @@ describe("TerminalPager", () => {
 
     pager.connection.close();
     held[0]?.();
-    await new Promise<void>(resolve => write(String.empty, resolve));
+    await new Promise<void>(resolve => write("", resolve));
 
     expect(reset).not.toHaveBeenCalled();
     expect(lines()).toEqual([]);

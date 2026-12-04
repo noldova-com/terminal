@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import type { KeyBinding } from "./key-binding.fixture.ts";
 
 export class BoundKeys {
@@ -18,8 +16,8 @@ export class BoundKeys {
   }
 
   public static chordOf(key: KeyboardEventInit): string {
-    const modifiers: string = [key.ctrlKey, key.altKey, key.shiftKey, key.metaKey].map(t => t === true ? "1" : "0").join(String.empty);
-    return `${modifiers}${key.code ?? String.empty}`;
+    const modifiers: string = [key.ctrlKey, key.altKey, key.shiftKey, key.metaKey].map(t => t === true ? "1" : "0").join("");
+    return `${modifiers}${key.code ?? ""}`;
   }
 
   public commandOf(event: KeyboardEvent): string | null {

@@ -36,11 +36,11 @@ export class FakeRuntime {
   public shellsFailure: unknown = null;
   public sessionsFailure: unknown = null;
   public sessionsFailureFrom: number = 1;
-  public snapshot: string = String.empty;
-  public pending: string = String.empty;
+  public snapshot: string = "";
+  public pending: string = "";
   public offset: number = 0;
   public size: TerminalSize = new TerminalSize(80, 24);
-  public title: string = String.empty;
+  public title: string = "";
   public cwd: string | null = null;
   public exit: TerminalExit | null = null;
   public windowsPty: WindowsPty | null = null;
@@ -111,7 +111,7 @@ export class FakeRuntime {
   public addSession(sessionId: string, shellId: string, folder: string, exit: TerminalExit | null = null, isAgentTerminal: boolean = false,
     isPanelTerminal: boolean = false, owner: string | null = null, opensTab: boolean = true, name: string | null = null): void {
     const shell: TerminalShell | undefined = this.shells.find(t => t.id === shellId);
-    this.sessions.push(new TerminalSummary(sessionId, shellId, folder, String.empty, exit, isAgentTerminal, isPanelTerminal, owner, opensTab, name,
+    this.sessions.push(new TerminalSummary(sessionId, shellId, folder, "", exit, isAgentTerminal, isPanelTerminal, owner, opensTab, name,
       shell?.name ?? null, shell?.kind ?? TerminalShellKind.Other, this.marksPrompts, this.prompted.has(sessionId)));
   }
 

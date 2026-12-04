@@ -132,7 +132,7 @@ export class PaneHost<T> {
   public static lastSize(runtime: FakeRuntime): string {
     const sent: unknown = runtime.context.sent(TerminalNames.resizeMethod).at(-1);
     if (Object.isUndefined(sent))
-      return String.empty;
+      return "";
     const size: TerminalResizeParams["size"] = TerminalResizeParams.fromJson(sent).size;
     return `${size.columns}x${size.rows}`;
   }
@@ -149,7 +149,7 @@ export class PaneHost<T> {
   }
 
   public get text(): string {
-    return this.element.querySelector(".xterm-rows")?.textContent ?? String.empty;
+    return this.element.querySelector(".xterm-rows")?.textContent ?? "";
   }
 
   public get screen(): HTMLElement {

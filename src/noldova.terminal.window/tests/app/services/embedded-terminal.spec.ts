@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { ApplicationRef, EnvironmentInjector, signal, type WritableSignal } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -117,11 +115,11 @@ describe("EmbeddedTerminal", () => {
   }
 
   function textOf(embedded: EmbeddedTerminal): string {
-    return embedded.element.querySelector(".xterm-rows")?.textContent ?? String.empty;
+    return embedded.element.querySelector(".xterm-rows")?.textContent ?? "";
   }
 
   function bottomOf(embedded: EmbeddedTerminal, text: string): number {
-    const row: Element | undefined = [...embedded.element.querySelectorAll(".xterm-rows > div")].find(t => (t.textContent ?? String.empty).includes(text));
+    const row: Element | undefined = [...embedded.element.querySelectorAll(".xterm-rows > div")].find(t => (t.textContent ?? "").includes(text));
     return Object.isUndefined(row) ? Number.NaN : rem(row.getBoundingClientRect().bottom);
   }
 
@@ -176,7 +174,7 @@ describe("EmbeddedTerminal", () => {
   it.each([0, 1.5, 1_001])("refuses to set %s rows, and keeps its rows", async rows => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
 
     expect(() => embedded.setMaximumRows(rows)).toThrow(EmbeddedRowsRefusedException);
     expect(() => embedded.setMaximumRows(rows)).toThrow(`An embedded terminal's rows must be a whole number from 1 to 1000, not ${rows}.`);
@@ -186,7 +184,7 @@ describe("EmbeddedTerminal", () => {
   it("gives its shell fewer rows when the app lowers them below the rows drawn, shrinks, and scrolls inside", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
     runtime.output("s1", 0, ["line 0", "line 1", "line 2", "line 3"].join("\r\n"));
     await expectRowsShownAsync(embedded, 4);
 
@@ -201,7 +199,7 @@ describe("EmbeddedTerminal", () => {
   it("gives its rows to the shell again when the app raises them", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
 
     embedded.setMaximumRows(2);
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toMatch(/x2$/), { timeout: SpecWait.milliseconds });
@@ -215,7 +213,7 @@ describe("EmbeddedTerminal", () => {
     const tab: ComponentFixture<TerminalPaneComponent> = await openTabAsync();
     const tabTextarea: HTMLTextAreaElement = PaneHost.find(PaneHost.hostOf(tab), "textarea", HTMLTextAreaElement);
     tabTextarea.focus();
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toBe(sizeOf(tab.componentInstance)), { timeout: SpecWait.milliseconds });
     const tabSize: string = PaneHost.lastSize(runtime);
     const asked = vi.spyOn(SessionSizing, "isSizing");
@@ -296,7 +294,7 @@ describe("EmbeddedTerminal", () => {
   it("grows up to the rows asked for, then scrolls inside", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
 
     runtime.output("s1", 0, Array.from({ length: 12 }, (_, t) => `line ${t}`).join("\r\n"));
 
@@ -443,7 +441,7 @@ describe("EmbeddedTerminal", () => {
   it("shows all its rows while a full-screen program has the alternate screen, and its drawn rows once it leaves", async () => {
     const runtime: FakeRuntime = serve();
     const embedded: EmbeddedTerminal = await openAsync(runtime);
-    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
 
     const enter: string = "\u001b[?1049hfull";
     runtime.output("s1", 0, enter);

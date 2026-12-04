@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import "@noldova/context.core";
-
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
@@ -46,7 +44,7 @@ describe("TerminalNewArguments", () => {
       () => new TerminalNewArguments("work", null),
       () => new TerminalNewArguments(" ", null),
       () => new TerminalNewArguments(null, " "),
-      () => new TerminalNewArguments(null, null, String.empty),
+      () => new TerminalNewArguments(null, null, ""),
       () => new TerminalNewArguments(null, null, null, " "),
       () => new TerminalNewArguments(null, null, null, "o".repeat(257)),
       () => new TerminalNewArguments(null, null, null, "example.chat/1", true)
