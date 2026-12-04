@@ -14,11 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandSuggestion } from "../../../src/app/services/command-suggestion.ts";
 import { Resources } from "../../../src/resources.ts";
+import { IdleTimers } from "../../fixtures/idle-timers.fixture.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
 const GREY: string = "rgb(127, 127, 127)";
-
-const useFakeTimers = (): void => void vi.useFakeTimers({ toNotFake: ["requestIdleCallback", "cancelIdleCallback"] });
 
 describe("CommandSuggestion", () => {
   let host: HTMLElement;
@@ -379,7 +378,7 @@ describe("CommandSuggestion", () => {
     open(40);
     await promptAsync();
     await writeAsync("git st");
-    useFakeTimers();
+    IdleTimers.useFake();
 
     terminal.input("\t");
     await vi.advanceTimersByTimeAsync(150);
@@ -396,7 +395,7 @@ describe("CommandSuggestion", () => {
     open(40);
     await promptAsync();
     await writeAsync("git st");
-    useFakeTimers();
+    IdleTimers.useFake();
 
     terminal.input("\u001b[D");
     await vi.advanceTimersByTimeAsync(999);
@@ -410,7 +409,7 @@ describe("CommandSuggestion", () => {
     open(40);
     await promptAsync();
     await writeAsync("git st");
-    useFakeTimers();
+    IdleTimers.useFake();
 
     terminal.input("a");
     await vi.advanceTimersByTimeAsync(1_500);
@@ -424,7 +423,7 @@ describe("CommandSuggestion", () => {
     open(40);
     await promptAsync();
     await writeAsync("git st");
-    useFakeTimers();
+    IdleTimers.useFake();
 
     terminal.input("u");
     await writeFakedAsync("a");
@@ -469,7 +468,7 @@ describe("CommandSuggestion's fake timers", () => {
   });
 
   it("advance past an idle callback that asks for another while it is the only timer, as xterm's idle tasks do", async () => {
-    useFakeTimers();
+    IdleTimers.useFake();
     setTimeout(() => requestIdleCallback(() => requestIdleCallback(() => undefined)), 10);
 
     await expect(vi.advanceTimersByTimeAsync(10)).resolves.toBeDefined();

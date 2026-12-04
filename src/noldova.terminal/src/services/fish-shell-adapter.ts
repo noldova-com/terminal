@@ -25,7 +25,7 @@ export class FishShellAdapter implements IShellAdapter {
 
   public readWords(line: string): ShellLine {
     let words: string[] = [];
-    let value: string = "";
+    let value: string = String.empty;
     let start: number = line.length;
     let isInWord: boolean = false;
     let quote: string | null = null;
@@ -54,12 +54,12 @@ export class FishShellAdapter implements IShellAdapter {
       else if (Resources.wordBreaks.includes(character)) {
         if (isInWord)
           words = words.length === 0 && Resources.fishCommandKeywords.includes(value) ? [] : [...words, value];
-        value = "";
+        value = String.empty;
         isInWord = false;
       }
       else if (Resources.fishCommandBreaks.includes(character)) {
         words = [];
-        value = "";
+        value = String.empty;
         isInWord = false;
       }
       else
@@ -70,11 +70,11 @@ export class FishShellAdapter implements IShellAdapter {
 
   public writeWord(value: string, quote: string | null, closesQuote: boolean, _escapesWildcards: boolean, keepsHome: boolean): string {
     if (Object.isNull(quote))
-      return `${!keepsHome && value.startsWith(Resources.homeWord) ? Resources.posixEscape : ""}${value.replace(Resources.fishSpecial,
+      return `${!keepsHome && value.startsWith(Resources.homeWord) ? Resources.posixEscape : String.empty}${value.replace(Resources.fishSpecial,
         Resources.shellWordsPosixEscapeReplacement)}`;
     const body: string = value.replace(quote === Resources.singleQuote ? Resources.fishSingleQuotedSpecial : Resources.fishDoubleQuotedSpecial,
       Resources.shellWordsPosixEscapeReplacement);
-    return `${quote}${body}${closesQuote ? quote : ""}`;
+    return `${quote}${body}${closesQuote ? quote : String.empty}`;
   }
 
   public escapesWildcards(): boolean {

@@ -242,12 +242,12 @@ export class TerminalSession {
     const promptEnd: number | null = this.commands.promptEndOffset;
     if (Object.isNull(promptEnd) || !Object.isNull(this.commands.runningCommand))
       return null;
-    let line: string = "";
+    let line: string = String.empty;
     let from: number = promptEnd;
-    for (const [start, end] of this.commands.rightPrompts)
-      if (start >= promptEnd && !Object.isNull(end)) {
-        line += this.text.readRange(from, start);
-        from = end;
+    for (const span of this.commands.rightPrompts)
+      if (span.start >= promptEnd && !Object.isNull(span.end)) {
+        line += this.text.readRange(from, span.start);
+        from = span.end;
       }
     return (line + this.text.readRange(from, this.text.endOffset)).trim();
   }

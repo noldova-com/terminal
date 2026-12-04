@@ -145,10 +145,10 @@ export class ShellIntegration {
       }, nonce, nonceFile, !Object.isNull(note));
     }
     if (family === ShellFamily.Fish) {
-      const dataFolders: string = environment[Resources.dataFoldersVariable] ?? "";
+      const dataFolders: string = environment[Resources.dataFoldersVariable] ?? String.empty;
       return new ShellLaunch(shell.file, shell.args, {
         [Resources.nonceFileVariable]: nonceFile,
-        [Resources.dataFoldersVariable]: [folder, dataFolders === "" ? Resources.defaultDataFolders : dataFolders].join(path.posix.delimiter),
+        [Resources.dataFoldersVariable]: [folder, dataFolders === String.empty ? Resources.defaultDataFolders : dataFolders].join(path.posix.delimiter),
         [Resources.userDataFoldersVariable]: dataFolders,
         ...noteVariables
       }, nonce, nonceFile, !Object.isNull(note));

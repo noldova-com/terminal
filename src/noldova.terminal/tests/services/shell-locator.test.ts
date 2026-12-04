@@ -38,17 +38,13 @@ vi.mock("node:os", async importOriginal => {
   };
 });
 
-function describeShells(shells: readonly Shell[]): string[] {
-  return shells.map(t => `${t.id}|${t.name}|${t.kind}|${t.file}|${t.args.join(" ")}|${t.isDefault ? "default" : ""}`);
-}
-
-function createLocator(platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
-  runner: FakeCommandRunner = new FakeCommandRunner(), architecture: string = "x64", log: FakeModuleLog = new FakeModuleLog(),
-  userShell: string | null = null): ShellLocator {
-  return new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
-}
-
 describe("ShellLocator", () => {
+  const describeShells = (shells: readonly Shell[]): string[] =>
+    shells.map(t => `${t.id}|${t.name}|${t.kind}|${t.file}|${t.args.join(" ")}|${t.isDefault ? "default" : ""}`);
+  const createLocator = (platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
+    runner: FakeCommandRunner = new FakeCommandRunner(), architecture: string = "x64", log: FakeModuleLog = new FakeModuleLog(),
+    userShell: string | null = null): ShellLocator => new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
+
   describe("on Windows", () => {
     const environment: Readonly<Record<string, string | undefined>> = {
       ProgramFiles: "C:\\Program Files",
@@ -345,6 +341,28 @@ describe("ShellLocator", () => {
       fileSystem.files.set("/bin/tcsh", "");
       assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => describeShells(await createLocator("linux", t, fileSystem).locateAsync()))),
         [["bash|bash|Bash|/bin/bash|-l|default"], ["bash|bash|Bash|/bin/bash|-l|default"]]);
+    });
+
+    it("offers the person's listed login shell, else the system's sh, unintegrated and by default, when no shell it integrates is installed", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      const listed: readonly string[] = ["/usr/bin/tmux", "/bin/sh", "/bin/dash", "/bin/tcsh"];
+      fileSystem.files.set("/etc/shells", listed.join("\n"));
+      for (const file of listed)
+        fileSystem.files.set(file, String.empty);
+      const bare: FakeFileSystemReader = new FakeFileSystemReader();
+      bare.files.set("/bin/sh", String.empty);
+
+      assert.deepEqual(await Promise.all([
+        createLocator("linux", {}, fileSystem),
+        createLocator("linux", { SHELL: "/bin/tcsh" }, fileSystem),
+        createLocator("darwin", { SHELL: "/usr/local/bin/tcsh" }, fileSystem),
+        createLocator("linux", { SHELL: "/bin/bash" }, bare)
+      ].map(async t => describeShells(await t.locateAsync()))), [
+        ["sh|sh|Other|/bin/sh|-l|default"],
+        ["tcsh|tcsh|Other|/bin/tcsh|-l|default"],
+        ["sh|sh|Other|/bin/sh|-l|default"],
+        ["sh|sh|Other|/bin/sh|-l|default"]
+      ]);
     });
 
     it("lists nothing without a shell or a shells file", async () => {

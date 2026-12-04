@@ -503,6 +503,7 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly aclRemovalArguments: readonly string[] = ["-N"];
   public static readonly folderAccessMilliseconds: number = 10_000;
   public static readonly shellsFile: string = "/etc/shells";
+  public static readonly systemShellFile: string = "/bin/sh";
   public static readonly unixShellKinds: ReadonlyMap<string, TerminalShellKind> = new Map([
     ["bash", TerminalShellKind.Bash], ["zsh", TerminalShellKind.Zsh], ["fish", TerminalShellKind.Fish], ["pwsh", TerminalShellKind.PowerShell]
   ]);

@@ -274,8 +274,9 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
 - On macOS and Linux it takes the person's login shell from the user database, or `$SHELL` without one, even when `/etc/shells` doesn't list it, since the person chose that shell; the listed shells follow it.
   It offers only the shells it integrates, `bash`, `zsh`, `fish` and `pwsh`, by the file's name, since every terminal it offers promises the integration's features: the Tab list, command colors, suggestions from earlier commands and the commands it records.
   Any other listed shell, such as `sh`, `dash`, `ksh`, `csh` or `tcsh`, and a program that isn't a shell to open a terminal in, such as `tmux` or `nologin`, is left out, the person's login shell too; the first shell it offers is then the default, and a person can still start another shell inside it.
+  On a system with none of them installed, such as a container with only `sh`, it offers one shell, unintegrated, so a terminal still opens: the person's login shell when `/etc/shells` lists it, else `/bin/sh`, with the kind Other.
   Each starts as a login shell, with `-l`, so it reads the person's login profile, such as what it adds to `PATH`.
-- Each shell `terminal.shells` lists carries its kind, which a window shows as the icon of the shell's tabs: PowerShell for PowerShell 7, Windows PowerShell and a Developer PowerShell, CommandPrompt for Command Prompt and a Developer Command Prompt, Bash for Git Bash and Wsl for a WSL distribution; on macOS and Linux Bash, Zsh, Fish and PowerShell for `bash`, `zsh`, `fish` and `pwsh`, by the file's name.
+- Each shell `terminal.shells` lists carries its kind, which a window shows as the icon of the shell's tabs: PowerShell for PowerShell 7, Windows PowerShell and a Developer PowerShell, CommandPrompt for Command Prompt and a Developer Command Prompt, Bash for Git Bash and Wsl for a WSL distribution; on macOS and Linux Bash, Zsh, Fish and PowerShell for `bash`, `zsh`, `fish` and `pwsh`, by the file's name, and Other for the unintegrated shell it offers when none of them is installed.
 
 ### Shell integration
 
