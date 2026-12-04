@@ -27,7 +27,8 @@ describe("CommandColorSpan", () => {
       span.continuesAt(4, 6, CommandTokenKind.Command),
       span.continuesAt(3, 6, CommandTokenKind.Option),
       span.continuesAt(3, 6, undefined)
-    ]).toEqual([true, false, false, false, false]);
+    ])
+      .toEqual([true, false, false, false, false]);
   });
 
   it("grows by the cells and text it is extended with, and continues after them", () => {

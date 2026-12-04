@@ -60,7 +60,10 @@ export class WslShellAdapter implements IShellAdapter {
   }
 
   public readSearchFolders(value: string): readonly string[] {
-    return value.split(path.posix.delimiter).filter(t => path.posix.isAbsolute(t) && !t.includes(Resources.windowsSeparator)).map(t => `${this.share}${t.replaceAll(Resources.posixSeparator, Resources.windowsSeparator)}`);
+    return value
+      .split(path.posix.delimiter)
+      .filter(t => path.posix.isAbsolute(t) && !t.includes(Resources.windowsSeparator))
+      .map(t => `${this.share}${t.replaceAll(Resources.posixSeparator, Resources.windowsSeparator)}`);
   }
 
   public toProgramCall(file: string, args: readonly string[]): ProgramCall {

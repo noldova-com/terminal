@@ -33,7 +33,8 @@ export class TerminalSummaryTests {
 
     Expect.same(json, new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, false, null, null, TerminalShellKind.Bash, true, true).toJson());
     Expect.same([true, true], [TerminalSummary.fromJson(json).marksPrompts, TerminalSummary.fromJson(json).hasPrompted]);
-    const earlier: TerminalSummary = TerminalSummary.fromJson(Object.fromEntries(Object.entries(json).filter(([t]) => t !== "marksPrompts" && t !== "hasPrompted")));
+    const earlier: TerminalSummary = TerminalSummary.fromJson(Object.fromEntries(Object.entries(json)
+      .filter(([t]) => t !== "marksPrompts" && t !== "hasPrompted")));
     Expect.same([false, false], [earlier.marksPrompts, earlier.hasPrompted]);
     Expect.throwsMatching(() => TerminalSummary.fromJson({ ...json, hasPrompted: 1 }), { name: "JsonException", path: "$.hasPrompted" });
   }

@@ -79,7 +79,9 @@ export class ApiSurfaceReader {
       return ApiSurfaceReaderResources.formatTypeAliasDetail(parameters, this.print(declared));
     const bases = declared.isClassOrInterface() ? checker.getBaseTypes(declared) : [];
     const names = bases.map(t => this.print(t));
-    return [parameters, names.length === 0 ? Resources.empty : ApiSurfaceReaderResources.formatBases(names)].filter(t => t !== Resources.empty).join(ApiResources.space);
+    return [parameters, names.length === 0 ? Resources.empty : ApiSurfaceReaderResources.formatBases(names)]
+      .filter(t => t !== Resources.empty)
+      .join(ApiResources.space);
   }
 
   private describeSignatures(path: string, symbol: ts.Symbol, kind: ts.SignatureKind, prefix: string, entries: Map<string, string>): void {

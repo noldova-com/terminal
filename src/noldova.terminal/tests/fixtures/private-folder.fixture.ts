@@ -58,7 +58,8 @@ export class PrivateFolder {
       .filter(t => t !== String.empty)
       .map(t => t.split(":"));
     const mask: string = entries.find(t => t[0] === "mask")?.[2] ?? "rwx";
-    const granted: string[] = entries.filter(t => t[0] !== "mask" && !(t[0] === "user" && t[1] === String.empty) && !t[0]?.startsWith("default"))
+    const granted: string[] = entries
+      .filter(t => t[0] !== "mask" && !(t[0] === "user" && t[1] === String.empty) && !t[0]?.startsWith("default"))
       .filter(t => [...t[2] ?? String.empty].some((permission, index) => permission !== "-" && (t[0] === "other" || mask[index] !== "-")))
       .map(t => t.join(":"));
     assert.deepEqual(granted, [], `Others can read ${path}.`);

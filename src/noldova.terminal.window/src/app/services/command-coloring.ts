@@ -227,19 +227,21 @@ export class CommandColoring {
     const finder: number = this.finders;
     const resumes: number = this.resumes;
     this.isAsking = true;
-    void find(asked).then(found => {
-      for (const name of asked)
-        missing.set(name, found.includes(name));
-    }, (error: unknown) => {
-      this.log(Resources.formatCommandLookupFailed(error));
-      if (this.finders === finder && this.resumes === resumes)
-        this.find = null;
-    }).finally(() => {
-      if (this.finders !== finder)
-        return;
-      this.isAsking = false;
-      this.update();
-    });
+    void find(asked)
+      .then(found => {
+        for (const name of asked)
+          missing.set(name, found.includes(name));
+      }, (error: unknown) => {
+        this.log(Resources.formatCommandLookupFailed(error));
+        if (this.finders === finder && this.resumes === resumes)
+          this.find = null;
+      })
+      .finally(() => {
+        if (this.finders !== finder)
+          return;
+        this.isAsking = false;
+        this.update();
+      });
   }
 
   private findTextEnd(line: IBufferLine, first: number, limit: number): number {

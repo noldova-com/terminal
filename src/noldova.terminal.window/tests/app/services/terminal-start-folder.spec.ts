@@ -67,7 +67,8 @@ describe("TerminalStartFolder", () => {
       throw new Error("No project is open.");
     }));
 
-    expect([TerminalStartFolder.read(), context.logs]).toEqual([null, ["The terminal opened in the home folder instead of the app's start folder: Error: No project is open."]]);
+    expect([TerminalStartFolder.read(), context.logs])
+      .toEqual([null, ["The terminal opened in the home folder instead of the app's start folder: Error: No project is open."]]);
   });
 
   it("refuses a second provider until the first is removed, and a removed provider's removal leaves the next in place", () => {

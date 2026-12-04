@@ -146,7 +146,9 @@ describe("ShellAdapters", () => {
 
     assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
       [TerminalShellKind.CommandPrompt, TerminalShellKind.Other]);
-    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish].sort(), Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t)))).sort());
+    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish].sort(), Object.values(TerminalShellKind)
+      .filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t))))
+      .sort());
   });
 
   it("gives each WSL distribution an adapter of its own, the same one each time", () => {

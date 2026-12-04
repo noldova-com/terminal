@@ -119,7 +119,8 @@ describe("ShellLocator", () => {
       fileSystem.aliases.add(`${aliases}\\pwsh.exe`);
       fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", String.empty);
 
-      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { ...environment, LOCALAPPDATA: "C:\\Users\\Person\\AppData\\Local" }, fileSystem).locateAsync()), [
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { ...environment, LOCALAPPDATA: "C:\\Users\\Person\\AppData\\Local" }, fileSystem)
+        .locateAsync()), [
         `pwsh|PowerShell|PowerShell|${aliases}\\pwsh.exe||default`,
         "powershell|Windows PowerShell|PowerShell|C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe||"
       ]);
@@ -189,7 +190,8 @@ describe("ShellLocator", () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
         runner.answers.set(powerShell, [LocatorCase.line("docker-desktop", false), LocatorCase.line("Debian", false), LocatorCase.line("Ubuntu", true), LocatorCase.line("docker-desktop-data", false), "End", String.empty].join("\r\n"));
 
-        assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", environment, LocatorCase.install([powerShell]), runner).locateAsync()), [
+        assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", environment, LocatorCase.install([powerShell]), runner)
+          .locateAsync()), [
           `powershell|Windows PowerShell|PowerShell|${powerShell}||default`,
           "wsl-Ubuntu|Ubuntu|Wsl|C:\\Windows\\System32\\wsl.exe|-d Ubuntu|",
           "wsl-Debian|Debian|Wsl|C:\\Windows\\System32\\wsl.exe|-d Debian|"
@@ -237,7 +239,8 @@ describe("ShellLocator", () => {
         assert.deepEqual(LocatorCase.describeShells(shells).slice(1), [`vs-c3-powershell|Developer PowerShell (Visual Studio's Preview)|PowerShell|${powerShell}||`]);
         assert.equal(shells[1]?.startCommand, "& { Microsoft.PowerShell.Core\\Import-Module 'C:\\It''s VS\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll'; " +
           "Microsoft.VisualStudio.DevShell\\Enter-VsDevShell -VsInstallPath 'C:\\It''s VS' -SkipAutomaticLocation -DevCmdArguments '-arch=arm -host_arch=arm' }");
-        assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", listed, LocatorCase.install([vswhere, "C:\\Windows\\System32\\cmd.exe"]), runner).locateAsync()),
+        assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", listed, LocatorCase.install([vswhere, "C:\\Windows\\System32\\cmd.exe"]), runner)
+          .locateAsync()),
           ["cmd|Command Prompt|CommandPrompt|C:\\Windows\\System32\\cmd.exe||default"]);
       });
 
@@ -279,7 +282,8 @@ describe("ShellLocator", () => {
       it("finds no default shell without an installed one, and reads no list for it", async () => {
         const runner: FakeCommandRunner = new FakeCommandRunner();
 
-        assert.equal(await LocatorCase.createLocator("win32", { ProgramFiles: String.empty, SystemRoot: String.empty }, new FakeFileSystemReader(), runner).findAsync(null), undefined);
+        assert.equal(await LocatorCase.createLocator("win32", { ProgramFiles: String.empty, SystemRoot: String.empty }, new FakeFileSystemReader(), runner)
+          .findAsync(null), undefined);
         assert.deepEqual(runner.runs, []);
       });
 
@@ -362,7 +366,8 @@ describe("ShellLocator", () => {
 
       assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", {}, fileSystem).locateAsync()), ["bash|bash|Bash|/bin/bash|-l|default"]);
       fileSystem.files.set("/bin/tcsh", String.empty);
-      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => LocatorCase.describeShells(await LocatorCase.createLocator("linux", t, fileSystem).locateAsync()))),
+      assert.deepEqual(await Promise.all([{ SHELL: "/usr/bin/tmux" }, { SHELL: "/bin/tcsh" }].map(async t => LocatorCase.describeShells(await LocatorCase.createLocator("linux", t, fileSystem)
+        .locateAsync()))),
         [["bash|bash|Bash|/bin/bash|-l|default"], ["bash|bash|Bash|/bin/bash|-l|default"]]);
     });
 
@@ -407,7 +412,8 @@ describe("ShellLocator", () => {
       fileSystem.files.set("/bin/bash", String.empty);
       fileSystem.files.set("/bin/zsh", String.empty);
 
-      assert.deepEqual((await LocatorCase.createLocator("linux", { SHELL: "/bin/bash" }, fileSystem, new FakeCommandRunner(), "x64", new FakeModuleLog(), "/bin/zsh").locateAsync())
+      assert.deepEqual((await LocatorCase.createLocator("linux", { SHELL: "/bin/bash" }, fileSystem, new FakeCommandRunner(), "x64", new FakeModuleLog(), "/bin/zsh")
+        .locateAsync())
         .map(t => t.id), ["zsh", "bash"]);
     });
 

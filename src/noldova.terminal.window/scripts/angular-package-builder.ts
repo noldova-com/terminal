@@ -29,7 +29,10 @@ export class AngularPackageBuilder {
   public async compileAsync(project: string, sources: string, output: string, packages: ReadonlyMap<string, string>): Promise<void> {
     const entries = path.join(sources, Resources.apiFolder);
     const files = existsSync(entries)
-      ? (await readdir(entries)).filter(t => t.endsWith(Resources.sourceExtension) && !t.endsWith(Resources.declarationExtension)).sort().map(t => path.join(entries, t))
+      ? (await readdir(entries))
+        .filter(t => t.endsWith(Resources.sourceExtension) && !t.endsWith(Resources.declarationExtension))
+        .sort()
+        .map(t => path.join(entries, t))
       : [];
     if (files.length === 0)
       throw new AngularEntriesMissingException(entries);
@@ -54,7 +57,8 @@ export class AngularPackageBuilder {
         include: []
       }, null, Resources.jsonIndent)}${Resources.lineFeed}`);
       const compiler = await AngularPackageBuilder.locateCompilerAsync(project);
-      const result = await this.runner.captureAsync(process.execPath, [compiler, Resources.compilerProjectOption, configuration], project, Resources.angularCompileTimeout)
+      const result = await this.runner
+        .captureAsync(process.execPath, [compiler, Resources.compilerProjectOption, configuration], project, Resources.angularCompileTimeout)
         .catch((error: unknown) => {
           if (error instanceof ProcessTimeoutException)
             throw new AngularCompileTimedOutException(sources, Resources.angularCompileTimeout, error);

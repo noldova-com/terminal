@@ -283,23 +283,27 @@ class SuiteSteps {
     if (lookups.length === 0)
       return "whoami was missing, and no lookup ran.";
     const systemFolder: string = join(process.env["SystemRoot"] ?? String.empty, "System32").toLowerCase();
-    return lookups.map((lookup, index) => {
-      const path: string = lookup.environment["PATH"] ?? String.empty;
-      const extensions: string = lookup.environment["PATHEXT"] ?? String.empty;
-      const folders: readonly string[] = path.split(";").filter(t => t !== String.empty);
-      const hasSystemFolder: boolean = folders.some(t => t.replace(/[\\/]+$/u, String.empty).toLowerCase() === systemFolder);
-      const hasExe: boolean = extensions.split(";").some(t => t.toUpperCase() === ".EXE");
-      const replaced: ReadonlySet<string> = new Set(Object.keys(lookup.environment).map(t => t.toUpperCase()));
-      const again: SpawnSyncReturns<string> = spawnSync(lookup.program, ["-NoProfile", "-NonInteractive", "-Command",
-        "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
-        env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
-      const cause: string = !hasSystemFolder ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
-        : !hasExe ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
-          : "its PATH and PATHEXT held them, so its program search ended early";
-      return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found ` +
-        `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty).trim().slice(0, OUTPUT_TAIL))}` +
-        `${Object.isUndefined(again.error) ? String.empty : `, and it could not run: ${again.error.message}`}.`;
-    }).join(" ");
+    return lookups
+      .map((lookup, index) => {
+        const path: string = lookup.environment["PATH"] ?? String.empty;
+        const extensions: string = lookup.environment["PATHEXT"] ?? String.empty;
+        const folders: readonly string[] = path.split(";").filter(t => t !== String.empty);
+        const hasSystemFolder: boolean = folders.some(t => t.replace(/[\\/]+$/u, String.empty).toLowerCase() === systemFolder);
+        const hasExe: boolean = extensions.split(";").some(t => t.toUpperCase() === ".EXE");
+        const replaced: ReadonlySet<string> = new Set(Object.keys(lookup.environment).map(t => t.toUpperCase()));
+        const again: SpawnSyncReturns<string> = spawnSync(lookup.program, ["-NoProfile", "-NonInteractive", "-Command",
+          "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
+          env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
+        const cause: string = !hasSystemFolder ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
+          : !hasExe ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
+            : "its PATH and PATHEXT held them, so its program search ended early";
+        return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found ` +
+          `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty)
+            .trim()
+            .slice(0, OUTPUT_TAIL))}` +
+          `${Object.isUndefined(again.error) ? String.empty : `, and it could not run: ${again.error.message}`}.`;
+      })
+      .join(" ");
   }
 
   public static async withProfilesAsync(context: TestContext, shellId: string, texts: readonly string[], check: (profiles: readonly string[]) => Promise<void>): Promise<void> {
@@ -658,10 +662,14 @@ function defineRealShellTests(covered: readonly string[]): void {
 
         const changed: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, name) }));
 
-        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
+        assert.ok(changed.followsFolders && changed.cwd?.endsWith(name) === true, `The shell reported ${JSON.stringify(changed.toJson())}. Output ends with: ${JSON.stringify(fixture
+          .text(sessionId)
+          .slice(-OUTPUT_TAIL))}`);
         assert.equal(fixture.cwds(sessionId).at(-1), changed.cwd);
         if (shellId === "zsh" || powerShells.includes(shellId))
-          assert.ok(!fixture.kinds(sessionId).includes("C"), `The move ran as a command. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`);
+          assert.ok(!fixture.kinds(sessionId).includes("C"), `The move ran as a command. Output ends with: ${JSON.stringify(fixture
+            .text(sessionId)
+            .slice(-OUTPUT_TAIL))}`);
         if (name !== MOVED_FOLDER) {
           const refused: TerminalFolderChanged = TerminalFolderChanged.fromJson(await fixture.callAsync("terminal.changeFolder", { sessionId, folder: join(workFolder, MOVED_FOLDER) }));
           assert.deepEqual(refused.toJson(), { cwd: null, followsFolders: true, notTyped: null });
@@ -774,7 +782,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         const commandPrompt: string = join(process.env["SystemRoot"] ?? "", "System32", "cmd.exe");
         const note: string = "\u001b[2;3mThe folder C:\\a & echo ran-x | %PATH% !PATH! ^& (y) <z> \"q\" does not exist.\u001b[0m";
         const line: string = Resources.formatCmdNoteLine(commandPrompt, "NOLDOVA_TERMINAL_NOTE",
-          `"${commandPrompt}" /d /c echo [gone-%NOLDOVA_TERMINAL_NOTE^%]`).replace("/s /k", "/s /c");
+          `"${commandPrompt}" /d /c echo [gone-%NOLDOVA_TERMINAL_NOTE^%]`)
+          .replace("/s /k", "/s /c");
 
         const result: SpawnSyncReturns<string> = spawnSync(commandPrompt, [`/d ${expansion} ${line}`],
           { encoding: "utf8", timeout: WAIT_MS, windowsVerbatimArguments: true, env: { ...process.env, NOLDOVA_TERMINAL_NOTE: note } });
@@ -966,7 +975,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         const optionsIn: number | null = await vi.waitFor(() => {
           assert.ok(fixture.kinds(sessionId).slice(marked.length).includes("O"));
           return Math.round(performance.now() - askedAt);
-        }, { timeout: OPTIONS_WAIT_MS, interval: OPTIONS_POLL_MS }).catch(() => null);
+        }, { timeout: OPTIONS_WAIT_MS, interval: OPTIONS_POLL_MS })
+          .catch(() => null);
         await fixture.waitForQuietAsync(sessionId);
         const after: string = await screen("p2");
         const answeredMarks: string = fixture.kinds(sessionId).slice(marked.length);
@@ -1280,7 +1290,8 @@ function defineRealShellTests(covered: readonly string[]): void {
       context.skip(!shellIds.includes("git-bash"), "Git Bash is not installed.");
       const sessionId: string = await fixture.openAsync("git-bash", workFolder);
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
-      const sent: readonly string[] = fixture.marks(sessionId)
+      const sent: readonly string[] = fixture
+        .marks(sessionId)
         .map(t => t.value ?? "")
         .filter(t => t.startsWith(Resources.temporaryFolderProperty))
         .map(t => t.slice(Resources.temporaryFolderProperty.length).replace(Resources.markScannerEscapedCharacter,
@@ -1353,7 +1364,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         SuiteSteps.assertMarks(fixture.marks(sessionId), "1");
         await fixture.assertCwdAsync(sessionId);
         const shown: string = `[startup-ran] [nonce-] [data-${DATA_FOLDERS}`;
-        await fixture.waitForAsync(sessionId, t => t.includes(shown) && !t.slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
+        await fixture.waitForAsync(sessionId, t => t.includes(shown) && !t
+          .slice(t.indexOf(shown), t.indexOf("]", t.indexOf(shown) + shown.length))
           .includes(Resources.integrationFolderPrefix), "config.fish did not run, or the nonce file's path or the integration's data folder stayed set.");
         await fixture.waitForAsync(sessionId, t => t.includes("[st-1]> ") && t.includes("[rt-1]"), "The person's prompts lost the command's status.");
         assert.ok(fixture.kinds(sessionId).includes("R"), `No right prompt mark arrived. Marks: ${fixture.kinds(sessionId)}.`);
@@ -1544,11 +1556,13 @@ function defineReadProfileTests(): void {
   it("replaces an ended run's profile once the other PowerShell lets it go", async context => {
     context.skip(process.platform !== "win32", "Only Windows keeps a file that another program has open from being removed or written.");
     const profile: string = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$PROFILE.CurrentUserAllHosts"],
-      { encoding: "utf8", timeout: WAIT_MS, windowsHide: true }).stdout.trim();
+      { encoding: "utf8", timeout: WAIT_MS, windowsHide: true })
+      .stdout.trim();
     const ended: SpawnSyncReturns<string> = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true });
     await mkdir(dirname(profile), { recursive: true });
     const isNew: boolean = await writeFile(profile, `if ($env:${PROFILE_RUN_VARIABLE} -ne '${ended.pid}-${randomUUID()}') { return }\n${POLICY_PROFILE}`,
-      { encoding: "utf8", flag: "wx" }).then(() => true, () => false);
+      { encoding: "utf8", flag: "wx" })
+      .then(() => true, () => false);
     assert.ok(isNew || Object.isUndefined(process.env["CI"]), `powershell already has ${profile}; move it aside.`);
     context.skip(!isNew, `powershell already has ${profile}.`);
     await SuiteSteps.holdAsync(profile);

@@ -60,9 +60,10 @@ describe("EmbeddedTerminal", () => {
 
   beforeEach(() => {
     const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
-      return kind === "webgl2" ? null : getContext.call(this, kind, options);
-    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
+        return kind === "webgl2" ? null : getContext.call(this, kind, options);
+      });
   });
 
   afterEach(() => {
@@ -181,7 +182,8 @@ describe("EmbeddedTerminal", () => {
     serve();
 
     expect(() => EmbeddedTerminal.open("s1", TestBed.inject(EnvironmentInjector), rows)).toThrow(EmbeddedRowsRefusedException);
-    expect(() => EmbeddedTerminal.open("s1", TestBed.inject(EnvironmentInjector), rows)).toThrow(`An embedded terminal's rows must be a whole number from 1 to 1000, not ${rows}.`);
+    expect(() => EmbeddedTerminal.open("s1", TestBed.inject(EnvironmentInjector), rows))
+      .toThrow(`An embedded terminal's rows must be a whole number from 1 to 1000, not ${rows}.`);
   });
 
   it.each([0, 1.5, 1_001])("refuses to set %s rows, and keeps its rows", async rows => {

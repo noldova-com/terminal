@@ -34,6 +34,7 @@ describe("XtermHeadlessLoader", () => {
     expect(
       existsSync(join(dirname(manifestPath), String(manifest.module))),
       "@xterm/headless now ships the ES module entry its manifest names: import it directly and remove src/services/xterm-headless-loader.ts."
-    ).toBe(false);
+    )
+      .toBe(false);
   });
 });

@@ -31,7 +31,8 @@ export class SavedTerminals {
   }
 
   public list(): readonly SavedTerminal[] {
-    return this.database.readAll(Resources.savedTerminalsListQuery)
+    return this.database
+      .readAll(Resources.savedTerminalsListQuery)
       .map(t => new SavedTerminal(String(t[Resources.savedTerminalsSessionIdColumn]), String(t[Resources.savedTerminalsShellIdColumn]),
         String(t[Resources.savedTerminalsFolderColumn]), Number(t[Resources.savedTerminalsIsPanelTerminalColumn]) === 1,
         Object.isNull(t[Resources.savedTerminalsOwnerColumn]) ? null : String(t[Resources.savedTerminalsOwnerColumn]),

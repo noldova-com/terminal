@@ -57,9 +57,11 @@ describe("StoredLinesWindow", () => {
     window.prepend(page(500, 500, new TerminalLineRange(0, 1000)));
 
     expect(() => window.prepend(page(100, 300, new TerminalLineRange(0, 1000)))).toThrow(ArgumentException);
-    expect(() => window.prepend(page(100, 300, new TerminalLineRange(0, 1000)))).toThrow("A page of stored lines joins the lines already loaded. (Parameter 'page')");
+    expect(() => window.prepend(page(100, 300, new TerminalLineRange(0, 1000))))
+      .toThrow("A page of stored lines joins the lines already loaded. (Parameter 'page')");
     expect(() => window.append(page(1100, 100, new TerminalLineRange(0, 1200)))).toThrow(ArgumentException);
-    expect(() => window.append(page(1100, 100, new TerminalLineRange(0, 1200)))).toThrow("A page of stored lines joins the lines already loaded. (Parameter 'page')");
+    expect(() => window.append(page(1100, 100, new TerminalLineRange(0, 1200))))
+      .toThrow("A page of stored lines joins the lines already loaded. (Parameter 'page')");
     expect(starts(window)).toEqual([500]);
   });
 });

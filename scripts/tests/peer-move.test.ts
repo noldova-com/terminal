@@ -148,7 +148,8 @@ describe("PeerMove", () => {
     ]));
 
     expect(exitCode).toBe(0);
-    expect(npm.installs).toEqual([["@noldova/ui.components.angular@0.0.35", "@noldova/context.exceptions@0.0.13", "@noldova/context.text@0.0.13", "@noldova/desktop.runtime@0.0.17"]]);
+    expect(npm.installs)
+      .toEqual([["@noldova/ui.components.angular@0.0.35", "@noldova/context.exceptions@0.0.13", "@noldova/context.text@0.0.13", "@noldova/desktop.runtime@0.0.17"]]);
   });
 
   it("installs nothing and names the packages when no version is published by all of them inside the ranges", async () => {
@@ -161,7 +162,8 @@ describe("PeerMove", () => {
 
     expect(exitCode).toBe(1);
     expect(npm.installs).toEqual([]);
-    expect(lines).toEqual(["npm view gives no version that @noldova/context.exceptions, @noldova/context.text have all published inside the packages' peer ranges."]);
+    expect(lines)
+      .toEqual(["npm view gives no version that @noldova/context.exceptions, @noldova/context.text have all published inside the packages' peer ranges."]);
   });
 
   it("installs nothing and names the range when a package has published no version inside it", async () => {

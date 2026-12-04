@@ -82,9 +82,10 @@ describe("RendererSwitch", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
-      return kind === "webgl2" ? null : getContext.call(this, kind, options);
-    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
+        return kind === "webgl2" ? null : getContext.call(this, kind, options);
+      });
 
     harness.renderer.show();
     harness.renderer.show();

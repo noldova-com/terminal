@@ -61,11 +61,12 @@ describe("ProcessState", () => {
       ProcessState.describe(7, () => null),
       ProcessState.describe(7, () => new ProcessReading("0:01", [])),
       ProcessState.describe(7, () => new ProcessReading("0:02", ["8 sleep", "9 cat"]))
-    ]).toEqual([
-      "process 7: unreadable, ps could not start.",
-      "process 7: ended",
-      "process 7: running, CPU time 0:01, children none",
-      "process 7: running, CPU time 0:02, children 8 sleep, 9 cat"
-    ]);
+    ])
+      .toEqual([
+        "process 7: unreadable, ps could not start.",
+        "process 7: ended",
+        "process 7: running, CPU time 0:01, children none",
+        "process 7: running, CPU time 0:02, children 8 sleep, 9 cat"
+      ]);
   });
 });

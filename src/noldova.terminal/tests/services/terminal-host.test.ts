@@ -306,10 +306,11 @@ class HostFixture {
 function holdAttach(): PromiseWithResolvers<void> {
   const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   const attachAsync: TerminalSession["attachAsync"] = TerminalSession.prototype.attachAsync;
-  vi.spyOn(TerminalSession.prototype, "attachAsync").mockImplementationOnce(async function (this: TerminalSession, paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
-    await hold.promise;
-    return attachAsync.call(this, paneId, commands);
-  });
+  vi.spyOn(TerminalSession.prototype, "attachAsync")
+    .mockImplementationOnce(async function (this: TerminalSession, paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
+      await hold.promise;
+      return attachAsync.call(this, paneId, commands);
+    });
   return hold;
 }
 
@@ -1050,7 +1051,8 @@ describe("TerminalHost", () => {
     };
     const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", environment, source);
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-    vi.spyOn(fixture.fileSystem.stalled, "get").mockImplementation((path: string) => path.startsWith("/slow") ? takeThreadAsync().then(() => stall.promise) : undefined);
+    vi.spyOn(fixture.fileSystem.stalled, "get")
+      .mockImplementation((path: string) => path.startsWith("/slow") ? takeThreadAsync().then(() => stall.promise) : undefined);
     fixture.fileSystem.files.set("/usr/bin/grep", String.empty);
     const sessionId: string = await fixture.openAsync();
     await fixture.host.handleAsync("terminal.complete", { sessionId, line: "gr", cursor: 2 }, APP);
@@ -1484,8 +1486,10 @@ describe("TerminalHost", () => {
     const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     fixture.spawner.hold = started.promise;
 
-    const opening: Promise<string> = fixture.host.openTerminalAsync(null, "/work", new TerminalSize(80, 24), "agent-1", 104_857_600, null, false,
-      "example.chat/42").then(t => t.session.sessionId);
+    const opening: Promise<string> = fixture.host
+      .openTerminalAsync(null, "/work", new TerminalSize(80, 24), "agent-1", 104_857_600, null, false,
+        "example.chat/42")
+      .then(t => t.session.sessionId);
     await fixture.spawner.held.promise;
     const closing: Promise<void> = fixture.host.closeOwnerAsync("example.chat/42", null);
     started.resolve();

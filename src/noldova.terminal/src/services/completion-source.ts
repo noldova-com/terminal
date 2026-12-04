@@ -258,7 +258,9 @@ export class CompletionSource {
     let current: string = folder;
     for (;;) {
       const entries: readonly FolderEntry[] = await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder));
-      const names: readonly string[] = [...new Set(entries.filter(t => !t.isFolder).map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
+      const names: readonly string[] = [...new Set(entries
+        .filter(t => !t.isFolder)
+        .map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
       if (names.length > 0 || this.paths.dirname(current) === current)
         return names.map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Command, true));
       current = this.paths.dirname(current);
@@ -314,7 +316,8 @@ export class CompletionSource {
         return [];
       throw error;
     }
-    return output.split(Resources.lineBreaks)
+    return output
+      .split(Resources.lineBreaks)
       .filter(t => !t.endsWith(Resources.remoteHeadSuffix))
       .map(t => t.startsWith(Resources.headsPrefix) ? t.slice(Resources.headsPrefix.length)
         : t.startsWith(Resources.remotesPrefix) ? t.slice(Resources.remotesPrefix.length) : String.empty)
@@ -375,7 +378,8 @@ export class CompletionSource {
       return variables;
     const reads: BoundedReads = new BoundedReads(this.shared, Resources.completionReadMilliseconds);
     try {
-      const entries: readonly string[] = await Promise.all(modulePath.split(Resources.windowsPathListSeparator)
+      const entries: readonly string[] = await Promise.all(modulePath
+        .split(Resources.windowsPathListSeparator)
         .map(async t => t.includes(Resources.shortNameMark) ? await reads.readRealPathOrNullAsync(t) ?? t : t));
       return { ...variables, [Resources.modulePathVariable]: entries.join(Resources.windowsPathListSeparator) };
     }

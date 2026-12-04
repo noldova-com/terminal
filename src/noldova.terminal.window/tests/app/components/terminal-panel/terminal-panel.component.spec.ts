@@ -296,7 +296,8 @@ describe("TerminalPanelComponent", () => {
     host.element.querySelector<HTMLButtonElement>("nol-terminal-pane .nol-terminal-pane-ended button")?.click();
 
     await vi.waitFor(() => expect(host.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended")).toBeNull(), { timeout: SpecWait.milliseconds });
-    expect(host.runtime.context.sent(TerminalNames.restartMethod)).toEqual([{ sessionId: "mine", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
+    expect(host.runtime.context.sent(TerminalNames.restartMethod))
+      .toEqual([{ sessionId: "mine", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
     expect([PanelHost.attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
   });
   it("leaves Esc to the window only while its own dock is maximized, and gives the shell Esc while another dock or none is", async () => {

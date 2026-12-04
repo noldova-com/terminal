@@ -40,7 +40,8 @@ describe("TerminalRunTool", () => {
     terminal.nextCommand.finish(0, "/work/project/src");
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const result: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", command: "npm test \u200B", explanation: "Runs the tests.", yield_ms: 2_000, timeout_ms: 60_000 }));
+    const result: ToolResult = await createTool(harness)
+      .handleAsync(harness.createCall({ terminal_id: "t1", command: "npm test \u200B", explanation: "Runs the tests.", yield_ms: 2_000, timeout_ms: 60_000 }));
 
     assert.deepEqual(harness.permissions.requests, [{
       action: "terminal.run",

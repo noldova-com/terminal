@@ -51,6 +51,7 @@ describe("PrivateFolder", () => {
       PrivateFolder.isOwnedBy("DESKTOP-AB\\Jane Smith", ["DESKTOP-AB\\John Smith"]),
       PrivateFolder.isOwnedBy("DESKTOP-AB\\John", ["DESKTOP-AB\\John Smith"]),
       PrivateFolder.isOwnedBy(String.empty, ["DESKTOP-AB\\John Smith", String.empty])
-    ]).toEqual([false, false, false]);
+    ])
+      .toEqual([false, false, false]);
   });
 });

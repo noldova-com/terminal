@@ -228,7 +228,8 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readNullableStringReadsNullAndAnyStringWithinTheLimitButNotAMissingField(): void {
-    Expect.same([null, String.empty, " "], [ProtocolReader.fromValue({ a: null }).readNullableString("a", 5), ProtocolReader.fromValue({ a: String.empty }).readNullableString("a", 5),
+    Expect.same([null, String.empty, " "], [ProtocolReader.fromValue({ a: null }).readNullableString("a", 5), ProtocolReader.fromValue({ a: String.empty })
+      .readNullableString("a", 5),
       ProtocolReader.fromValue({ a: " " }).readNullableString("a", 5)]);
     Assert.throws(() => ProtocolReader.fromValue({}).readNullableString("a", 5), JsonException);
     ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "abcdef" }).readNullableString("a", 5), "$.a", "Expected at most 5 characters.");
@@ -236,7 +237,8 @@ export class ProtocolReaderTests {
 
   @TestMethod
   public readOptionalNullableStringReadsAnAbsentFieldAndAJSONNullAsNullAndAPresentStringAsItself(): void {
-    Expect.same([null, null, "abc"], [ProtocolReader.fromValue({}).readOptionalNullableString("a", 5), ProtocolReader.fromValue({ a: null }).readOptionalNullableString("a", 5),
+    Expect.same([null, null, "abc"], [ProtocolReader.fromValue({}).readOptionalNullableString("a", 5), ProtocolReader.fromValue({ a: null })
+      .readOptionalNullableString("a", 5),
       ProtocolReader.fromValue({ a: "abc" }).readOptionalNullableString("a", 5)]);
   }
 
@@ -317,7 +319,8 @@ export class ProtocolReaderTests {
   @TestMethod
   public readOptionalNullableOneOfReadsAnAbsentOrNullFieldAsNullAndAPresentOneAsReadOneOfDoes(): void {
     Expect.same([null, null, "y"], [ProtocolReader.fromValue({}).readOptionalNullableOneOf("a", ["x", "y"]),
-      ProtocolReader.fromValue({ a: null }).readOptionalNullableOneOf("a", ["x"]), ProtocolReader.fromValue({ a: "y" }).readOptionalNullableOneOf("a", ["x", "y"])]);
+      ProtocolReader.fromValue({ a: null }).readOptionalNullableOneOf("a", ["x"]), ProtocolReader.fromValue({ a: "y" })
+        .readOptionalNullableOneOf("a", ["x", "y"])]);
     ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "z" }).readOptionalNullableOneOf("a", ["x", "y"]), "$.a", "Expected one of x, y.");
     Expect.throwsMatching(() => ProtocolReader.fromValue({ a: 5 }).readOptionalNullableOneOf("a", ["x"]), { name: "JsonException", path: "$.a" });
   }

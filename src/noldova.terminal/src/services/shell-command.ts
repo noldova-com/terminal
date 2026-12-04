@@ -111,7 +111,8 @@ export class ShellCommand implements IAgentCommand {
         return;
       this.givenUp = new OutputSpan(this.outputStart, this.outputEnd);
       this.session.changes.notify();
-    }, Resources.graceMilliseconds).unref();
+    }, Resources.graceMilliseconds)
+      .unref();
     return true;
   }
 }

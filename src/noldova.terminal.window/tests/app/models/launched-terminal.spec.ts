@@ -47,7 +47,8 @@ describe("LaunchedTerminal", () => {
 
     end.resolve(new TerminalEnd(TerminalEndedBy.Exit, 0));
 
-    expect([launched.marksPrompts, (await launched.firstPrompt.then(() => null, (error: unknown) => error)) instanceof TerminalEndedException]).toEqual([false, true]);
+    expect([launched.marksPrompts, (await launched.firstPrompt.then(() => null, (error: unknown) => error)) instanceof TerminalEndedException])
+      .toEqual([false, true]);
     expect(given.marksPrompts).toBe(true);
     expect(given.firstPrompt).toBe(firstPrompt);
   });

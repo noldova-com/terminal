@@ -128,7 +128,8 @@ function pageUp(host: PaneHost<TerminalPaneComponent>, times: number): void {
 function storeLines(host: PaneHost<TerminalPaneComponent>): void {
   host.runtime.snapshot = Array.from({ length: 40 }, (_t, index) => `row ${index + 1}`).join("\r\n");
   host.runtime.offset = host.runtime.snapshot.length;
-  host.runtime.storedLines = Array.from({ length: 300 }, (_t, index) => `stored ${index}`).map(t => new TerminalLine(t, false, [new TerminalTextRun(t.length, -1, -1, 0)]));
+  host.runtime.storedLines = Array.from({ length: 300 }, (_t, index) => `stored ${index}`)
+    .map(t => new TerminalLine(t, false, [new TerminalTextRun(t.length, -1, -1, 0)]));
   host.runtime.stored = new TerminalLineRange(0, 300);
 }
 
@@ -218,15 +219,17 @@ describe("TerminalPaneComponent", () => {
     await host.settleAsync();
 
     expect(host.element.querySelector(".xterm-screen canvas")).toBeNull();
-    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.visibilityMethod).map(t => TerminalVisibilityParams.fromJson(t).isVisible)).toEqual([true, false]),
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.visibilityMethod).map(t => TerminalVisibilityParams.fromJson(t).isVisible))
+      .toEqual([true, false]),
       { timeout: SpecWait.milliseconds });
   });
 
   it("draws with the DOM renderer and logs why when WebGL can't load", async () => {
     const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
-      return kind === "webgl2" ? null : getContext.call(this, kind, options);
-    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
+        return kind === "webgl2" ? null : getContext.call(this, kind, options);
+      });
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "still drawn";
 
@@ -630,9 +633,11 @@ describe("TerminalPaneComponent", () => {
     narrow.detectChanges();
     PaneHost.fill(element);
     await narrow.whenStable();
-    await vi.waitFor(() => expect([!Object.isNull(element.querySelector("textarea")), wide.runtime.context.sent(TerminalNames.visibilityMethod).length >= 2]).toEqual([true, true]),
+    await vi.waitFor(() => expect([!Object.isNull(element.querySelector("textarea")), wide.runtime.context.sent(TerminalNames.visibilityMethod).length >= 2])
+      .toEqual([true, true]),
       { timeout: SpecWait.milliseconds });
-    const drawnBy = (offset: number): number => new Set(wide.runtime.context.sent(TerminalNames.ackMethod)
+    const drawnBy = (offset: number): number => new Set(wide.runtime.context
+      .sent(TerminalNames.ackMethod)
       .map(t => TerminalAckParams.fromJson(t))
       .filter(t => t.offset === offset)
       .map(t => t.paneId)).size;
@@ -788,7 +793,8 @@ describe("TerminalPaneComponent", () => {
     host.runtime.exit = new TerminalExit(0, EndedBy.Exit);
     await host.startAsync();
     PaneHost.fill(host.element);
-    await vi.waitFor(() => expect([Object.isNull(host.element.querySelector(".nol-terminal-pane-ended")), host.text]).toEqual([false, expect.stringContaining("last words")]),
+    await vi.waitFor(() => expect([Object.isNull(host.element.querySelector(".nol-terminal-pane-ended")), host.text])
+      .toEqual([false, expect.stringContaining("last words")]),
       { timeout: SpecWait.milliseconds });
     const resizes: number = host.runtime.context.sent(TerminalNames.resizeMethod).length;
     const rows: number = host.fixture.componentInstance.size?.rows ?? 0;
@@ -802,7 +808,8 @@ describe("TerminalPaneComponent", () => {
 
     expect(host.element.querySelector(".nol-terminal-pane-ended")).toBeNull();
     expect(host.inputs).toEqual(["\r"]);
-    expect(host.runtime.context.sent(TerminalNames.resizeMethod).slice(resizes)).toEqual([{ sessionId: "s1", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
+    expect(host.runtime.context.sent(TerminalNames.resizeMethod).slice(resizes))
+      .toEqual([{ sessionId: "s1", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
     expect([host.text, host.runtime.attachCount]).toEqual([expect.stringContaining("last words"), 1]);
   });
 
@@ -950,7 +957,8 @@ describe("TerminalPaneComponent", () => {
 
     host.runtime.output("s1", 2, "echo 'a\r\n> ", [new TerminalInputMark(13, TerminalInputEdge.Continuation)]);
 
-    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toEqual({ sessionId: "s1", paneId: expect.any(String), offset: 13 }),
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.ackMethod).at(-1))
+      .toEqual({ sessionId: "s1", paneId: expect.any(String), offset: 13 }),
       { timeout: SpecWait.milliseconds });
     expect(continued).not.toHaveBeenCalled();
     expect(ended.mock.calls.length).toBe(endings);
@@ -1474,10 +1482,12 @@ describe("TerminalPaneComponent", () => {
   ])("reads its colors again when %s turns on, and stops listening once it is gone", async (query, name, value) => {
     const added = vi.spyOn(MediaQueryList.prototype, "addEventListener");
     const removed = vi.spyOn(MediaQueryList.prototype, "removeEventListener");
-    const listenersOf = (spy: typeof added | typeof removed): readonly unknown[][] => spy.mock.calls.filter((_t, index) => {
-      const media: unknown = spy.mock.contexts[index];
-      return media instanceof MediaQueryList && media.media === query;
-    }).map(t => [t[0], t[1]]);
+    const listenersOf = (spy: typeof added | typeof removed): readonly unknown[][] => spy.mock.calls
+      .filter((_t, index) => {
+        const media: unknown = spy.mock.contexts[index];
+        return media instanceof MediaQueryList && media.media === query;
+      })
+      .map(t => [t[0], t[1]]);
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.element.style.setProperty("forced-color-adjust", "none");
     await host.startAsync();

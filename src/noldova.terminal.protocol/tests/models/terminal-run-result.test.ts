@@ -17,9 +17,11 @@ import { Expect } from "../support/expect.ts";
 export class TerminalRunResultTests {
   @TestMethod
   public writesAndReadsEachOutcomeWithARunIdExactlyWhenTheCommandsWereTyped(): void {
-    Expect.same({ sessionId: "session-1", outcome: "Typed", runId: "run-1", endedRuns: [] }, TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Typed", runId: "run-1", endedRuns: [] }).toJson());
+    Expect.same({ sessionId: "session-1", outcome: "Typed", runId: "run-1", endedRuns: [] }, TerminalRunResult.fromJson({ sessionId: "session-1", outcome: "Typed", runId: "run-1", endedRuns: [] })
+      .toJson());
     for (const outcome of [TerminalRunOutcome.Input, TerminalRunOutcome.Tab, TerminalRunOutcome.Ended, TerminalRunOutcome.Busy])
-      Expect.same({ sessionId: "session-1", outcome, runId: null, endedRuns: [] }, TerminalRunResult.fromJson({ sessionId: "session-1", outcome, runId: null, endedRuns: [] }).toJson());
+      Expect.same({ sessionId: "session-1", outcome, runId: null, endedRuns: [] }, TerminalRunResult.fromJson({ sessionId: "session-1", outcome, runId: null, endedRuns: [] })
+        .toJson());
     Assert.areEqual("Tab", new TerminalRunResult("session-1", TerminalRunOutcome.Tab).outcome);
     Assert.areEqual(null, new TerminalRunResult("session-1", TerminalRunOutcome.Tab).runId);
     Assert.areEqual("run-1", new TerminalRunResult("session-1", TerminalRunOutcome.Typed, "run-1").runId);
@@ -27,7 +29,8 @@ export class TerminalRunResultTests {
 
   @TestMethod
   public writesAndReadsARunThatFoundNoShellOfItsKindsWhichNamesNoTerminal(): void {
-    Expect.same({ sessionId: null, outcome: "NoShell", runId: null, endedRuns: [] }, TerminalRunResult.fromJson({ sessionId: null, outcome: "NoShell", runId: null, endedRuns: [] }).toJson());
+    Expect.same({ sessionId: null, outcome: "NoShell", runId: null, endedRuns: [] }, TerminalRunResult.fromJson({ sessionId: null, outcome: "NoShell", runId: null, endedRuns: [] })
+      .toJson());
     Assert.areEqual(null, new TerminalRunResult(null, TerminalRunOutcome.NoShell).sessionId);
   }
 

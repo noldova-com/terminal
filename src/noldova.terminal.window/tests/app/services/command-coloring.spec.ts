@@ -145,7 +145,8 @@ describe("CommandColoring", () => {
     await promptAsync();
 
     await writeAsync("echo \"aaaa bbbb\" -n");
-    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2)]).toEqual(["..CCCC.SSS", "SSSSSSSS.O", "O"]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2)])
+      .toEqual(["..CCCC.SSS", "SSSSSSSS.O", "O"]), { timeout: DrawnWait.milliseconds });
     await writeAsync("\r\n$ ");
     coloring.startInput();
     await writeAsync("ls\u001b[C中 -a");
@@ -195,7 +196,8 @@ describe("CommandColoring", () => {
 
     await writeAsync("echo done");
 
-    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2), DrawnRow.of(host, terminal, 3)]).toEqual(["..S", "..SSS", "..CCCC....."]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2), DrawnRow.of(host, terminal, 3)])
+      .toEqual(["..S", "..SSS", "..CCCC....."]), { timeout: DrawnWait.milliseconds });
   });
 
   it("colors nothing past the right prompt the shell marked on the line's row", async () => {
@@ -233,7 +235,8 @@ describe("CommandColoring", () => {
     coloring.startInput();
     await writeAsync("cd");
 
-    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2)]).toEqual(["..CC.OO", ".....", "..CC"]), { timeout: DrawnWait.milliseconds });
+    await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1), DrawnRow.of(host, terminal, 2)])
+      .toEqual(["..CC.OO", ".....", "..CC"]), { timeout: DrawnWait.milliseconds });
     coloring.enable(false);
     await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 2)]).toEqual([".......", "...."]), { timeout: DrawnWait.milliseconds });
   });
@@ -408,7 +411,8 @@ describe("CommandColoring", () => {
 
       await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 1)).toBe("..CCC.X.CCC"), { timeout: DrawnWait.milliseconds });
       expect(asked).toEqual([["gti"]]);
-      expect(logs).toEqual(["The terminal could not look up typed commands, so it colors them without telling whether they exist: The runtime has no terminal.findCommands."]);
+      expect(logs)
+        .toEqual(["The terminal could not look up typed commands, so it colors them without telling whether they exist: The runtime has no terminal.findCommands."]);
     });
   });
 

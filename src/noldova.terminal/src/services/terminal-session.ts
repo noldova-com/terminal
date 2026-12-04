@@ -518,10 +518,13 @@ export class TerminalSession {
   }
 
   private endInput(startsCommand: boolean, command: string | null): void {
-    void this.mirror.endInput().then(t => {
-      if (startsCommand && !Object.isNull(t))
-        this.listener.onCommandStarted(new TerminalCommandStarted(this.sessionId, TerminalSession.toCommand(command) ?? t));
-    }).catch((error: unknown) => this.listener.onFailed(this.sessionId, FailureText.read(error)));
+    void this.mirror
+      .endInput()
+      .then(t => {
+        if (startsCommand && !Object.isNull(t))
+          this.listener.onCommandStarted(new TerminalCommandStarted(this.sessionId, TerminalSession.toCommand(command) ?? t));
+      })
+      .catch((error: unknown) => this.listener.onFailed(this.sessionId, FailureText.read(error)));
   }
 
   private readInputEdge(mark: ShellMark): TerminalInputEdge | null {

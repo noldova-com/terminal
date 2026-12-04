@@ -149,7 +149,8 @@ describe("CompletionList", () => {
     suggestion.startInput();
 
     expect([list.take(key("Tab", { shiftKey: true })), list.take(key("Tab", { ctrlKey: true })), list.take(key("Tab", { altKey: true })),
-      list.take(key("Tab", { metaKey: true })), list.take(key("a"))]).toEqual([false, false, false, false, false]);
+      list.take(key("Tab", { metaKey: true })), list.take(key("a"))])
+      .toEqual([false, false, false, false, false]);
     list.enable(false);
     expect(list.take(key("Tab"))).toBe(false);
     list.enable(true);
@@ -521,7 +522,8 @@ describe("CompletionList", () => {
 
     const element: HTMLElement = await listAsync();
 
-    expect(element.getBoundingClientRect().top - host.getBoundingClientRect().top).toBeCloseTo(screen.top - host.getBoundingClientRect().top + screen.height / 2, 1);
+    expect(element.getBoundingClientRect().top - host.getBoundingClientRect().top)
+      .toBeCloseTo(screen.top - host.getBoundingClientRect().top + screen.height / 2, 1);
   });
 
   it("works on a terminal that isn't open yet, which has no input or screen to place it by", async () => {

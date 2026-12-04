@@ -37,7 +37,8 @@ describe("TerminalWriteTool", () => {
     terminal.prompt = new FakeTerminalPrompt(false, "/work/project");
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const result: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "y\r", explanation: "Confirms the prompt." }));
+    const result: ToolResult = await createTool(harness)
+      .handleAsync(harness.createCall({ terminal_id: "t1", keys: "y\r", explanation: "Confirms the prompt." }));
 
     assert.deepEqual(harness.permissions.requests, [{
       action: "terminal.write",

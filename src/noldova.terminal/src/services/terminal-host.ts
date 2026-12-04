@@ -141,7 +141,8 @@ export class TerminalHost {
         await this.restartAsync(TerminalRestartParams.fromJson(payload), client);
         return null;
       case TerminalNames.sessionsMethod:
-        return new TerminalSessions(this.terminals.filter(t => t.isReachedBy(client.connection, client.isApp))
+        return new TerminalSessions(this.terminals
+          .filter(t => t.isReachedBy(client.connection, client.isApp))
           .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name))).toJson();
       case TerminalNames.attachMethod:
         return (await this.attachAsync(TerminalPaneReference.fromJson(payload), client)).toJson();
@@ -494,11 +495,13 @@ export class TerminalHost {
       terminal.keepsAlive = params.keepsAlive;
     }
     if (!Object.isNull(params.command))
-      void this.typeCommandAsync(terminal, params.command).then(t => {
-        terminal.launchCommandOffset = terminal.session.text.endOffset;
-        if (t !== TerminalRunOutcome.Typed || !terminal.session.commands.hasMarks || Object.isNull(terminal.session.commands.promptEndOffset) || terminal.keyCount !== 0)
-          this.endLaunchCommand(terminal, null);
-      }).catch((error: unknown) => this.log.write(Resources.formatLaunchCommandFailed(terminal.session.sessionId, FailureText.read(error))));
+      void this.typeCommandAsync(terminal, params.command)
+        .then(t => {
+          terminal.launchCommandOffset = terminal.session.text.endOffset;
+          if (t !== TerminalRunOutcome.Typed || !terminal.session.commands.hasMarks || Object.isNull(terminal.session.commands.promptEndOffset) || terminal.keyCount !== 0)
+            this.endLaunchCommand(terminal, null);
+        })
+        .catch((error: unknown) => this.log.write(Resources.formatLaunchCommandFailed(terminal.session.sessionId, FailureText.read(error))));
     return new TerminalLaunched(terminal.session.sessionId, null, terminal.shell.kind, terminal.session.hasIntegration);
   }
 

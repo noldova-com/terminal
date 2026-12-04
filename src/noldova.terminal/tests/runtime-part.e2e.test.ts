@@ -198,11 +198,13 @@ class RuntimeFixture {
     const sessionIds: readonly string[] = [...new Set(this.outputs.map(t => t.sessionId))];
     if (sessionIds.length === 0)
       return "No terminal sent output.";
-    return sessionIds.map(t => {
-      const text: string = this.text(t);
-      const kinds: string = [...text.matchAll(MARK_KIND)].map(m => m[1] ?? String.empty).join(String.empty);
-      return `Terminal ${t}: marks ${kinds === String.empty ? "none" : kinds}; its output ends with ${JSON.stringify(text.slice(-OUTPUT_TAIL))}`;
-    }).join("\n");
+    return sessionIds
+      .map(t => {
+        const text: string = this.text(t);
+        const kinds: string = [...text.matchAll(MARK_KIND)].map(m => m[1] ?? String.empty).join(String.empty);
+        return `Terminal ${t}: marks ${kinds === String.empty ? "none" : kinds}; its output ends with ${JSON.stringify(text.slice(-OUTPUT_TAIL))}`;
+      })
+      .join("\n");
   }
 
   public async listAsync(client: string = ShellClients.mainProcess, connection: number = 1, window: number | null = 1): Promise<readonly (string | null)[][]> {
@@ -564,7 +566,10 @@ describe("the runtime part with real shells", () => {
           fixture.runAsync({ owner: OWNER, command, folder, shellKinds: [], shellId,
             size: { cols: 120, rows: 30 }, storedLimit: 104_857_600, sessionId, whenBusy, opensTab: true });
         const endOf = async (result: TerminalRunResult): Promise<TerminalRunEnded> => {
-          const find = (): TerminalRunEnded | undefined => fixture.published("terminal.runEnded").map(t => TerminalRunEnded.fromJson(t)).find(t => t.runId === result.runId);
+          const find = (): TerminalRunEnded | undefined => fixture
+            .published("terminal.runEnded")
+            .map(t => TerminalRunEnded.fromJson(t))
+            .find(t => t.runId === result.runId);
           await fixture.channel("terminal.runEnded").waitUntilAsync(`The end of run ${result.runId}`, () => !Object.isUndefined(find()));
           const ended: TerminalRunEnded | undefined = find();
           assert.ok(!Object.isUndefined(ended), "The run's end didn't come.");
@@ -623,7 +628,9 @@ describe("the runtime part with real shells", () => {
       fixture.runAsync({ owner: OWNER, command, folder, shellKinds: [], shellId: null,
         size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, sessionId, whenBusy, opensTab: true });
     const output = async (result: TerminalRunResult): Promise<string> => TerminalRunOutput.fromJson(await fixture.callAsync("terminal.runOutput",
-      { sessionId: result.sessionId, runId: result.runId, maximumLines: 2_000 })).lines.map(t => t.text).join("\n");
+      { sessionId: result.sessionId, runId: result.runId, maximumLines: 2_000 }))
+      .lines.map(t => t.text)
+      .join("\n");
     const sum = (name: string, left: number, right: number): string => IS_WINDOWS ? `echo "${name}=$(${left}+${right})."` : `echo "${name}=$((${left}+${right}))."`;
 
     const first: TerminalRunResult = await run(sum("first", 1, 1), null);
@@ -768,8 +775,10 @@ describe("the runtime part with real shells", () => {
     const fixture: RuntimeFixture = new RuntimeFixture();
     await fixture.part.activateAsync(fixture.context);
 
-    const missed: unknown = await fixture.runAsync({ owner: OWNER, command: "echo late", folder, shellKinds: [], shellId: null,
-      size: { cols: 120, rows: 30 }, storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true }, 1).then(() => null, (error: unknown) => error);
+    const missed: unknown = await fixture
+      .runAsync({ owner: OWNER, command: "echo late", folder, shellKinds: [], shellId: null,
+        size: { cols: 120, rows: 30 }, storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true }, 1)
+      .then(() => null, (error: unknown) => error);
 
     assert.ok(missed instanceof Error, "The run answered within 1 ms.");
     assert.match(missed.message,
@@ -877,7 +886,8 @@ describe("the runtime part with real shells", () => {
       await fixture.waitForOutputAsync(`Terminal ${sessionId}'s prompt redrawn after the resize`, () => prompts() > drawn);
       return PermissionDecision.AllowedOnce;
     };
-    fixture.permissions.answerNext(new Promise<PermissionDecision>((resolve, reject) => fixture.permissions.whenRaised(() => resizedAsync().then(resolve, reject))));
+    fixture.permissions.answerNext(new Promise<PermissionDecision>((resolve, reject) => fixture.permissions.whenRaised(() => resizedAsync()
+      .then(resolve, reject))));
 
     const ran: unknown = await session.callAsync("terminal_run", { terminal_id: sessionId, command: "echo after-'resize'" });
 

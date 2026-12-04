@@ -78,7 +78,8 @@ describe("TerminalThemeReader", () => {
       cursorAccent: "#ffffff"
     });
     expect(["selectionBackground", "selectionInactiveBackground", "selectionForeground", "black", "red", "brightWhite"]
-      .filter(t => Object.hasOwn(appearance.theme, t))).toEqual([]);
+      .filter(t => Object.hasOwn(appearance.theme, t)))
+      .toEqual([]);
     expect([appearance.fontFamily, appearance.fontSize]).toEqual(["\"Noldova Mono\", ui-monospace, \"Cascadia Mono\", Consolas, monospace", 13]);
   });
 
@@ -123,7 +124,8 @@ describe("TerminalThemeReader", () => {
 
     expect(TerminalThemeReader.read(ThemeHarness.create({}, clear), 13).theme).toMatchObject({ background: "rgb(16, 32, 48)" });
     expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, ThemeHarness.create({ "background-color": "rgb(0, 0, 0)" }, host)))).toBe("rgb(0, 0, 0)");
-    expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, ThemeHarness.create({ "background-color": "rgba(0, 0, 0, 0.5)" }, host)))).toBe("rgba(0, 0, 0, 0.5)");
+    expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, ThemeHarness.create({ "background-color": "rgba(0, 0, 0, 0.5)" }, host))))
+      .toBe("rgba(0, 0, 0, 0.5)");
   });
 
   it("gives xterm the kit's scrollbar size in pixels, 0 without the kit, and an overview ruler border and slider that paint nothing, since the pane draws the kit's scrollbar", () => {
@@ -132,7 +134,8 @@ describe("TerminalThemeReader", () => {
     const plain: TerminalAppearance = TerminalThemeReader.read(ThemeHarness.create({}), 13);
 
     expect([kit.scrollbarSize, plain.scrollbarSize, kit.theme.overviewRulerBorder, kit.theme.scrollbarSliderBackground, kit.theme.scrollbarSliderHoverBackground,
-      kit.theme.scrollbarSliderActiveBackground]).toEqual([0.375 * rem, 0, "#00000000", "#00000000", "#00000000", "#00000000"]);
+      kit.theme.scrollbarSliderActiveBackground])
+      .toEqual([0.375 * rem, 0, "#00000000", "#00000000", "#00000000", "#00000000"]);
     expect(ThemeHarness.elements.map(t => t.childElementCount)).toEqual([0, 0]);
   });
 
@@ -170,7 +173,8 @@ describe("TerminalThemeReader", () => {
     });
     expect(Object.hasOwn(appearance.theme, "green")).toBe(false);
     expect(appearance.theme.selectionBackground).toMatch(/^rgba?\(/u);
-    expect(Object.hasOwn(TerminalThemeReader.read(ThemeHarness.create({ "--nol-terminal-selection": "Highlight" }), 13).theme, "selectionForeground")).toBe(false);
+    expect(Object.hasOwn(TerminalThemeReader.read(ThemeHarness.create({ "--nol-terminal-selection": "Highlight" }), 13).theme, "selectionForeground"))
+      .toBe(false);
   });
 
   it("gives xterm an unfocused selection color in forced colors at 0.65 of the selection's opacity on a light palette, and at 0.7 of it on a dark one", async () => {
@@ -214,7 +218,8 @@ describe("TerminalThemeReader", () => {
       theme["black"], theme["red"], theme["green"], theme["yellow"], theme["blue"], theme["magenta"], theme["cyan"], theme["white"],
       theme["brightBlack"], theme["brightRed"], theme["brightGreen"], theme["brightYellow"], theme["brightBlue"], theme["brightMagenta"],
       theme["brightCyan"], theme["brightWhite"]
-    ]).toEqual(values);
+    ])
+      .toEqual(values);
     expect(theme["selectionBackground"]).toBe("#000018");
   });
 

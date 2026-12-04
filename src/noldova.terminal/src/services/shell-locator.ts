@@ -90,7 +90,9 @@ export class ShellLocator {
     const programFiles: string | undefined = this.environment[Resources.programFilesVariable];
     const localAppData: string | undefined = this.environment[Resources.localAppDataVariable];
     const systemRoot: string | undefined = this.environment[Resources.systemRootVariable];
-    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? String.empty).split(path.win32.delimiter).filter(t => path.win32.isAbsolute(t));
+    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? String.empty)
+      .split(path.win32.delimiter)
+      .filter(t => path.win32.isAbsolute(t));
     const gitFolders: readonly string[] = [
       ...ShellLocator.joinIfSet(programFiles, Resources.gitFolder),
       ...ShellLocator.joinIfSet(this.environment[Resources.programFilesX86Variable], Resources.gitFolder),

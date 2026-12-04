@@ -73,7 +73,8 @@ describe("TerminalReadTool", () => {
     terminal.output = "$ ls\nREADME.md\n";
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const result: ToolResult = await ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "shared", max_chars: 30_000 }, undefined, ["shared"]));
+    const result: ToolResult = await ReadTools.createTool(harness)
+      .handleAsync(harness.createCall({ terminal_id: "shared", max_chars: 30_000 }, undefined, ["shared"]));
 
     assert.deepEqual(harness.permissions.requests, [{
       action: "terminal.read",

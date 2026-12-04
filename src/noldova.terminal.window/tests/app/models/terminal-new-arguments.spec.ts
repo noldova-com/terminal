@@ -60,15 +60,16 @@ describe("TerminalNewArguments", () => {
       } catch (error) {
         return error instanceof ArgumentException ? [error.parameterName, error.message] : error;
       }
-    })).toEqual([
-      ["folder", "The value must be an absolute path. (Parameter 'folder')"],
-      ["folder", "The value must not be blank. (Parameter 'folder')"],
-      ["shellId", "The value must not be blank. (Parameter 'shellId')"],
-      ["tabGroup", "The value must not be blank. (Parameter 'tabGroup')"],
-      ["owner", "The value must not be blank. (Parameter 'owner')"],
-      ["owner", "The value must have at most 256 characters. (Parameter 'owner')"],
-      ["takesNewOwner", "The value can't come with an owner. (Parameter 'takesNewOwner')"]
-    ]);
+    }))
+      .toEqual([
+        ["folder", "The value must be an absolute path. (Parameter 'folder')"],
+        ["folder", "The value must not be blank. (Parameter 'folder')"],
+        ["shellId", "The value must not be blank. (Parameter 'shellId')"],
+        ["tabGroup", "The value must not be blank. (Parameter 'tabGroup')"],
+        ["owner", "The value must not be blank. (Parameter 'owner')"],
+        ["owner", "The value must have at most 256 characters. (Parameter 'owner')"],
+        ["takesNewOwner", "The value can't come with an owner. (Parameter 'takesNewOwner')"]
+      ]);
   });
 
   it("names the field it cannot read, and an unknown one", () => {
