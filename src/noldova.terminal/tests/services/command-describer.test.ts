@@ -34,7 +34,7 @@ class DescriberFixture {
   }
 
   public scriptOf(run: number): string {
-    return Buffer.from(this.runner.runs[run]?.args.at(-1) ?? "", Resources.base64Encoding).toString(Resources.utf16Encoding);
+    return Buffer.from(this.runner.runs[run]?.args.at(-1) ?? String.empty, Resources.base64Encoding).toString(Resources.utf16Encoding);
   }
 }
 
@@ -105,8 +105,8 @@ describe("CommandDescriber", () => {
 
     it("runs zsh with -f, which reads only /etc/zshenv, and bash without BASH_ENV, which reads no startup file", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
-      fixture.runner.answers.set(BASH, "");
-      fixture.runner.answers.set("/bin/zsh", "");
+      fixture.runner.answers.set(BASH, String.empty);
+      fixture.runner.answers.set("/bin/zsh", String.empty);
 
       await fixture.describeAsync(["ls"], TerminalShellKind.Bash, BASH, { PATH: "/usr/bin", BASH_ENV: "/home/a/.bashrc" });
       await fixture.describeAsync(["ls"], TerminalShellKind.Zsh, "/bin/zsh");
@@ -127,7 +127,7 @@ describe("CommandDescriber", () => {
 
     it("gives none on a system without whatis or manual pages, as a minimized Ubuntu or Git Bash, and asks no more for those names", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
-      fixture.runner.answers.set(BASH, "");
+      fixture.runner.answers.set(BASH, String.empty);
 
       const described: readonly (readonly string[])[] = await fixture.describeAsync(["ls", "git"]);
       await fixture.describeAsync(["ls", "git"]);

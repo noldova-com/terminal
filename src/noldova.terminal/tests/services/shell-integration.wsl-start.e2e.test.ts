@@ -56,8 +56,8 @@ class WslStartFixture {
       const launch: ShellLaunch = await integration.prepareAsync(
         new Shell("wsl-Ubuntu", "Ubuntu", TerminalShellKind.Wsl, "/usr/bin/wsl.exe", ["-d", "Ubuntu"], false), WslStartFixture.nonce, {});
       const terminal: PseudoTerminal = await terminals.startAsync(new PseudoTerminalRequest(nodePty, "/bin/sh", [script], this.home, 80, 24,
-        { ...launch.environment, PATH: `${this.bin}:${process.env["PATH"] ?? ""}`, HOME: this.home, TERM: "xterm-256color", WSL_DISTRO_NAME: "Ubuntu" }));
-      let output: string = "";
+        { ...launch.environment, PATH: `${this.bin}:${process.env["PATH"] ?? String.empty}`, HOME: this.home, TERM: "xterm-256color", WSL_DISTRO_NAME: "Ubuntu" }));
+      let output: string = String.empty;
       await new Promise<void>(resolve => {
         const data: Registration = terminal.onOutput(t => {
           output += t;
@@ -76,12 +76,12 @@ class WslStartFixture {
   }
 
   public mark(kind: string, value: string | null = null): string {
-    return `\u001b]6973;${kind};${WslStartFixture.nonce}${Object.isNull(value) ? "" : `;${value}`}\u0007`;
+    return `\u001b]6973;${kind};${WslStartFixture.nonce}${Object.isNull(value) ? String.empty : `;${value}`}\u0007`;
   }
 }
 
 describe.skipIf(process.platform === "win32")("WSL start script", () => {
-  let folder: string = "";
+  let folder: string = String.empty;
   let terminals: SupervisedTerminals;
 
   beforeAll(async () => {
@@ -103,9 +103,9 @@ describe.skipIf(process.platform === "win32")("WSL start script", () => {
   it("prints the note itself before a login shell without the bash or zsh scripts starts", () => {
     const result: SpawnSyncReturns<string> = spawnSync("/bin/sh", ["-c", Resources.shellIntegrationWslStart], {
       encoding: "utf8",
-      input: "",
+      input: String.empty,
       timeout: 20_000,
-      env: { PATH: process.env["PATH"] ?? "", HOME: folder, SHELL: "/bin/sh", NOLDOVA_TERMINAL_FOLDER: folder, NOLDOVA_TERMINAL_NOTE: "Run login." }
+      env: { PATH: process.env["PATH"] ?? String.empty, HOME: folder, SHELL: "/bin/sh", NOLDOVA_TERMINAL_FOLDER: folder, NOLDOVA_TERMINAL_NOTE: "Run login." }
     });
 
     assert.deepEqual([result.error, result.stdout.startsWith("Run login.")], [undefined, true]);
@@ -124,7 +124,7 @@ describe.skipIf(process.platform === "win32")("WSL start script", () => {
   it("starts the login shell getent names, zsh, with the integration, which reports the distribution's home at its first prompt", async context => {
     const fixture: WslStartFixture = new WslStartFixture(await mkdtemp(join(folder, "zsh-")));
     const zsh: string = fixture.findShell("zsh");
-    context.skip(zsh === "", "This system has no zsh.");
+    context.skip(zsh === String.empty, "This system has no zsh.");
 
     const expected: readonly string[] = [fixture.mark("A"), fixture.mark("P", `Home=${fixture.home}`)];
 

@@ -19,7 +19,7 @@ describe("PrivateFolder", () => {
   it("reads a short owner from dir /q's padded column, and matches the account's name whole", () => {
     const owner: string = PrivateFolder.ownerOf(`${LEAD}NOLDOVA-WIN-05\\vm      ${FOLDER}`, FOLDER);
 
-    expect([owner, PrivateFolder.isOwnedBy(owner, ["noldova-win-05\\VM", ""])]).toEqual(["NOLDOVA-WIN-05\\vm", true]);
+    expect([owner, PrivateFolder.isOwnedBy(owner, ["noldova-win-05\\VM", String.empty])]).toEqual(["NOLDOVA-WIN-05\\vm", true]);
   });
 
   it("reads an owner whose name holds a space whole", () => {
@@ -50,7 +50,7 @@ describe("PrivateFolder", () => {
     expect([
       PrivateFolder.isOwnedBy("DESKTOP-AB\\Jane Smith", ["DESKTOP-AB\\John Smith"]),
       PrivateFolder.isOwnedBy("DESKTOP-AB\\John", ["DESKTOP-AB\\John Smith"]),
-      PrivateFolder.isOwnedBy("", ["DESKTOP-AB\\John Smith", ""])
+      PrivateFolder.isOwnedBy(String.empty, ["DESKTOP-AB\\John Smith", String.empty])
     ]).toEqual([false, false, false]);
   });
 });

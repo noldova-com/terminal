@@ -31,67 +31,83 @@ const COMMAND: string = IS_WINDOWS
   : "true | sleep 600 & disown -h; echo \"child=$! sum=$((20 + 22))\"\r";
 const ECHOED: RegExp = IS_WINDOWS ? /child=(\d+) sum=42/ : /child=(\d+) sum=42[^$]*\$ /;
 
-function waitForOutputAsync(terminal: PseudoTerminal, pattern: RegExp, output: () => string): Promise<RegExpMatchArray> {
-  return new Promise<RegExpMatchArray>((resolve, reject) => {
-    const timer: NodeJS.Timeout = setTimeout(() => finish(new Error(`No output matched ${pattern} within ${WAIT_MS} ms. Output: ${JSON.stringify(output())}`)), WAIT_MS);
-    const data: Registration = terminal.onOutput(() => check());
-    let isWaiting: boolean = true;
+class OutputWait {
+  private readonly pattern: RegExp;
+  private readonly output: () => string;
+  private readonly resolve: (match: RegExpMatchArray) => void;
+  private readonly reject: (error: Error) => void;
+  private readonly timer: NodeJS.Timeout;
+  private readonly data: Registration;
+  private isWaiting: boolean = true;
+
+  public constructor(terminal: PseudoTerminal, pattern: RegExp, output: () => string, resolve: (match: RegExpMatchArray) => void,
+    reject: (error: Error) => void) {
+    this.pattern = pattern;
+    this.output = output;
+    this.resolve = resolve;
+    this.reject = reject;
+    this.timer = setTimeout(() => this.finish(new Error(`No output matched ${pattern} within ${WAIT_MS} ms. Output: ${JSON.stringify(output())}`)), WAIT_MS);
+    this.data = terminal.onOutput(() => this.check());
     void terminal.exited.then(() => {
-      if (isWaiting)
-        finish(new Error(`The shell exited before its output matched ${pattern}. Output: ${JSON.stringify(output())}`));
+      if (this.isWaiting)
+        this.finish(new Error(`The shell exited before its output matched ${pattern}. Output: ${JSON.stringify(output())}`));
     });
+  }
 
-    function check(): void {
-      const match: RegExpMatchArray | null = pattern.exec(output());
-      if (!Object.isNull(match))
-        finish(match);
+  public check(): void {
+    const match: RegExpMatchArray | null = this.pattern.exec(this.output());
+    if (!Object.isNull(match))
+      this.finish(match);
+  }
+
+  private finish(result: RegExpMatchArray | Error): void {
+    clearTimeout(this.timer);
+    this.data[Symbol.dispose]();
+    this.isWaiting = false;
+    if (result instanceof Error)
+      this.reject(result);
+    else
+      this.resolve(result);
+  }
+}
+
+class TerminalProcesses {
+  public static waitForOutputAsync(terminal: PseudoTerminal, pattern: RegExp, output: () => string): Promise<RegExpMatchArray> {
+    return new Promise<RegExpMatchArray>((resolve, reject) => new OutputWait(terminal, pattern, output, resolve, reject).check());
+  }
+
+  public static consoleHostPids(): readonly number[] {
+    if (!IS_WINDOWS)
+      return [];
+
+    return ConsoleHosts.list(WindowsProcessApi.create(), process.pid);
+  }
+
+  public static async waitForExitAsync(exited: Promise<PseudoTerminalExit>): Promise<PseudoTerminalExit> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout: Promise<never> = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`The shell did not exit within ${WAIT_MS} ms of being ended.`)), WAIT_MS);
+    });
+    try {
+      return await Promise.race([exited, timeout]);
     }
-
-    function finish(result: RegExpMatchArray | Error): void {
+    finally {
       clearTimeout(timer);
-      data[Symbol.dispose]();
-      isWaiting = false;
-      if (result instanceof Error)
-        reject(result);
-      else
-        resolve(result);
     }
-
-    check();
-  });
-}
-
-function consoleHostPids(): readonly number[] {
-  if (!IS_WINDOWS)
-    return [];
-
-  return ConsoleHosts.list(WindowsProcessApi.create(), process.pid);
-}
-
-async function waitForExitAsync(exited: Promise<PseudoTerminalExit>): Promise<PseudoTerminalExit> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout: Promise<never> = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`The shell did not exit within ${WAIT_MS} ms of being ended.`)), WAIT_MS);
-  });
-  try {
-    return await Promise.race([exited, timeout]);
   }
-  finally {
-    clearTimeout(timer);
-  }
-}
 
-async function waitUntilEndedAsync(pid: number): Promise<void> {
-  const deadline: number = Date.now() + WAIT_MS;
-  while (ProcessState.isRunning(pid)) {
-    if (Date.now() > deadline)
-      throw new Error(`Process ${pid} was still running ${WAIT_MS} ms after its shell ended.`);
-    await timers.setTimeout(POLL_MS);
+  public static async waitUntilEndedAsync(pid: number): Promise<void> {
+    const deadline: number = Date.now() + WAIT_MS;
+    while (ProcessState.isRunning(pid)) {
+      if (Date.now() > deadline)
+        throw new Error(`Process ${pid} was still running ${WAIT_MS} ms after its shell ended.`);
+      await timers.setTimeout(POLL_MS);
+    }
   }
 }
 
 describe("pseudo-terminal", () => {
-  let home: string = "";
+  let home: string = String.empty;
   let terminals: SupervisedTerminals;
 
   beforeAll(async () => {
@@ -111,9 +127,9 @@ describe("pseudo-terminal", () => {
   });
 
   it(`runs ${SHELL}, reads an echo back, and ends it as the runtime does, with no process left`, async () => {
-    let output: string = "";
+    let output: string = String.empty;
     let childPid: number | null = null;
-    const hostsBefore: readonly number[] = consoleHostPids();
+    const hostsBefore: readonly number[] = TerminalProcesses.consoleHostPids();
     const environment: Record<string, string> = {
       ...Object.fromEntries(Object.entries(process.env).filter((t): t is [string, string] => !Object.isUndefined(t[1]))),
       HOME: home,
@@ -125,21 +141,21 @@ describe("pseudo-terminal", () => {
 
     try {
       terminal.write(COMMAND);
-      const match: RegExpMatchArray = await waitForOutputAsync(terminal, ECHOED, () => output);
+      const match: RegExpMatchArray = await TerminalProcesses.waitForOutputAsync(terminal, ECHOED, () => output);
       const shellPid: number = terminal.processId;
       childPid = Number(match[1]);
-      const hosts: readonly number[] = consoleHostPids().filter(t => !hostsBefore.includes(t));
+      const hosts: readonly number[] = TerminalProcesses.consoleHostPids().filter(t => !hostsBefore.includes(t));
       expect(ProcessState.isRunning(childPid), "The background child should run while its shell does.").toBe(true);
       expect(!IS_WINDOWS || hosts.length > 0, "The pseudo-console should have its own console host.").toBe(true);
 
       const ending: Promise<boolean> = terminal.stopAsync();
 
-      const exit: PseudoTerminalExit = await waitForExitAsync(terminal.exited);
+      const exit: PseudoTerminalExit = await TerminalProcesses.waitForExitAsync(terminal.exited);
       if (!IS_WINDOWS)
         expect(exit.signal, "The shell should end by the hangup it took at its prompt.").toBe("SIGHUP");
       expect(await ending, "The shell and its job should have ended within the grace.").toBe(true);
       for (const pid of [shellPid, childPid, ...hosts])
-        await waitUntilEndedAsync(pid);
+        await TerminalProcesses.waitUntilEndedAsync(pid);
       expect(terminals.processes.programs).toEqual([]);
     }
     finally {

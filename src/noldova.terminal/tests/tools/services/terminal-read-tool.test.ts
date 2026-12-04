@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 
 import { PermissionDecision, ToolAbortReason, type ToolFailure, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
@@ -16,13 +18,27 @@ import { TerminalRunTool } from "../../../src/tools/services/terminal-run-tool.t
 import type { FakeAgentTerminal } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { ToolHarness } from "../../fixtures/tool-harness.fixture.ts";
 
-function createTool(harness: ToolHarness): TerminalReadTool {
-  return new TerminalReadTool(harness.accessPolicy, harness.gate, harness.cursors);
+class ReadTools {
+  public static createTool(harness: ToolHarness): TerminalReadTool {
+    return new TerminalReadTool(harness.accessPolicy, harness.gate, harness.cursors);
+  }
+}
+
+class AbortCase {
+  public readonly reason: ToolAbortReason;
+  public readonly interrupts: number;
+  public readonly code: ToolFailureCode;
+
+  public constructor(reason: ToolAbortReason, interrupts: number, code: ToolFailureCode) {
+    this.reason = reason;
+    this.interrupts = interrupts;
+    this.code = code;
+  }
 }
 
 describe("TerminalReadTool", () => {
   it("describes a read-only, resumable tool whose risk rises for a shared terminal", () => {
-    const tool: TerminalReadTool = createTool(new ToolHarness());
+    const tool: TerminalReadTool = ReadTools.createTool(new ToolHarness());
 
     assert.deepEqual(
       [tool.descriptor.name, tool.descriptor.risk, tool.descriptor.hints?.isReadOnly, tool.descriptor.isResumable, tool.descriptor.marksSending],
@@ -38,15 +54,15 @@ describe("TerminalReadTool", () => {
     terminal.nextCommand.output += "step 2\n";
     terminal.nextCommand.finish(0, "/work/project");
 
-    const first: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", wait_ms: 5_000 }));
-    const second: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" }));
+    const first: ToolResult = await ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", wait_ms: 5_000 }));
+    const second: ToolResult = await ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" }));
 
     assert.equal(first.structured?.["output"], "step 2\n");
     assert.equal(first.structured?.["status"], "Exited");
     assert.equal(first.structured?.["exit_code"], 0);
     assert.equal(first.structured?.["cwd"], "/work/project");
     assert.deepEqual(terminal.nextCommand.outputWaits.map(t => [t.offset, t.timeoutMilliseconds]), [[7, 5_000], [14, 0]]);
-    assert.equal(second.structured?.["output"], "");
+    assert.equal(second.structured?.["output"], String.empty);
     assert.deepEqual([harness.permissions.requests[1]?.action, harness.permissions.requests[1]?.risk, harness.permissions.requests[1]?.isAsking],
       ["terminal.read", "Low", false]);
   });
@@ -57,7 +73,7 @@ describe("TerminalReadTool", () => {
     terminal.output = "$ ls\nREADME.md\n";
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
 
-    const result: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "shared", max_chars: 30_000 }, undefined, ["shared"]));
+    const result: ToolResult = await ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "shared", max_chars: 30_000 }, undefined, ["shared"]));
 
     assert.deepEqual(harness.permissions.requests, [{
       action: "terminal.read",
@@ -84,7 +100,7 @@ describe("TerminalReadTool", () => {
     harness.terminals.add("t1", "session-1").output = "secret";
     harness.permissions.answerNext(PermissionDecision.Denied);
 
-    await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" })), ToolFailureCode.Denied, null);
+    await ToolHarness.assertFailsAsync(ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" })), ToolFailureCode.Denied, null);
     assert.equal(harness.cursors.find("session-1", "t1"), undefined);
   });
 
@@ -97,7 +113,7 @@ describe("TerminalReadTool", () => {
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
 
     const failure: ToolFailure = await ToolHarness.assertFailsAsync(
-      createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", wait_ms: 1_000 }, controller.signal)), ToolFailureCode.Cancelled, null);
+      ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", wait_ms: 1_000 }, controller.signal)), ToolFailureCode.Cancelled, null);
 
     assert.equal(failure.message, "terminal_read ended before it finished; the output so far follows.");
     assert.equal(ToolHarness.textOf(failure).slice(0, 3), "abc");
@@ -105,12 +121,12 @@ describe("TerminalReadTool", () => {
     assert.equal(harness.cursors.find("session-1", "t1"), undefined);
   });
 
-  for (const [reason, interrupts, code] of [
-    [ToolAbortReason.Stopped, 1, ToolFailureCode.Stopped],
-    [ToolAbortReason.SessionEnded, 1, ToolFailureCode.Cancelled],
-    [ToolAbortReason.DeadlineReached, 0, ToolFailureCode.TimedOut],
-    [ToolAbortReason.SwitchedOff, 0, ToolFailureCode.Unavailable]
-  ] as const)
+  for (const { reason, interrupts, code } of [
+    new AbortCase(ToolAbortReason.Stopped, 1, ToolFailureCode.Stopped),
+    new AbortCase(ToolAbortReason.SessionEnded, 1, ToolFailureCode.Cancelled),
+    new AbortCase(ToolAbortReason.DeadlineReached, 0, ToolFailureCode.TimedOut),
+    new AbortCase(ToolAbortReason.SwitchedOff, 0, ToolFailureCode.Unavailable)
+  ])
     it(`${interrupts === 1 ? "interrupts" : "leaves running"} the command its run started when the call ends as ${reason}, failing as ${code}`, async () => {
       const harness: ToolHarness = new ToolHarness();
       const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
@@ -121,7 +137,7 @@ describe("TerminalReadTool", () => {
       terminal.nextCommand.onWait = () => controller.abort(reason);
 
       const failure: ToolFailure = await ToolHarness.assertFailsAsync(
-        createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", wait_ms: 1_000 }, controller.signal)), code, null);
+        ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", wait_ms: 1_000 }, controller.signal)), code, null);
 
       assert.equal(terminal.nextCommand.interrupts, interrupts);
       assert.equal(failure.message.includes("was interrupted"), interrupts === 1);
@@ -132,6 +148,6 @@ describe("TerminalReadTool", () => {
     const harness: ToolHarness = new ToolHarness();
     harness.terminals.add("others", "session-2");
 
-    await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "others" })), ToolFailureCode.Refused, "terminal.notFound");
+    await ToolHarness.assertFailsAsync(ReadTools.createTool(harness).handleAsync(harness.createCall({ terminal_id: "others" })), ToolFailureCode.Refused, "terminal.notFound");
   });
 });

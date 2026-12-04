@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile, rm, writeFile } from "node:fs/promises";
@@ -34,38 +36,41 @@ const NODE: string = path.basename(process.execPath);
 const STAY: string = "setInterval(() => {}, 1000);";
 const RUN_MS: number = 120_000;
 
-async function stopChildAsync(pidFile: string): Promise<void> {
-  let text: string;
-  try {
-    text = await readFile(pidFile, "utf8");
-  }
-  catch (error: unknown) {
-    if (hasCode(error, "ENOENT"))
-      return;
-    throw error;
-  }
-  try {
-    process.kill(Number(text));
-  }
-  catch (error: unknown) {
-    if (!hasCode(error, "ESRCH"))
+class ChildProcesses {
+  public static async stopChildAsync(pidFile: string): Promise<void> {
+    let text: string;
+    try {
+      text = await readFile(pidFile, "utf8");
+    }
+    catch (error: unknown) {
+      if (ChildProcesses.hasCode(error, "ENOENT"))
+        return;
       throw error;
+    }
+    try {
+      process.kill(Number(text));
+    }
+    catch (error: unknown) {
+      if (!ChildProcesses.hasCode(error, "ESRCH"))
+        throw error;
+    }
+    await rm(pidFile, { force: true });
   }
-  await rm(pidFile, { force: true });
-}
 
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
+  public static hasCode(error: unknown, code: string): boolean {
+    return error instanceof Error && "code" in error && error.code === code;
+  }
+
+  public static runAsync(context: FakeRuntimePartContext, programs: SpawnedPrograms, script: string, timeoutMilliseconds: number = RUN_MS)
+    : Promise<string> {
+    context.answer("startProcessAsync", t => programs.startAsync(t));
+    return new CommandRunner(context).runAsync(process.execPath, ["-e", script], timeoutMilliseconds);
+  }
 }
 
 describe("CommandRunner", () => {
   let programs: SpawnedPrograms = new SpawnedPrograms();
   let context: FakeRuntimePartContext = new FakeRuntimePartContext();
-
-  function runAsync(script: string, timeoutMilliseconds: number = RUN_MS): Promise<string> {
-    context.answer("startProcessAsync", t => programs.startAsync(t));
-    return new CommandRunner(context).runAsync(process.execPath, ["-e", script], timeoutMilliseconds);
-  }
 
   afterEach(async () => {
     await programs.stopAllAsync();
@@ -75,7 +80,7 @@ describe("CommandRunner", () => {
   });
 
   it("runs the program through the part's context in its own folder with no variables of its own, and gives its whole output", async () => {
-    const output: string = await runAsync("process.stdout.write('Débian 日本\\r\\n', () => process.stdout.write('End\\n'));");
+    const output: string = await ChildProcesses.runAsync(context, programs, "process.stdout.write('Débian 日本\\r\\n', () => process.stdout.write('End\\n'));");
 
     assert.equal(output, "Débian 日本\r\nEnd\n");
     assert.deepEqual(programs.requests.map(t => [t.program, t.arguments.slice(0, 1), t.workingFolder, t.environment, t.inherit]),
@@ -91,11 +96,11 @@ describe("CommandRunner", () => {
   });
 
   it("refuses a program that exits with another code than 0", async () => {
-    await assert.rejects(runAsync("process.stdout.write('partial'); process.exit(3);"), new CommandExitedException(NODE, new ProcessExit(3, null)));
+    await assert.rejects(ChildProcesses.runAsync(context, programs, "process.stdout.write('partial'); process.exit(3);"), new CommandExitedException(NODE, new ProcessExit(3, null)));
   });
 
   it("says what a program that exits with another code than 0 wrote to its errors last, at most 1,000 characters, on one line", async () => {
-    await assert.rejects(runAsync("process.stderr.write('x'.repeat(2000) + 'ERROR:\\n  Access\\tdenied.\\r\\n', () => process.exit(1));"), (error: unknown) => {
+    await assert.rejects(ChildProcesses.runAsync(context, programs, "process.stderr.write('x'.repeat(2000) + 'ERROR:\\n  Access\\tdenied.\\r\\n', () => process.exit(1));"), (error: unknown) => {
       assert.ok(error instanceof CommandExitedException);
       assert.deepEqual([error.exitCode, error.errorText, error.message],
         [1, `${"x".repeat(975)}ERROR: Access denied.`, `${NODE} exited with 1: ${"x".repeat(975)}ERROR: Access denied.`]);
@@ -104,7 +109,7 @@ describe("CommandRunner", () => {
   });
 
   it("stops a program that runs past its time", async () => {
-    await assert.rejects(runAsync(STAY, 200), new CommandTimedOutException(NODE, 200));
+    await assert.rejects(ChildProcesses.runAsync(context, programs, STAY, 200), new CommandTimedOutException(NODE, 200));
   });
 
   it("answers at its time for a program that runs past it, and lets the program run on to its own end", async () => {
@@ -114,7 +119,7 @@ describe("CommandRunner", () => {
       `const t = setInterval(() => { if (require("fs").existsSync(${JSON.stringify(signal)})) { clearInterval(t); process.stdout.write("late"); } }, 20);`], 200, RUN_MS);
     try {
       await assert.rejects(run.answer, new CommandTimedOutException(NODE, 200));
-      await writeFile(signal, "");
+      await writeFile(signal, String.empty);
       await run.ended;
 
       assert.deepEqual(await Promise.all(programs.programs.map(t => t.exited)), [new ProcessExit(0, null)]);
@@ -134,7 +139,7 @@ describe("CommandRunner", () => {
   });
 
   it("stops a program that writes past the limit", async () => {
-    await assert.rejects(runAsync(`process.stdout.write('x'.repeat(4_194_305)); ${STAY}`),
+    await assert.rejects(ChildProcesses.runAsync(context, programs, `process.stdout.write('x'.repeat(4_194_305)); ${STAY}`),
       new CommandOutputTooLongException(NODE, 4_194_304));
   });
 
@@ -164,7 +169,7 @@ describe("CommandRunner", () => {
   it("reports a program a signal ended", async () => {
     context.answer("startProcessAsync", t => programs.startAsync(t, Promise.resolve(new ProcessExit(null, "SIGKILL"))));
 
-    await assert.rejects(new CommandRunner(context).runAsync(process.execPath, ["-e", ""], RUN_MS), new CommandExitedException(NODE, new ProcessExit(null, "SIGKILL")));
+    await assert.rejects(new CommandRunner(context).runAsync(process.execPath, ["-e", String.empty], RUN_MS), new CommandExitedException(NODE, new ProcessExit(null, "SIGKILL")));
   });
 
   it("gives the output of a program that exited within its time, though its output closes only after that time, before its end", async () => {
@@ -178,7 +183,7 @@ describe("CommandRunner", () => {
       await vi.advanceTimersByTimeAsync(399);
       await program.stopAsync();
 
-      assert.equal(await run.answer, "");
+      assert.equal(await run.answer, String.empty);
     }
     finally {
       vi.useRealTimers();
@@ -191,9 +196,9 @@ describe("CommandRunner", () => {
     const scripts: string[] = [`const child = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(STAY)}], `
       + `{ stdio: ["ignore", "inherit", "inherit"], detached: true }); require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid)); child.unref();`,
     "process.stdout.write('0\\n');"];
-    context.answer("startProcessAsync", t => programs.startAsync(new ProcessRequest(process.execPath, ["-e", scripts.shift() ?? ""], t.workingFolder, t.environment, [], t.signal)));
+    context.answer("startProcessAsync", t => programs.startAsync(new ProcessRequest(process.execPath, ["-e", scripts.shift() ?? String.empty], t.workingFolder, t.environment, [], t.signal)));
     const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), new CommandRunner(context), process.platform, tmpdir(), new FakeModuleLog());
-    const shell: CommandTracker = new CommandTracker(() => "");
+    const shell: CommandTracker = new CommandTracker(() => String.empty);
     const names: ReadonlySet<string> = new Set(["ll"]);
     try {
       const started: Promise<OwnedProcess> = programs.nextStartAsync();
@@ -211,7 +216,7 @@ describe("CommandRunner", () => {
     }
     finally {
       vi.useRealTimers();
-      await stopChildAsync(pidFile);
+      await ChildProcesses.stopChildAsync(pidFile);
     }
   });
 
