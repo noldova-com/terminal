@@ -21,6 +21,16 @@ export class ProcessReading {
   }
 }
 
+export class CommandOutput {
+  public readonly text: string | null;
+  public readonly problem: string;
+
+  public constructor(text: string | null, problem: string) {
+    this.text = text;
+    this.problem = problem;
+  }
+}
+
 export class ProcessState {
   private static readonly readMilliseconds: number = 10_000;
 
@@ -72,14 +82,24 @@ export class ProcessState {
   private static readOnWindows(pid: number): ProcessReading {
     const row: string | null = ProcessState.read("tasklist.exe", ["/v", "/fo", "csv", "/nh", "/fi", `PID eq ${pid}`]);
     const cpu: string = [...(row ?? String.empty).matchAll(/"([^"]*)"/gu)].map(t => t[1] ?? String.empty)[7] ?? "unreadable";
-    const listed: string | null = ProcessState.read("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+    const listed: CommandOutput = ProcessState.run("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
       `Import-Module -Name CimCmdlets; Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.Name }`]);
-    return new ProcessReading(cpu, Object.isNull(listed) ? ["unreadable"] : listed.split(/\r?\n/u).map(t => t.trim()).filter(t => t !== String.empty));
+    return new ProcessReading(cpu, Object.isNull(listed.text) ? [`unreadable, ${listed.problem}`] : listed.text.split(/\r?\n/u).map(t => t.trim()).filter(t => t !== String.empty));
   }
 
   private static read(file: string, args: readonly string[]): string | null {
+    return ProcessState.run(file, args).text;
+  }
+
+  private static run(file: string, args: readonly string[]): CommandOutput {
     const result: SpawnSyncReturns<string> = spawnSync(file, args, { encoding: "utf8", timeout: ProcessState.readMilliseconds, windowsHide: true });
-    return Object.isUndefined(result.error) && result.status === 0 ? result.stdout : null;
+    if (!Object.isUndefined(result.error))
+      return new CommandOutput(null, "code" in result.error && result.error.code === "ETIMEDOUT"
+        ? `${file} took over ${ProcessState.readMilliseconds} ms`
+        : `${file} could not run: ${result.error.message}`);
+    if (result.status !== 0)
+      return new CommandOutput(null, `${file} ended with ${result.status ?? result.signal ?? "no status"}: ${result.stderr.trim().split("\n").at(-1) ?? String.empty}`);
+    return new CommandOutput(result.stdout, String.empty);
   }
 
   private static isRunningOnLinux(pid: number): boolean {
