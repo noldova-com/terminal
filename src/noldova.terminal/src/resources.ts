@@ -1573,9 +1573,6 @@ if [ -n "\${__noldova_nonce_read-}" ] && [ -z "\${__noldova_nonce-}" ]; then
   fi
 fi
 `;
-  public static readonly shellIntegrationPowerShellModules: string = `# Imported by name, the commands below resolve without the search for an unknown
-# command, which reads every module on PSModulePath and, with a cold cache, takes seconds where many are installed.
-Import-Module -Name Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue`;
   public static readonly shellIntegrationPowerShellNonce: string = `if ($env:NOLDOVA_TERMINAL_NONCE_FILE -and -not $Global:__NoldovaNonce) {
   try {
     $Global:__NoldovaNonceRead = [System.IO.File]::ReadAllText($env:NOLDOVA_TERMINAL_NONCE_FILE).Trim()
