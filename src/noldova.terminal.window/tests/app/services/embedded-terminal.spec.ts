@@ -42,6 +42,11 @@ class EmbeddedText {
     return Object.isUndefined(row) ? Number.NaN : EmbeddedText.rem(row.getBoundingClientRect().bottom);
   }
 
+  public static edgesOf(embedded: EmbeddedTerminal, height: number): number[] {
+    const box: DOMRect = embedded.element.getBoundingClientRect();
+    return [EmbeddedText.rem(box.height - 3 * height), EmbeddedText.bottomOf(embedded, "one") - EmbeddedText.rem(height) - EmbeddedText.rem(box.top), EmbeddedText.rem(box.bottom) - EmbeddedText.bottomOf(embedded, "three")];
+  }
+
   private static rem(pixels: number): number {
     return pixels / Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
   }
@@ -409,14 +414,10 @@ describe("EmbeddedTerminal", () => {
     runtime.output("s1", 0, "one\r\ntwo\r\nthree");
     await expectRowsShownAsync(embedded, 3);
     const height: number = embedded.rowHeight();
-    const edges = (): number[] => {
-      const box: DOMRect = embedded.element.getBoundingClientRect();
-      return [rem(box.height - 3 * height), EmbeddedText.bottomOf(embedded, "one") - rem(height) - rem(box.top), rem(box.bottom) - EmbeddedText.bottomOf(embedded, "three")];
-    };
 
     embedded.setInsetShown(false);
 
-    await vi.waitFor(() => expect(edges()).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2), expect.closeTo(0, 2)]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(EmbeddedText.edgesOf(embedded, height)).toEqual([expect.closeTo(0, 2), expect.closeTo(0, 2), expect.closeTo(0, 2)]), { timeout: SpecWait.milliseconds });
     const host: HTMLElement | null = embedded.element.parentElement;
     if (Object.isNull(host))
       throw new Error("The embedded terminal has no host.");
@@ -430,7 +431,7 @@ describe("EmbeddedTerminal", () => {
     embedded.setMaximumRows(ROWS);
     embedded.setInsetShown(true);
 
-    await vi.waitFor(() => expect(edges()).toEqual([expect.closeTo(0.75, 2), expect.closeTo(0.375, 2), expect.closeTo(0.375, 2)]),
+    await vi.waitFor(() => expect(EmbeddedText.edgesOf(embedded, height)).toEqual([expect.closeTo(0.75, 2), expect.closeTo(0.375, 2), expect.closeTo(0.375, 2)]),
       { timeout: SpecWait.milliseconds });
   });
 

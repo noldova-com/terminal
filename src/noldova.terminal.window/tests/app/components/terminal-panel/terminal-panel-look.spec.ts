@@ -211,20 +211,20 @@ class PanelSquares {
     );
   }
 
+  public static framesAsync(): Promise<void> {
+    return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  }
+
+  public static sizeOf(shown: PaneHost<TerminalPanelComponent>): TerminalSize {
+    return TerminalResizeParams.fromJson(shown.runtime.context.sent(TerminalNames.resizeMethod).at(-1) ?? null).size;
+  }
+
   private static sgr(code: number, color: string): string {
     return `\u001b[${code};2;${(color.match(/\d+/gu) ?? []).slice(0, 3).join(";")}m`;
   }
 
   private static cellPixels(shot: ScreenShot, screen: DOMRect, cell: Area, column: number, row: number): string[] {
     return shot.inside(screen.left + cell.width * column, screen.top + cell.height * row, cell.width, cell.height);
-  }
-
-  private static framesAsync(): Promise<void> {
-    return new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-  }
-
-  private static sizeOf(shown: PaneHost<TerminalPanelComponent>): TerminalSize {
-    return TerminalResizeParams.fromJson(shown.runtime.context.sent(TerminalNames.resizeMethod).at(-1) ?? null).size;
   }
 }
 
@@ -246,7 +246,6 @@ describe("TerminalPanelComponent in the kit's look", () => {
   let surface: HTMLElement | null = null;
   const inside = (inner: DOMRect, outer: DOMRect): boolean =>
     inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom;
-  const framesAsync = (): Promise<void> => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
   const forcedColorsAsync = (value: string, motion: string = "no-preference", scheme: string = "light"): Promise<unknown> => cdp().send("Emulation.setEmulatedMedia", {
     features: [
@@ -266,16 +265,13 @@ describe("TerminalPanelComponent in the kit's look", () => {
     return value;
   };
 
-  const sizeOf = (shown: PaneHost<TerminalPanelComponent>): TerminalSize =>
-    TerminalResizeParams.fromJson(shown.runtime.context.sent(TerminalNames.resizeMethod).at(-1) ?? null).size;
-
   const scrollbarOf = (shown: PaneHost<TerminalPanelComponent>): HTMLElement =>
     shown.element.querySelector<HTMLElement>("nol-terminal-pane .nol-terminal-pane-scrollbar") ?? shown.element;
 
   const syncedAsync = (shown: PaneHost<TerminalPanelComponent>, lines: number): Promise<void> => vi.waitFor(() => {
     const scroller: HTMLElement = scrollbarOf(shown);
     const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
-    expect(range.getBoundingClientRect().height).toBeCloseTo(scroller.clientHeight / sizeOf(shown).rows * lines, 0);
+    expect(range.getBoundingClientRect().height).toBeCloseTo(scroller.clientHeight / PanelSquares.sizeOf(shown).rows * lines, 0);
     expect(scroller.scrollTop).toBeCloseTo(scroller.scrollHeight - scroller.clientHeight, 0);
   }, { timeout: DrawnWait.milliseconds });
 
@@ -325,9 +321,9 @@ describe("TerminalPanelComponent in the kit's look", () => {
     shown.runtime.output("mine", 0, output);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toEqual({ sessionId: "mine", paneId: expect.any(String), offset: output.length }),
       { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await PanelSquares.framesAsync();
     await page.screenshot({ element: shown.element, path: `${screenshots}/terminal-panel-running-${mode.toLowerCase()}.png` });
-    const size: TerminalSize = sizeOf(shown);
+    const size: TerminalSize = PanelSquares.sizeOf(shown);
     const row: number = shown.screen.getBoundingClientRect().height / size.rows;
     shown.runtime.exitSession("mine", 0);
     await vi.waitFor(() => expect(shown.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended button")).not.toBeNull(),
@@ -335,7 +331,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(shown.screen.getBoundingClientRect().bottom)
       .toBeLessThanOrEqual(shown.element.querySelector("nol-terminal-pane .nol-terminal-pane-ended")?.getBoundingClientRect().top ?? 0),
         { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await PanelSquares.framesAsync();
     const paneElement: HTMLElement = shown.element.querySelector<HTMLElement>("nol-terminal-pane") ?? shown.element;
     const panel: DOMRect = shown.element.getBoundingClientRect();
     const pane: DOMRect = paneElement.getBoundingClientRect();
@@ -398,7 +394,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const scroller: HTMLElement = scrollbarOf(shown);
     const inRem = (pixels: number): number => Math.round(pixels / rem * 1000) / 1000 + 0;
     const slideAsync = async (key: "PageUp" | "PageDown"): Promise<void> => {
-      const rows: number = sizeOf(shown).rows;
+      const rows: number = PanelSquares.sizeOf(shown).rows;
       const page: number = scroller.clientHeight / rows * Math.max(rows - 1, 1);
       const presses: number = Math.ceil((scroller.scrollHeight - scroller.clientHeight) / page);
       const atTarget = (): boolean => Math.abs(scroller.scrollTop - (key === "PageUp" ? 0 : scroller.scrollHeight - scroller.clientHeight)) < 0.5;
@@ -418,7 +414,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const edgesOf = (bar: DOMRect, box: DOMRect): number[] => [bar.right - box.right, bar.top - box.top, bar.bottom - box.bottom].map(t => inRem(t));
     const flush: unknown[] = [expect.closeTo(0, 1), expect.closeTo(0, 1), expect.closeTo(0, 1)];
     const travelOf = (): number => Math.round(scroller.scrollTop / (scroller.scrollHeight - scroller.clientHeight) * 1000) / 1000;
-    const size: TerminalSize = sizeOf(shown);
+    const size: TerminalSize = PanelSquares.sizeOf(shown);
     const box: DOMRect = boxElement.getBoundingClientRect();
     const bar: DOMRect = scroller.getBoundingClientRect();
     const screen: DOMRect = shown.screen.getBoundingClientRect();
@@ -492,7 +488,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
       { timeout: DrawnWait.milliseconds });
     await syncedAsync(shown, 80);
     const range: HTMLElement = PaneHost.find(scroller, ":scope > div", HTMLElement);
-    const rows: number = sizeOf(shown).rows;
+    const rows: number = PanelSquares.sizeOf(shown).rows;
 
     expect([scroller.clientWidth, range.getBoundingClientRect().width]).toEqual([0, 1]);
     expect(scroller.scrollHeight).toBe(Math.round(range.getBoundingClientRect().height));
@@ -534,7 +530,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     shown.runtime.output("mine", 0, output);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: output.length }),
       { timeout: DrawnWait.milliseconds });
-    await framesAsync();
+    await PanelSquares.framesAsync();
     const paneElement: HTMLElement = shown.element.querySelector<HTMLElement>("nol-terminal-pane") ?? shown.element;
     const screen: DOMRect = shown.screen.getBoundingClientRect();
     const backgroundsAsync = async (name: string): Promise<string[]> => [
@@ -574,9 +570,9 @@ describe("TerminalPanelComponent in the kit's look", () => {
       shown.runtime.output("mine", 0, glyphs);
       await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: glyphs.length }),
         { timeout: DrawnWait.milliseconds });
-      await framesAsync();
+      await PanelSquares.framesAsync();
       const paneElement: HTMLElement = shown.element.querySelector<HTMLElement>("nol-terminal-pane") ?? shown.element;
-      const size: TerminalSize = sizeOf(shown);
+      const size: TerminalSize = PanelSquares.sizeOf(shown);
       const screen: DOMRect = shown.screen.getBoundingClientRect();
       const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
       const background: string = getComputedStyle(painted).backgroundColor;
@@ -615,11 +611,11 @@ describe("TerminalPanelComponent in the kit's look", () => {
       await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: 2 }),
         { timeout: DrawnWait.milliseconds });
       shown.textarea.focus();
-      await framesAsync();
+      await PanelSquares.framesAsync();
       const paneElement: HTMLElement = shown.element.querySelector<HTMLElement>("nol-terminal-pane") ?? shown.element;
       const theme: TerminalAppearance["theme"] = TerminalThemeReader.read(paneElement, 13).theme;
       const token = (name: string): string => resolve(`var(--nol-terminal-${name})`);
-      const size: TerminalSize = sizeOf(shown);
+      const size: TerminalSize = PanelSquares.sizeOf(shown);
       const screen: DOMRect = shown.screen.getBoundingClientRect();
       const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
 
@@ -645,8 +641,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: under.length }),
       { timeout: DrawnWait.milliseconds });
     shown.textarea.focus();
-    await framesAsync();
-    const size: TerminalSize = sizeOf(shown);
+    await PanelSquares.framesAsync();
+    const size: TerminalSize = PanelSquares.sizeOf(shown);
     const screen: DOMRect = shown.screen.getBoundingClientRect();
     const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
     const cursor: string = resolve("var(--nol-terminal-cursor)");
