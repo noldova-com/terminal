@@ -75,8 +75,8 @@ export class ShellLocator {
     if (this.platform !== Resources.windowsPlatform)
       return (await this.locateOnUnixAsync()).find(t => ShellLocator.isMatch(t, shellId));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return installed.find(t => ShellLocator.isMatch(t, shellId))
-      ?? (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(t => ShellLocator.isMatch(t, shellId)));
+    return installed.find(t => ShellLocator.isMatch(t, shellId)) ??
+      (Object.isNull(shellId) ? undefined : (await this.locateListedAsync(installed)).find(t => ShellLocator.isMatch(t, shellId)));
   }
 
   public async findKindAsync(kinds: readonly TerminalShellKind[]): Promise<Shell | undefined> {

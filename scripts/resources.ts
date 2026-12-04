@@ -388,8 +388,8 @@ export class Resources {
   }
 
   public static formatArchiveCommitDiffers(archiveName: string, found: unknown, commit: string): string {
-    return `${archiveName}: its ${Resources.commitField} is ${found === undefined ? Resources.missingText : JSON.stringify(found)}, not "${commit}"; `
-      + `a release builds its archives from a clean clone of the commit, which each records as its ${Resources.commitField}.`;
+    return `${archiveName}: its ${Resources.commitField} is ${found === undefined ? Resources.missingText : JSON.stringify(found)}, not "${commit}"; ` +
+      `a release builds its archives from a clean clone of the commit, which each records as its ${Resources.commitField}.`;
   }
 
   public static formatArchiveManifestContext(archiveName: string): string {
@@ -477,8 +477,8 @@ export class Resources {
   }
 
   public static formatDesktopCoreRangeInvalid(archiveName: string, found: unknown): string {
-    return `${archiveName}'s ${Resources.moduleEntryName} names ${Resources.desktopCoreField} ${found === undefined ? Resources.nothingText : JSON.stringify(found)}, `
-      + "not a range of the form >=<lowest> <first refused>.";
+    return `${archiveName}'s ${Resources.moduleEntryName} names ${Resources.desktopCoreField} ${found === undefined ? Resources.nothingText : JSON.stringify(found)}, ` +
+      "not a range of the form >=<lowest> <first refused>.";
   }
 
   public static formatDesktopCoreRangesDiffer(ranges: readonly string[]): string {

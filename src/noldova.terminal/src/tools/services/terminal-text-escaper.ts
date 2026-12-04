@@ -46,7 +46,9 @@ export class TerminalTextEscaper {
   }
 
   private static formatCodePoint(character: string): string {
-    return Resources.formatTerminalTextEscaperCodePoint(Number(character.codePointAt(0)).toString(Resources.hexadecimalRadix).toUpperCase()
+    return Resources.formatTerminalTextEscaperCodePoint(Number(character.codePointAt(0))
+      .toString(Resources.hexadecimalRadix)
+      .toUpperCase()
       .padStart(Resources.terminalTextEscaperCodePointDigits, Resources.terminalTextEscaperCodePointPad));
   }
 }

@@ -77,8 +77,8 @@ const TEST_NONCE: string = "0123456789abcdef0123456789abcdef";
 const COMPLETED_NAMES: readonly string[] = ["a b", "it's", ...(process.platform === "win32" ? [] : ["say \"hi\""]), "d$x", "t`x", "e[1]", "f&g", "~root"];
 let terminals: SupervisedTerminals;
 const BASH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nPROMPT_COMMAND=(: :)\ntrap - DEBUG\nprintf '%s.%s' \"${BASH_VERSINFO[0]}\" \"${BASH_VERSINFO[1]}\" > ~/bash-version\n";
-const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_prompt; echo -n \"[st-$status]> \"; end\n"
-  + "function fish_right_prompt; echo -n \"[rt-$status]\"; end\n";
+const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_prompt; echo -n \"[st-$status]> \"; end\n" +
+  "function fish_right_prompt; echo -n \"[rt-$status]\"; end\n";
 const DATA_FOLDERS: string = "/usr/share";
 const ZSH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nprecmd_functions=()\npreexec_functions=()\n";
 const NONCE_SEARCH: string = "& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command { " +
@@ -296,9 +296,9 @@ class SuiteSteps {
       const cause: string = !hasSystemFolder ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
         : !hasExe ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
           : "its PATH and PATHEXT held them, so its program search ended early";
-      return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found `
-        + `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty).trim().slice(0, OUTPUT_TAIL))}`
-        + `${Object.isUndefined(again.error) ? String.empty : `, and it could not run: ${again.error.message}`}.`;
+      return `Lookup ${index + 1} of ${lookups.length}: ${cause}. The same search run again with its PATH and PATHEXT found ` +
+        `${JSON.stringify((again.stdout ?? String.empty).trim())}, status ${again.status}, errors ${JSON.stringify((again.stderr ?? String.empty).trim().slice(0, OUTPUT_TAIL))}` +
+        `${Object.isUndefined(again.error) ? String.empty : `, and it could not run: ${again.error.message}`}.`;
     }).join(" ");
   }
 
@@ -837,8 +837,8 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.waitForQuietAsync(sessionId);
         const marked: number = fixture.kinds(sessionId).length;
         await fixture.typeAsync(sessionId, "\u0007");
-        await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B")
-          && t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The prompt was not redrawn with the typed text.");
+        await fixture.waitForAsync(sessionId, t => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B") &&
+          t.slice(t.lastIndexOf("\u0007")).replace(STYLES, "").includes("echo nol"), "The prompt was not redrawn with the typed text.");
         await fixture.typeAsync(sessionId, "dova-redrawn\r");
 
         await waitForCommandAsync("echo noldova-redrawn");
@@ -970,10 +970,10 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.waitForQuietAsync(sessionId);
         const after: string = await screen("p2");
         const answeredMarks: string = fixture.kinds(sessionId).slice(marked.length);
-        const answer: string = `The completion answered in ${returnedIn} ms, and the options mark `
-          + `${Object.isNull(optionsIn) ? `didn't come within ${OPTIONS_WAIT_MS} ms of the ask` : `came ${optionsIn} ms after the ask`}. It answered ${JSON.stringify(completion.toJson())}, with marks ${answeredMarks === "" ? "none" : answeredMarks} after `
-          + `it asked and the last options mark ${JSON.stringify(fixture.marks(sessionId).findLast(t => t.kind === "O")?.value ?? null)}. `
-          + `Marks: ${fixture.kinds(sessionId)}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
+        const answer: string = `The completion answered in ${returnedIn} ms, and the options mark ` +
+          `${Object.isNull(optionsIn) ? `didn't come within ${OPTIONS_WAIT_MS} ms of the ask` : `came ${optionsIn} ms after the ask`}. It answered ${JSON.stringify(completion.toJson())}, with marks ${answeredMarks === "" ? "none" : answeredMarks} after ` +
+          `it asked and the last options mark ${JSON.stringify(fixture.marks(sessionId).findLast(t => t.kind === "O")?.value ?? null)}. ` +
+          `Marks: ${fixture.kinds(sessionId)}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
         await fixture.typeAsync(sessionId, "\u007f".repeat(14));
         await promptAsync(historyLine);
         const counts: readonly string[] = [...fixture.text(sessionId).matchAll(/\[history-(\d+)\]/gu)].map(t => t[1] ?? "");
@@ -1265,9 +1265,9 @@ function defineRealShellTests(covered: readonly string[]): void {
           const listedIn: number = Date.now() - listedAt;
 
           assert.deepEqual(fixture.marks(sessionId).filter(t => t.value?.startsWith(Resources.temporaryFolderProperty) === true), []);
-          assert.deepEqual(completion.items.map(t => t.label), [probe], `The completion answered in ${answeredIn} ms with ${JSON.stringify(completion.toJson())}. `
-            + `Listing ${startTemp} after it took ${listedIn} ms and found ${entries.length} entries, the probe ${entries.includes(probe) ? "among them" : "not among them"}. `
-            + `During this test the runtime logged ${JSON.stringify(fixture.context.log.callsOf("write").slice(logged))}.`);
+          assert.deepEqual(completion.items.map(t => t.label), [probe], `The completion answered in ${answeredIn} ms with ${JSON.stringify(completion.toJson())}. ` +
+            `Listing ${startTemp} after it took ${listedIn} ms and found ${entries.length} entries, the probe ${entries.includes(probe) ? "among them" : "not among them"}. ` +
+            `During this test the runtime logged ${JSON.stringify(fixture.context.log.callsOf("write").slice(logged))}.`);
           await fixture.callAsync("terminal.close", { sessionId });
         }
         finally {

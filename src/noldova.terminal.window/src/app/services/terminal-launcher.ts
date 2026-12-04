@@ -310,11 +310,11 @@ export class TerminalLauncher {
     if (!Object.isNull(rows) && !request.opensTab)
       throw new LaunchRowsWithoutTabException();
     const problem: ArgumentProblem | null =
-      (Object.isNull(request.folder) ? null : ArgumentValidator.findAbsolutePathProblem(Resources.folderArgument, request.folder))
-      ?? ArgumentValidator.findEnvironmentProblem(Resources.environmentArgument, request.environment)
-      ?? (Object.isNull(request.notice) ? null : ArgumentValidator.findNonBlankProblem(Resources.noticeArgument, request.notice, ProtocolResources.maximumNoticeLength))
-      ?? (Object.isNull(request.command) ? null : ArgumentValidator.findCommandProblem(Resources.commandArgument, request.command))
-      ?? ArgumentValidator.findEachOneOfProblem(Resources.shellKindsArgument, request.shellKinds, Object.values(TerminalShellKind));
+      (Object.isNull(request.folder) ? null : ArgumentValidator.findAbsolutePathProblem(Resources.folderArgument, request.folder)) ??
+      ArgumentValidator.findEnvironmentProblem(Resources.environmentArgument, request.environment) ??
+      (Object.isNull(request.notice) ? null : ArgumentValidator.findNonBlankProblem(Resources.noticeArgument, request.notice, ProtocolResources.maximumNoticeLength)) ??
+      (Object.isNull(request.command) ? null : ArgumentValidator.findCommandProblem(Resources.commandArgument, request.command)) ??
+      ArgumentValidator.findEachOneOfProblem(Resources.shellKindsArgument, request.shellKinds, Object.values(TerminalShellKind));
     if (!Object.isNull(problem))
       throw new LaunchArgumentRefusedException(problem.parameterName, problem.reason);
     return part;

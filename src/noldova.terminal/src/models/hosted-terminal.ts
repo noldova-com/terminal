@@ -104,18 +104,18 @@ export class HostedTerminal {
   public get hasUnreadInput(): boolean {
     const commands: CommandTracker = this.session.commands;
     const prompt: number | null = commands.promptIdentity;
-    return this.hasRecentInput && (Object.isNull(this.inputPrompt) || Object.isNull(prompt) || prompt === this.inputPrompt
-      || commands.commandMarks === this.inputCommandMarks);
+    return this.hasRecentInput && (Object.isNull(this.inputPrompt) || Object.isNull(prompt) || prompt === this.inputPrompt ||
+      commands.commandMarks === this.inputCommandMarks);
   }
 
   public get isFree(): boolean {
-    return Object.isNull(this.ownerSessionId) && !this.session.hasExited && !this.isRestarting && Object.isNull(this.pendingCommand)
-      && this.session.commands.hasMarks && !this.hasUnreadInput && this.session.readPromptLine() === String.empty;
+    return Object.isNull(this.ownerSessionId) && !this.session.hasExited && !this.isRestarting && Object.isNull(this.pendingCommand) &&
+      this.session.commands.hasMarks && !this.hasUnreadInput && this.session.readPromptLine() === String.empty;
   }
 
   public get isDrawingPrompt(): boolean {
-    return Object.isNull(this.ownerSessionId) && !this.session.hasExited && !this.isRestarting && Object.isNull(this.pendingCommand)
-      && this.session.commands.isDrawingPrompt;
+    return Object.isNull(this.ownerSessionId) && !this.session.hasExited && !this.isRestarting && Object.isNull(this.pendingCommand) &&
+      this.session.commands.isDrawingPrompt;
   }
 
   public recordInput(isReply: boolean = false, data: string = String.empty, isAgent: boolean = false): void {

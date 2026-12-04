@@ -12,8 +12,8 @@ import { Resources, RuntimeTerminalOwners } from "@noldova/terminal.protocol";
 import { Expect } from "../support/expect.ts";
 
 const BRAND: symbol = Symbol.for("@noldova/terminal.protocol/RuntimeTerminalOwners");
-const COPIES: string = "The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: "
-  + "install one copy, at Terminal's version, so that RuntimeTerminalOwners matches it.";
+const COPIES: string = "The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: " +
+  "install one copy, at Terminal's version, so that RuntimeTerminalOwners matches it.";
 
 class RecordingOwners extends RuntimeTerminalOwners {
   public readonly calls: string[] = [];

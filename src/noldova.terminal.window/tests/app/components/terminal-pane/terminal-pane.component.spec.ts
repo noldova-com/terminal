@@ -632,8 +632,10 @@ describe("TerminalPaneComponent", () => {
     await narrow.whenStable();
     await vi.waitFor(() => expect([!Object.isNull(element.querySelector("textarea")), wide.runtime.context.sent(TerminalNames.visibilityMethod).length >= 2]).toEqual([true, true]),
       { timeout: SpecWait.milliseconds });
-    const drawnBy = (offset: number): number => new Set(wide.runtime.context.sent(TerminalNames.ackMethod).map(t => TerminalAckParams.fromJson(t))
-      .filter(t => t.offset === offset).map(t => t.paneId)).size;
+    const drawnBy = (offset: number): number => new Set(wide.runtime.context.sent(TerminalNames.ackMethod)
+      .map(t => TerminalAckParams.fromJson(t))
+      .filter(t => t.offset === offset)
+      .map(t => t.paneId)).size;
     return new TwoPanes(wide, narrow, element, drawnBy);
   }
 

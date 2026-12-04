@@ -48,8 +48,8 @@ describe("ContextPtySpawner", () => {
   it("runs a program in a pseudo-terminal in a folder, with its environment, at a size", async () => {
     const spawner: ContextPtySpawner = new ContextPtySpawner(terminals.context);
     const environment: Record<string, string> = { ...SpawnedProcess.readEnvironment(), NOLDOVA_TERMINAL_PROBE: "probe-value", NOLDOVA_TERMINAL_FOLDER: tmpdir() };
-    const script: string = "const fs = require('node:fs'); const isInFolder = fs.realpathSync.native(process.cwd()) === fs.realpathSync.native(process.env.NOLDOVA_TERMINAL_FOLDER);"
-      + " process.stdout.write(`${process.stdout.columns}x${process.stdout.rows} ${process.env.NOLDOVA_TERMINAL_PROBE} ${isInFolder ? 'in-folder' : 'elsewhere'}`)";
+    const script: string = "const fs = require('node:fs'); const isInFolder = fs.realpathSync.native(process.cwd()) === fs.realpathSync.native(process.env.NOLDOVA_TERMINAL_FOLDER);" +
+      " process.stdout.write(`${process.stdout.columns}x${process.stdout.rows} ${process.env.NOLDOVA_TERMINAL_PROBE} ${isInFolder ? 'in-folder' : 'elsewhere'}`)";
 
     for (const columns of [91, 92]) {
       const pty: IPtyProcess = await spawner.spawnAsync(process.execPath, ["-e", script], tmpdir(), columns, 17, environment, false);

@@ -24,11 +24,11 @@ describe("TerminalEvents", () => {
       new FakeEventChannel()];
     const [output, exited, restarted, titleChanged, cwdChanged, detached, closed, opened, launchCommandEnded, runOpened, runEnded, renamed, commandAdded,
       commandStarted, outputStarted, outputPrinted, commandEnded, promptStarted, screenChanged] = channels;
-    assert.ok(!Object.isUndefined(output) && !Object.isUndefined(exited) && !Object.isUndefined(restarted) && !Object.isUndefined(titleChanged) && !Object.isUndefined(cwdChanged)
-      && !Object.isUndefined(detached) && !Object.isUndefined(closed) && !Object.isUndefined(opened) && !Object.isUndefined(launchCommandEnded) && !Object.isUndefined(runOpened)
-      && !Object.isUndefined(runEnded) && !Object.isUndefined(renamed) && !Object.isUndefined(commandAdded)
-      && !Object.isUndefined(commandStarted) && !Object.isUndefined(outputStarted) && !Object.isUndefined(outputPrinted) && !Object.isUndefined(commandEnded) && !Object.isUndefined(promptStarted)
-      && !Object.isUndefined(screenChanged));
+    assert.ok(!Object.isUndefined(output) && !Object.isUndefined(exited) && !Object.isUndefined(restarted) && !Object.isUndefined(titleChanged) && !Object.isUndefined(cwdChanged) &&
+      !Object.isUndefined(detached) && !Object.isUndefined(closed) && !Object.isUndefined(opened) && !Object.isUndefined(launchCommandEnded) && !Object.isUndefined(runOpened) &&
+      !Object.isUndefined(runEnded) && !Object.isUndefined(renamed) && !Object.isUndefined(commandAdded) &&
+      !Object.isUndefined(commandStarted) && !Object.isUndefined(outputStarted) && !Object.isUndefined(outputPrinted) && !Object.isUndefined(commandEnded) && !Object.isUndefined(promptStarted) &&
+      !Object.isUndefined(screenChanged));
 
     const events: TerminalEvents = new TerminalEvents(output, exited, restarted, titleChanged, cwdChanged, detached, closed, opened, launchCommandEnded,
       runOpened, runEnded, renamed, commandAdded, commandStarted, outputStarted, outputPrinted, commandEnded, promptStarted, screenChanged);

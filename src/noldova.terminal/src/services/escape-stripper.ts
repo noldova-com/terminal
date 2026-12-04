@@ -92,9 +92,9 @@ export class EscapeStripper {
   private static afterEscape(character: string, code: number): EscapeStripperState {
     if (character === Resources.escapeStripperControlSequenceIntroducer)
       return EscapeStripperState.Control;
-    if (character === Resources.escapeStripperOperatingSystemCommandIntroducer || character === Resources.escapeStripperDeviceControlIntroducer
-      || character === Resources.escapeStripperStartOfStringIntroducer || character === Resources.escapeStripperPrivacyMessageIntroducer
-      || character === Resources.escapeStripperApplicationCommandIntroducer)
+    if (character === Resources.escapeStripperOperatingSystemCommandIntroducer || character === Resources.escapeStripperDeviceControlIntroducer ||
+      character === Resources.escapeStripperStartOfStringIntroducer || character === Resources.escapeStripperPrivacyMessageIntroducer ||
+      character === Resources.escapeStripperApplicationCommandIntroducer)
       return EscapeStripperState.String;
     return code >= Resources.escapeStripperFirstIntermediate && code <= Resources.escapeStripperLastIntermediate ? EscapeStripperState.Intermediate : EscapeStripperState.Ground;
   }

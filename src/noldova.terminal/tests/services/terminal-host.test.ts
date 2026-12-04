@@ -634,8 +634,8 @@ describe("TerminalHost", () => {
     const fixture: HostFixture = await HostFixture.createAsync();
 
     await assert.rejects(fixture.openAsync({ shellId: "zsh", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 }),
-      (error: unknown) => error instanceof ShellNotFoundException && error.shellId === "zsh" && error.message === "No shell has the id zsh."
-        && error.failure.code === FailureCode.NotFound);
+      (error: unknown) => error instanceof ShellNotFoundException && error.shellId === "zsh" && error.message === "No shell has the id zsh." &&
+        error.failure.code === FailureCode.NotFound);
   });
 
   it("opens a pane's folder that does not exist in the home folder, and says so in the log and the terminal's first line", async () => {
@@ -1394,8 +1394,8 @@ describe("TerminalHost", () => {
       assert.equal(await fixture.host.handleAsync("terminal.ack", { sessionId, paneId, offset: 0 }, APP), null);
       assert.equal(await fixture.host.handleAsync("terminal.detach", { sessionId, paneId }, APP), null);
     }
-    const isRefusal: (error: unknown) => boolean = error => error instanceof SessionNotFoundException && error instanceof MethodFailureException
-      && error.failure.code === FailureCode.NotFound && error.failure.message === error.message;
+    const isRefusal: (error: unknown) => boolean = error => error instanceof SessionNotFoundException && error instanceof MethodFailureException &&
+      error.failure.code === FailureCode.NotFound && error.failure.message === error.message;
     await assert.rejects(fixture.host.handleAsync("terminal.resize", { sessionId, size: SIZE }, APP), isRefusal);
     await assert.rejects(fixture.host.handleAsync("terminal.input", { sessionId, data: "x" }, APP), isRefusal);
   });
@@ -2831,8 +2831,8 @@ describe("TerminalHost", () => {
 
       assert.deepEqual(fixture.spawner.inheritsCursor, [true]);
       assert.deepEqual(fixture.process.writes, []);
-      assert.equal((await fixture.notesAsync(1)).get(launched.sessionId ?? String.empty), "\u001b[2;3mRun login to sign in.\u001b[0m\r\n"
-        + "\u001b[2;3mThen start it.\u001b[0m\r\n\u001b[2;3mDone?[2J\u001b[0m\r\n");
+      assert.equal((await fixture.notesAsync(1)).get(launched.sessionId ?? String.empty), "\u001b[2;3mRun login to sign in.\u001b[0m\r\n" +
+        "\u001b[2;3mThen start it.\u001b[0m\r\n\u001b[2;3mDone?[2J\u001b[0m\r\n");
     });
 
     it("has a Windows shell with an integration print the notice, handed to it as a variable, rather than the runtime", async () => {
@@ -2911,8 +2911,8 @@ describe("TerminalHost", () => {
       await assert.rejects(launchAsync(fixture, { ...launch, folder: "C:\\work" }),
         (error: unknown) => error instanceof ArgumentException && error.parameterName === "folder");
       await assert.rejects(launchAsync(fixture, { ...launch, environment: { ZDOTDIR: "secret-value" } }),
-        (error: unknown) => error instanceof JsonException && error.message.includes("environment.ZDOTDIR")
-          && !error.message.includes("secret-value"));
+        (error: unknown) => error instanceof JsonException && error.message.includes("environment.ZDOTDIR") &&
+          !error.message.includes("secret-value"));
       assert.deepEqual(fixture.spawner.calls, []);
     });
 

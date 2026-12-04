@@ -119,8 +119,8 @@ export class CommandLineTokens {
           afterRepeat = startsRepeat;
           inLoopNames = startsLoop || inLoopNames && word !== Resources.loopListKeyword;
         }
-        expectsOptionValue = !expectsTarget && !expectsOptionValue && afterModifier && !Object.isNull(modifier)
-          && Resources.precommandValueOptions.get(modifier)?.includes(word) === true;
+        expectsOptionValue = !expectsTarget && !expectsOptionValue && afterModifier && !Object.isNull(modifier) &&
+          Resources.precommandValueOptions.get(modifier)?.includes(word) === true;
         expectsTarget = false;
         afterBrace = isZsh && word === Resources.blockEnd;
         afterBlock = false;
@@ -162,8 +162,8 @@ export class CommandLineTokens {
     let index: number = start;
     while (index < text.length) {
       const character: string = text.charAt(index);
-      if (Resources.commandBlanks.includes(character) || operators.includes(character) || character === Resources.commandLineBreak
-        || character === escape && text.charAt(index + 1) === Resources.commandLineBreak || index > start && text.startsWith(Resources.subexpressionStart, index))
+      if (Resources.commandBlanks.includes(character) || operators.includes(character) || character === Resources.commandLineBreak ||
+        character === escape && text.charAt(index + 1) === Resources.commandLineBreak || index > start && text.startsWith(Resources.subexpressionStart, index))
         break;
       if (character === escape)
         index += 2;

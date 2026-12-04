@@ -1138,8 +1138,8 @@ exit 0
   }
 
   public static formatLineInUse(terminalId: string): string {
-    return `Terminal ${terminalId} has text on its line, or the person just typed in it, so the keys would join their line and nothing was sent. `
-      + "Read it with terminal_read, and write once its line is empty.";
+    return `Terminal ${terminalId} has text on its line, or the person just typed in it, so the keys would join their line and nothing was sent. ` +
+      "Read it with terminal_read, and write once its line is empty.";
   }
 
 

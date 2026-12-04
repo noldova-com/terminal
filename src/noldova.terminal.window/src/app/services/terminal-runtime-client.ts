@@ -206,7 +206,8 @@ export class TerminalRuntimeClient {
   }
 
   public async listTabTerminalsAsync(shown: string | null): Promise<readonly string[]> {
-    return (await this.listAsync()).filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
+    return (await this.listAsync())
+      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
       .map(t => t.sessionId);
   }
 

@@ -85,8 +85,8 @@ export class CompletionList {
           this.close();
         return false;
       }
-      if (isPlain && (Resources.completionMoveKeys.includes(event.key) || Resources.completionInsertKeys.includes(event.key)
-        || event.key === Resources.completionCloseKey)) {
+      if (isPlain && (Resources.completionMoveKeys.includes(event.key) || Resources.completionInsertKeys.includes(event.key) ||
+        event.key === Resources.completionCloseKey)) {
         event.preventDefault();
         if (isDown)
           this.press(event.key);

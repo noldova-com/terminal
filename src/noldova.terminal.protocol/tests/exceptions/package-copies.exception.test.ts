@@ -19,7 +19,7 @@ export class PackageCopiesExceptionTests {
     Assert.isTrue(error instanceof TerminalProtocolException);
     Assert.isTrue(error instanceof Exception);
     Assert.areEqual("PackageCopiesException", error.name);
-    Assert.areEqual("The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: "
-      + "install one copy, at Terminal's version, so that RuntimeTerminalOwners matches it.", error.message);
+    Assert.areEqual("The terminal.owners service comes from another installed copy of @noldova/terminal.protocol: " +
+      "install one copy, at Terminal's version, so that RuntimeTerminalOwners matches it.", error.message);
   }
 }

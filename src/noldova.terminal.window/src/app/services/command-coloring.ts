@@ -274,8 +274,8 @@ export class CommandColoring {
     const buffer: IBuffer = this.terminal.buffer.active;
     if (buffer.type === Resources.alternateBuffer)
       return;
-    const erased: CommandColorRun[] = this.kept.filter(t => !t.marker.isDisposed && t.marker.line >= buffer.baseY
-      && buffer.getLine(t.marker.line)?.translateToString(false, t.x, t.x + t.width) !== t.text);
+    const erased: CommandColorRun[] = this.kept.filter(t => !t.marker.isDisposed && t.marker.line >= buffer.baseY &&
+      buffer.getLine(t.marker.line)?.translateToString(false, t.x, t.x + t.width) !== t.text);
     if (erased.length === 0)
       return;
     this.drop(erased);

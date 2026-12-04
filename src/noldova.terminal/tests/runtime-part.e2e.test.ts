@@ -175,8 +175,8 @@ class RuntimeFixture {
     const limit: AbortSignal = AbortSignal.timeout(milliseconds);
     let stop: () => void = (): void => undefined;
     const missed: Promise<never> = new Promise<never>((_resolve, reject) => {
-      const miss = (): void => reject(new Error(`terminal.run didn't answer within ${milliseconds} ms, the lesser of ${waitMilliseconds} ms and what was left of the test's ${TEST_DEADLINE_MS} ms.\n`
-        + this.describeTerminals()));
+      const miss = (): void => reject(new Error(`terminal.run didn't answer within ${milliseconds} ms, the lesser of ${waitMilliseconds} ms and what was left of the test's ${TEST_DEADLINE_MS} ms.\n` +
+        this.describeTerminals()));
       limit.addEventListener("abort", miss, { once: true });
       stop = (): void => limit.removeEventListener("abort", miss);
     });

@@ -267,8 +267,8 @@ export class TerminalHost {
       for (const [agentSessionId, bound] of this.agentSessionOwners)
         if (bound === owner)
           this.agentSessionOwners.delete(agentSessionId);
-    const isOwned = (terminal: HostedTerminal | TerminalOpening): boolean => terminal.owner === owner
-      && (Object.isNull(client) || terminal.isReachedBy(client.connection, client.isApp));
+    const isOwned = (terminal: HostedTerminal | TerminalOpening): boolean => terminal.owner === owner &&
+      (Object.isNull(client) || terminal.isReachedBy(client.connection, client.isApp));
     const closed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     this.closings.set(isOwned, closed);
     try {
@@ -603,8 +603,8 @@ export class TerminalHost {
     const place: TerminalOpening = new TerminalOpening(params.owner, client.connection);
     if (this.isClosing(place))
       return this.endForClose(params, client);
-    const isOwned = (t: HostedTerminal): boolean => t.owner === params.owner && t.isReachedBy(client.connection, client.isApp)
-      && (params.shellKinds.length === 0 || params.shellKinds.includes(t.shell.kind)) && !t.isRunStarting;
+    const isOwned = (t: HostedTerminal): boolean => t.owner === params.owner && t.isReachedBy(client.connection, client.isApp) &&
+      (params.shellKinds.length === 0 || params.shellKinds.includes(t.shell.kind)) && !t.isRunStarting;
     const wanted: string | null = Object.isNull(params.folder) ? null : await this.toRunFolderKeyAsync(params.folder);
     let inFolder: ReadonlySet<HostedTerminal> | null = await this.findInFolderAsync(wanted, isOwned);
     const newest: HostedTerminal | undefined = this.terminals.findLast(t => isOwned(t) && inFolder?.has(t) !== false && (t.isFree || t.isDrawingPrompt));
@@ -650,8 +650,8 @@ export class TerminalHost {
 
   private findRunTarget(sessionId: string, params: TerminalRunParams, client: RequestClient): HostedTerminal | null {
     const terminal: HostedTerminal | undefined = this.sessions.get(sessionId);
-    return Object.isUndefined(terminal) || !terminal.isReachedBy(client.connection, client.isApp) || !Object.isNull(terminal.ownerSessionId)
-      || terminal.owner !== params.owner || params.shellKinds.length > 0 && !params.shellKinds.includes(terminal.shell.kind) ? null : terminal;
+    return Object.isUndefined(terminal) || !terminal.isReachedBy(client.connection, client.isApp) || !Object.isNull(terminal.ownerSessionId) ||
+      terminal.owner !== params.owner || params.shellKinds.length > 0 && !params.shellKinds.includes(terminal.shell.kind) ? null : terminal;
   }
 
   private async runIntoAsync(params: TerminalRunParams, terminal: HostedTerminal, client: RequestClient): Promise<TerminalRunResult> {
@@ -660,8 +660,8 @@ export class TerminalHost {
       return new TerminalRunResult(session.sessionId, TerminalRunOutcome.Busy);
     terminal.isRunStarting = true;
     try {
-      const isBusy = (): boolean => !terminal.isFree && !session.hasExited && this.sessions.get(session.sessionId) === terminal
-        && !this.isClosing(terminal);
+      const isBusy = (): boolean => !terminal.isFree && !session.hasExited && this.sessions.get(session.sessionId) === terminal &&
+        !this.isClosing(terminal);
       if (isBusy() && terminal.isDrawingPrompt) {
         await this.waitForPromptAsync(terminal);
         if (this.sessions.get(session.sessionId) !== terminal)
@@ -766,8 +766,8 @@ export class TerminalHost {
     const runIds: readonly string[] = Object.isUndefined(terminal) ? [] : [...terminal.runs.keys()];
     const index: number = runIds.indexOf(params.runId);
     const run: Promise<MirrorLine> | undefined = terminal?.runs.get(params.runId);
-    if (Object.isUndefined(terminal) || Object.isUndefined(run) || !client.isApp || !terminal.isReachedBy(client.connection, true) || !Object.isNull(terminal.ownerSessionId)
-      || terminal.session.hasExited || terminal.isRestarting)
+    if (Object.isUndefined(terminal) || Object.isUndefined(run) || !client.isApp || !terminal.isReachedBy(client.connection, true) || !Object.isNull(terminal.ownerSessionId) ||
+      terminal.session.hasExited || terminal.isRestarting)
       return null;
     const nextId: string | undefined = runIds[index + 1];
     const next: Promise<MirrorLine> | undefined = Object.isUndefined(nextId) ? undefined : terminal.runs.get(nextId);
@@ -849,8 +849,8 @@ export class TerminalHost {
     for (const terminal of saved) {
       if (this.sessions.has(terminal.sessionId))
         continue;
-      if (terminal.isPanelTerminal && (terminal !== panel || this.panelOpenings.has(client.connection)
-        || this.terminals.some(t => t.isPanelTerminal && t.connection === client.connection)))
+      if (terminal.isPanelTerminal && (terminal !== panel || this.panelOpenings.has(client.connection) ||
+        this.terminals.some(t => t.isPanelTerminal && t.connection === client.connection)))
         this.saved.forget(terminal.sessionId);
       else
         restoring.push(terminal);
