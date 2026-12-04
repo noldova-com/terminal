@@ -392,6 +392,28 @@ class HostSteps {
   public static endRun(fixture: HostFixture, process: FakePtyProcess): void {
     process.emitData(`npm test\r\n${HostSteps.mark(fixture, process, "C")}ok\r\n${HostSteps.mark(fixture, process, "D", "0")}`);
   }
+
+  public static async runWhileClosingAsync(owner: string, close: (fixture: HostFixture) => Promise<unknown>,
+    runWithinAsync: (fixture: HostFixture, request: Record<string, JsonValue>) => Promise<TerminalRunResult | null>): Promise<readonly unknown[]> {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const { sessionId, process } = await HostSteps.openFreeAsync(fixture, owner);
+    const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    fixture.spawner.hold = started.promise;
+    const opening: Promise<string> = fixture.openAsync(ownedOpen(owner));
+    await fixture.spawner.held.promise;
+
+    const closing: Promise<unknown> = close(fixture);
+    const named: TerminalRunResult | null = await runWithinAsync(fixture, { sessionId });
+    const unnamed: TerminalRunResult | null = await runWithinAsync(fixture, {});
+    started.resolve();
+    await opening;
+    await closing;
+
+    const seen: readonly unknown[] = [named?.outcome ?? "no answer within 2 s", unnamed?.outcome ?? "no answer within 2 s",
+      unnamed?.sessionId === sessionId, process.writes, fixture.spawner.spawned.length, Object.isUndefined(fixture.host.findTerminal(sessionId))];
+    await fixture.endAllAsync();
+    return seen;
+  }
 }
 
 describe("TerminalHost", () => {
@@ -4693,35 +4715,16 @@ describe("TerminalHost", () => {
         await next.catch(() => null);
       });
 
-      async function runWhileClosingAsync(close: (fixture: HostFixture) => Promise<unknown>): Promise<readonly unknown[]> {
-        const fixture: HostFixture = await HostFixture.createAsync();
-        const { sessionId, process } = await HostSteps.openFreeAsync(fixture, OWNER);
-        const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-        fixture.spawner.hold = started.promise;
-        const opening: Promise<string> = fixture.openAsync(ownedOpen(OWNER));
-        await fixture.spawner.held.promise;
-
-        const closing: Promise<unknown> = close(fixture);
-        const named: TerminalRunResult | null = await withinAsync(runAsync(fixture, { sessionId }), 2_000);
-        const unnamed: TerminalRunResult | null = await withinAsync(runAsync(fixture), 2_000);
-        started.resolve();
-        await opening;
-        await closing;
-
-        const seen: readonly unknown[] = [named?.outcome ?? "no answer within 2 s", unnamed?.outcome ?? "no answer within 2 s",
-          unnamed?.sessionId === sessionId, process.writes, fixture.spawner.spawned.length, Object.isUndefined(fixture.host.findTerminal(sessionId))];
-        await fixture.endAllAsync();
-        return seen;
-      }
-
       it("answers Ended for runs sent while their owner's terminals close, naming the newest closing one for a run that names none, typing into none and opening none", async () => {
-        const seen: readonly unknown[] = await runWhileClosingAsync(fixture => fixture.host.handleAsync("terminal.closeOwner", { owner: OWNER }, APP));
+        const seen: readonly unknown[] = await HostSteps.runWhileClosingAsync(OWNER, fixture => fixture.host.handleAsync("terminal.closeOwner", { owner: OWNER }, APP),
+          (fixture, request) => withinAsync(runAsync(fixture, request), 2_000));
 
         assert.deepEqual(seen, ["Ended", "Ended", true, [], 2, true]);
       });
 
       it("answers Ended for runs sent while their connection's terminals close, naming the newest closing one for a run that names none, typing into none and opening none", async () => {
-        const seen: readonly unknown[] = await runWhileClosingAsync(fixture => fixture.host.closeConnectionAsync(APP.connection, null));
+        const seen: readonly unknown[] = await HostSteps.runWhileClosingAsync(OWNER, fixture => fixture.host.closeConnectionAsync(APP.connection, null),
+          (fixture, request) => withinAsync(runAsync(fixture, request), 2_000));
 
         assert.deepEqual(seen, ["Ended", "Ended", true, [], 2, true]);
       });
