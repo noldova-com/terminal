@@ -31,6 +31,7 @@ import { OutputBatcher } from "./output-batcher.ts";
 import { OutputLog } from "./output-log.ts";
 import { PrintedText } from "./printed-text.ts";
 import { PseudoTerminal } from "./pseudo-terminal.ts";
+import { ResizeDeferral } from "./resize-deferral.ts";
 import { ResizeWakeup } from "./resize-wakeup.ts";
 import { ShellOptionsQueue } from "./shell-options-queue.ts";
 import { TerminalHistory } from "./terminal-history.ts";
@@ -44,6 +45,7 @@ export class TerminalSession {
   private readonly batcher: OutputBatcher;
   private readonly flow: FlowController;
   private readonly wakeup: ResizeWakeup | null;
+  private readonly deferral: ResizeDeferral | null;
   private readonly marksInput: boolean;
   private readonly shellKind: TerminalShellKind;
   private terminal: PseudoTerminal;
@@ -115,6 +117,7 @@ export class TerminalSession {
       onStalled: t => this.listener.onDetached(new TerminalPaneReference(this.sessionId, t))
     });
     this.wakeup = !Object.isNull(windowsPty) && shellKind === TerminalShellKind.Bash ? new ResizeWakeup(t => this.terminal.write(t)) : null;
+    this.deferral = Object.isNull(this.wakeup) ? null : new ResizeDeferral(t => this.applySize(t));
     this.terminal = this.startTerminal(process);
   }
 
@@ -195,6 +198,7 @@ export class TerminalSession {
       this.enteredAt = Date.now();
     }
     this.terminal.write(data);
+    this.deferral?.typed();
   }
 
   public sendFolder(keys: string, folder: string): void {
@@ -260,9 +264,10 @@ export class TerminalSession {
     if (size.equals(this.size))
       return;
     this.size = size;
-    this.terminal.resize(size);
-    this.watchResize();
-    this.mirror.resize(size);
+    if (Object.isNull(this.deferral))
+      this.applySize(size);
+    else
+      this.deferral.resize(size, this.commands.isWaitingAtPrompt);
   }
 
   public async attachAsync(paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
@@ -309,6 +314,7 @@ export class TerminalSession {
   public restart(process: IPtyProcess, nonce: string | null, size: TerminalSize): void {
     this.restartOffsets.push(this.text.endOffset);
     this.wakeup?.stop();
+    this.deferral?.stop();
     this.terminal = this.startTerminal(process);
     if (this.flow.isPaused)
       this.terminal.pause();
@@ -343,6 +349,7 @@ export class TerminalSession {
   public disposeAsync(): Promise<readonly unknown[]> {
     this.disposal.abort();
     this.wakeup?.stop();
+    this.deferral?.stop();
     this.batcher.dispose();
     this.flow.dispose();
     this.mirror.dispose();
@@ -391,6 +398,7 @@ export class TerminalSession {
     this.text.append(data.slice(position));
     this.watchPrinting(data.slice(position));
     this.wakeup?.receive(data);
+    this.deferral?.receive();
     this.receivedOffset += data.length;
     this.changes.notify();
   }
@@ -495,6 +503,7 @@ export class TerminalSession {
 
   private end(exitCode: number | null): void {
     this.wakeup?.stop();
+    this.deferral?.stop();
     this.options.reset();
     this.batcher.flush();
     this.exit = new TerminalExit(exitCode, this.isClosing ? EndedBy.Close : EndedBy.Exit);
@@ -513,6 +522,12 @@ export class TerminalSession {
   private beforeInput(): void {
     if (!this.terminal.isHoldingKeys)
       this.wakeup?.beforeInput();
+  }
+
+  private applySize(size: TerminalSize): void {
+    this.terminal.resize(size);
+    this.watchResize();
+    this.mirror.resize(size);
   }
 
   private watchResize(): void {

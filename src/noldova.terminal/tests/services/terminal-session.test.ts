@@ -1023,6 +1023,69 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     await ownSession.disposeAsync();
   });
 
+  it("holds a resize that comes before the shell echoed a key typed at its prompt until the echo, so Git Bash reads the key before it takes the resize", async () => {
+    vi.useFakeTimers();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createWindowsBash(process);
+    process.emitData(PROMPT);
+    const before: number = process.sizes.length;
+
+    session.write("e");
+    session.resize(new TerminalSize(100, 24));
+    const held: readonly string[] = process.sizes.slice(before);
+    process.emitData("e");
+
+    assert.deepEqual([held, process.sizes.slice(before), keysOf(process.writes)], [[], ["100x24"], ["e"]]);
+    vi.useRealTimers();
+    await session.disposeAsync();
+  });
+
+  it("resizes at the limit when a key typed at the prompt gets no echo", async () => {
+    vi.useFakeTimers();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createWindowsBash(process);
+    process.emitData(PROMPT);
+    const before: number = process.sizes.length;
+    session.write("\u001b[A");
+    session.resize(new TerminalSize(100, 24));
+
+    await vi.advanceTimersByTimeAsync(Resources.resizeEchoMilliseconds - 1);
+    const held: readonly string[] = process.sizes.slice(before);
+    await vi.advanceTimersByTimeAsync(1);
+
+    assert.deepEqual([held, process.sizes.slice(before), vi.getTimerCount()], [[], ["100x24"], 0]);
+    vi.useRealTimers();
+    await session.disposeAsync();
+  });
+
+  it("resizes at once when no key waits for its echo, while a command runs, and for another shell or bash elsewhere", async () => {
+    const echoed: FakePtyProcess = new FakePtyProcess();
+    const echoedSession: TerminalSession = createWindowsBash(echoed);
+    const running: FakePtyProcess = new FakePtyProcess();
+    const runningSession: TerminalSession = createWindowsBash(running);
+    const powerShell: FakePtyProcess = new FakePtyProcess();
+    const powerShellSession: TerminalSession = createWindowsBash(powerShell, TerminalShellKind.PowerShell);
+    const posix: FakePtyProcess = new FakePtyProcess();
+    const posixSession: TerminalSession = createWindowsBash(posix, TerminalShellKind.Bash, null);
+    for (const process of [echoed, running, powerShell, posix])
+      process.emitData(PROMPT);
+    echoedSession.write("e");
+    echoed.emitData("e");
+    runningSession.write("sleep 5\r");
+    running.emitData("sleep 5\r\n\u001b]6973;C;n1\u0007");
+    const before: readonly number[] = [echoed, running, powerShell, posix].map(t => t.sizes.length);
+
+    runningSession.write("x");
+    powerShellSession.write("e");
+    posixSession.write("e");
+    for (const session of [echoedSession, runningSession, powerShellSession, posixSession])
+      session.resize(new TerminalSize(100, 24));
+
+    assert.deepEqual([echoed, running, powerShell, posix].map((t, index) => t.sizes.slice(before[index])), [["100x24"], ["100x24"], ["100x24"], ["100x24"]]);
+    for (const session of [echoedSession, runningSession, powerShellSession, posixSession])
+      await session.disposeAsync();
+  });
+
   it("sends nothing when, before the key, the shell is resized again, exits, restarts or the session is disposed", async () => {
     const resized: FakePtyProcess = new FakePtyProcess();
     const resizedSession: TerminalSession = createWindowsBash(resized);
