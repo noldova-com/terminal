@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import type { EventChannel, ForegroundProcess, IModuleLog } from "@noldova/desktop.runtime";
+import type { EventChannel, ForegroundProcess, IModuleLog, IRuntimePartContext, WorkItem } from "@noldova/desktop.runtime";
 import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalDescribeParams, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalCommandDescriptions, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
@@ -74,6 +74,10 @@ export class TerminalHost {
   private readonly saved: SavedTerminals;
   private readonly completions: CompletionSource;
   private readonly describer: CommandDescriber;
+  private readonly context: IRuntimePartContext;
+  private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
+  private readonly foregroundWork: Map<string, string> = new Map<string, string>();
+  private readonly foregroundWatches: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
   private readonly folderKeys: WeakMap<HostedTerminal, TerminalFolderKey> = new WeakMap<HostedTerminal, TerminalFolderKey>();
   private readonly realFolderReads: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
   private readonly sessions: Map<string, HostedTerminal> = new Map<string, HostedTerminal>();
@@ -105,7 +109,8 @@ export class TerminalHost {
     events: TerminalEvents,
     saved: SavedTerminals,
     completions: CompletionSource,
-    describer: CommandDescriber) {
+    describer: CommandDescriber,
+    context: IRuntimePartContext) {
     this.spawner = spawner;
     this.fileSystem = fileSystem;
     this.integration = integration;
@@ -125,6 +130,7 @@ export class TerminalHost {
     this.saved = saved;
     this.completions = completions;
     this.describer = describer;
+    this.context = context;
   }
 
   public async handleAsync(method: string, payload: JsonValue, client: RequestClient): Promise<JsonValue> {
@@ -352,6 +358,7 @@ export class TerminalHost {
     const terminal: HostedTerminal = new HostedTerminal(new TerminalSession(sessionId, shell.id, size, started.process, started.nonce, this.windowsPty, historyPaths, storedLimit, {
       onOutput: t => publish(this.events.output, t.toJson()),
       onExited: t => {
+        this.endCommandWork(t.sessionId);
         this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
         if (terminal.isEndSent)
           return;
@@ -369,11 +376,13 @@ export class TerminalHost {
         publish(this.events.cwdChanged, t.toJson());
       },
       onCommandEnded: t => {
+        this.endCommandWork(t.sessionId);
         this.endLaunchCommand(terminal, t.exitCode);
         this.countRunEnd(terminal, t.exitCode, true);
         publish(this.events.commandEnded, t.toJson());
       },
       onPromptStarted: t => {
+        this.endCommandWork(t.sessionId);
         const offset: number | null = terminal.launchCommandOffset;
         if (!Object.isNull(offset) && terminal.session.text.readRange(offset, terminal.session.text.endOffset).includes(Resources.lineFeed))
           this.endLaunchCommand(terminal, null);
@@ -381,10 +390,15 @@ export class TerminalHost {
         publish(this.events.promptStarted, t.toJson());
       },
       onCommandStarted: t => {
+        if (this.commandWork.has(t.sessionId))
+          this.beginCommandWork(terminal, t.command);
         publish(this.events.commandStarted, t.toJson());
         this.addCommand(shell.id, t.command);
       },
-      onOutputStarted: t => publish(this.events.outputStarted, t.toJson()),
+      onOutputStarted: t => {
+        this.beginCommandWork(terminal, t.command);
+        publish(this.events.outputStarted, t.toJson());
+      },
       onOutputPrinted: t => publish(this.events.outputPrinted, t.toJson()),
       onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
@@ -399,6 +413,7 @@ export class TerminalHost {
       terminal.session.writeNote(line);
     terminal.opensTab = opensTab;
     this.sessions.set(sessionId, terminal);
+    this.watchForeground(terminal);
     if (isKept)
       this.saved.save(kept ?? new SavedTerminal(sessionId, shell.id, folder, isPanelTerminal, owner, opensTab));
     else if (!Object.isNull(ownerSessionId) && !Object.isNull(owner))
@@ -1100,6 +1115,7 @@ export class TerminalHost {
         throw new SessionNotFoundException(sessionId);
       }
       session.restart(started.process, started.nonce, size);
+      this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
       terminal.clearRuns();
       terminal.heldExit = null;
@@ -1317,8 +1333,80 @@ export class TerminalHost {
   }
 
   private async disposeAsync(session: TerminalSession): Promise<void> {
+    this.stopForegroundWatch(session.sessionId);
+    this.endCommandWork(session.sessionId);
     for (const failure of await session.disposeAsync())
       this.log.write(Resources.formatStoredLinesRemovalFailed(session.sessionId, FailureText.read(failure)));
+  }
+
+  private beginCommandWork(terminal: HostedTerminal, command: string | null): void {
+    this.beginWork(terminal.session.sessionId, Resources.formatRunningCommand(command, terminal.name ?? terminal.shell.name));
+  }
+
+  private beginWork(sessionId: string, description: string): void {
+    const previous: WorkItem | undefined = this.commandWork.get(sessionId);
+    this.commandWork.set(sessionId, this.context.beginWork(description));
+    previous?.[Symbol.dispose]();
+  }
+
+  private endCommandWork(sessionId: string): void {
+    const item: WorkItem | undefined = this.commandWork.get(sessionId);
+    this.commandWork.delete(sessionId);
+    this.foregroundWork.delete(sessionId);
+    item?.[Symbol.dispose]();
+  }
+
+  private watchForeground(terminal: HostedTerminal): void {
+    const sessionId: string = terminal.session.sessionId;
+    if (!Object.isNull(this.windowsPty) || this.foregroundWatches.has(sessionId))
+      return;
+    const startedAt: number = Date.now();
+    const schedule = (): void => {
+      const timer: NodeJS.Timeout = setTimeout(() => void this.readForegroundWorkAsync(terminal, startedAt).then(t => {
+        if (this.foregroundWatches.get(sessionId) !== timer)
+          return;
+        if (t)
+          schedule();
+        else
+          this.stopForegroundWatch(sessionId);
+      }), Resources.foregroundWorkPollMilliseconds);
+      this.foregroundWatches.set(sessionId, timer);
+    };
+    schedule();
+  }
+
+  private stopForegroundWatch(sessionId: string): void {
+    clearTimeout(this.foregroundWatches.get(sessionId));
+    this.foregroundWatches.delete(sessionId);
+  }
+
+  private async readForegroundWorkAsync(terminal: HostedTerminal, startedAt: number): Promise<boolean> {
+    const session: TerminalSession = terminal.session;
+    if (session.hasExited || session.commands.hasMarks)
+      return false;
+    if (session.hasIntegration && Date.now() - startedAt < Resources.integrationWaitMilliseconds)
+      return true;
+    let foreground: ForegroundProcess | null;
+    try {
+      foreground = await session.readForegroundProcessAsync();
+    }
+    catch (error: unknown) {
+      this.log.write(Resources.formatForegroundUnread(session.sessionId, FailureText.read(error)));
+      return true;
+    }
+    if (!this.foregroundWatches.has(session.sessionId))
+      return false;
+    if (Object.isNull(foreground) || foreground.group === session.pid || foreground.isTerminalProgram) {
+      this.endCommandWork(session.sessionId);
+      return true;
+    }
+    const description: string = Resources.formatRunningCommand(foreground.commandLine ?? foreground.program,
+      terminal.name ?? (session.title === String.empty ? terminal.shell.name : session.title));
+    if (this.foregroundWork.get(session.sessionId) !== description) {
+      this.beginWork(session.sessionId, description);
+      this.foregroundWork.set(session.sessionId, description);
+    }
+    return true;
   }
 
   private ensureRunning(): void {

@@ -31,6 +31,7 @@ export class Resources {
   public static readonly runInterruptWaitMilliseconds: number = 2_000;
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
   public static readonly foregroundPollMilliseconds: number = 50;
+  public static readonly foregroundWorkPollMilliseconds: number = 1_000;
   public static readonly cursorAnswerMilliseconds: number = 500;
   public static readonly cursorRequestFrameMilliseconds: number = 100;
   public static readonly maximumKeptRuns: number = 100;
@@ -412,6 +413,11 @@ export class Resources {
   public static readonly zshNoStartupArgument: string = "-f";
   public static readonly describeShellProgram: string = "/bin/sh";
   public static readonly bashStartupVariable: string = "BASH_ENV";
+  public static formatRunningCommand(command: string | null, terminal: string): string {
+    const line: string | undefined = (command ?? String.empty).split(Resources.lineBreaks).find(t => t.trim() !== String.empty)?.trim();
+    return Object.isUndefined(line) ? `A command is running in ${terminal}.` : `${line} is running in ${terminal}.`;
+  }
+
   public static formatDescribeFailed(count: number, message: string): string {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
   }
@@ -1003,6 +1009,10 @@ exit 0
 
   public static formatStartedCommandUnread(sessionId: string, message: string): string {
     return `The command started in terminal ${sessionId} could not be kept: ${message}`;
+  }
+
+  public static formatForegroundUnread(sessionId: string, message: string): string {
+    return `The program running in terminal ${sessionId} could not be read: ${message}`;
   }
 
   public static formatResizeUnasked(sessionId: string): string {

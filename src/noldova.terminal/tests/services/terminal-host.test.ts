@@ -16,7 +16,8 @@ import path from "node:path";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException, type ForegroundProcess } from "@noldova/desktop.runtime";
+import { ForegroundProcess, MethodFailureException, WorkTracker } from "@noldova/desktop.runtime";
+import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
 
@@ -35,6 +36,7 @@ import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import { RequestClient } from "../../src/models/request-client.ts";
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
+import { Resources } from "../../src/resources.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { FileSystemWriter } from "../../src/services/file-system-writer.ts";
@@ -154,6 +156,7 @@ class StartedRun {
 }
 
 class HostFixture {
+  private static readonly created: HostFixture[] = [];
   public readonly spawner: FakePtySpawner = new FakePtySpawner();
   public readonly fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
   public readonly writer: FakeFileSystemWriter = new FakeFileSystemWriter();
@@ -180,10 +183,14 @@ class HostFixture {
   public readonly outputPrinted: FakeEventChannel = new FakeEventChannel();
   public readonly commandEnded: FakeEventChannel = new FakeEventChannel();
   public readonly promptStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly reports: (readonly string[])[] = [];
+  public readonly work: WorkTracker = new WorkTracker(() => this.reports.push([...this.work.descriptions]));
+  public readonly context: FakeRuntimePartContext = new FakeRuntimePartContext();
   public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
   public readonly host: TerminalHost;
+  private isEnded: boolean = false;
 
   public constructor(platform: string = "linux", osRelease: string = "6.8.0", environment: Readonly<Record<string, string | undefined>> = { SHELL: "/bin/bash" },
     environmentSource: IEnvironmentSource = new InheritedEnvironment(environment), historyFolder: TerminalHistoryFolder | null = null,
@@ -193,6 +200,7 @@ class HostFixture {
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("C:\\Windows\\System32\\cmd.exe", String.empty);
     this.fileSystem.folders.add("/work");
+    this.context.answer("beginWork", t => this.work.begin(t));
     this.host = new TerminalHost(
       this.spawner,
       this.fileSystem,
@@ -209,7 +217,14 @@ class HostFixture {
         this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log),
-      new CommandDescriber(this.runner, this.log));
+      new CommandDescriber(this.runner, this.log),
+      this.context);
+    HostFixture.created.push(this);
+  }
+
+  public static async endLeftAsync(): Promise<void> {
+    for (const fixture of HostFixture.created.splice(0).filter(t => !t.isEnded))
+      await fixture.endAllAsync();
   }
 
   public static async createAsync(...args: ConstructorParameters<typeof HostFixture>): Promise<HostFixture> {
@@ -278,7 +293,13 @@ class HostFixture {
     return this.output.published.map(t => TerminalOutput.fromJson(t).data);
   }
 
+  public async stepForegroundAsync(): Promise<readonly string[]> {
+    await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds);
+    return this.work.descriptions;
+  }
+
   public async endAllAsync(): Promise<void> {
+    this.isEnded = true;
     if (vi.isFakeTimers()) {
       await this.host.endAllAsync();
       return;
@@ -418,9 +439,10 @@ class HostSteps {
 }
 
 describe("TerminalHost", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    await HostFixture.endLeftAsync();
   });
 
   it("lists the shells it finds", async () => {
@@ -673,6 +695,313 @@ describe("TerminalHost", () => {
     assert.deepEqual(fixture.commandEnded.published, [{ sessionId, exitCode: 0 }]);
     assert.deepEqual(fixture.promptStarted.published, [{ sessionId }, { sessionId }]);
     await fixture.endAllAsync();
+  });
+
+  it("reports a running command as work named by its command line and its terminal, ends it with the command, and reports nothing at the prompt or for a command that ended at once", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm test`);
+    await vi.waitFor(() => assert.equal(fixture.promptStarted.published.length, 1));
+    const atPrompt: readonly string[] = fixture.work.descriptions;
+    fixture.process.emitData(`\r\n\u001b]6973;C;${nonce}\u0007testing`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+    const running: readonly string[] = fixture.work.descriptions;
+    fixture.process.emitData(`\u001b]6973;D;${nonce};0\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.commandEnded.published.length, 1));
+    const ended: readonly string[] = fixture.work.descriptions;
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.equal(fixture.promptStarted.published.length, 2));
+    fixture.process.emitData(`\u001b]6973;B;${nonce}\u0007ls\r\n\u001b]6973;C;${nonce}\u0007a.txt\r\n\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 2));
+
+    assert.deepEqual([atPrompt, running, ended, fixture.work.descriptions], [[], [`npm test is running in ${shell}.`], [], []]);
+    await fixture.endAllAsync();
+  });
+
+  it("names a command's work by its command line once the shell reads it, never reporting no work in between", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm test\r\n\u001b]6973;C;${nonce}\u0007testing`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+
+    assert.deepEqual(fixture.reports, [[`A command is running in ${shell}.`], [`A command is running in ${shell}.`, `npm test is running in ${shell}.`],
+      [`npm test is running in ${shell}.`]]);
+    await fixture.endAllAsync();
+  });
+
+  it("ends a running command's work when a new prompt starts with no end of command before it", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm test\r\n\u001b]6973;C;${nonce}\u0007testing`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+    const running: readonly string[] = fixture.work.descriptions;
+
+    fixture.process.emitData(`^C\r\n\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.equal(fixture.promptStarted.published.length, 2));
+
+    assert.deepEqual([running.length, fixture.commandEnded.published, fixture.work.descriptions], [1, [], []]);
+    assert.ok(!Object.isUndefined(fixture.host.findTerminal(sessionId)));
+    await fixture.endAllAsync();
+  });
+
+  it("ends a running command's work when its terminal is closed", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm start\r\n\u001b]6973;C;${nonce}\u0007listening`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+    const running: readonly string[] = fixture.work.descriptions;
+
+    await fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+
+    assert.deepEqual([running.length, fixture.work.descriptions], [1, []]);
+    await fixture.endAllAsync();
+  });
+
+  it("names a running command's terminal by the name the person gave it, and ends the command's work when its shell exits", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    await fixture.host.handleAsync("terminal.rename", { sessionId, name: "Server" }, APP);
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm start\r\n\u001b]6973;C;${nonce}\u0007listening`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+    const running: readonly string[] = fixture.work.descriptions;
+    fixture.process.exit(1);
+    await vi.waitFor(() => assert.equal(fixture.exited.published.length, 1));
+
+    assert.deepEqual([running, fixture.work.descriptions], [["npm start is running in Server."], []]);
+    await fixture.endAllAsync();
+  });
+
+  it("reports the program a shell whose integration hasn't loaded runs as work named by its command line and the terminal, and ends it when the shell is back or the terminal ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
+      const process: FakePtyProcess = fixture.process;
+      const reads: MockInstance<() => Promise<ForegroundProcess | null>> = vi.spyOn(process, "readForegroundProcessAsync");
+      process.foregroundProcessGroup = 5_000;
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds - Resources.foregroundWorkPollMilliseconds);
+      const readsWhileWaiting: number = reads.mock.calls.length;
+      const seen: (readonly string[])[] = [fixture.work.descriptions];
+
+      seen.push(await fixture.stepForegroundAsync());
+      seen.push(await fixture.stepForegroundAsync());
+      process.isForegroundShellCopy = true;
+      seen.push(await fixture.stepForegroundAsync());
+      process.isForegroundShellCopy = false;
+      process.foregroundProcessGroup = process.pid;
+      seen.push(await fixture.stepForegroundAsync());
+      process.foregroundProcessGroup = null;
+      seen.push(await fixture.stepForegroundAsync());
+      reads.mockResolvedValueOnce(new ForegroundProcess(5_000, "/usr/bin/sudo", null, "/bin/bash", "bash"));
+      process.emitData("\u001b]0;Build\u0007");
+      seen.push(await fixture.stepForegroundAsync());
+      await fixture.host.handleAsync("terminal.rename", { sessionId, name: "Server" }, APP);
+      process.foregroundProcessGroup = 5_000;
+      seen.push(await fixture.stepForegroundAsync());
+      await fixture.endAllAsync();
+      const readsAtEnd: number = reads.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds * 5);
+
+      assert.deepEqual([readsWhileWaiting, seen, fixture.work.descriptions, reads.mock.calls.length - readsAtEnd],
+        [0, [[], [`make is running in ${shell}.`], [`make is running in ${shell}.`], [], [], [], ["/usr/bin/sudo is running in Build."], ["make is running in Server."]],
+          [], 0]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the program of a shell known at its start to have no integration from its first second, without the integration's wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/sh", PATH: "/usr/bin" });
+      fixture.fileSystem.files.set("/bin/sh", String.empty);
+      const sessionId: string = await fixture.openAsync({ shellId: "sh", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
+      fixture.process.foregroundProcessGroup = 5_000;
+
+      const first: readonly string[] = await fixture.stepForegroundAsync();
+
+      assert.deepEqual([fixture.host.findTerminal(sessionId)?.session.hasIntegration, first],
+        [false, ["make is running in sh."]]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads a restarted shell's foreground program again once the shell it replaced has exited", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
+      fixture.process.exit(0);
+      await fixture.stepForegroundAsync();
+      const restarting: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      await vi.advanceTimersByTimeAsync(0);
+      await restarting;
+      fixture.process.foregroundProcessGroup = 5_000;
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds - Resources.foregroundWorkPollMilliseconds);
+      const waiting: readonly string[] = fixture.work.descriptions;
+
+      const running: readonly string[] = await fixture.stepForegroundAsync();
+
+      assert.deepEqual([fixture.spawner.spawned.length, waiting, running], [2, [], [`make is running in ${shell}.`]]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops reading a terminal's foreground program once its shell exits", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      await fixture.openAsync();
+      const process: FakePtyProcess = fixture.process;
+      const reads: MockInstance = vi.spyOn(process, "readForegroundProcessAsync");
+      process.foregroundProcessGroup = 5_000;
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      const running: number = fixture.work.descriptions.length;
+
+      process.exit(0);
+      await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds);
+      const readsAfterExit: number = reads.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds * 5);
+
+      assert.deepEqual([running, fixture.work.descriptions, reads.mock.calls.length - readsAfterExit], [1, [], 0]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("begins no work for a foreground read that ends after its terminal closed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const read: PromiseWithResolvers<ForegroundProcess | null> = Promise.withResolvers<ForegroundProcess | null>();
+      const reads: MockInstance = vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValueOnce(read.promise);
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      const started: number = reads.mock.calls.length;
+
+      const closing: Promise<JsonValue> = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      await vi.advanceTimersByTimeAsync(END_GUARD_MS);
+      await closing;
+      read.resolve(new ForegroundProcess(5_000, "/usr/bin/make", "make", "/bin/bash", "bash"));
+      await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds * 2);
+
+      assert.deepEqual([started, reads.mock.calls.length, fixture.reports, fixture.work.descriptions], [1, 1, [], []]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves no foreground watch behind when a read that fails ends after its terminal closed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const timers: number = vi.getTimerCount();
+      const sessionId: string = await fixture.openAsync();
+      const read: PromiseWithResolvers<ForegroundProcess | null> = Promise.withResolvers<ForegroundProcess | null>();
+      const reads: MockInstance = vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValueOnce(read.promise);
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      const closing: Promise<JsonValue> = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      await vi.advanceTimersByTimeAsync(END_GUARD_MS);
+      await closing;
+
+      read.reject(new Error("ps did not answer"));
+      await vi.advanceTimersByTimeAsync(0);
+
+      assert.deepEqual([reads.mock.calls.length, vi.getTimerCount()], [1, timers]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("logs a foreground read that fails, naming the terminal, and keeps watching", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const process: FakePtyProcess = fixture.process;
+      const written: string[] = [];
+      fixture.log.answer("write", t => void written.push(t));
+      vi.spyOn(process, "readForegroundProcessAsync").mockRejectedValueOnce(new Error("ps did not answer"));
+      process.foregroundProcessGroup = 5_000;
+
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds + Resources.foregroundWorkPollMilliseconds * 2);
+
+      assert.deepEqual([written.filter(t => t.includes("could not be read")), fixture.work.descriptions.length],
+        [[Resources.formatForegroundUnread(sessionId, "ps did not answer")], 1]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads no foreground program for a shell whose integration loaded", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      await fixture.openAsync();
+      const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+      const reads: MockInstance = vi.spyOn(fixture.process, "readForegroundProcessAsync");
+      fixture.process.foregroundProcessGroup = 5_000;
+      fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ `);
+
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds + Resources.foregroundWorkPollMilliseconds * 5);
+
+      assert.deepEqual([reads.mock.calls.length, fixture.work.descriptions], [0, []]);
+      const ending: Promise<void> = fixture.endAllAsync();
+      await vi.advanceTimersByTimeAsync(END_GUARD_MS);
+      await ending;
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads no foreground program on Windows, where a shell without integration reports no work", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("/home/a");
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const opening: Promise<string> = fixture.openAsync({ shellId: "cmd", folder: "C:\\work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
+      const process: FakePtyProcess = await spawning;
+      const reads: MockInstance = vi.spyOn(process, "readForegroundProcessAsync");
+      process.foregroundProcessGroup = 5_000;
+
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds + Resources.foregroundWorkPollMilliseconds * 5);
+      await opening;
+
+      assert.deepEqual([reads.mock.calls.length, fixture.work.descriptions], [0, []]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
   });
 
   it("publishes no command events for a terminal whose shell has no integration, and still each switch of screen", async () => {
@@ -4714,7 +5043,7 @@ describe("TerminalHost", () => {
         const closing: Promise<JsonValue> = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
         const opened: FakePtyProcess | null = await withinAsync(spawning, 2_000);
         const openedAt: number = Date.now();
-        await vi.runAllTimersAsync();
+        await vi.advanceTimersByTimeAsync(END_GUARD_MS);
         await closing;
         vi.useRealTimers();
 

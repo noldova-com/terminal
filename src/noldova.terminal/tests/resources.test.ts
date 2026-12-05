@@ -40,6 +40,7 @@ describe("Resources", () => {
     assert.equal(Resources.formatLineProcessFailed("node", "broken"), "node failed outside its own start or end: broken");
     assert.equal(Resources.lineProcessStopped, "The program was stopped before it started.");
     assert.equal(Resources.formatStartedCommandUnread("s1", "gone"), "The command started in terminal s1 could not be kept: gone");
+    assert.equal(Resources.formatForegroundUnread("s1", "ps timed out"), "The program running in terminal s1 could not be read: ps timed out");
     assert.equal(Resources.formatResizeUnasked("s1"),
       "ConPTY sent terminal s1 no cursor request within 500 ms of a resize, so the keys typed meanwhile went on without one.");
     assert.equal(Resources.formatOneShotFailed("no such file"), "The command could not start: no such file");
@@ -71,5 +72,11 @@ describe("Resources", () => {
       "terminal_read ended before it finished, so the command its run started was interrupted; the output so far follows.");
     assert.equal(Resources.formatInterruptSent("t1"), "Sent an interrupt to terminal t1.");
     assert.equal(Resources.formatCommandSummary("Exited", 0, "/w", false), "\n\n[Status: Exited. Exit code: 0. Working folder: /w.]");
+  });
+
+  it("names a running command for the work Noldova Desktop asks about by its first written line, and as a command when it has none", () => {
+    assert.deepEqual([Resources.formatRunningCommand(" npm test ", "bash"), Resources.formatRunningCommand("\n  make\r\n  make install", "Build"),
+      Resources.formatRunningCommand(null, "zsh"), Resources.formatRunningCommand(" \n ", "zsh")],
+    ["npm test is running in bash.", "make is running in Build.", "A command is running in zsh.", "A command is running in zsh."]);
   });
 });

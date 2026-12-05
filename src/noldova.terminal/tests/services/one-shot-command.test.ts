@@ -36,8 +36,9 @@ class OneShotFixture extends AgentHostFixture {
 }
 
 describe("OneShotCommand", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
+    await AgentHostFixture.endLeftAsync();
   });
 
   it("runs the command as its own shell in the terminal's folder and reports its exit", async () => {

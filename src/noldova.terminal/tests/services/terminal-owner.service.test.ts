@@ -10,12 +10,14 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 
-import { describe, it } from "vitest";
+import { afterEach, describe, it } from "vitest";
 
 import { TerminalOwnerService } from "../../src/services/terminal-owner.service.ts";
 import { AgentHostFixture } from "../fixtures/agent-host.fixture.ts";
 
 describe("TerminalOwnerService", () => {
+  afterEach(() => AgentHostFixture.endLeftAsync());
+
   it("binds an agent session to an owner and unbinds it, refusing a blank session id or owner and leaving the binding as it was", () => {
     const fixture: AgentHostFixture = new AgentHostFixture();
     const service: TerminalOwnerService = new TerminalOwnerService(fixture.host);
