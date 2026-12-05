@@ -34,12 +34,13 @@ export class TerminalWriteTool extends TerminalTool<TerminalWriteInput> {
     outputSchema: {
       type: Resources.jsonObjectType,
       additionalProperties: false,
-      required: [Resources.terminalIdField, Resources.titleField, Resources.nameField, Resources.shellNameField],
+      required: [Resources.terminalIdField, Resources.titleField, Resources.nameField, Resources.shellNameField, Resources.shellField],
       properties: {
         [Resources.terminalIdField]: { type: Resources.jsonStringType },
         [Resources.titleField]: { type: Resources.jsonStringType },
         [Resources.nameField]: { type: [Resources.jsonStringType, Resources.jsonNullType], description: Resources.nameFieldDescription },
-        [Resources.shellNameField]: { type: Resources.jsonStringType, description: Resources.shellNameFieldDescription }
+        [Resources.shellNameField]: { type: Resources.jsonStringType, description: Resources.shellNameFieldDescription },
+        [Resources.shellField]: { type: Resources.jsonStringType, description: Resources.shellIdFieldDescription }
       }
     },
     hints: { isReadOnly: false, isDestructive: true, isOpenWorld: true },
@@ -75,7 +76,8 @@ export class TerminalWriteTool extends TerminalTool<TerminalWriteInput> {
       [Resources.terminalIdField]: input.terminalId,
       [Resources.titleField]: access.terminal.title,
       [Resources.nameField]: access.terminal.name,
-      [Resources.shellNameField]: access.terminal.shellName
+      [Resources.shellNameField]: access.terminal.shellName,
+      [Resources.shellField]: access.terminal.shellId
     }, access.origin);
   }
 

@@ -29,6 +29,7 @@ describe("TerminalWriteTool", () => {
         tool.descriptor.nextTool],
       ["terminal_write", { default: "High", maximum: "High" }, true, false, true, "/terminal_id", "terminal_read"]);
     assert.deepEqual(tool.descriptor.inputSchema["required"], ["terminal_id", "keys"]);
+    assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "title", "name", "shell_name", "shell"]);
   });
 
   it("asks as terminal.write with the exact keys shown escaped, offering no allow always, then sends only those keys and returns the title as untrusted", async () => {
@@ -62,7 +63,7 @@ describe("TerminalWriteTool", () => {
       options: ["AllowOnce", "Deny"]
     }]);
     assert.deepEqual(terminal.writes, ["y\r"]);
-    assert.deepEqual(result.structured, { terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash" });
+    assert.deepEqual(result.structured, { terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash", shell: "bash" });
     assert.equal(ToolHarness.textOf(result), "Sent the keys to terminal t1. terminal_read returns what follows.");
     assert.equal(ToolHarness.originOf(result), "terminal:t1");
   });
