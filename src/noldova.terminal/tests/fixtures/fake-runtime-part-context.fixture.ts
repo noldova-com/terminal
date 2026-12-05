@@ -16,7 +16,8 @@ import path from "node:path";
 
 import type { JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingChange, SettingKey } from "@noldova/desktop.protocol";
-import { ClientClosure, EventChannel, type IMethodHandler, OwnedProcess, PermissionCenter, ProcessExit, type ProcessRequest, type ToolRegistry } from "@noldova/desktop.runtime";
+import { ClientClosure, EventChannel, type IMethodHandler, OwnedProcess, PermissionCenter, ProcessExit, type ProcessRequest, type ToolRegistry, WorkTracker }
+  from "@noldova/desktop.runtime";
 import { FakeModuleLog as DesktopModuleLog, FakeModuleSettings as DesktopModuleSettings,
   FakeRuntimePartContext as DesktopRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
@@ -113,6 +114,7 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
   public readonly services: Map<string, object> = new Map<string, object>();
   public readonly requests: ProcessRequest[] = [];
   public readonly programs: OwnedProcess[] = [];
+  public readonly work: WorkTracker = new WorkTracker(() => undefined);
   public exit: Promise<ProcessExit> | null = null;
   public failure: Error | string | null = null;
   private workFolder: Promise<string> | null = null;
@@ -128,6 +130,7 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
     this.answer("publishService", (name, service) => void this.services.set(name, service));
     this.answer("startProcessAsync", request => this.startAsync(request));
     this.answer("getWorkFolderAsync", () => this.workFolder ??= mkdtemp(path.join(tmpdir(), "noldova-terminal-work-")));
+    this.answer("beginWork", description => this.work.begin(description));
   }
 
   public async closeClientAsync(connection: number, window: number | null): Promise<void> {
