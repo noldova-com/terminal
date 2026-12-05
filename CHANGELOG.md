@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.17
+
+- `terminal_run`'s and `terminal_read`'s report and `terminal_write`'s result hold `shell`, the terminal's shell id, such as `bash`, `zsh`, `pwsh` or `cmd`, as `terminal_open` and `terminal_list` report it, so a client can color a command in its shell's language (#280).
+- On macOS and Linux the shell menu offers only the shells the terminal integrates, `bash`, `zsh`, `fish` and `pwsh`, the first one found as the default; a system with none of them offers the person's login shell, or `/bin/sh`, without the integration, so a terminal still opens (#243).
+- fish is integrated: prompt and command marks, the Tab list, typed folder changes and command descriptions, with the script run before the person's `config.fish`; a zsh or fish right prompt no longer counts as typed text (#243).
+- Terminal needs Noldova Desktop 0.0.36 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.36 <0.1.0`, `@noldova/ui.components.angular` at `>=0.0.60 <0.1.0` and the context packages at `>=0.0.20 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.36 <0.1.0` (#253, #258, #271).
+
 ## 0.0.16
 
 - The completion list lists again after Backspace: when the word gets shorter than the one Tab asked for, as `cl` becoming `c`, the list asks again for the line as it is, so `calc` shows, and keeps its choices until the reply; while none of them starts with the word, Enter closes the list and goes to the shell, and Tab inserts nothing (#232).
