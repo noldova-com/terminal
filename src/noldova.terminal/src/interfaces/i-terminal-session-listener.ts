@@ -18,4 +18,6 @@ export interface ITerminalSessionListener extends Required<ITerminalSessionEvent
   onFailed(sessionId: string, message: string): void;
 
   onResizeUnasked(sessionId: string): void;
+
+  onEndFailed(sessionId: string, message: string): void;
 }

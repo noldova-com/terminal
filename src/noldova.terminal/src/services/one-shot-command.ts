@@ -94,7 +94,7 @@ export class OneShotCommand implements IAgentCommand {
     if (this.hasEnded || this.isKilled)
       return false;
     this.isKilled = true;
-    void this.endAsync();
+    void this.endAsync().catch((error: unknown) => this.logEndFailed(error));
     return true;
   }
 
@@ -123,7 +123,8 @@ export class OneShotCommand implements IAgentCommand {
           this.output.append(t);
           this.changes.notify();
         },
-        onExit: t => this.end(t)
+        onExit: t => this.end(t),
+        onEndFailed: t => this.logEndFailed(t)
       });
     } catch (error: unknown) {
       const message: string = Resources.formatOneShotFailed(FailureText.read(error));
@@ -131,6 +132,10 @@ export class OneShotCommand implements IAgentCommand {
       this.output.append(message);
       this.end(null);
     }
+  }
+
+  private logEndFailed(error: unknown): void {
+    this.log.write(Resources.formatOneShotEndFailed(FailureText.read(error)));
   }
 
   private end(exitCode: number | null): void {

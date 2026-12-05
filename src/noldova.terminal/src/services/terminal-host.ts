@@ -403,7 +403,8 @@ export class TerminalHost {
       onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
-      onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t))
+      onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t)),
+      onEndFailed: (id, message) => this.log.write(Resources.formatShellEndFailed(id, message))
     }, Resources.maximumAgentTextLength, shell.kind, Object.isNull(ownerSessionId)), shell, folder, ownerSessionId, isPanelTerminal, owner, client?.connection ?? null, environment);
     if (!Object.isNull(kept))
       terminal.keepFolderReports(kept.shellId === shell.id, kept.folder === folder);

@@ -47,7 +47,7 @@ export class PseudoTerminal {
       this.hasExited = true;
       this.releaseKeys();
       if (!this.isEnding)
-        void this.endAsync();
+        void this.endAsync().catch((error: unknown) => this.listener.onEndFailed(error));
       this.listener.onExit(PseudoTerminal.toExitCode(t));
     });
   }

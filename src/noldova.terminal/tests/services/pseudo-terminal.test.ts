@@ -29,6 +29,9 @@ class QuietListener implements IPseudoTerminalListener {
 
   public onExit(): void {
   }
+
+  public onEndFailed(): void {
+  }
 }
 
 class Recorder {
@@ -42,6 +45,7 @@ class Recorder {
     return new PseudoTerminal(process, {
       onData: t => this.data.push(t),
       onExit: t => this.exits.push(t),
+      onEndFailed: () => undefined,
       onResizeUnasked: () => this.unaskedResizes++,
       onReleasingKeys: () => {
         this.releases++;
@@ -77,6 +81,18 @@ describe("PseudoTerminal", () => {
     assert.equal(terminal.pid, 7);
     assert.deepEqual(recorder.data, ["hello"]);
     assert.deepEqual(recorder.exits, [3, 0, null, null]);
+  });
+
+  it("hands its listener the failure of ending a shell that exited, rather than leaving it unhandled", async () => {
+    const process: FakePtyProcess = new FakePtyProcess(7);
+    const failure: Error = new Error("The process group could not be signalled.");
+    vi.spyOn(process, "endAsync").mockRejectedValueOnce(failure);
+    const failed: Promise<unknown> = new Promise<unknown>(resolve =>
+      new PseudoTerminal(process, { onData: () => undefined, onExit: () => undefined, onEndFailed: resolve }));
+
+    process.exit(1);
+
+    assert.equal(await failed, failure);
   });
 
   it("writes, resizes, pauses and resumes while the shell runs", () => {
