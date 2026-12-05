@@ -11,6 +11,8 @@ export interface IPseudoTerminalListener {
 
   onExit(exitCode: number | null): void;
 
+  onEndFailed(error: unknown): void;
+
   onResizeUnasked?(): void;
 
   onReleasingKeys?(): void;

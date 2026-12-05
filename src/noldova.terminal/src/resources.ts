@@ -1055,6 +1055,14 @@ exit 0
     return `/s /k ""${commandPrompt}" /d /v:on /s /c "echo(^!${name}^!"& set "${name}="${start === String.empty ? String.empty : ` & ${start}`}"`;
   }
 
+  public static formatShellEndFailed(sessionId: string, message: string): string {
+    return `The shell of terminal ${sessionId} exited, but its end could not be completed: ${message}`;
+  }
+
+  public static formatOneShotEndFailed(message: string): string {
+    return `The command could not be ended: ${message}`;
+  }
+
   public static formatOneShotFailed(message: string): string {
     return `The command could not start: ${message}`;
   }

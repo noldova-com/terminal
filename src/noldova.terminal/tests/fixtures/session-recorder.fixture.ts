@@ -27,6 +27,7 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly detached: TerminalPaneReference[] = [];
   public readonly failures: string[] = [];
   public readonly unaskedResizes: string[] = [];
+  public readonly endFailures: string[] = [];
   private readonly failureWaiters: ((message: string) => void)[] = [];
 
   public get text(): string {
@@ -86,6 +87,10 @@ export class SessionRecorder implements ITerminalSessionListener {
 
   public onResizeUnasked(sessionId: string): void {
     this.unaskedResizes.push(sessionId);
+  }
+
+  public onEndFailed(sessionId: string, message: string): void {
+    this.endFailures.push(`${sessionId}: ${message}`);
   }
 
   public nextFailureAsync(): Promise<string> {

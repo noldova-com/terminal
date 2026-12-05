@@ -44,6 +44,8 @@ describe("Resources", () => {
     assert.equal(Resources.formatResizeUnasked("s1"),
       "ConPTY sent terminal s1 no cursor request within 500 ms of a resize, so the keys typed meanwhile went on without one.");
     assert.equal(Resources.formatOneShotFailed("no such file"), "The command could not start: no such file");
+    assert.equal(Resources.formatOneShotEndFailed("denied"), "The command could not be ended: denied");
+    assert.equal(Resources.formatShellEndFailed("s1", "denied"), "The shell of terminal s1 exited, but its end could not be completed: denied");
     assert.equal(Resources.formatProcessExited("powershell.exe", 1), "powershell.exe exited with 1.");
     assert.equal(Resources.formatIntegrationFailed("disk full"),
       "Shells start without the module's shell integration, whose folder could not be made private or whose scripts could not be written: disk full");

@@ -149,4 +149,23 @@ describe("OneShotCommand", () => {
       assert.deepEqual(fixture.log.messages, [message]);
     }
   });
+
+  it("logs a command whose end failed, whether it exited or was interrupted", async () => {
+    const messages: string[] = [];
+    for (const isInterrupted of [false, true]) {
+      const fixture: OneShotFixture = new OneShotFixture();
+      const command: OneShotCommand = await fixture.runAsync();
+      vi.spyOn(fixture.process, "endAsync").mockRejectedValueOnce(new Error("The process group could not be signalled."));
+      const written: Promise<string> = new Promise<string>(resolve => fixture.log.answer("write", t => resolve(t)));
+
+      if (isInterrupted)
+        command.interrupt();
+      else
+        fixture.process.exit(1);
+
+      messages.push(await written);
+    }
+
+    assert.deepEqual(messages, ["The command could not be ended: The process group could not be signalled.", "The command could not be ended: The process group could not be signalled."]);
+  });
 });

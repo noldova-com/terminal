@@ -1034,6 +1034,18 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  it("logs, naming the terminal and the reason, a shell that exited but whose end failed", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    vi.spyOn(fixture.process, "endAsync").mockRejectedValueOnce(new Error("The process group could not be signalled."));
+    const written: Promise<string> = new Promise<string>(resolve => fixture.log.answer("write", t => resolve(t)));
+
+    fixture.process.exit(1);
+
+    assert.equal(await written, `The shell of terminal ${sessionId} exited, but its end could not be completed: The process group could not be signalled.`);
+    await fixture.endAllAsync();
+  });
+
   it("has a Windows shell with an integration print a terminal's note, handed to it as a variable, and start from the top of the screen",
     async () => {
       const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });

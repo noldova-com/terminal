@@ -484,6 +484,7 @@ export class TerminalSession {
         if (this.terminal === terminal)
           this.end(t);
       },
+      onEndFailed: t => this.listener.onEndFailed(this.sessionId, FailureText.read(t)),
       onResizeUnasked: () => this.listener.onResizeUnasked(this.sessionId),
       onReleasingKeys: () => {
         if (this.terminal === terminal)
