@@ -156,6 +156,7 @@ class StartedRun {
 }
 
 class HostFixture {
+  private static readonly created: HostFixture[] = [];
   public readonly spawner: FakePtySpawner = new FakePtySpawner();
   public readonly fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
   public readonly writer: FakeFileSystemWriter = new FakeFileSystemWriter();
@@ -189,6 +190,7 @@ class HostFixture {
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
   public readonly host: TerminalHost;
+  private isEnded: boolean = false;
 
   public constructor(platform: string = "linux", osRelease: string = "6.8.0", environment: Readonly<Record<string, string | undefined>> = { SHELL: "/bin/bash" },
     environmentSource: IEnvironmentSource = new InheritedEnvironment(environment), historyFolder: TerminalHistoryFolder | null = null,
@@ -217,6 +219,12 @@ class HostFixture {
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log),
       new CommandDescriber(this.runner, this.log),
       this.context);
+    HostFixture.created.push(this);
+  }
+
+  public static async endLeftAsync(): Promise<void> {
+    for (const fixture of HostFixture.created.splice(0).filter(t => !t.isEnded))
+      await fixture.endAllAsync();
   }
 
   public static async createAsync(...args: ConstructorParameters<typeof HostFixture>): Promise<HostFixture> {
@@ -291,6 +299,7 @@ class HostFixture {
   }
 
   public async endAllAsync(): Promise<void> {
+    this.isEnded = true;
     if (vi.isFakeTimers()) {
       await this.host.endAllAsync();
       return;
@@ -430,9 +439,10 @@ class HostSteps {
 }
 
 describe("TerminalHost", () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    await HostFixture.endLeftAsync();
   });
 
   it("lists the shells it finds", async () => {
@@ -897,6 +907,30 @@ describe("TerminalHost", () => {
       await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds * 2);
 
       assert.deepEqual([started, reads.mock.calls.length, fixture.reports, fixture.work.descriptions], [1, 1, [], []]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves no foreground watch behind when a read that fails ends after its terminal closed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const timers: number = vi.getTimerCount();
+      const sessionId: string = await fixture.openAsync();
+      const read: PromiseWithResolvers<ForegroundProcess | null> = Promise.withResolvers<ForegroundProcess | null>();
+      const reads: MockInstance = vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValueOnce(read.promise);
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      const closing: Promise<JsonValue> = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      await vi.advanceTimersByTimeAsync(END_GUARD_MS);
+      await closing;
+
+      read.reject(new Error("ps did not answer"));
+      await vi.advanceTimersByTimeAsync(0);
+
+      assert.deepEqual([reads.mock.calls.length, vi.getTimerCount()], [1, timers]);
       await fixture.endAllAsync();
     }
     finally {

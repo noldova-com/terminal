@@ -1361,9 +1361,17 @@ export class TerminalHost {
     if (!Object.isNull(this.windowsPty) || this.foregroundWatches.has(sessionId))
       return;
     const startedAt: number = Date.now();
-    const schedule = (): void => void this.foregroundWatches.set(sessionId, setTimeout(
-      () => void this.readForegroundWorkAsync(terminal, startedAt).then(t => t ? schedule() : this.stopForegroundWatch(sessionId)),
-      Resources.foregroundWorkPollMilliseconds));
+    const schedule = (): void => {
+      const timer: NodeJS.Timeout = setTimeout(() => void this.readForegroundWorkAsync(terminal, startedAt).then(t => {
+        if (this.foregroundWatches.get(sessionId) !== timer)
+          return;
+        if (t)
+          schedule();
+        else
+          this.stopForegroundWatch(sessionId);
+      }), Resources.foregroundWorkPollMilliseconds);
+      this.foregroundWatches.set(sessionId, timer);
+    };
     schedule();
   }
 
