@@ -34,6 +34,7 @@ import { FakeEventChannel, FakeModuleLog, FakeModuleSettings } from "./fake-runt
 import { MemoryModuleDatabase } from "./memory-module-database.fixture.ts";
 
 export class AgentHostFixture {
+  private static readonly created: AgentHostFixture[] = [];
   public readonly spawner: FakePtySpawner = new FakePtySpawner();
   public readonly fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
   public readonly writer: FakeFileSystemWriter = new FakeFileSystemWriter();
@@ -72,6 +73,12 @@ export class AgentHostFixture {
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log),
       new CommandDescriber(new FakeCommandRunner(), this.log),
       this.context);
+    AgentHostFixture.created.push(this);
+  }
+
+  public static async endLeftAsync(): Promise<void> {
+    for (const fixture of AgentHostFixture.created.splice(0))
+      await fixture.host.endAllAsync();
   }
 
   public get process(): FakePtyProcess {

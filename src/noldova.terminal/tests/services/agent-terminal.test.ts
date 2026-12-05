@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 
 import { TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
-import { describe, it, vi } from "vitest";
+import { afterEach, describe, it, vi } from "vitest";
 
 import { HostedTerminal } from "../../src/models/hosted-terminal.ts";
 import { Shell } from "../../src/models/shell.ts";
@@ -69,6 +69,11 @@ class StaleRefusal {
 }
 
 describe("AgentTerminal", () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    await AgentHostFixture.endLeftAsync();
+  });
+
   it("names its terminal by the hosted terminal's name and its shell's name, which differs from the shell's id", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
     const opened: AgentTerminal = await fixture.openAsync(null);

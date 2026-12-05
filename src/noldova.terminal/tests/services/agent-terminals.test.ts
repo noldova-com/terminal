@@ -13,7 +13,7 @@ import path from "node:path";
 
 import type { JsonValue } from "@noldova/context.json";
 import { TerminalAttachment, TerminalReference } from "@noldova/terminal.protocol";
-import { describe, it, vi } from "vitest";
+import { afterEach, describe, it, vi } from "vitest";
 
 import { RequestClient } from "../../src/models/request-client.ts";
 import { TerminalPrompt } from "../../src/models/terminal-prompt.ts";
@@ -59,6 +59,11 @@ class TerminalsFixture extends AgentHostFixture {
 }
 
 describe("AgentTerminals", () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    await AgentHostFixture.endLeftAsync();
+  });
+
   it("opens the default shell for a session in its folder, once its first prompt shows", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
 
