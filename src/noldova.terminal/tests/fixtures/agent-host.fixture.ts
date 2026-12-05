@@ -10,6 +10,8 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 
+import { WorkTracker } from "@noldova/desktop.runtime";
+
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
 import { Resources } from "../../src/resources.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
@@ -39,6 +41,7 @@ export class AgentHostFixture {
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public readonly exited: FakeEventChannel = new FakeEventChannel();
   public readonly commandAdded: FakeEventChannel = new FakeEventChannel();
+  public readonly work: WorkTracker = new WorkTracker(() => undefined);
   public readonly settings: FakeModuleSettings = new FakeModuleSettings();
   public readonly host: TerminalHost;
 
@@ -64,7 +67,8 @@ export class AgentHostFixture {
         new FakeEventChannel()),
       new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log),
-      new CommandDescriber(new FakeCommandRunner(), this.log));
+      new CommandDescriber(new FakeCommandRunner(), this.log),
+      { beginWork: t => this.work.begin(t) });
   }
 
   public get process(): FakePtyProcess {

@@ -72,4 +72,10 @@ describe("Resources", () => {
     assert.equal(Resources.formatInterruptSent("t1"), "Sent an interrupt to terminal t1.");
     assert.equal(Resources.formatCommandSummary("Exited", 0, "/w", false), "\n\n[Status: Exited. Exit code: 0. Working folder: /w.]");
   });
+
+  it("names a running command for the work Noldova Desktop asks about by its first written line, and as a command when it has none", () => {
+    assert.deepEqual([Resources.formatRunningCommand(" npm test ", "bash"), Resources.formatRunningCommand("\n  make\r\n  make install", "Build"),
+      Resources.formatRunningCommand(null, "zsh"), Resources.formatRunningCommand(" \n ", "zsh")],
+    ["npm test is running in bash.", "make is running in Build.", "A command is running in zsh.", "A command is running in zsh."]);
+  });
 });

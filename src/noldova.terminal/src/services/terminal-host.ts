@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import type { EventChannel, ForegroundProcess, IModuleLog } from "@noldova/desktop.runtime";
+import type { EventChannel, ForegroundProcess, IModuleLog, IRuntimePartContext, WorkItem } from "@noldova/desktop.runtime";
 import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalDescribeParams, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalCommandDescriptions, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
@@ -74,6 +74,8 @@ export class TerminalHost {
   private readonly saved: SavedTerminals;
   private readonly completions: CompletionSource;
   private readonly describer: CommandDescriber;
+  private readonly work: Pick<IRuntimePartContext, "beginWork">;
+  private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
   private readonly folderKeys: WeakMap<HostedTerminal, TerminalFolderKey> = new WeakMap<HostedTerminal, TerminalFolderKey>();
   private readonly realFolderReads: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
   private readonly sessions: Map<string, HostedTerminal> = new Map<string, HostedTerminal>();
@@ -105,7 +107,8 @@ export class TerminalHost {
     events: TerminalEvents,
     saved: SavedTerminals,
     completions: CompletionSource,
-    describer: CommandDescriber) {
+    describer: CommandDescriber,
+    work: Pick<IRuntimePartContext, "beginWork">) {
     this.spawner = spawner;
     this.fileSystem = fileSystem;
     this.integration = integration;
@@ -125,6 +128,7 @@ export class TerminalHost {
     this.saved = saved;
     this.completions = completions;
     this.describer = describer;
+    this.work = work;
   }
 
   public async handleAsync(method: string, payload: JsonValue, client: RequestClient): Promise<JsonValue> {
@@ -352,6 +356,7 @@ export class TerminalHost {
     const terminal: HostedTerminal = new HostedTerminal(new TerminalSession(sessionId, shell.id, size, started.process, started.nonce, this.windowsPty, historyPaths, storedLimit, {
       onOutput: t => publish(this.events.output, t.toJson()),
       onExited: t => {
+        this.endCommandWork(t.sessionId);
         this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
         if (terminal.isEndSent)
           return;
@@ -369,11 +374,13 @@ export class TerminalHost {
         publish(this.events.cwdChanged, t.toJson());
       },
       onCommandEnded: t => {
+        this.endCommandWork(t.sessionId);
         this.endLaunchCommand(terminal, t.exitCode);
         this.countRunEnd(terminal, t.exitCode, true);
         publish(this.events.commandEnded, t.toJson());
       },
       onPromptStarted: t => {
+        this.endCommandWork(t.sessionId);
         const offset: number | null = terminal.launchCommandOffset;
         if (!Object.isNull(offset) && terminal.session.text.readRange(offset, terminal.session.text.endOffset).includes(Resources.lineFeed))
           this.endLaunchCommand(terminal, null);
@@ -381,10 +388,15 @@ export class TerminalHost {
         publish(this.events.promptStarted, t.toJson());
       },
       onCommandStarted: t => {
+        if (this.commandWork.has(t.sessionId))
+          this.beginCommandWork(terminal, t.command);
         publish(this.events.commandStarted, t.toJson());
         this.addCommand(shell.id, t.command);
       },
-      onOutputStarted: t => publish(this.events.outputStarted, t.toJson()),
+      onOutputStarted: t => {
+        this.beginCommandWork(terminal, t.command);
+        publish(this.events.outputStarted, t.toJson());
+      },
       onOutputPrinted: t => publish(this.events.outputPrinted, t.toJson()),
       onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
@@ -1317,8 +1329,20 @@ export class TerminalHost {
   }
 
   private async disposeAsync(session: TerminalSession): Promise<void> {
+    this.endCommandWork(session.sessionId);
     for (const failure of await session.disposeAsync())
       this.log.write(Resources.formatStoredLinesRemovalFailed(session.sessionId, FailureText.read(failure)));
+  }
+
+  private beginCommandWork(terminal: HostedTerminal, command: string | null): void {
+    this.endCommandWork(terminal.session.sessionId);
+    this.commandWork.set(terminal.session.sessionId, this.work.beginWork(Resources.formatRunningCommand(command, terminal.name ?? terminal.shell.name)));
+  }
+
+  private endCommandWork(sessionId: string): void {
+    const item: WorkItem | undefined = this.commandWork.get(sessionId);
+    this.commandWork.delete(sessionId);
+    item?.[Symbol.dispose]();
   }
 
   private ensureRunning(): void {

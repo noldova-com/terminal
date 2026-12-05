@@ -16,7 +16,7 @@ import path from "node:path";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { MethodFailureException, type ForegroundProcess } from "@noldova/desktop.runtime";
+import { MethodFailureException, WorkTracker, type ForegroundProcess } from "@noldova/desktop.runtime";
 import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
 
@@ -180,6 +180,7 @@ class HostFixture {
   public readonly outputPrinted: FakeEventChannel = new FakeEventChannel();
   public readonly commandEnded: FakeEventChannel = new FakeEventChannel();
   public readonly promptStarted: FakeEventChannel = new FakeEventChannel();
+  public readonly work: WorkTracker = new WorkTracker(() => undefined);
   public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
@@ -209,7 +210,8 @@ class HostFixture {
         this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log),
-      new CommandDescriber(this.runner, this.log));
+      new CommandDescriber(this.runner, this.log),
+      { beginWork: t => this.work.begin(t) });
   }
 
   public static async createAsync(...args: ConstructorParameters<typeof HostFixture>): Promise<HostFixture> {
@@ -672,6 +674,44 @@ describe("TerminalHost", () => {
     assert.deepEqual(fixture.screenChanged.published, [{ sessionId, alternate: true }, { sessionId, alternate: false }]);
     assert.deepEqual(fixture.commandEnded.published, [{ sessionId, exitCode: 0 }]);
     assert.deepEqual(fixture.promptStarted.published, [{ sessionId }, { sessionId }]);
+    await fixture.endAllAsync();
+  });
+
+  it("reports a running command as work named by its command line and its terminal, ends it with the command, and reports nothing at the prompt or for a command that ended at once", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm test`);
+    await vi.waitFor(() => assert.equal(fixture.promptStarted.published.length, 1));
+    const atPrompt: readonly string[] = fixture.work.descriptions;
+    fixture.process.emitData(`\r\n\u001b]6973;C;${nonce}\u0007testing`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+    const running: readonly string[] = fixture.work.descriptions;
+    fixture.process.emitData(`\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.equal(fixture.promptStarted.published.length, 2));
+    const ended: readonly string[] = fixture.work.descriptions;
+    fixture.process.emitData(`\u001b]6973;B;${nonce}\u0007ls\r\n\u001b]6973;C;${nonce}\u0007a.txt\r\n\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 2));
+
+    assert.deepEqual([atPrompt, running, ended, fixture.work.descriptions], [[], [`npm test is running in ${shell}.`], [], []]);
+    await fixture.endAllAsync();
+  });
+
+  it("names a running command's terminal by the name the person gave it, and ends the command's work when its shell exits", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    await fixture.host.handleAsync("terminal.rename", { sessionId, name: "Server" }, APP);
+
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm start\r\n\u001b]6973;C;${nonce}\u0007listening`);
+    await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
+    const running: readonly string[] = fixture.work.descriptions;
+    fixture.process.exit(1);
+    await vi.waitFor(() => assert.equal(fixture.exited.published.length, 1));
+
+    assert.deepEqual([running, fixture.work.descriptions], [["npm start is running in Server."], []]);
     await fixture.endAllAsync();
   });
 

@@ -412,6 +412,11 @@ export class Resources {
   public static readonly zshNoStartupArgument: string = "-f";
   public static readonly describeShellProgram: string = "/bin/sh";
   public static readonly bashStartupVariable: string = "BASH_ENV";
+  public static formatRunningCommand(command: string | null, terminal: string): string {
+    const line: string | undefined = (command ?? String.empty).split(Resources.lineBreaks).find(t => t.trim() !== String.empty)?.trim();
+    return Object.isUndefined(line) ? `A command is running in ${terminal}.` : `${line} is running in ${terminal}.`;
+  }
+
   public static formatDescribeFailed(count: number, message: string): string {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
   }
