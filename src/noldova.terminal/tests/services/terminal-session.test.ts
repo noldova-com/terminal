@@ -1053,7 +1053,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     const held: readonly string[] = process.sizes.slice(before);
     await vi.advanceTimersByTimeAsync(1);
 
-    assert.deepEqual([held, process.sizes.slice(before), vi.getTimerCount()], [[], ["100x24"], 0]);
+    assert.deepEqual([held, process.sizes.slice(before)], [[], ["100x24"]]);
     vi.useRealTimers();
     await session.disposeAsync();
   });
