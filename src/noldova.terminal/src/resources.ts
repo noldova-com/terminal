@@ -31,6 +31,7 @@ export class Resources {
   public static readonly runInterruptWaitMilliseconds: number = 2_000;
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
   public static readonly foregroundPollMilliseconds: number = 50;
+  public static readonly foregroundWorkPollMilliseconds: number = 1_000;
   public static readonly cursorAnswerMilliseconds: number = 500;
   public static readonly cursorRequestFrameMilliseconds: number = 100;
   public static readonly maximumKeptRuns: number = 100;
@@ -1007,6 +1008,10 @@ exit 0
 
   public static formatStartedCommandUnread(sessionId: string, message: string): string {
     return `The command started in terminal ${sessionId} could not be kept: ${message}`;
+  }
+
+  public static formatForegroundUnread(sessionId: string, message: string): string {
+    return `The program running in terminal ${sessionId} could not be read: ${message}`;
   }
 
   public static formatResizeUnasked(sessionId: string): string {

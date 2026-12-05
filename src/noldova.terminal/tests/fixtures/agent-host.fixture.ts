@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import assert from "node:assert/strict";
 
 import { WorkTracker } from "@noldova/desktop.runtime";
+import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
 import { Resources } from "../../src/resources.ts";
@@ -42,6 +43,7 @@ export class AgentHostFixture {
   public readonly exited: FakeEventChannel = new FakeEventChannel();
   public readonly commandAdded: FakeEventChannel = new FakeEventChannel();
   public readonly work: WorkTracker = new WorkTracker(() => undefined);
+  public readonly context: FakeRuntimePartContext = new FakeRuntimePartContext();
   public readonly settings: FakeModuleSettings = new FakeModuleSettings();
   public readonly host: TerminalHost;
 
@@ -50,6 +52,7 @@ export class AgentHostFixture {
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("/usr/bin/fish", String.empty);
     this.fileSystem.folders.add("/work");
+    this.context.answer("beginWork", t => this.work.begin(t));
     this.host = new TerminalHost(
       this.spawner,
       this.fileSystem,
@@ -68,7 +71,7 @@ export class AgentHostFixture {
       new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log),
       new CommandDescriber(new FakeCommandRunner(), this.log),
-      { beginWork: t => this.work.begin(t) });
+      this.context);
   }
 
   public get process(): FakePtyProcess {
