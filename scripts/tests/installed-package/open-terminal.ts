@@ -16,7 +16,7 @@ import { PassThrough } from "node:stream";
 
 import type { JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
-import { DataDirectory, EventChannel, type IMethodHandler, OwnershipLock, ProcessSupervisor, RequestContext, ShellDatabase, ShellMigrations } from "@noldova/desktop.runtime";
+import { DataDirectory, EventChannel, type IMethodHandler, OwnershipLock, ProcessSupervisor, RequestContext, ShellDatabase, ShellMigrations, WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import { RuntimePart } from "@noldova/terminal/runtime";
 
@@ -67,6 +67,7 @@ class InstalledTerminal {
     context.answer("startPseudoTerminalAsync", request => processes.startPseudoTerminalAsync(OpenTerminalResources.moduleId, request));
     context.answer("registerMethod", (name, handler) => void this.handlers.set(name, handler));
     context.answer("declareEvent", name => new EventChannel(payload => this.publish(name, payload), () => undefined));
+    context.answer("beginWork", description => new WorkTracker(() => undefined).begin(description));
     context.database.answer("read", () => undefined);
     context.database.answer("readAll", () => []);
     context.database.answer("run", () => ({ changes: 0, lastInsertRowid: 0 }));
