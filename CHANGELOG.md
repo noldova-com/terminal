@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.18
+
+- A command running in a terminal is reported to Noldova Desktop as work, named by its line and its terminal, so Restart to update and Quit ask the person about it rather than ending it unasked; the report ends at the command's end, the next prompt, the shell's exit or the terminal's close. On Linux and macOS, a shell that sent no integration mark 10 seconds after it started has its terminal's foreground program reported instead; on Windows, Command Prompt, Windows PowerShell and a shell whose integration didn't load report no work yet (#273).
+
 ## 0.0.17
 
 - `terminal_run`'s and `terminal_read`'s report and `terminal_write`'s result hold `shell`, the terminal's shell id, such as `bash`, `zsh`, `pwsh` or `cmd`, as `terminal_open` and `terminal_list` report it, so a client can color a command in its shell's language (#280).
