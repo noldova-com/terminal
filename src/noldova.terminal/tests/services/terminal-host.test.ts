@@ -285,6 +285,11 @@ class HostFixture {
     return this.output.published.map(t => TerminalOutput.fromJson(t).data);
   }
 
+  public async stepForegroundAsync(): Promise<readonly string[]> {
+    await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds);
+    return this.work.descriptions;
+  }
+
   public async endAllAsync(): Promise<void> {
     if (vi.isFakeTimers()) {
       await this.host.endAllAsync();
@@ -774,31 +779,26 @@ describe("TerminalHost", () => {
       const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
       const process: FakePtyProcess = fixture.process;
       const reads: MockInstance<() => Promise<ForegroundProcess | null>> = vi.spyOn(process, "readForegroundProcessAsync");
-      const seen: (readonly string[])[] = [];
-      const stepAsync = async (): Promise<void> => {
-        await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds);
-        seen.push(fixture.work.descriptions);
-      };
       process.foregroundProcessGroup = 5_000;
       await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds - Resources.foregroundWorkPollMilliseconds);
       const readsWhileWaiting: number = reads.mock.calls.length;
-      seen.push(fixture.work.descriptions);
+      const seen: (readonly string[])[] = [fixture.work.descriptions];
 
-      await stepAsync();
-      await stepAsync();
+      seen.push(await fixture.stepForegroundAsync());
+      seen.push(await fixture.stepForegroundAsync());
       process.isForegroundShellCopy = true;
-      await stepAsync();
+      seen.push(await fixture.stepForegroundAsync());
       process.isForegroundShellCopy = false;
       process.foregroundProcessGroup = process.pid;
-      await stepAsync();
+      seen.push(await fixture.stepForegroundAsync());
       process.foregroundProcessGroup = null;
-      await stepAsync();
+      seen.push(await fixture.stepForegroundAsync());
       reads.mockResolvedValueOnce(new ForegroundProcess(5_000, "/usr/bin/sudo", null, "/bin/bash", "bash"));
       process.emitData("\u001b]0;Build\u0007");
-      await stepAsync();
+      seen.push(await fixture.stepForegroundAsync());
       await fixture.host.handleAsync("terminal.rename", { sessionId, name: "Server" }, APP);
       process.foregroundProcessGroup = 5_000;
-      await stepAsync();
+      seen.push(await fixture.stepForegroundAsync());
       await fixture.endAllAsync();
       const readsAtEnd: number = reads.mock.calls.length;
       await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds * 5);
@@ -806,6 +806,50 @@ describe("TerminalHost", () => {
       assert.deepEqual([readsWhileWaiting, seen, fixture.work.descriptions, reads.mock.calls.length - readsAtEnd],
         [0, [[], [`make is running in ${shell}.`], [`make is running in ${shell}.`], [], [], [], ["/usr/bin/sudo is running in Build."], ["make is running in Server."]],
           [], 0]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads the program of a shell known at its start to have no integration from its first second, without the integration's wait", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/sh", PATH: "/usr/bin" });
+      fixture.fileSystem.files.set("/bin/sh", String.empty);
+      const sessionId: string = await fixture.openAsync({ shellId: "sh", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
+      fixture.process.foregroundProcessGroup = 5_000;
+
+      const first: readonly string[] = await fixture.stepForegroundAsync();
+
+      assert.deepEqual([fixture.host.findTerminal(sessionId)?.session.hasIntegration, first],
+        [false, ["make is running in sh."]]);
+      await fixture.endAllAsync();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads a restarted shell's foreground program again once the shell it replaced has exited", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const shell: string | undefined = fixture.host.findTerminal(sessionId)?.shell.name;
+      fixture.process.exit(0);
+      await fixture.stepForegroundAsync();
+      const restarting: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      await vi.advanceTimersByTimeAsync(0);
+      await restarting;
+      fixture.process.foregroundProcessGroup = 5_000;
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds - Resources.foregroundWorkPollMilliseconds);
+      const waiting: readonly string[] = fixture.work.descriptions;
+
+      const running: readonly string[] = await fixture.stepForegroundAsync();
+
+      assert.deepEqual([fixture.spawner.spawned.length, waiting, running], [2, [], [`make is running in ${shell}.`]]);
+      await fixture.endAllAsync();
     }
     finally {
       vi.useRealTimers();

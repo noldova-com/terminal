@@ -1376,7 +1376,7 @@ export class TerminalHost {
     const session: TerminalSession = terminal.session;
     if (session.hasExited || session.commands.hasMarks)
       return false;
-    if (Date.now() - startedAt < Resources.integrationWaitMilliseconds)
+    if (session.hasIntegration && Date.now() - startedAt < Resources.integrationWaitMilliseconds)
       return true;
     let foreground: ForegroundProcess | null;
     try {
