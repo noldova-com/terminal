@@ -43,6 +43,7 @@ describe("TerminalReadTool", () => {
     assert.deepEqual(
       [tool.descriptor.name, tool.descriptor.risk, tool.descriptor.hints?.isReadOnly, tool.descriptor.isResumable, tool.descriptor.marksSending],
       ["terminal_read", { default: "Low", maximum: "Medium" }, true, true, false]);
+    assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret"]);
   });
 
   it("returns the rest of a command that terminal_run left running, then only what is new", async () => {
@@ -61,6 +62,7 @@ describe("TerminalReadTool", () => {
     assert.equal(first.structured?.["status"], "Exited");
     assert.equal(first.structured?.["exit_code"], 0);
     assert.equal(first.structured?.["cwd"], "/work/project");
+    assert.equal(first.structured?.["shell"], "bash");
     assert.deepEqual(terminal.nextCommand.outputWaits.map(t => [t.offset, t.timeoutMilliseconds]), [[7, 5_000], [14, 0]]);
     assert.equal(second.structured?.["output"], String.empty);
     assert.deepEqual([harness.permissions.requests[1]?.action, harness.permissions.requests[1]?.risk, harness.permissions.requests[1]?.isAsking],

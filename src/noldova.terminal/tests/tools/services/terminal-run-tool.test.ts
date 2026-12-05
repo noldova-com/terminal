@@ -31,6 +31,7 @@ describe("TerminalRunTool", () => {
       ["terminal_run", { default: "High", maximum: "High" }, { default: 10_000, maximum: 30_000 }, { isReadOnly: false, isDestructive: true, isOpenWorld: true },
         "/terminal_id", true, true, undefined]);
     assert.deepEqual(tool.descriptor.inputSchema["required"], ["terminal_id", "command"]);
+    assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret"]);
   });
 
   it("asks once as terminal.run with the exact command, terminal, shell and folder, remembered by their hash, then runs only that command", async () => {
@@ -71,6 +72,7 @@ describe("TerminalRunTool", () => {
     assert.equal(result.structured?.["cwd"], "/work/project/src");
     assert.equal(result.structured?.["output"], "ok\n");
     assert.equal(result.structured?.["log_file"], "/logs/command-1.log");
+    assert.equal(result.structured?.["shell"], "bash");
     assert.equal(ToolHarness.originOf(result), "terminal:t1");
     assert.equal(harness.cursors.find("session-1", "t1")?.offset, 3);
   });

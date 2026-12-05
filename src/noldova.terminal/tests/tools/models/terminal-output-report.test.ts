@@ -37,6 +37,7 @@ describe("TerminalOutputReport", () => {
       title: "make - project",
       name: "Build",
       shell_name: "Bash",
+      shell: "bash",
       method: "OneShot",
       status: "Exited",
       exit_code: 2,
@@ -67,6 +68,7 @@ describe("TerminalOutputReport", () => {
       "Password: \n\n[Status: no command. Exit code: none. Working folder: unknown. The terminal waits for a password or another secret: only the person types it, so ask them to.]");
     assert.equal(result.structured?.["name"], null);
     assert.equal(result.structured?.["shell_name"], "Bash");
+    assert.equal(result.structured?.["shell"], "bash");
     assert.equal(result.structured?.["method"], null);
     assert.equal(result.structured?.["status"], null);
     assert.equal(result.structured?.["exit_code"], null);
@@ -85,7 +87,7 @@ describe("TerminalOutputReport", () => {
 
   it("describes its output for agents", () => {
     assert.deepEqual(TerminalOutputReport.outputSchema["required"], [
-      "terminal_id", "title", "name", "shell_name", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret"
+      "terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret"
     ]);
   });
 });

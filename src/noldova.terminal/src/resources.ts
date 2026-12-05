@@ -657,6 +657,7 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly timeoutFieldDescription: string = "Ends the command after this many milliseconds; 0, the default, means never.";
   public static readonly waitFieldDescription: string = `How long to wait for new output when there is none yet, up to ${Resources.maximumCallMilliseconds} milliseconds; a longer wait is clamped, and 0 returns at once.`;
   public static readonly maxCharsFieldDescription: string = `The most characters of output to return, up to ${Resources.maximumToolOutputCharacters}; a larger number is clamped. Longer output keeps its start and end and says how much it left out.`;
+  public static readonly shellIdFieldDescription: string = "The terminal's shell id, such as bash, zsh, pwsh or cmd, as terminal_open and terminal_list report it.";
   public static readonly shellFieldDescription: string = "The shell's id, such as bash, zsh, pwsh or cmd. The default shell when absent.";
   public static readonly statusFieldDescription: string = "The command's status, or null when the output isn't from a command this session ran.";
   public static readonly methodFieldDescription: string = "InShell when the command ran at the terminal's prompt, OneShot when it ran in a new shell process of its own, or null when the output isn't from a command.";
