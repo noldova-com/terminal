@@ -54,6 +54,10 @@ export class ToolCallContext {
     return this.call.signal;
   }
 
+  public get deadline(): number {
+    return this.call.deadline;
+  }
+
   public get hasMarkedSending(): boolean {
     return this.call.hasMarkedSending;
   }

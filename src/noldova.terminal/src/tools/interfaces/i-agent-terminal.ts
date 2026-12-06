@@ -21,6 +21,7 @@ export interface IAgentTerminal extends IOutputSource {
   readonly ownerSessionId: string | null;
   readonly owner: string | null;
   readonly hasShellIntegration: boolean;
+  readonly isStarting: boolean;
   readonly isRunning: boolean;
   readonly isAwaitingSecret: boolean;
   readonly hasPendingLine: boolean;
@@ -30,5 +31,6 @@ export interface IAgentTerminal extends IOutputSource {
   run(command: string, expected: ITerminalPrompt, timeoutMilliseconds: number): IAgentCommand;
   write(keys: string, expected: ITerminalPrompt): void;
   interrupt(expected: ITerminalPrompt): void;
+  waitForIntegrationAsync(signal: AbortSignal): Promise<void>;
   closeAsync(): Promise<void>;
 }

@@ -12,6 +12,7 @@ import { ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
 import { describe, it } from "vitest";
 
 import { TerminalListTool } from "../../../src/tools/services/terminal-list-tool.ts";
+import type { FakeAgentTerminal } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { FakeTerminalPrompt } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { createCall } from "../../fixtures/tool-call-contexts.fixture.ts";
 import { ToolHarness } from "../../fixtures/tool-harness.fixture.ts";
@@ -32,7 +33,9 @@ describe("TerminalListTool", () => {
   it("lists the session's own and shared terminals, asking nothing, with their titles marked as untrusted", async () => {
     const harness: ToolHarness = new ToolHarness();
     harness.terminals.add("own", "session-1").name = "Server";
-    harness.terminals.add("shared", null).prompt = new FakeTerminalPrompt(true, null);
+    const shared: FakeAgentTerminal = harness.terminals.add("shared", null);
+    shared.prompt = new FakeTerminalPrompt(true, null);
+    shared.isStarting = true;
     harness.terminals.add("others", "session-2");
 
     const result: ToolResult = await createTool(harness).handleAsync(createCall({}, undefined, ["shared"]));
@@ -40,8 +43,10 @@ describe("TerminalListTool", () => {
     assert.deepEqual(harness.permissions.requests, []);
     assert.deepEqual(result.structured, {
       terminals: [
-        { terminal_id: "own", title: "bash - project", name: "Server", shell_name: "Bash", shell: "bash", cwd: "/work/project", is_shared: false, is_running: true },
-        { terminal_id: "shared", title: "bash - project", name: null, shell_name: "Bash", shell: "bash", cwd: null, is_shared: true, is_running: true }
+        { terminal_id: "own", title: "bash - project", name: "Server", shell_name: "Bash", shell: "bash", cwd: "/work/project", is_shared: false, is_running: true,
+          is_starting: false },
+        { terminal_id: "shared", title: "bash - project", name: null, shell_name: "Bash", shell: "bash", cwd: null, is_shared: true, is_running: true,
+          is_starting: true }
       ]
     });
     assert.equal(ToolHarness.textOf(result), "Terminals: own, shared.");

@@ -35,7 +35,7 @@ export class TerminalListTool extends TerminalTool<null> {
             type: Resources.jsonObjectType,
             additionalProperties: false,
             required: [Resources.terminalIdField, Resources.titleField, Resources.nameField, Resources.shellNameField, Resources.shellField, Resources.cwdField,
-              Resources.terminalListToolIsSharedField, Resources.terminalListToolIsRunningField],
+              Resources.terminalListToolIsSharedField, Resources.terminalListToolIsRunningField, Resources.isStartingField],
             properties: {
               [Resources.terminalIdField]: { type: Resources.jsonStringType },
               [Resources.titleField]: { type: Resources.jsonStringType },
@@ -44,7 +44,8 @@ export class TerminalListTool extends TerminalTool<null> {
               [Resources.shellField]: { type: Resources.jsonStringType },
               [Resources.cwdField]: { type: [Resources.jsonStringType, Resources.jsonNullType], description: Resources.cwdFieldDescription },
               [Resources.terminalListToolIsSharedField]: { type: Resources.jsonBooleanType, description: Resources.sharedFieldDescription },
-              [Resources.terminalListToolIsRunningField]: { type: Resources.jsonBooleanType }
+              [Resources.terminalListToolIsRunningField]: { type: Resources.jsonBooleanType },
+              [Resources.isStartingField]: { type: Resources.jsonBooleanType, description: Resources.startingFieldDescription }
             }
           }
         }
@@ -78,7 +79,8 @@ export class TerminalListTool extends TerminalTool<null> {
       [Resources.shellField]: t.terminal.shellId,
       [Resources.cwdField]: t.terminal.readPrompt().cwd,
       [Resources.terminalListToolIsSharedField]: t.isShared,
-      [Resources.terminalListToolIsRunningField]: t.terminal.isRunning
+      [Resources.terminalListToolIsRunningField]: t.terminal.isRunning,
+      [Resources.isStartingField]: t.terminal.isStarting
     }));
     return ToolResults.create(Resources.formatTerminalList(accesses.map(t => t.terminal.id)), { [Resources.terminalListToolTerminalsField]: terminals }, Resources.terminalListOrigin);
   }

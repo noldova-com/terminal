@@ -137,6 +137,35 @@ describe("AgentTerminal", () => {
     assert.deepEqual([terminal.isRunning, terminal.hasShellIntegration, fixture.process.ends], [true, false, 0]);
   });
 
+  it("keeps waiting for the first prompt after the call stops waiting, and isn't at an empty prompt until it comes", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.openAsync(null);
+    const controller: AbortController = new AbortController();
+    controller.abort();
+    await terminal.waitForIntegrationAsync(controller.signal);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const starting: readonly boolean[] = [terminal.isStarting, terminal.hasShellIntegration, terminal.readPrompt().isIdle];
+
+    fixture.showPrompt();
+    await terminal.waitForIntegrationAsync(SIGNAL);
+
+    assert.deepEqual([starting, [terminal.isStarting, terminal.hasShellIntegration, terminal.readPrompt().isIdle]],
+      [[true, false, false], [false, true, true]]);
+  });
+
+  it("isn't starting once its shell ends while it still waits for the first prompt", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.openAsync(null);
+    const controller: AbortController = new AbortController();
+    controller.abort();
+    await terminal.waitForIntegrationAsync(controller.signal);
+    const before: boolean = terminal.isStarting;
+
+    fixture.process.exit(1);
+
+    assert.deepEqual([before, terminal.isStarting], [true, false]);
+  });
+
   it("stops waiting for the first prompt of a shell that shows its own prompt but never marks after 10 seconds, and not before", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
     const terminal: AgentTerminal = await fixture.openAsync(null);
