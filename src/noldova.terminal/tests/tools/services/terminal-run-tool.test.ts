@@ -14,6 +14,7 @@ import { afterEach, describe, it, vi } from "vitest";
 import { TerminalRunTool } from "../../../src/tools/services/terminal-run-tool.ts";
 import type { FakeAgentTerminal } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { FakeTerminalPrompt } from "../../fixtures/fake-agent-terminals.fixture.ts";
+import { SettledValue } from "../../fixtures/settled-value.fixture.ts";
 import { ToolHarness } from "../../fixtures/tool-harness.fixture.ts";
 import { AgentRun } from "../../fixtures/agent-run.fixture.ts";
 
@@ -83,6 +84,7 @@ describe("TerminalRunTool", () => {
   });
 
   it("waits within its call for a starting terminal's first prompt, then asks and runs the command", async () => {
+    vi.useFakeTimers({ now: 0, toFake: ["setTimeout", "clearTimeout", "Date"] });
     const harness: ToolHarness = new ToolHarness();
     const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
     terminal.isStarting = true;
@@ -99,24 +101,38 @@ describe("TerminalRunTool", () => {
       [[0, 0], 1, ["make"], false]);
   });
 
+  it("fails with what ended the call when the person stops it while the shell still starts, asking nothing and running nothing", async () => {
+    vi.useFakeTimers({ now: 0, toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const harness: ToolHarness = new ToolHarness();
+    const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
+    terminal.isStarting = true;
+    const controller: AbortController = new AbortController();
+    const running: Promise<ToolResult> = createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", command: "make" }, controller.signal));
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    controller.abort(ToolAbortReason.Stopped);
+    const failure: ToolFailure = await ToolHarness.assertFailsAsync(running, ToolFailureCode.Stopped, null);
+
+    assert.equal(failure.message, "terminal_run did not run: the call ended before it acted.");
+    assert.deepEqual([harness.permissions.requests.length, terminal.runs.length], [0, 0]);
+  });
+
   it("refuses as terminal.starting a second before its deadline when the shell still starts, asking nothing and running nothing", async () => {
     vi.useFakeTimers({ now: 0 });
     const harness: ToolHarness = new ToolHarness();
     const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
     terminal.isStarting = true;
-    const ended: { failure: ToolFailure | null } = { failure: null };
+    const ended: SettledValue<ToolFailure> = new SettledValue<ToolFailure>();
     const failing: Promise<void> = ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", command: "make" })),
-      ToolFailureCode.Unavailable, "terminal.starting").then(t => {
-      ended.failure = t;
-    });
+      ToolFailureCode.Unavailable, "terminal.starting").then(t => ended.set(t));
 
     await vi.advanceTimersByTimeAsync(28_999);
-    const before: ToolFailure | null = ended.failure;
+    const before: ToolFailure | null = ended.value;
     await vi.advanceTimersByTimeAsync(1);
     await failing;
 
     assert.equal(before, null);
-    assert.equal(ended.failure?.message, "Terminal t1's shell was still starting when the call's time ran out, so nothing was run. terminal_read and "
+    assert.equal(ended.value?.message, "Terminal t1's shell was still starting when the call's time ran out, so nothing was run. terminal_read and "
       + "terminal_list report is_starting until its first prompt; run the command again then.");
     assert.deepEqual([harness.permissions.requests.length, terminal.runs.length], [0, 0]);
   });

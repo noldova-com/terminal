@@ -91,6 +91,7 @@ export class FakeAgentCommand extends FakeOutputSource implements IAgentCommand 
 }
 
 export class FakeAgentTerminal extends FakeOutputSource implements IAgentTerminal {
+  private readonly started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public readonly id: string;
   public readonly ownerSessionId: string | null;
   public readonly owner: string | null;
@@ -109,7 +110,6 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public prompt: FakeTerminalPrompt = new FakeTerminalPrompt(true, "/work/project");
   public nextCommand: FakeAgentCommand = new FakeAgentCommand();
   public readonly runs: AgentRun[] = [];
-  private readonly started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public readonly writes: string[] = [];
   public interrupts: number = 0;
   public onClosing: (() => void) | null = null;

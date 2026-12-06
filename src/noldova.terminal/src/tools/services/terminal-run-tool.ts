@@ -90,6 +90,8 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
     finally {
       answering.end();
     }
+    if (context.signal.aborted)
+      throw ToolFailures.forEndedCall(context.signal, Resources.formatCancelled(Resources.runToolName));
     if (access.terminal.isStarting)
       throw ToolFailures.create(ToolFailureCode.Unavailable, Resources.startingCode, Resources.formatTerminalStarting(access.terminal.id));
     access.requireRunning();

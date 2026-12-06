@@ -13,6 +13,7 @@ import { PermissionDecision, ToolAbortReason, ToolCall, ToolFailureCode, type To
 import { afterEach, describe, it, vi } from "vitest";
 
 import { TerminalOpenTool } from "../../../src/tools/services/terminal-open-tool.ts";
+import { SettledValue } from "../../fixtures/settled-value.fixture.ts";
 import { createBindings, createCall, SCOPE, SESSION_ID } from "../../fixtures/tool-call-contexts.fixture.ts";
 import { ToolHarness } from "../../fixtures/tool-harness.fixture.ts";
 
@@ -120,18 +121,16 @@ describe("TerminalOpenTool", () => {
     const harness: ToolHarness = new ToolHarness();
     harness.terminals.isShellStartSlow = true;
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
-    const answer: { result: ToolResult | null } = { result: null };
+    const answer: SettledValue<ToolResult> = new SettledValue<ToolResult>();
     void createTool(harness).handleAsync(new ToolCall(SESSION_ID, SCOPE, createBindings(), {}, 10_000, new AbortController().signal, harness.permissions))
-      .then(t => {
-        answer.result = t;
-      });
+      .then(t => answer.set(t));
 
     await vi.advanceTimersByTimeAsync(8_999);
-    const before: readonly unknown[] = [answer.result, harness.terminals.openSignals[0]?.aborted];
+    const before: readonly unknown[] = [answer.value, harness.terminals.openSignals[0]?.aborted];
     await vi.advanceTimersByTimeAsync(1);
 
     assert.deepEqual(before, [null, false]);
-    const result: ToolResult | null = answer.result;
+    const result: ToolResult | null = answer.value;
     assert.ok(!Object.isNull(result));
     assert.deepEqual(result.structured, {
       terminal_id: "opened-1",
