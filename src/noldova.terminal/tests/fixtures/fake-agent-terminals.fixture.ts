@@ -101,6 +101,7 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public readonly shellPath: string = "/bin/bash";
   public readonly startFolder: string = "/work/start";
   public hasShellIntegration: boolean = true;
+  public isStarting: boolean = false;
   public oneShotProgram: string | null = null;
   public isRunning: boolean = true;
   public isAwaitingSecret: boolean = false;
@@ -162,6 +163,7 @@ export class FakeAgentTerminals implements IAgentTerminals {
   public readonly openings: AgentTerminalOpening[] = [];
   public readonly openSignals: AbortSignal[] = [];
   public onOpening: (() => void) | null = null;
+  public isShellStartSlow: boolean = false;
   public onSessionEnded: ((agentSessionId: string) => void) | null = null;
   public readonly sessionOwners: Map<string, string> = new Map<string, string>();
   public readonly endedSessions: string[] = [];
@@ -184,7 +186,14 @@ export class FakeAgentTerminals implements IAgentTerminals {
     this.openings.push(opening);
     this.openSignals.push(signal);
     this.onOpening?.();
-    return this.add(`opened-${this.openings.length}`, opening.ownerSessionId, this.findSessionOwner(opening.ownerSessionId) ?? opening.owner);
+    const terminal: FakeAgentTerminal = this.add(`opened-${this.openings.length}`, opening.ownerSessionId,
+      this.findSessionOwner(opening.ownerSessionId) ?? opening.owner);
+    if (this.isShellStartSlow) {
+      await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+      terminal.hasShellIntegration = false;
+      terminal.isStarting = true;
+    }
+    return terminal;
   }
 
   public findSessionOwner(agentSessionId: string): string | null {

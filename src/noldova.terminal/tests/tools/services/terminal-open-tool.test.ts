@@ -52,7 +52,7 @@ describe("TerminalOpenTool", () => {
     }]);
     assert.equal(harness.terminals.openings.length, 1);
     assert.equal(harness.terminals.openings[0]?.ownerSessionId, "session-1");
-    assert.equal(harness.terminals.openSignals[0], call.signal);
+    assert.equal(harness.terminals.openSignals[0]?.aborted, false);
     assert.equal(harness.terminals.openings[0]?.shellId, "zsh");
     assert.equal(harness.terminals.openings[0]?.cwd, "/work/project");
     assert.deepEqual(result.structured, {
@@ -109,6 +109,28 @@ describe("TerminalOpenTool", () => {
 
     await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({}, controller.signal)), ToolFailureCode.OutcomeUncertain, "terminal.outcomeUncertain");
     assert.equal(harness.terminals.terminals.length, 1);
+  });
+
+  it("answers with the opened terminal, still starting, when its shell's first prompt hasn't come a second before the call's deadline", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    harness.terminals.isShellStartSlow = true;
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    const call: ToolCall = new ToolCall(SESSION_ID, SCOPE, createBindings(), {}, Date.now() + 1_000, new AbortController().signal, harness.permissions);
+
+    const result: ToolResult = await createTool(harness).handleAsync(call);
+
+    assert.equal(call.signal.aborted, false);
+    assert.deepEqual(result.structured, {
+      terminal_id: "opened-1",
+      title: "bash - project",
+      name: null,
+      shell_name: "Bash",
+      shell: "bash",
+      cwd: "/work/project",
+      has_shell_integration: false
+    });
+    assert.equal(ToolHarness.textOf(result),
+      "Opened terminal opened-1, running bash in /work/project. Its shell is still starting; terminal_read shows when it waits at its prompt.");
   });
 
   it("refuses invalid input", async () => {

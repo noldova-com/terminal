@@ -592,6 +592,7 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly maximumCallMilliseconds: number = 30_000;
   public static readonly shortCallMilliseconds: number = 5_000;
   public static readonly openCallMilliseconds: number = 10_000;
+  public static readonly openAnswerMarginMilliseconds: number = 1_000;
   public static readonly closeCallMilliseconds: number = 10_000;
   public static readonly invalidInputCode: string = "terminal.invalidInput";
   public static readonly notFoundCode: string = "terminal.notFound";
@@ -1176,8 +1177,8 @@ exit 0
     return `\n\n[Status: ${status ?? "no command"}. Exit code: ${exitCode ?? "none"}. Working folder: ${cwd ?? "unknown"}.${secret}]`;
   }
 
-  public static formatTerminalOpened(terminalId: string, shellId: string, cwd: string): string {
-    return `Opened terminal ${terminalId}, running ${shellId} in ${cwd}.`;
+  public static formatTerminalOpened(terminalId: string, shellId: string, cwd: string, isStarting: boolean): string {
+    return `Opened terminal ${terminalId}, running ${shellId} in ${cwd}.${isStarting ? ` Its shell is still starting; terminal_read shows when it waits at its prompt.` : String.empty}`;
   }
 
   public static formatKeysSent(terminalId: string): string {

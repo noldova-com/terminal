@@ -21,6 +21,7 @@ export interface IAgentTerminal extends IOutputSource {
   readonly ownerSessionId: string | null;
   readonly owner: string | null;
   readonly hasShellIntegration: boolean;
+  readonly isStarting: boolean;
   readonly isRunning: boolean;
   readonly isAwaitingSecret: boolean;
   readonly hasPendingLine: boolean;

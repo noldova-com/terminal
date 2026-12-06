@@ -66,12 +66,14 @@ export class TerminalOpenTool extends TerminalTool<TerminalOpenInput> {
   protected async runAsync(input: TerminalOpenInput, context: ToolCallContext): Promise<ToolResult> {
     await this.gate.requireGrantAsync(TerminalOpenTool.askFor(input, context), context);
     context.markSending();
+    const answering: AbortSignal = AbortSignal.any([context.signal,
+      AbortSignal.timeout(Math.max(0, context.deadline - Date.now() - Resources.openAnswerMarginMilliseconds))]);
     const terminal: IAgentTerminal = await SignalRace.raceAsync(
-      this.terminals.openAsync(new AgentTerminalOpening(context.agentSessionId, input.shellId, context.workingFolder, context.owner), context.signal),
+      this.terminals.openAsync(new AgentTerminalOpening(context.agentSessionId, input.shellId, context.workingFolder, context.owner), answering),
       context.signal,
       () => ToolFailures.forUncertainOutcome(Resources.openOutcomeUncertainMessage));
     return ToolResults.create(
-      Resources.formatTerminalOpened(terminal.id, terminal.shellId, context.workingFolder),
+      Resources.formatTerminalOpened(terminal.id, terminal.shellId, context.workingFolder, terminal.isStarting),
       {
         [Resources.terminalIdField]: terminal.id,
         [Resources.titleField]: terminal.title,

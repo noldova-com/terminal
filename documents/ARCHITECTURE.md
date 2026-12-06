@@ -787,6 +787,8 @@ A tool fails with one of Noldova Desktop's codes: `Refused`, `Denied`, `Expired`
 - When `terminal_open` or `terminal_close` ends after it began to act, the outcome is uncertain, whatever the reason: it fails as `OutcomeUncertain` with `terminal.outcomeUncertain`.
   - A close still ends the terminal, once, as every close does; the cancel stops only the call's wait.
   - A terminal whose start completes after the cancel stays open, owned by the session, and `terminal_list` lists it, so the agent finds it again; the session's end closes it as usual.
+- `terminal_open` waits for its shell's first prompt until a second before its deadline, the time its permission request waited not counted, so a shell that started but is still running its startup files then, such as a PowerShell on a busy machine, is returned with `has_shell_integration` false and a note that it is still starting, rather than an uncertain end.
+  The terminal keeps waiting for that prompt on its own, up to the same limits; until then `terminal_run` finds it not waiting at an empty prompt, so no command runs as a one-shot beside the starting shell.
 - `terminal_write` and `terminal_interrupt` act in one synchronous step, so once they have acted they return success.
 - `terminal_run` and `terminal_read` fail with the code of what ended the call and carry the output they had, and the next read starts from the same place.
   - Interrupting sends the interrupt key once at the prompt, or ends a one-shot, and the failure's output says the command was interrupted.
