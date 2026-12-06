@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import type { JsonObject } from "@noldova/context.json";
 import { PermissionDecision, ToolAbortReason, ToolCall, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
-import { describe, it } from "vitest";
+import { afterEach, describe, it, vi } from "vitest";
 
 import { TerminalOpenTool } from "../../../src/tools/services/terminal-open-tool.ts";
 import { createBindings, createCall, SCOPE, SESSION_ID } from "../../fixtures/tool-call-contexts.fixture.ts";
@@ -21,6 +21,10 @@ function createTool(harness: ToolHarness): TerminalOpenTool {
 }
 
 describe("TerminalOpenTool", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("describes a medium-risk, non-resumable tool, with calls in parallel, that sends terminal_list after an uncertain end", () => {
     const tool: TerminalOpenTool = createTool(new ToolHarness());
 
@@ -111,15 +115,24 @@ describe("TerminalOpenTool", () => {
     assert.equal(harness.terminals.terminals.length, 1);
   });
 
-  it("answers with the opened terminal, still starting, when its shell's first prompt hasn't come a second before the call's deadline", async () => {
+  it("answers with the opened terminal, still starting, a second before the call's deadline when its shell's first prompt hasn't come", async () => {
+    vi.useFakeTimers({ now: 0 });
     const harness: ToolHarness = new ToolHarness();
     harness.terminals.isShellStartSlow = true;
     harness.permissions.answerNext(PermissionDecision.AllowedOnce);
-    const call: ToolCall = new ToolCall(SESSION_ID, SCOPE, createBindings(), {}, Date.now() + 1_000, new AbortController().signal, harness.permissions);
+    const answer: { result: ToolResult | null } = { result: null };
+    void createTool(harness).handleAsync(new ToolCall(SESSION_ID, SCOPE, createBindings(), {}, 10_000, new AbortController().signal, harness.permissions))
+      .then(t => {
+        answer.result = t;
+      });
 
-    const result: ToolResult = await createTool(harness).handleAsync(call);
+    await vi.advanceTimersByTimeAsync(8_999);
+    const before: readonly unknown[] = [answer.result, harness.terminals.openSignals[0]?.aborted];
+    await vi.advanceTimersByTimeAsync(1);
 
-    assert.deepEqual([call.signal.aborted, Date.now() < call.deadline], [false, true]);
+    assert.deepEqual(before, [null, false]);
+    const result: ToolResult | null = answer.result;
+    assert.ok(!Object.isNull(result));
     assert.deepEqual(result.structured, {
       terminal_id: "opened-1",
       title: "bash - project",
@@ -129,8 +142,8 @@ describe("TerminalOpenTool", () => {
       cwd: "/work/project",
       has_shell_integration: false
     });
-    assert.equal(ToolHarness.textOf(result),
-      "Opened terminal opened-1, running bash in /work/project. Its shell is still starting; terminal_read shows when it waits at its prompt.");
+    assert.equal(ToolHarness.textOf(result), "Opened terminal opened-1, running bash in /work/project. Its shell is still starting: terminal_run waits for its "
+      + "first prompt, and terminal_read and terminal_list report is_starting until then.");
   });
 
   it("refuses invalid input", async () => {

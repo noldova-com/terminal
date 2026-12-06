@@ -45,7 +45,8 @@ describe("TerminalOutputReport", () => {
       output: "fail\n",
       omitted_characters: 0,
       log_file: "/logs/command-1.log",
-      is_awaiting_secret: false
+      is_awaiting_secret: false,
+      is_starting: false
     });
     assert.equal(ToolHarness.originOf(result), "terminal:t1");
   });
@@ -76,6 +77,16 @@ describe("TerminalOutputReport", () => {
     assert.equal(result.structured?.["is_awaiting_secret"], true);
   });
 
+  it("reports a terminal whose shell still starts, and says what waits for it", () => {
+    const terminal: FakeAgentTerminal = new FakeAgentTerminal("t3", "s1");
+    terminal.isStarting = true;
+    const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), null, new OutputExcerpt("Loading", 100), null).toResult();
+
+    assert.equal(ToolHarness.textOf(result), "Loading\n\n[Status: no command. Exit code: none. Working folder: unknown.] Its shell is still starting: terminal_run waits for its "
+      + "first prompt, and terminal_read and terminal_list report is_starting until then.");
+    assert.equal(result.structured?.["is_starting"], true);
+  });
+
   it("reports a running command with no exit code yet", () => {
     const terminal: FakeAgentTerminal = new FakeAgentTerminal("t1", "s1");
     const result: ToolResult = new TerminalOutputReport(new AgentTerminalAccess(terminal, false), new FakeAgentCommand(), new OutputExcerpt(String.empty, 1), null)
@@ -87,7 +98,8 @@ describe("TerminalOutputReport", () => {
 
   it("describes its output for agents", () => {
     assert.deepEqual(TerminalOutputReport.outputSchema["required"], [
-      "terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret"
+      "terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret",
+      "is_starting"
     ]);
   });
 });

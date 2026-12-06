@@ -12,6 +12,7 @@ import { Resources } from "../../resources.ts";
 import type { IAgentTerminal } from "../interfaces/i-agent-terminal.ts";
 import type { IAgentTerminals } from "../interfaces/i-agent-terminals.ts";
 import { AgentTerminalOpening } from "../models/agent-terminal-opening.ts";
+import { AnswerDeadline } from "../models/answer-deadline.ts";
 import { PermissionAsk } from "../models/permission-ask.ts";
 import { TerminalOpenInput } from "../models/terminal-open-input.ts";
 import type { ToolCallContext } from "../models/tool-call-context.ts";
@@ -66,12 +67,17 @@ export class TerminalOpenTool extends TerminalTool<TerminalOpenInput> {
   protected async runAsync(input: TerminalOpenInput, context: ToolCallContext): Promise<ToolResult> {
     await this.gate.requireGrantAsync(TerminalOpenTool.askFor(input, context), context);
     context.markSending();
-    const answering: AbortSignal = AbortSignal.any([context.signal,
-      AbortSignal.timeout(Math.max(0, context.deadline - Date.now() - Resources.openAnswerMarginMilliseconds))]);
-    const terminal: IAgentTerminal = await SignalRace.raceAsync(
-      this.terminals.openAsync(new AgentTerminalOpening(context.agentSessionId, input.shellId, context.workingFolder, context.owner), answering),
-      context.signal,
-      () => ToolFailures.forUncertainOutcome(Resources.openOutcomeUncertainMessage));
+    const answering: AnswerDeadline = new AnswerDeadline(context);
+    let terminal: IAgentTerminal;
+    try {
+      terminal = await SignalRace.raceAsync(
+        this.terminals.openAsync(new AgentTerminalOpening(context.agentSessionId, input.shellId, context.workingFolder, context.owner), answering.signal),
+        context.signal,
+        () => ToolFailures.forUncertainOutcome(Resources.openOutcomeUncertainMessage));
+    }
+    finally {
+      answering.end();
+    }
     return ToolResults.create(
       Resources.formatTerminalOpened(terminal.id, terminal.shellId, context.workingFolder, terminal.isStarting),
       {

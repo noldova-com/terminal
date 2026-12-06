@@ -26,7 +26,8 @@ export class TerminalOutputReport {
     required: [
       Resources.terminalIdField, Resources.titleField, Resources.nameField, Resources.shellNameField, Resources.shellField, Resources.terminalOutputReportMethodField, Resources.terminalOutputReportStatusField,
       Resources.terminalOutputReportExitCodeField, Resources.cwdField, Resources.terminalOutputReportOutputField,
-      Resources.terminalOutputReportOmittedCharactersField, Resources.terminalOutputReportLogFileField, Resources.terminalOutputReportIsAwaitingSecretField
+      Resources.terminalOutputReportOmittedCharactersField, Resources.terminalOutputReportLogFileField, Resources.terminalOutputReportIsAwaitingSecretField,
+      Resources.isStartingField
     ],
     properties: {
       [Resources.terminalIdField]: { type: Resources.jsonStringType },
@@ -41,7 +42,8 @@ export class TerminalOutputReport {
       [Resources.terminalOutputReportOutputField]: { type: Resources.jsonStringType, description: Resources.outputFieldDescription },
       [Resources.terminalOutputReportOmittedCharactersField]: { type: Resources.jsonIntegerType, minimum: 0 },
       [Resources.terminalOutputReportLogFileField]: { type: [Resources.jsonStringType, Resources.jsonNullType], description: Resources.logFileFieldDescription },
-      [Resources.terminalOutputReportIsAwaitingSecretField]: { type: Resources.jsonBooleanType, description: Resources.awaitingSecretFieldDescription }
+      [Resources.terminalOutputReportIsAwaitingSecretField]: { type: Resources.jsonBooleanType, description: Resources.awaitingSecretFieldDescription },
+      [Resources.isStartingField]: { type: Resources.jsonBooleanType, description: Resources.startingFieldDescription }
     }
   };
 
@@ -61,8 +63,9 @@ export class TerminalOutputReport {
     const status: CommandStatus | null = Object.isNull(this.command) ? null : this.command.status;
     const exitCode: number | null = Object.isNull(this.command) ? null : this.command.exitCode;
     const isAwaitingSecret: boolean = this.access.terminal.isAwaitingSecret;
+    const isStarting: boolean = this.access.terminal.isStarting;
     return ToolResults.create(
-      this.excerpt.text + Resources.formatCommandSummary(status, exitCode, this.cwd, isAwaitingSecret) + note,
+      this.excerpt.text + Resources.formatCommandSummary(status, exitCode, this.cwd, isAwaitingSecret) + (isStarting ? Resources.startingNote : String.empty) + note,
       {
         [Resources.terminalIdField]: this.access.terminal.id,
         [Resources.titleField]: this.access.terminal.title,
@@ -76,7 +79,8 @@ export class TerminalOutputReport {
         [Resources.terminalOutputReportOutputField]: this.excerpt.text,
         [Resources.terminalOutputReportOmittedCharactersField]: this.excerpt.omittedCharacters,
         [Resources.terminalOutputReportLogFileField]: Object.isNull(this.command) ? null : this.command.logFile,
-        [Resources.terminalOutputReportIsAwaitingSecretField]: isAwaitingSecret
+        [Resources.terminalOutputReportIsAwaitingSecretField]: isAwaitingSecret,
+        [Resources.isStartingField]: isStarting
       },
       this.access.origin);
   }

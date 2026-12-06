@@ -43,7 +43,8 @@ describe("TerminalReadTool", () => {
     assert.deepEqual(
       [tool.descriptor.name, tool.descriptor.risk, tool.descriptor.hints?.isReadOnly, tool.descriptor.isResumable, tool.descriptor.marksSending],
       ["terminal_read", { default: "Low", maximum: "Medium" }, true, true, false]);
-    assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret"]);
+    assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret",
+      "is_starting"]);
   });
 
   it("returns the rest of a command that terminal_run left running, then only what is new", async () => {

@@ -109,6 +109,7 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public prompt: FakeTerminalPrompt = new FakeTerminalPrompt(true, "/work/project");
   public nextCommand: FakeAgentCommand = new FakeAgentCommand();
   public readonly runs: AgentRun[] = [];
+  private readonly started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public readonly writes: string[] = [];
   public interrupts: number = 0;
   public onClosing: (() => void) | null = null;
@@ -144,6 +145,18 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public interrupt(expected: ITerminalPrompt): void {
     this.requireExpected(expected);
     this.interrupts++;
+  }
+
+  public finishStart(): void {
+    this.isStarting = false;
+    this.hasShellIntegration = true;
+    this.started.resolve();
+  }
+
+  public async waitForIntegrationAsync(signal: AbortSignal): Promise<void> {
+    if (!this.isStarting || signal.aborted)
+      return;
+    await Promise.race([this.started.promise, new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }))]);
   }
 
   public async closeAsync(): Promise<void> {
@@ -189,10 +202,10 @@ export class FakeAgentTerminals implements IAgentTerminals {
     const terminal: FakeAgentTerminal = this.add(`opened-${this.openings.length}`, opening.ownerSessionId,
       this.findSessionOwner(opening.ownerSessionId) ?? opening.owner);
     if (this.isShellStartSlow) {
-      await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
       terminal.hasShellIntegration = false;
       terminal.isStarting = true;
     }
+    await terminal.waitForIntegrationAsync(signal);
     return terminal;
   }
 
