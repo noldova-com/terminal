@@ -29,6 +29,7 @@ import type { TerminalHost } from "./terminal-host.ts";
 import type { TerminalSession } from "./terminal-session.ts";
 
 export class AgentTerminal implements IAgentTerminal {
+  private static readonly unending: AbortSignal = new AbortController().signal;
   private readonly hosted: HostedTerminal;
   private readonly host: TerminalHost;
   private readonly writer: IFileSystemWriter;
@@ -36,6 +37,8 @@ export class AgentTerminal implements IAgentTerminal {
   private readonly log: IModuleLog;
   private logFile: LogFile | undefined;
   private oneShot: OneShotCommand | undefined;
+  private starting: Promise<void> | undefined;
+  private isStartWaiting: boolean;
 
   public constructor(hosted: HostedTerminal, host: TerminalHost, writer: IFileSystemWriter, logFolder: string, log: IModuleLog) {
     this.hosted = hosted;
@@ -45,6 +48,8 @@ export class AgentTerminal implements IAgentTerminal {
     this.log = log;
     this.logFile = undefined;
     this.oneShot = undefined;
+    this.starting = undefined;
+    this.isStartWaiting = false;
   }
 
   public get id(): string {
@@ -91,6 +96,10 @@ export class AgentTerminal implements IAgentTerminal {
     return !this.session.hasExited;
   }
 
+  public get isStarting(): boolean {
+    return this.isStartWaiting && this.isRunning;
+  }
+
   public get isAwaitingSecret(): boolean {
     if (this.oneShot?.isRunning === true)
       return this.oneShot.status === CommandStatus.AwaitingInput;
@@ -118,8 +127,8 @@ export class AgentTerminal implements IAgentTerminal {
 
   public readPrompt(): ITerminalPrompt {
     if (!this.hasShellIntegration)
-      return new TerminalPrompt(this.isRunning && this.oneShot?.isRunning !== true && !this.hasUnechoedInput, null, null, this.isAwaitingSecret,
-        this.hosted.inputCount);
+      return new TerminalPrompt(this.isRunning && !this.isStarting && this.oneShot?.isRunning !== true && !this.hasUnechoedInput, null, null,
+        this.isAwaitingSecret, this.hosted.inputCount);
     const isIdle: boolean = this.isRunning && !this.hasUnechoedInput && this.session.readPromptLine() === String.empty;
     return new TerminalPrompt(isIdle, this.session.commands.cwd, this.session.commands.promptIdentity, this.isAwaitingSecret, this.hosted.inputCount);
   }
@@ -162,9 +171,29 @@ export class AgentTerminal implements IAgentTerminal {
   }
 
   public async waitForIntegrationAsync(signal: AbortSignal): Promise<void> {
-    await this.session.waitForStartAsync(() => this.isIntegrationReady || this.session.commands.isLoaded, signal);
-    if (this.session.commands.isLoaded)
-      await this.session.changes.waitUntilAsync(() => this.isIntegrationReady, Resources.shellStartMilliseconds, signal);
+    const starting: Promise<void> = this.starting ??= this.waitForStartAsync();
+    await new Promise<void>(resolve => {
+      const done = (): void => {
+        signal.removeEventListener(Resources.abortEvent, done);
+        resolve();
+      };
+      signal.addEventListener(Resources.abortEvent, done, { once: true });
+      if (signal.aborted)
+        done();
+      void starting.then(done, done);
+    });
+  }
+
+  private async waitForStartAsync(): Promise<void> {
+    this.isStartWaiting = true;
+    try {
+      await this.session.waitForStartAsync(() => this.isIntegrationReady || this.session.commands.isLoaded, AgentTerminal.unending);
+      if (this.session.commands.isLoaded)
+        await this.session.changes.waitUntilAsync(() => this.isIntegrationReady, Resources.shellStartMilliseconds, AgentTerminal.unending);
+    }
+    finally {
+      this.isStartWaiting = false;
+    }
   }
 
   private send(data: string): void {

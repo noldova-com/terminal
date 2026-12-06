@@ -15,6 +15,7 @@ import type { IAgentCommand } from "../interfaces/i-agent-command.ts";
 import type { IAgentTerminal } from "../interfaces/i-agent-terminal.ts";
 import type { ITerminalPrompt } from "../interfaces/i-terminal-prompt.ts";
 import type { AgentTerminalAccess } from "../models/agent-terminal-access.ts";
+import { AnswerDeadline } from "../models/answer-deadline.ts";
 import type { CommandLine } from "../models/command-line.ts";
 import type { OutputChunk } from "../models/output-chunk.ts";
 import { OutputExcerpt } from "../models/output-excerpt.ts";
@@ -64,6 +65,8 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
   protected async runAsync(input: TerminalRunInput, context: ToolCallContext): Promise<ToolResult> {
     const access: AgentTerminalAccess = this.accessPolicy.resolve(input.terminalId, context);
     access.requireRunning();
+    if (access.terminal.isStarting)
+      await TerminalRunTool.waitForStartAsync(access, context);
     const prompt: ITerminalPrompt = access.terminal.readPrompt();
     if (!prompt.isIdle)
       throw ToolFailures.create(ToolFailureCode.Unavailable, Resources.notIdleCode, Resources.formatTerminalNotIdle(input.terminalId));
@@ -77,6 +80,21 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
     if (context.signal.aborted)
       throw TerminalTool.failEndedCall(Resources.runToolName, command, report, context.signal);
     return report.toResult();
+  }
+
+  private static async waitForStartAsync(access: AgentTerminalAccess, context: ToolCallContext): Promise<void> {
+    const answering: AnswerDeadline = new AnswerDeadline(context);
+    try {
+      await access.terminal.waitForIntegrationAsync(answering.signal);
+    }
+    finally {
+      answering.end();
+    }
+    if (context.signal.aborted)
+      throw ToolFailures.forEndedCall(context.signal, Resources.formatCancelled(Resources.runToolName));
+    if (access.terminal.isStarting)
+      throw ToolFailures.create(ToolFailureCode.Unavailable, Resources.startingCode, Resources.formatTerminalStarting(access.terminal.id));
+    access.requireRunning();
   }
 
   private static readOneShotLine(terminal: IAgentTerminal, command: CommandLine): string | null {
