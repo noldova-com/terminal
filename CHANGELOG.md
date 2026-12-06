@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.19
+
+- `terminal_open` answers with the opened terminal a second before its call's deadline when its shell's first prompt hasn't come yet, with `has_shell_integration` false and a note that the shell is still starting, rather than failing with an uncertain outcome while the terminal opens anyway; the terminal keeps waiting for its first prompt on its own. `terminal_read`, `terminal_run` and `terminal_list` report `is_starting` until that prompt, and `terminal_run` on a terminal whose shell still starts waits for it within its own call, then asks and runs the command, or fails as `Unavailable` with `terminal.starting`, having asked and run nothing, when its deadline comes first (#289).
+- A shell's or a one-shot command's end that fails, such as a process group that can't be signalled, is written to the module log naming the terminal, instead of becoming an unhandled rejection (#286).
+- The window package takes `@noldova/ui.components.angular` at `>=0.0.62 <0.1.0` (#288).
+
 ## 0.0.18
 
 - A command running in a terminal is reported to Noldova Desktop as work, named by its line and its terminal, so Restart to update and Quit ask the person about it rather than ending it unasked; the report ends at the command's end, the next prompt, the shell's exit or the terminal's close. On Linux and macOS, a shell that sent no integration mark 10 seconds after it started has its terminal's foreground program reported instead; on Windows, Command Prompt, Windows PowerShell and a shell whose integration didn't load report no work yet (#273).
