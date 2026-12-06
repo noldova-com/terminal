@@ -143,6 +143,7 @@ describe("AgentTerminal", () => {
     const controller: AbortController = new AbortController();
     controller.abort();
     await terminal.waitForIntegrationAsync(controller.signal);
+    await new Promise<void>(resolve => setImmediate(resolve));
     const starting: readonly boolean[] = [terminal.isStarting, terminal.hasShellIntegration, terminal.readPrompt().isIdle];
 
     fixture.showPrompt();

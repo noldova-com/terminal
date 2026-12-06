@@ -119,7 +119,7 @@ describe("TerminalOpenTool", () => {
 
     const result: ToolResult = await createTool(harness).handleAsync(call);
 
-    assert.equal(call.signal.aborted, false);
+    assert.deepEqual([call.signal.aborted, Date.now() < call.deadline], [false, true]);
     assert.deepEqual(result.structured, {
       terminal_id: "opened-1",
       title: "bash - project",
