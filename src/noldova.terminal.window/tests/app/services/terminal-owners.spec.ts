@@ -274,7 +274,7 @@ describe("TerminalOwners", () => {
     expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
   });
 
-  it("hides the shown owner's terminals when another shows, or none, without ending their shells, and reopens them when it shows again", async () => {
+  it("hides the shown owner's terminals when another shows, or none, without ending their shells, and reopens them when it shows again, leaving their docks as the person left them", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     addTerminals(runtime);
     const owners: TerminalOwners = provide(runtime.context);
@@ -289,7 +289,7 @@ describe("TerminalOwners", () => {
     await owners.showAsync("example.chat/42");
 
     expect([afterSeven, afterNone, TerminalOwners.shown]).toEqual([["c42a", "c42b"], ["c42a", "c7", "c42b"], "example.chat/42"]);
-    expect(runtime.context.opened.map(t => t.instance)).toEqual(["c7", "c42a", "c42b"]);
+    expect(runtime.context.opened.map(t => [t.instance, t.options?.revealDock])).toEqual([["c7", false], ["c42a", false], ["c42b", false]]);
     expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
   });
 

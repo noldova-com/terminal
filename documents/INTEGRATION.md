@@ -106,6 +106,7 @@ unregister();
 
 An app can tie a terminal to something of its own, such as a chat, with an owner: a string of 1 to 256 characters it chooses, starting with its module's id, such as `example.chat/42`.
 A window shows the terminals without an owner and one owner's at a time; the others' tabs close, their shells keep running, and their output keeps being kept.
+When an owner shows again, its tabs reopen where the person left them, in the dock or group they were in, and a dock the person collapsed stays collapsed.
 The app's window part provides the window's owners, and shows its current owner after each activation, since a reload shows none:
 
 ```ts
