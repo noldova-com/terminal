@@ -20,7 +20,7 @@ export class PermissionAsk {
   public readonly request: IPermissionRequest;
 
   public constructor(toolName: string, action: string, title: string, risk: ToolRisk, details: readonly IPermissionDetail[], subject: string,
-    options: readonly PermissionOption[] = PermissionAsk.alwaysOptions) {
+    options: readonly PermissionOption[] = PermissionAsk.alwaysOptions, isSessionOwned: boolean = false) {
     this.toolName = toolName;
     this.request = {
       action: Resources.formatPermissionAskAction(action),
@@ -29,7 +29,8 @@ export class PermissionAsk {
       details,
       risk,
       isAsking: risk !== ToolRisk.Low,
-      options
+      options,
+      ...isSessionOwned ? { isSessionOwned } : {}
     };
   }
 

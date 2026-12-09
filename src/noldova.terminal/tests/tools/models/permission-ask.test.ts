@@ -37,6 +37,11 @@ describe("PermissionAsk", () => {
     assert.deepEqual(new PermissionAsk("a", "a", "A", ToolRisk.High, [], String.empty, PermissionAsk.onceOptions).request.options, ["AllowOnce", "Deny"]);
   });
 
+  it("marks the request as the session's own only when told, and leaves the field out otherwise", () => {
+    assert.equal(new PermissionAsk("a", "a", "A", ToolRisk.High, [], String.empty, PermissionAsk.onceOptions, true).request.isSessionOwned, true);
+    assert.equal("isSessionOwned" in new PermissionAsk("a", "a", "A", ToolRisk.High, [], String.empty).request, false);
+  });
+
   it("asks the person for medium and high risk, and lets the app's policy answer low risk", () => {
     assert.deepEqual([ToolRisk.Low, ToolRisk.Medium, ToolRisk.High].map(t => new PermissionAsk("a", "a", "A", t, [], String.empty).request.isAsking), [false, true, true]);
   });

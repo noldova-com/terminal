@@ -53,7 +53,8 @@ describe("TerminalOpenTool", () => {
       ],
       risk: "Medium",
       isAsking: true,
-      options: ["AllowOnce", "AllowAlways", "Deny"]
+      options: ["AllowOnce", "AllowAlways", "Deny"],
+      isSessionOwned: true
     }]);
     assert.equal(harness.terminals.openings.length, 1);
     assert.equal(harness.terminals.openings[0]?.ownerSessionId, "session-1");
