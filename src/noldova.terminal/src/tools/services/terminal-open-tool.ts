@@ -103,6 +103,8 @@ export class TerminalOpenTool extends TerminalTool<TerminalOpenInput> {
         ...PermissionDetails.forFolder(context.workingFolder, true),
         ...PermissionDetails.forExplanation(input.explanation)
       ],
-      PermissionAsk.listSubject([input.shellId]));
+      PermissionAsk.listSubject([input.shellId]),
+      PermissionAsk.alwaysOptions,
+      true);
   }
 }

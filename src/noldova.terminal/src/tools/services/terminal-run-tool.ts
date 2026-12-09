@@ -105,6 +105,7 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
   private static askFor(input: TerminalRunInput, access: AgentTerminalAccess, prompt: ITerminalPrompt, context: ToolCallContext): PermissionAsk {
     const oneShotLine: string | null = TerminalRunTool.readOneShotLine(access.terminal, input.command);
     const folder: string | null = Object.isNull(oneShotLine) ? prompt.cwd : access.terminal.startFolder;
+    const isInside: boolean = !Object.isNull(folder) && context.isInsideWorkingFolder(folder);
     return new PermissionAsk(
       Resources.runToolName,
       Resources.runAction,
@@ -113,12 +114,14 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
       [
         ...PermissionDetails.forTerminal(access),
         ...PermissionDetails.forShell(access),
-        ...PermissionDetails.forFolder(folder, !Object.isNull(folder) && context.isInsideWorkingFolder(folder)),
+        ...PermissionDetails.forFolder(folder, isInside),
         PermissionDetails.code(Resources.commandLabel, input.command.display),
         PermissionDetails.yesNo(Resources.hiddenCharactersLabel, input.command.hasHiddenCharacters),
         Object.isNull(oneShotLine) ? PermissionDetails.text(Resources.methodLabel, Resources.inShellMethod) : PermissionDetails.code(Resources.oneShotLineLabel, oneShotLine),
         ...PermissionDetails.forExplanation(input.explanation)
       ],
-      PermissionAsk.hashSubject([access.terminal.id, folder, input.command.text]));
+      PermissionAsk.hashSubject([access.terminal.id, folder, input.command.text]),
+      PermissionAsk.alwaysOptions,
+      !access.isShared && isInside);
   }
 }

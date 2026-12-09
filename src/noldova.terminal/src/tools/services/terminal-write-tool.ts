@@ -92,6 +92,7 @@ export class TerminalWriteTool extends TerminalTool<TerminalWriteInput> {
   }
 
   private static askFor(input: TerminalWriteInput, access: AgentTerminalAccess, prompt: ITerminalPrompt, context: ToolCallContext): PermissionAsk {
+    const isInside: boolean = !Object.isNull(prompt.cwd) && context.isInsideWorkingFolder(prompt.cwd);
     return new PermissionAsk(
       Resources.writeToolName,
       Resources.writeAction,
@@ -100,13 +101,14 @@ export class TerminalWriteTool extends TerminalTool<TerminalWriteInput> {
       [
         ...PermissionDetails.forTerminal(access),
         ...PermissionDetails.forShell(access),
-        ...PermissionDetails.forFolder(prompt.cwd, !Object.isNull(prompt.cwd) && context.isInsideWorkingFolder(prompt.cwd)),
+        ...PermissionDetails.forFolder(prompt.cwd, isInside),
         PermissionDetails.yesNo(Resources.atPromptLabel, prompt.isIdle),
         PermissionDetails.code(Resources.keysLabel, input.keys.display),
         PermissionDetails.yesNo(Resources.hiddenCharactersLabel, input.keys.hasHiddenCharacters),
         ...PermissionDetails.forExplanation(input.explanation)
       ],
       PermissionAsk.hashSubject([access.terminal.id, prompt.cwd, input.keys.text]),
-      PermissionAsk.onceOptions);
+      PermissionAsk.onceOptions,
+      !access.isShared && isInside);
   }
 }

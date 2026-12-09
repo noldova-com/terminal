@@ -60,7 +60,8 @@ describe("TerminalWriteTool", () => {
       ],
       risk: "High",
       isAsking: true,
-      options: ["AllowOnce", "Deny"]
+      options: ["AllowOnce", "Deny"],
+      isSessionOwned: true
     }]);
     assert.deepEqual(terminal.writes, ["y\r"]);
     assert.deepEqual(result.structured, { terminal_id: "t1", title: "bash - project", name: null, shell_name: "Bash", shell: "bash" });
@@ -75,6 +76,18 @@ describe("TerminalWriteTool", () => {
     await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "q" }));
 
     assert.equal(harness.permissions.detail(0, "Inside the session's working folder"), "No");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
+  });
+
+  it("says keys for a terminal the person shared aren't the session's own, though its folder is inside", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    harness.terminals.add("shared", null);
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await createTool(harness).handleAsync(harness.createCall({ terminal_id: "shared", keys: "q" }, undefined, ["shared"]));
+
+    assert.equal(harness.permissions.detail(0, "Shared by you"), "Yes");
+    assert.equal(harness.permissions.detail(0, "Inside the session's working folder"), "Yes");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
   });
 
   it("refuses to type into a password prompt, which is the person's to answer", async () => {
