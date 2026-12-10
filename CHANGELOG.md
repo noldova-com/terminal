@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.21
+
+- A terminal draws at 12 pixels by default, as the code editor does, rather than 13; a Font size the person set stays (#331).
+- `terminal_run` gives a shell that is still starting up to 29 seconds of its 30-second default deadline before it fails as `terminal.starting` with nothing run, rather than 9 (#324).
+- `terminal_run` and `terminal_write` leave Noldova Desktop's `isSessionOwned` out once the person's keys, a paste or a folder move reach the terminal from the window, for the rest of that terminal's life (#321).
+- Terminal needs Noldova Desktop 0.0.41 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.41 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.41 <0.1.0` (#327).
+
 ## 0.0.20
 
 - `terminal_open`, `terminal_run` and `terminal_write` set Noldova Desktop's `isSessionOwned` on their permission requests when the request acts in a terminal the requesting session opened, in a folder inside the session's working folder: `terminal_open` always, `terminal_run` and `terminal_write` when the prompt's current folder or a one-shot's start folder lies inside it. A terminal the person shared, another session's terminal of the same owner and an unknown folder leave the flag out. The flag says only where the terminal is; risks and options stay as they are (#313).
