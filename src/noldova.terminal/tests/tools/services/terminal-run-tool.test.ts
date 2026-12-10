@@ -119,14 +119,17 @@ describe("TerminalRunTool", () => {
     assert.deepEqual([harness.permissions.requests.length, terminal.runs.length], [0, 0]);
   });
 
-  it("refuses as terminal.starting a second before its deadline when the shell still starts, asking nothing and running nothing", async () => {
+  it("refuses as terminal.starting a second before the tool's default deadline when the shell still starts, asking nothing and running nothing", async () => {
     vi.useFakeTimers({ now: 0 });
     const harness: ToolHarness = new ToolHarness();
     const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
     terminal.isStarting = true;
+    const tool: TerminalRunTool = createTool(harness);
     const ended: SettledValue<ToolFailure> = new SettledValue<ToolFailure>();
-    const failing: Promise<void> = ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", command: "make" })),
-      ToolFailureCode.Unavailable, "terminal.starting").then(t => ended.set(t));
+    const call: ToolCall = new ToolCall(SESSION_ID, SCOPE, createBindings(), { terminal_id: "t1", command: "make" },
+      Date.now() + tool.descriptor.deadline.default, new AbortController().signal, harness.permissions);
+    const failing: Promise<void> = ToolHarness.assertFailsAsync(tool.handleAsync(call), ToolFailureCode.Unavailable, "terminal.starting")
+      .then(t => ended.set(t));
 
     await vi.advanceTimersByTimeAsync(28_999);
     const before: ToolFailure | null = ended.value;
