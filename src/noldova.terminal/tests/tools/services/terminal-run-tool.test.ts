@@ -69,7 +69,8 @@ describe("TerminalRunTool", () => {
       ],
       risk: "High",
       isAsking: true,
-      options: ["AllowOnce", "AllowAlways", "Deny"]
+      options: ["AllowOnce", "AllowAlways", "Deny"],
+      isSessionOwned: true
     }]);
     assert.deepEqual(terminal.runs, [new AgentRun("npm test \u200B", 60_000)]);
     assert.equal(terminal.nextCommand.endWaits[0]?.timeoutMilliseconds, 2_000);
@@ -170,6 +171,19 @@ describe("TerminalRunTool", () => {
     await createTool(harness).handleAsync(harness.createCall({ terminal_id: "shared", command: "ls" }, undefined, ["shared"]));
 
     assert.equal(harness.permissions.detail(0, "Shared by you"), "Yes");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
+  });
+
+  it("says a command for another session's terminal of the same owner isn't the session's own, though its folder is inside", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    harness.terminals.add("teammates", "session-2", "example.chat/42");
+    harness.terminals.sessionOwners.set("session-1", "example.chat/42");
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await createTool(harness).handleAsync(harness.createCall({ terminal_id: "teammates", command: "ls" }));
+
+    assert.equal(harness.permissions.detail(0, "Shared by you"), "No");
+    assert.equal(harness.permissions.detail(0, "Inside the session's working folder"), "Yes");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
   });
 
   it("says a terminal without integration runs the command as a one-shot, in the folder its shell started in, and shows the program line with its hidden characters escaped", async () => {
@@ -221,6 +235,7 @@ describe("TerminalRunTool", () => {
     await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", command: "ls" }));
 
     assert.equal(harness.permissions.detail(0, "Inside the session's working folder"), "No");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
   });
 
   it("asks for the longest command at the prompt, whose escaped form fits a request", async () => {
