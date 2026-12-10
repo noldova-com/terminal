@@ -642,7 +642,7 @@ describe("TerminalLauncher", () => {
     expect(new TerminalLaunch(null).shellKinds).toEqual([]);
   });
 
-  it("closes a launched terminal's tab and ends it as closing the tab does, so its end is Close", async () => {
+  it("closes a launched terminal's tab for good and ends it as closing the tab does, so its end is Close", async () => {
     app.context.handlers.set(TerminalNames.closeMethod, async t => {
       app.exitSession(TerminalReference.fromJson(t).sessionId, null, EndedBy.Close);
       return null;
@@ -651,7 +651,7 @@ describe("TerminalLauncher", () => {
 
     await launched.closeAsync();
 
-    expect(part.context.closed).toEqual(["launched-1"]);
+    expect([part.context.closed, part.context.closedForGood]).toEqual([["launched-1"], ["launched-1"]]);
     expect(app.context.sent(TerminalNames.closeMethod)).toEqual([{ sessionId: "launched-1" }]);
     expect(await launched.ended).toEqual(new TerminalEnd("Close", null));
   });

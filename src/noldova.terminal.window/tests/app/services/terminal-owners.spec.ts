@@ -177,7 +177,7 @@ describe("TerminalOwners", () => {
 
     expect(TerminalOwners.shown).toBe("example.chat/42");
     expect(runtime.context.opened.map(t => [t.name, t.instance, t.title])).toEqual([["terminal.session", "c42a", "Bash"], ["terminal.session", "c42b", "Zsh"]]);
-    expect(runtime.context.closed).toEqual(["c7"]);
+    expect([runtime.context.closed, runtime.context.closedForGood]).toEqual([["c7"], []]);
     expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
   });
 

@@ -88,7 +88,7 @@ export class TerminalWindowPart implements IWindowPart {
       t => void client.closeAsync(t).catch((error: unknown) => context.log(Resources.formatCloseFailed(error))));
     context.onEvent(TerminalNames.closedEvent, t => {
       try {
-        context.closeView(Resources.sessionView, TerminalReference.fromJson(t).sessionId);
+        context.closeView(Resources.sessionView, TerminalReference.fromJson(t).sessionId, { keepPlace: false });
       }
       catch (error) {
         context.log(Resources.formatClosedFailed(error));
