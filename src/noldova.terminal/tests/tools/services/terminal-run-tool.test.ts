@@ -8,13 +8,14 @@
 
 import assert from "node:assert/strict";
 
-import { PermissionDecision, ToolAbortReason, type ToolFailure, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
+import { PermissionDecision, ToolAbortReason, ToolCall, type ToolFailure, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { TerminalRunTool } from "../../../src/tools/services/terminal-run-tool.ts";
 import type { FakeAgentTerminal } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { FakeTerminalPrompt } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { SettledValue } from "../../fixtures/settled-value.fixture.ts";
+import { createBindings, SCOPE, SESSION_ID } from "../../fixtures/tool-call-contexts.fixture.ts";
 import { ToolHarness } from "../../fixtures/tool-harness.fixture.ts";
 import { AgentRun } from "../../fixtures/agent-run.fixture.ts";
 
@@ -33,7 +34,7 @@ describe("TerminalRunTool", () => {
     assert.deepEqual(
       [tool.descriptor.name, tool.descriptor.risk, tool.descriptor.deadline, tool.descriptor.hints, tool.descriptor.resource, tool.descriptor.isResumable,
         tool.descriptor.marksSending, tool.descriptor.nextTool],
-      ["terminal_run", { default: "High", maximum: "High" }, { default: 10_000, maximum: 30_000 }, { isReadOnly: false, isDestructive: true, isOpenWorld: true },
+      ["terminal_run", { default: "High", maximum: "High" }, { default: 30_000, maximum: 30_000 }, { isReadOnly: false, isDestructive: true, isOpenWorld: true },
         "/terminal_id", true, true, undefined]);
     assert.deepEqual(tool.descriptor.inputSchema["required"], ["terminal_id", "command"]);
     assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "title", "name", "shell_name", "shell", "method", "status", "exit_code", "cwd", "output", "omitted_characters", "log_file", "is_awaiting_secret",
@@ -136,6 +137,25 @@ describe("TerminalRunTool", () => {
     assert.equal(ended.value?.message, "Terminal t1's shell was still starting when the call's time ran out, so nothing was run. terminal_read and "
       + "terminal_list report is_starting until its first prompt; run the command again then.");
     assert.deepEqual([harness.permissions.requests.length, terminal.runs.length], [0, 0]);
+  });
+
+  it("keeps a deadline the call names, refusing as terminal.starting a second before it when the shell still starts", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const harness: ToolHarness = new ToolHarness();
+    const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
+    terminal.isStarting = true;
+    const ended: SettledValue<ToolFailure> = new SettledValue<ToolFailure>();
+    const call: ToolCall = new ToolCall(SESSION_ID, SCOPE, createBindings(), { terminal_id: "t1", command: "make" }, Date.now() + 10_000,
+      new AbortController().signal, harness.permissions);
+    const failing: Promise<void> = ToolHarness.assertFailsAsync(createTool(harness).handleAsync(call), ToolFailureCode.Unavailable, "terminal.starting")
+      .then(t => ended.set(t));
+
+    await vi.advanceTimersByTimeAsync(8_999);
+    const before: ToolFailure | null = ended.value;
+    await vi.advanceTimersByTimeAsync(1);
+    await failing;
+
+    assert.deepEqual([before, ended.value?.moduleCode, harness.permissions.requests.length, terminal.runs.length], [null, "terminal.starting", 0, 0]);
   });
 
   it("returns a command still running at its yield, which keeps running", async () => {
