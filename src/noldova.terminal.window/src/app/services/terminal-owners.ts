@@ -245,6 +245,6 @@ export class TerminalOwners {
     for (const terminal of owned)
       if (terminal.owner !== owner)
         part.closeView(Resources.sessionView, terminal.sessionId);
-    await new TerminalRuntimeClient(part).openTabsAsync(owned.filter(t => t.owner === owner && t.opensTab).map(t => t.sessionId), null, isServed);
+    await new TerminalRuntimeClient(part).openTabsAsync(owned.filter(t => t.owner === owner && t.opensTab).map(t => t.sessionId), null, isServed, true, null, false);
   }
 }

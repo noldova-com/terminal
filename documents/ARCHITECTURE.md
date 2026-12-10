@@ -608,6 +608,7 @@ A terminal without an owner, a general one, behaves as the sections above say.
 - The app's window part provides the window's owners with `TerminalOwners.provide(context, newOwner)`, which returns the window's `TerminalOwners`; a window takes one provider, as `TerminalStartFolder` does, and `owners.removeAsync()` hides every owned terminal and lets another provider in.
   `newOwner` gives the owner a terminal from Terminal's own entries takes, or `null` for none, and is called at each open, so it follows the app's own setting; one that throws, or gives an owner that is blank or too long, opens a general terminal, which the app's log says.
 - `owners.showAsync(owner)` shows that owner's terminals in this window, in the order they opened, and hides every other owner's; `owners.showAsync(null)` hides every owned terminal.
+  It closes the hidden tabs with `closeView` and reopens the shown ones with `openView` and `revealDock: false`, so Noldova Desktop opens each where the part closed it and leaves a collapsed dock collapsed.
   The window starts with none shown, so after a reload it reopens only the general tabs, and the app shows its current owner again.
   Each window shows its own owner, and the shows run in the order asked.
   The owners' requests and log go through the app's context, and the tabs open and close through the terminal part's, since a part opens and closes only its own module's views; the part shares its context while it is active (`TerminalPart`), and the launcher uses it too.
