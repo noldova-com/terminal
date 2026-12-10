@@ -288,7 +288,7 @@ export class TerminalLauncher {
 
   private static async closeAsync(client: TerminalRuntimeClient, sessionId: string, hasTab: boolean): Promise<void> {
     if (hasTab)
-      TerminalPart.context?.closeView(Resources.sessionView, sessionId);
+      TerminalPart.context?.closeView(Resources.sessionView, sessionId, { keepPlace: false });
     try {
       await client.closeAsync(sessionId);
     }

@@ -871,7 +871,7 @@ describe("TerminalWindowPart", () => {
       expect(openedOwners(runtime)).toEqual([null]);
     });
 
-    it("closes the tab of each terminal the runtime closed for its owner, without ending it again, and logs a message it can't read", async () => {
+    it("closes for good the tab of each terminal the runtime closed for its owner, without ending it again, and logs a message it can't read", async () => {
       const runtime: FakeRuntime = new FakeRuntime();
       runtime.addSession("c42", "bash", "/work", null, false, false, "example.chat/42");
       await createPart().activateAsync(runtime.context);
@@ -881,7 +881,7 @@ describe("TerminalWindowPart", () => {
       await owners.closeAsync("example.chat/42");
       runtime.context.emit(TerminalNames.closedEvent, { sessionId: String.empty });
 
-      expect(runtime.context.closed).toEqual(["c42"]);
+      expect([runtime.context.closed, runtime.context.closedForGood]).toEqual([["c42"], ["c42"]]);
       expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
       expect(runtime.context.logs).toHaveLength(1);
       expect(runtime.context.logs[0]).toMatch(/^A terminal's tab closed by its owner could not be closed: \S/u);
