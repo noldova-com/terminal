@@ -46,7 +46,7 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
     risk: { default: ToolRisk.High, maximum: ToolRisk.High },
     isResumable: true,
     marksSending: true,
-    deadline: { default: Resources.defaultYieldMilliseconds, maximum: Resources.maximumCallMilliseconds },
+    deadline: { default: Resources.maximumCallMilliseconds, maximum: Resources.maximumCallMilliseconds },
     resource: Resources.terminalResourceKey
   };
 
