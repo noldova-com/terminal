@@ -154,7 +154,7 @@ describe("TerminalPaneComponent when the appearance changes", () => {
   };
 
   const expectThirteenAsync = async (shown: PaneHost<TerminalPanelComponent>): Promise<void> => {
-    const plain: Cell = await plainCellAsync(paneOf(shown), 13);
+    const plain: Cell = await plainCellAsync(paneOf(shown), 12);
     await vi.waitFor(() => expect(Math.abs(shown.screen.getBoundingClientRect().width / sizeOf(shown).columns - Math.floor(plain.width * devicePixelRatio) / devicePixelRatio))
       .toBeLessThan(0.01), { timeout: DrawnWait.milliseconds });
   };
@@ -190,7 +190,7 @@ describe("TerminalPaneComponent when the appearance changes", () => {
   };
 
   for (const { mode, change } of cases)
-    it(`draws on the window's background in the theme's colors, at 13 pixels, in ${mode} mode, after ${change.name} changes while it is behind another tab`, async () => {
+    it(`draws on the window's background in the theme's colors, at 12 pixels, in ${mode} mode, after ${change.name} changes while it is behind another tab`, async () => {
       const { shown, appearance } = await openAsync(mode);
       const name: string = `${mode}-${change.name}`.toLowerCase().replaceAll(" ", "-");
 
@@ -205,11 +205,11 @@ describe("TerminalPaneComponent when the appearance changes", () => {
       await expectThirteenAsync(shown);
     });
 
-  it("keeps 13 pixels when the panel and Code text sizes change, and follows the code font, refitting the shell's columns", async () => {
+  it("keeps 12 pixels when the panel and Code text sizes change, and follows the code font, refitting the shell's columns", async () => {
     const { shown, appearance } = await openAsync(ModePreference.Light);
     await changeBehindAsync(shown, () => appearance.setTypography(new Typography(17, 13, 18, FontChoice.Noldova, FontChoice.System)));
 
-    const plain: Cell = await plainCellAsync(paneOf(shown), 13);
+    const plain: Cell = await plainCellAsync(paneOf(shown), 12);
     await vi.waitFor(() => {
       const after: TerminalSize = sizeOf(shown);
       const screen: DOMRect = shown.screen.getBoundingClientRect();

@@ -286,7 +286,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const fontFamily: string = getComputedStyle(pane).getPropertyValue("--nol-font-mono").trim();
     const element: HTMLElement = document.createElement("div");
     document.body.append(element);
-    const terminal: Terminal = new Terminal({ fontFamily, fontSize: 13, lineHeight: 1 });
+    const terminal: Terminal = new Terminal({ fontFamily, fontSize: 12, lineHeight: 1 });
     try {
       const rendered: Promise<void> = new Promise<void>(resolve => {
         const listener: IDisposable = terminal.onRender(() => {

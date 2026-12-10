@@ -95,7 +95,7 @@ describe("RuntimePart", () => {
     await part.deactivateAsync();
   });
 
-  it("declares Font size in settings.json: 13 pixels by default, from 8 to 32 in steps of 1, for this device, on the Terminal page", () => {
+  it("declares Font size in settings.json: 12 pixels by default, from 8 to 32 in steps of 1, for this device, on the Terminal page", () => {
     const declaration: ISettingsFile = ModuleFiles.readSettings();
 
     assert.deepEqual(declaration.settings.find(t => t.name === "terminal.fontSize"), {
@@ -103,7 +103,7 @@ describe("RuntimePart", () => {
       title: "Font size",
       description: "The size of the text in every terminal, in pixels. No text size under Appearance changes it.",
       type: { kind: "Number", minimum: 8, maximum: 32, step: 1 },
-      default: 13,
+      default: 12,
       locality: "Device",
       scopes: [],
       page: "Terminal",

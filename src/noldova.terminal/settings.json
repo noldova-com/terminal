@@ -40,7 +40,7 @@
         "maximum": 32,
         "step": 1
       },
-      "default": 13,
+      "default": 12,
       "locality": "Device",
       "scopes": [],
       "page": "Terminal",
