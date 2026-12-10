@@ -6,6 +6,7 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.20
 
+- `terminal_open`, `terminal_run` and `terminal_write` set Noldova Desktop's `isSessionOwned` on their permission requests when the request acts in a terminal the requesting session opened, in a folder inside the session's working folder: `terminal_open` always, `terminal_run` and `terminal_write` when the prompt's current folder or a one-shot's start folder lies inside it. A terminal the person shared, another session's terminal of the same owner and an unknown folder leave the flag out. The flag says only where the terminal is; risks and options stay as they are (#313).
 - A terminal tab the person closes is closed for good: Noldova Desktop keeps a tab's place only while an owner switch hides it, so a closed tab doesn't come back when its owner shows again (#311).
 - When an owner shows again, its terminal tabs reopen without revealing their docks, so a dock the person collapsed stays collapsed (#306).
 - Terminal needs Noldova Desktop 0.0.40 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.40 <0.1.0` and `@noldova/ui.components.angular` at `>=0.0.70 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.40 <0.1.0` (#294, #298, #300, #302, #310).
