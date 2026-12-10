@@ -128,7 +128,7 @@ export class Resources {
   public static readonly scrollbarSizeToken: string = "--nol-scrollbar-size";
   public static readonly hiddenColor: string = "#00000000";
   public static readonly unpaintedPattern: RegExp = /^rgba\((?:[^,]+,){3}\s*0\)$|\/\s*0\)$/;
-  public static readonly defaultFontSize: number = 13;
+  public static readonly defaultFontSize: number = 12;
   public static readonly lineHeight: number = 1.3;
   public static readonly minimumContrastRatio: number = 4.5;
   public static readonly scrollback: number = 10_000;

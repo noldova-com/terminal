@@ -49,7 +49,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
   private static readonly defaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
     ["terminal.defaultShell", String.empty],
     ["terminal.outputLimit", 100],
-    ["terminal.fontSize", 13],
+    ["terminal.fontSize", 12],
     ["terminal.suggestions", true],
     ["terminal.commandColors", false],
     ["terminal.completionList", true],

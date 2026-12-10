@@ -1230,20 +1230,20 @@ describe("TerminalPaneComponent", () => {
     expect(host.runtime.context.sent(TerminalNames.completeMethod)).toEqual([]);
   });
 
-  it("draws at the Font size setting's default 13 pixels while it is unset, whatever the kit's terminal text size or the panel text size", async () => {
+  it("draws at the Font size setting's default 12 pixels while it is unset, whatever the kit's terminal text size or the panel text size", async () => {
     document.documentElement.style.fontSize = "20px";
     document.documentElement.style.setProperty("--nol-text-terminal", "0.8125rem");
     const host: PaneHost<TerminalPaneComponent> = createPane();
     await host.startAsync();
     const size = (): string => getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize;
 
-    await vi.waitFor(() => expect(size()).toBe("13px"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(size()).toBe("12px"), { timeout: SpecWait.milliseconds });
     document.documentElement.style.setProperty("--nol-text-terminal", "21px");
     await refontAsync(host, "\"Courier New\", monospace");
-    expect(size()).toBe("13px");
+    expect(size()).toBe("12px");
   });
 
-  it("draws at the Font size setting's size while it is set, over the terminal text size, and at its default 13 pixels once it is reset", async () => {
+  it("draws at the Font size setting's size while it is set, over the terminal text size, and at its default 12 pixels once it is reset", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.settings.set(Resources.fontSizeSetting, 17);
     await host.startAsync();
@@ -1256,10 +1256,10 @@ describe("TerminalPaneComponent", () => {
     await refontAsync(host, "\"Courier New\", monospace");
     expect(size()).toBe("19px");
     host.runtime.context.changeSetting(Resources.fontSizeSetting, undefined);
-    await vi.waitFor(() => expect(size()).toBe("13px"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(size()).toBe("12px"), { timeout: SpecWait.milliseconds });
   });
 
-  it("draws at its default 13 pixels when the Font size setting isn't a number", async () => {
+  it("draws at its default 12 pixels when the Font size setting isn't a number", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.settings.set(Resources.fontSizeSetting, 17);
     await host.startAsync();
@@ -1268,7 +1268,7 @@ describe("TerminalPaneComponent", () => {
 
     host.runtime.context.changeSetting(Resources.fontSizeSetting, "large");
 
-    await vi.waitFor(() => expect(size()).toBe("13px"), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(size()).toBe("12px"), { timeout: SpecWait.milliseconds });
   });
 
   it("keeps a Font size change that came before its setting was read over the read's older size", async () => {
@@ -1291,7 +1291,7 @@ describe("TerminalPaneComponent", () => {
     expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize).toBe("19px");
   });
 
-  it("logs a Font size setting it can't read, and draws at its default 13 pixels", async () => {
+  it("logs a Font size setting it can't read, and draws at its default 12 pixels", async () => {
     document.documentElement.style.setProperty("--nol-text-terminal", "21px");
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.context.answer("readSettingAsync", () => Promise.reject(new Error("no settings")));
@@ -1299,7 +1299,7 @@ describe("TerminalPaneComponent", () => {
     await host.startAsync();
 
     await vi.waitFor(() => expect(host.runtime.context.logs).toContain(Resources.formatFontSizeUnread(new Error("no settings"))), { timeout: SpecWait.milliseconds });
-    expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize).toBe("13px");
+    expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize).toBe("12px");
   });
 
   it("follows a code font that changed while its font was loading", async () => {
