@@ -1183,8 +1183,10 @@ export class TerminalHost {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
     const isReply: boolean = Resources.terminalReplies.test(params.data);
     terminal.recordInput(isReply, params.data);
-    if (!isReply)
+    if (!isReply) {
       terminal.keyCount++;
+      terminal.hasPersonInput = true;
+    }
     terminal.session.write(params.data, !isReply);
   }
 
@@ -1198,6 +1200,7 @@ export class TerminalHost {
     const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : String.empty}`;
     if (written.length === 0)
       return;
+    terminal.hasPersonInput = true;
     terminal.recordInput(false, written, true);
     session.write(written);
   }
@@ -1216,6 +1219,7 @@ export class TerminalHost {
       return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
     const folderKeys: string | null = session.commands.hasFolderBinding ? this.completions.adapterOf(terminal.shell)?.folderKeys ?? null : null;
     const before: string | null = session.cwd;
+    terminal.hasPersonInput = true;
     const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, Object.isNull(folderKeys) ? line : params.folder, false, false,
       () => TerminalHost.readMoveRefusal(terminal), folderKeys);
     if (outcome === TerminalRunOutcome.NoShell)

@@ -107,6 +107,7 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public isRunning: boolean = true;
   public isAwaitingSecret: boolean = false;
   public hasPendingLine: boolean = false;
+  public hasPersonInput: boolean = false;
   public prompt: FakeTerminalPrompt = new FakeTerminalPrompt(true, "/work/project");
   public nextCommand: FakeAgentCommand = new FakeAgentCommand();
   public readonly runs: AgentRun[] = [];

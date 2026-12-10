@@ -122,6 +122,6 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
       ],
       PermissionAsk.hashSubject([access.terminal.id, folder, input.command.text]),
       PermissionAsk.alwaysOptions,
-      access.terminal.ownerSessionId === context.agentSessionId && isInside);
+      TerminalTool.isSessionOwned(access, context, isInside));
   }
 }

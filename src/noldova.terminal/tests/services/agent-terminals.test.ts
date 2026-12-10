@@ -458,6 +458,48 @@ describe("AgentTerminals", () => {
     }
   });
 
+  it("tells the person's keys apart from the terminal's own replies and the session's own keys, and keeps them told once they came", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    fixture.host.bindAgentSession("session-1", "example.chat/42");
+    const terminal: IAgentTerminal = await fixture.openBashAsync();
+
+    const opened: boolean = terminal.hasPersonInput;
+    await fixture.host.handleAsync("terminal.input", { sessionId: terminal.id, data: "\u001b[I\u001b]11;rgb:0000/0000/0000\u0007" }, APP);
+    const replied: boolean = terminal.hasPersonInput;
+    terminal.write("y", terminal.readPrompt());
+    const written: boolean = terminal.hasPersonInput;
+    await fixture.host.handleAsync("terminal.input", { sessionId: terminal.id, data: "x" }, APP);
+    const typed: boolean = terminal.hasPersonInput;
+    fixture.process.emitData(`x\r\n${fixture.mark("C")}${fixture.mark("D", "0")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
+
+    assert.deepEqual([opened, replied, written, typed, terminal.hasPersonInput], [false, false, false, true, true]);
+  });
+
+  it("tells the person's paste as the person's keys", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    fixture.host.bindAgentSession("session-1", "example.chat/42");
+    const terminal: IAgentTerminal = await fixture.openBashAsync();
+
+    await fixture.host.handleAsync("terminal.write", { sessionId: terminal.id, text: "ls", enter: false }, APP);
+
+    assert.equal(terminal.hasPersonInput, true);
+  });
+
+  it("tells the person's folder move as the person's keys from the moment it types", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    fixture.host.bindAgentSession("session-1", "example.chat/42");
+    const terminal: IAgentTerminal = await fixture.openBashAsync();
+    fixture.fileSystem.folders.add("/work/sub");
+
+    const moving: Promise<JsonValue> = fixture.host.handleAsync("terminal.changeFolder", { sessionId: terminal.id, folder: "/work/sub" }, APP);
+    await vi.waitFor(() => assert.deepEqual(fixture.process.writes, ["cd -- '/work/sub'\r"]));
+    const isMoving: boolean = terminal.hasPersonInput;
+    fixture.process.emitData(`${fixture.mark("C")}${fixture.mark("D", "0")}${fixture.mark("P", "Cwd=/work/sub")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
+    await moving;
+
+    assert.deepEqual([isMoving, terminal.hasPersonInput], [true, true]);
+  });
+
   it("tells a pending line only by the settle while a command runs, or in a terminal without integration", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
     fixture.host.bindAgentSession("session-1", "example.chat/42");

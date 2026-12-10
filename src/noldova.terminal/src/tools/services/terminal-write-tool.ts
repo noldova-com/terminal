@@ -109,6 +109,6 @@ export class TerminalWriteTool extends TerminalTool<TerminalWriteInput> {
       ],
       PermissionAsk.hashSubject([access.terminal.id, prompt.cwd, input.keys.text]),
       PermissionAsk.onceOptions,
-      access.terminal.ownerSessionId === context.agentSessionId && isInside);
+      TerminalTool.isSessionOwned(access, context, isInside));
   }
 }
