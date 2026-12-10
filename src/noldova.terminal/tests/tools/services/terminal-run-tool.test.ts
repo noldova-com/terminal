@@ -186,6 +186,16 @@ describe("TerminalRunTool", () => {
     assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
   });
 
+  it("says a command for the session's own terminal isn't the session's own once the person's keys reached it, though its folder is inside", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    harness.terminals.add("t1", "session-1").hasPersonInput = true;
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", command: "ls" }));
+
+    assert.equal(harness.permissions.detail(0, "Inside the session's working folder"), "Yes");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
+  });
+
   it("says a terminal without integration runs the command as a one-shot, in the folder its shell started in, and shows the program line with its hidden characters escaped", async () => {
     const harness: ToolHarness = new ToolHarness();
     const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");

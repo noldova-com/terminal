@@ -106,6 +106,10 @@ export class AgentTerminal implements IAgentTerminal {
     return this.isRunning && !this.session.commands.isAtPrompt && this.session.text.isAwaitingSecret;
   }
 
+  public get hasPersonInput(): boolean {
+    return this.hosted.hasPersonInput;
+  }
+
   public get hasPendingLine(): boolean {
     return this.hosted.hasRecentTyping || (this.hasShellIntegration && (this.session.readPromptLine() ?? String.empty).length > 0);
   }

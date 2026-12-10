@@ -102,6 +102,16 @@ describe("TerminalWriteTool", () => {
     assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
   });
 
+  it("says keys for the session's own terminal aren't the session's own once the person's keys reached it, though its folder is inside", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    harness.terminals.add("t1", "session-1").hasPersonInput = true;
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "q" }));
+
+    assert.equal(harness.permissions.detail(0, "Inside the session's working folder"), "Yes");
+    assert.equal(harness.permissions.requests[0]?.isSessionOwned, undefined);
+  });
+
   it("refuses to type into a password prompt, which is the person's to answer", async () => {
     const harness: ToolHarness = new ToolHarness();
     harness.terminals.add("t1", "session-1").isAwaitingSecret = true;

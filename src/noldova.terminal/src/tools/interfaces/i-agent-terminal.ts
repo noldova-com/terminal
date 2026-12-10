@@ -25,6 +25,7 @@ export interface IAgentTerminal extends IOutputSource {
   readonly isRunning: boolean;
   readonly isAwaitingSecret: boolean;
   readonly hasPendingLine: boolean;
+  readonly hasPersonInput: boolean;
 
   readPrompt(): ITerminalPrompt;
   readOneShotLine(command: string): string | null;

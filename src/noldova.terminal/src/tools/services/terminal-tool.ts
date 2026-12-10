@@ -15,6 +15,7 @@ import { type IToolDescriptor, type IToolHandler, type ToolCall, ToolFailureCode
 import { Resources } from "../../resources.ts";
 import { StaleTerminalException } from "../exceptions/stale-terminal.exception.ts";
 import type { IAgentCommand } from "../interfaces/i-agent-command.ts";
+import type { AgentTerminalAccess } from "../models/agent-terminal-access.ts";
 import type { TerminalOutputReport } from "../models/terminal-output-report.ts";
 import { ToolCallContext } from "../models/tool-call-context.ts";
 import { AbortReasonReader } from "./abort-reason-reader.ts";
@@ -42,6 +43,10 @@ export abstract class TerminalTool<TInput> implements IToolHandler {
         throw ToolFailures.create(ToolFailureCode.Stale, Resources.staleCode, Resources.formatTerminalStale(terminalId));
       throw error;
     }
+  }
+
+  protected static isSessionOwned(access: AgentTerminalAccess, context: ToolCallContext, isInsideWorkingFolder: boolean): boolean {
+    return access.terminal.ownerSessionId === context.agentSessionId && !access.terminal.hasPersonInput && isInsideWorkingFolder;
   }
 
   protected static failEndedCall(action: string, command: IAgentCommand | null, report: TerminalOutputReport, signal: AbortSignal): ToolFailureException {
