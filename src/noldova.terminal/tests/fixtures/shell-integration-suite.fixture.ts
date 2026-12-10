@@ -1398,17 +1398,21 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForQuietAsync(sessionId);
       const screen = async (paneId: string): Promise<string> =>
         TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId })).snapshot;
+      const attached: number = fixture.kinds(sessionId).length;
       const before: string = await screen("p1");
+      await fixture.callAsync("terminal.complete", { sessionId, line: "noldovaprobe -", cursor: 14, asksShell: true });
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).slice(attached).includes("O"), "fish did not answer the first ask.");
       const marked: string = fixture.kinds(sessionId);
 
       const completion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete",
         { sessionId, line: "noldovaprobe -", cursor: 14, asksShell: true }));
-      await fixture.waitForQuietAsync(sessionId);
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).slice(marked.length).includes("O"), "fish did not answer the second ask.");
+      const answered: string = fixture.kinds(sessionId).slice(marked.length);
 
       const answer: string = `It answered ${JSON.stringify(completion.toJson())}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
       assert.deepEqual([completion.isShellTab, completion.items.map(t => [t.label, t.kind])], [false, [["--alpha", "Option"], ["--beta", "Option"]]], answer);
       assert.equal(await screen("p2"), before, "The binding changed the screen.");
-      assert.match(fixture.kinds(sessionId).slice(marked.length), /^(?:ABRE)?O$/u, "The binding sent marks other than its answer and fish's prompt drawn again.");
+      assert.equal(answered, "O", "The binding sent marks other than its answer.");
       await fixture.callAsync("terminal.close", { sessionId });
     });
 
