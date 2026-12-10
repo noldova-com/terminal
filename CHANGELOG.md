@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.20
+
+- A terminal tab the person closes is closed for good: Noldova Desktop keeps a tab's place only while an owner switch hides it, so a closed tab doesn't come back when its owner shows again (#311).
+- When an owner shows again, its terminal tabs reopen without revealing their docks, so a dock the person collapsed stays collapsed (#306).
+- Terminal needs Noldova Desktop 0.0.40 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.40 <0.1.0` and `@noldova/ui.components.angular` at `>=0.0.70 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.40 <0.1.0` (#294, #298, #300, #302, #310).
+
 ## 0.0.19
 
 - `terminal_open` answers with the opened terminal a second before its call's deadline when its shell's first prompt hasn't come yet, with `has_shell_integration` false and a note that the shell is still starting, rather than failing with an uncertain outcome while the terminal opens anyway; the terminal keeps waiting for its first prompt on its own. `terminal_read`, `terminal_run` and `terminal_list` report `is_starting` until that prompt, and `terminal_run` on a terminal whose shell still starts waits for it within its own call, then asks and runs the command, or fails as `Unavailable` with `terminal.starting`, having asked and run nothing, when its deadline comes first (#289).
