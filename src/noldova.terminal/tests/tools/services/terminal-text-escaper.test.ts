@@ -57,6 +57,18 @@ describe("TerminalTextEscaper", () => {
       assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), false, JSON.stringify(text));
   });
 
+  it("keeps only the text and emoji presentation selectors after an emoji, and every variation selector after an ideograph", () => {
+    assert.equal(TerminalTextEscaper.escape("\u{1F600}\uFE0F \u{1F600}\uFE0E \u00A9\uFE0F 1\uFE0F\u20E3 #\uFE0F\u20E3"),
+      "\u{1F600}\uFE0F \u{1F600}\uFE0E \u00A9\uFE0F 1\uFE0F\u20E3 #\uFE0F\u20E3");
+    assert.equal(TerminalTextEscaper.escape("\u{1F600}\uFE00"), "\u{1F600}\\u{FE00}");
+    assert.equal(TerminalTextEscaper.escape("\u{1F600}\uFE0D"), "\u{1F600}\\u{FE0D}");
+    assert.equal(TerminalTextEscaper.escape("\u{1F600}\u{E0100}"), "\u{1F600}\\u{E0100}");
+    assert.equal(TerminalTextEscaper.escape("1\u{E01EF}"), "1\\u{E01EF}");
+    assert.equal(TerminalTextEscaper.escape("\u00A9\uFE01"), "\u00A9\\u{FE01}");
+    assert.equal(TerminalTextEscaper.escape("\u845B\uFE00 \u845B\uFE0F \u845B\u{E0100} \u{20000}\u{E01EF}"),
+      "\u845B\uFE00 \u845B\uFE0F \u845B\u{E0100} \u{20000}\u{E01EF}");
+  });
+
   it("escapes the newer hidden characters by code point and keeps an applied variation selector", () => {
     assert.equal(TerminalTextEscaper.escape("a\uFE0Fb\u206A\uFFF9\uD800"), "a\\u{FE0F}b\\u{206A}\\u{FFF9}\\u{D800}");
     assert.equal(TerminalTextEscaper.escape("\u2764\uFE0F \u845B\u{E0100}"), "\u2764\uFE0F \u845B\u{E0100}");
