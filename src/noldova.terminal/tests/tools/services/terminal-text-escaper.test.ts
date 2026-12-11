@@ -65,6 +65,7 @@ describe("TerminalTextEscaper", () => {
     assert.equal(TerminalTextEscaper.escape("\u{1F600}\u{E0100}"), "\u{1F600}\\u{E0100}");
     assert.equal(TerminalTextEscaper.escape("1\u{E01EF}"), "1\\u{E01EF}");
     assert.equal(TerminalTextEscaper.escape("\u00A9\uFE01"), "\u00A9\\u{FE01}");
+    assert.equal(TerminalTextEscaper.escape("\u845B\uFE00\uFE00\u{E0100}"), "\u845B\uFE00\\u{FE00}\\u{E0100}");
     assert.equal(TerminalTextEscaper.escape("\u845B\uFE00 \u845B\uFE0F \u845B\u{E0100} \u{20000}\u{E01EF}"),
       "\u845B\uFE00 \u845B\uFE0F \u845B\u{E0100} \u{20000}\u{E01EF}");
   });
