@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.23
+
+- A permission request shows as code points every invisible character, not only a hand-picked list: every default-ignorable code point (Unicode property Default_Ignorable_Code_Point) and format character (category Cf), the Hangul fillers, the line and paragraph separators and lone surrogates, and a variation selector unless it follows an emoji or a CJK ideograph it applies to (#341).
+
 ## 0.0.22
 
 - Terminal needs Noldova Desktop 0.0.43 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.43 <0.1.0` and `@noldova/ui.components.angular` at `>=0.0.71 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.43 <0.1.0` (#336, #338).
