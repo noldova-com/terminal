@@ -34,6 +34,27 @@ describe("TerminalTextEscaper", () => {
       assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), true, JSON.stringify(text));
   });
 
+  it("finds the deprecated format characters, the interlinear annotation characters and a lone surrogate", () => {
+    for (const text of ["\u206A", "\u206F", "\uFFF9", "\uFFFB", "\uD800", "a\uDFFFb", "\uDBFF"])
+      assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), true, JSON.stringify(text));
+    for (const text of ["\u{1F600}", "\uFFF8", "\uFFFC"])
+      assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), false, JSON.stringify(text));
+  });
+
+  it("finds a variation selector unless it follows an emoji or a CJK ideograph it applies to", () => {
+    for (const text of ["\uFE0F", "a\uFE0F", "a\uFE00", "a\u{E0100}", "x\u{E01EF}", "\u{1F600}\uFE0F\uFE0F"])
+      assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), true, JSON.stringify(text));
+    for (const text of ["\u2764\uFE0F", "\u{1F600}\uFE0E", "\u845B\u{E0100}", "\u{20000}\u{E01EF}"])
+      assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), false, JSON.stringify(text));
+  });
+
+  it("escapes the newer hidden characters by code point and keeps an applied variation selector", () => {
+    assert.equal(TerminalTextEscaper.escape("a\uFE0Fb\u206A\uFFF9\uD800"), "a\\u{FE0F}b\\u{206A}\\u{FFF9}\\u{D800}");
+    assert.equal(TerminalTextEscaper.escape("\u2764\uFE0F \u845B\u{E0100}"), "\u2764\uFE0F \u845B\u{E0100}");
+    assert.equal(TerminalTextEscaper.escapeHidden("a\uFE0F\u2764\uFE0F"), "a\\u{FE0F}\u2764\uFE0F");
+    assert.equal(TerminalTextEscaper.escapeUnseen("\u0007a\u{E0100}\uDFFF"), "\\u{0007}a\\u{E0100}\\u{DFFF}");
+  });
+
   it("escapes a character beyond the Basic Multilingual Plane whole, by its code point", () => {
     assert.equal(TerminalTextEscaper.escape("a\u{E0041}b\u2028"), "a\\u{E0041}b\\u{2028}");
     assert.equal(TerminalTextEscaper.escapeHidden("a\\b\u{E0041}\u00AD"), "a\\b\\u{E0041}\\u{00AD}");
