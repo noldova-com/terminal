@@ -20,10 +20,9 @@ export class TerminalTextEscaper {
   }
 
   public static escape(text: string): string {
-    let escaped: string = String.empty;
-    for (const character of text)
-      escaped += TerminalTextEscaper.escapeCharacter(character);
-    return escaped;
+    return text.replaceAll(new RegExp(Resources.formatTerminalTextEscaperAlternation(Resources.terminalTextEscaperBackslash.source,
+      Resources.formatTerminalTextEscaperAlternation(Resources.terminalTextEscaperControls.source, Resources.terminalTextEscaperHiddenCharacters.source)),
+    Resources.terminalTextEscaperSearchFlags), t => TerminalTextEscaper.escapeCharacter(t));
   }
 
   public static escapeHidden(text: string): string {
@@ -38,11 +37,7 @@ export class TerminalTextEscaper {
 
   private static escapeCharacter(character: string): string {
     const name: string | undefined = Resources.terminalTextEscaperNamed.get(character);
-    if (!Object.isUndefined(name))
-      return name;
-    if (TerminalTextEscaper.hasControls(character) || TerminalTextEscaper.hasHiddenCharacters(character))
-      return TerminalTextEscaper.formatCodePoint(character);
-    return character;
+    return Object.isUndefined(name) ? TerminalTextEscaper.formatCodePoint(character) : name;
   }
 
   private static formatCodePoint(character: string): string {
