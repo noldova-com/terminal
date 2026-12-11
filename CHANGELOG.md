@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.24
+
+- After an emoji, a permission request keeps only the text and emoji presentation selectors U+FE0E and U+FE0F, so a keycap such as `1` U+FE0F U+20E3 still shows as it is; any other variation selector there, or a repeated one, shows as a code point. After a CJK ideograph every variation selector still stays (#348).
+
 ## 0.0.23
 
 - A permission request shows as code points every invisible character, not only a hand-picked list: every default-ignorable code point (Unicode property Default_Ignorable_Code_Point) and format character (category Cf), the Hangul fillers, the line and paragraph separators and lone surrogates, and a variation selector unless it follows an emoji or a CJK ideograph it applies to (#341).
