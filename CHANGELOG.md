@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.22
+
+- Terminal needs Noldova Desktop 0.0.43 or later: the packages take `@noldova/desktop.protocol`, `@noldova/desktop.runtime` and `@noldova/desktop.window` at `>=0.0.43 <0.1.0` and `@noldova/ui.components.angular` at `>=0.0.71 <0.1.0`, and `module.json`'s `noldovaDesktop` is `>=0.0.43 <0.1.0` (#336, #338).
+- The window package takes `@angular/cdk`, `@angular/common`, `@angular/core`, `@angular/forms` and `@angular/platform-browser` at `>=22.3.3 <23.0.0`, the Angular that Noldova Desktop 0.0.43's UI kit builds with, so an app holds one copy of `@angular/cdk` (#338).
+
 ## 0.0.21
 
 - A terminal draws at 12 pixels by default, as the code editor does, rather than 13; a Font size the person set stays (#331).
