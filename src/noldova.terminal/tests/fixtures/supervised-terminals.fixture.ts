@@ -9,12 +9,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PassThrough } from "node:stream";
 
 import { DataDirectory, OwnershipLock, type PseudoTerminal, type PseudoTerminalRequest, ProcessSupervisor, ShellDatabase,
   ShellMigrations } from "@noldova/desktop.runtime";
 
 import { FakeRuntimePartContext } from "./fake-runtime-part-context.fixture.ts";
+import { RuntimeWarnings } from "./runtime-warnings.fixture.ts";
 
 export class SupervisedTerminals {
   public static readonly moduleId: string = "terminal";
@@ -29,7 +29,7 @@ export class SupervisedTerminals {
     this.folder = folder;
     this.lock = lock;
     this.database = database;
-    this.processes = ProcessSupervisor.create(database, process.platform, process.env, new PassThrough().resume());
+    this.processes = ProcessSupervisor.create(database, process.platform, process.env, RuntimeWarnings.createSink());
     this.serve(this.context);
   }
 
