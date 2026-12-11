@@ -25,7 +25,7 @@ describe("TerminalTextEscaper", () => {
   it("finds bidirectional and zero-width characters", () => {
     for (const text of ["\u061C", "\u200B", "\u200F", "\u202A", "\u202E", "\u2060", "\u2064", "\u2066", "\u2069", "\uFEFF"])
       assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), true, JSON.stringify(text));
-    for (const text of ["⁥", "⁰", "abc", "\u2027", "\u{E0080}"])
+    for (const text of ["\u2070", "abc", "\u2027"])
       assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), false, JSON.stringify(text));
   });
 
@@ -37,8 +37,17 @@ describe("TerminalTextEscaper", () => {
   it("finds the deprecated format characters, the interlinear annotation characters and a lone surrogate", () => {
     for (const text of ["\u206A", "\u206F", "\uFFF9", "\uFFFB", "\uD800", "a\uDFFFb", "\uDBFF"])
       assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), true, JSON.stringify(text));
-    for (const text of ["\u{1F600}", "\uFFF8", "\uFFFC"])
+    for (const text of ["\u{1F600}", "\uFFFC"])
       assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), false, JSON.stringify(text));
+  });
+
+  it("finds every default-ignorable and format character and the Hangul fillers, and keeps their visible neighbours", () => {
+    for (const text of ["\u034F", "\u17B4", "\u17B5", "\u180B", "\u180D", "\u180F", "\u{1BCA0}", "\u{1BCA3}", "\u{1D173}", "\u{1D17A}", "\u{E0080}",
+      "\u{E0FFF}", "\u115F", "\u1160", "\u3164", "\uFFA0", "\uFFF8", "\u0600", "\u{110BD}", "\u2028", "\u2029"])
+      assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), true, JSON.stringify(text));
+    for (const text of ["\u034E", "\u17B3", "\u17B6", "\u180A", "\u{1BC9F}", "\u{1D172}", "\u{1D17B}", "\u1161", "\u3163", "\uFFA1", "\u2070"])
+      assert.equal(TerminalTextEscaper.hasHiddenCharacters(text), false, JSON.stringify(text));
+    assert.equal(TerminalTextEscaper.escape("a\u3164b\u{E0080}"), "a\\u{3164}b\\u{E0080}");
   });
 
   it("finds a variation selector unless it follows an emoji or a CJK ideograph it applies to", () => {
