@@ -10,6 +10,9 @@ import "@noldova/context.core";
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Writable } from "node:stream";
 
 import { describe, expect, it, vi } from "vitest";
@@ -18,6 +21,7 @@ import { ProcessReading, ProcessState } from "./process-state.fixture.ts";
 
 const WAIT_MS: number = 10_000;
 const POLL_MS: number = 25;
+const MODULE_PATH: string = "PSModulePath";
 
 describe("ProcessState", () => {
   it("counts a zombie, which still answers a signal check, as ended, a running process as running, and one that is gone as ended", async context => {
@@ -50,6 +54,34 @@ describe("ProcessState", () => {
     }
     finally {
       parent.kill("SIGKILL");
+    }
+  });
+
+  it("reads a process's children on Windows with Windows PowerShell's own modules only, not a module folder the caller puts first", async context => {
+    context.skip(process.platform !== "win32", "Only Windows reads children through Windows PowerShell.");
+    const folder: string = mkdtempSync(join(tmpdir(), "process-state-"));
+    const inherited: string | undefined = process.env[MODULE_PATH];
+    const child: ChildProcess = spawn("ping.exe", ["-n", "30", "127.0.0.1"], { stdio: "ignore", windowsHide: true });
+    try {
+      if (Object.isUndefined(child.pid))
+        throw new Error("ping.exe did not start.");
+      const pid: number = child.pid;
+      mkdirSync(join(folder, "Shadow"));
+      writeFileSync(join(folder, "Shadow", "Shadow.psm1"), "function Get-CimInstance { '1 SHADOW.EXE' }\nExport-ModuleMember -Function Get-CimInstance\n");
+      process.env[MODULE_PATH] = Object.isUndefined(inherited) ? folder : `${folder};${inherited}`;
+
+      await vi.waitFor(() => expect(ProcessState.describe(process.pid)).toMatch(new RegExp(`, children (?:.*, )?${pid} PING\\.EXE`, "iu")),
+        { timeout: WAIT_MS, interval: POLL_MS });
+
+      expect(ProcessState.describe(process.pid)).not.toContain("SHADOW");
+    }
+    finally {
+      if (Object.isUndefined(inherited))
+        delete process.env[MODULE_PATH];
+      else
+        process.env[MODULE_PATH] = inherited;
+      child.kill();
+      rmSync(folder, { recursive: true, force: true });
     }
   });
 
