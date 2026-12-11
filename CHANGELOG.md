@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.25
+
+- The module takes Noldova Desktop 0.0.44 or later: `module.json`'s `noldovaDesktop` range and the `@noldova/desktop.*` peers start at 0.0.44, up from 0.0.43, and the UI kit peer, `@noldova/ui.components.angular`, starts at 0.0.74, up from 0.0.71 (#353).
+
 ## 0.0.24
 
 - After an emoji, a permission request keeps only the text and emoji presentation selectors U+FE0E and U+FE0F, so a keycap such as `1` U+FE0F U+20E3 still shows as it is; any other variation selector there, or a repeated one, shows as a code point. After a CJK ideograph every variation selector still stays (#348).
