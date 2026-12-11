@@ -2452,7 +2452,8 @@ end
   public static readonly terminalTextEscaperBackslash: RegExp = /\\/u;
   public static readonly terminalTextEscaperHiddenSet: RegExp =
     /(?![\ufe00-\ufe0f\u{e0100}-\u{e01ef}])[\p{Default_Ignorable_Code_Point}\p{Cf}\u115f\u1160\u2028\u2029\u3164\uffa0\ud800-\udfff]/u;
-  public static readonly terminalTextEscaperUnappliedSelectors: RegExp = /(?<![\p{Emoji}\p{Ideographic}])[\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/u;
+  public static readonly terminalTextEscaperUnappliedSelectors: RegExp =
+    /(?<![\p{Emoji}\p{Ideographic}])[\ufe0e\ufe0f]|(?<!\p{Ideographic})[\ufe00-\ufe0d\u{e0100}-\u{e01ef}]/u;
   public static readonly terminalTextEscaperTestFlags: string = "u";
   public static readonly terminalTextEscaperHiddenCharacters: RegExp = new RegExp(Resources.formatTerminalTextEscaperAlternation(
     Resources.terminalTextEscaperHiddenSet.source, Resources.terminalTextEscaperUnappliedSelectors.source), Resources.terminalTextEscaperTestFlags);
