@@ -8,8 +8,6 @@
 
 import { PassThrough } from "node:stream";
 
-// Keeps what the process supervisor writes to its diagnostics during a test, such as a program that ended without the exit its library reports,
-// so a failed test prints it; tests/runtime-warnings.setup.ts clears it as each test starts and prints it when the test fails.
 export class RuntimeWarnings {
   private static readonly lines: string[] = [];
 
