@@ -13,6 +13,9 @@ export default defineProject({
     include: [
       "tests/**/*.test.ts"
     ],
+    setupFiles: [
+      "tests/runtime-warnings.setup.ts"
+    ],
     testTimeout: 70_000,
     hookTimeout: 70_000
   }
