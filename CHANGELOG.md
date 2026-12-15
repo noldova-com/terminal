@@ -6,7 +6,8 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.25
 
-- The module takes Noldova Desktop 0.0.44 or later: `module.json`'s `noldovaDesktop` range and the `@noldova/desktop.*` peers start at 0.0.44, up from 0.0.43, and the UI kit peer, `@noldova/ui.components.angular`, starts at 0.0.74, up from 0.0.71 (#353).
+- Each running command counts as a command in Noldova Desktop's tray menu, as in "24 commands running", instead of as a task: the terminal gives `beginWork` the words for one and for many (#397).
+- Terminal needs Noldova Desktop 0.0.57 or later: `module.json`'s `noldovaDesktop` range and the `@noldova/desktop.*` peers start at 0.0.57, up from 0.0.43, and the UI kit peer, `@noldova/ui.components.angular`, starts at 0.0.92, up from 0.0.71 (#407, #405).
 
 ## 0.0.24
 
