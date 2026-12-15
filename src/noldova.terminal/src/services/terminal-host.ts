@@ -1350,7 +1350,7 @@ export class TerminalHost {
 
   private beginWork(sessionId: string, description: string): void {
     const previous: WorkItem | undefined = this.commandWork.get(sessionId);
-    this.commandWork.set(sessionId, this.context.beginWork(description));
+    this.commandWork.set(sessionId, this.context.beginWork(description, Resources.commandKind));
     previous?.[Symbol.dispose]();
   }
 

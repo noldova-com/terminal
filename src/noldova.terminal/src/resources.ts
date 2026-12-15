@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import type { BinaryToTextEncoding } from "node:crypto";
 
+import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as ProtocolResources, TerminalShellKind } from "@noldova/terminal.protocol";
 
 import { MarkKind } from "./enums/mark-kind.ts";
@@ -20,6 +21,7 @@ import { ToolCommand } from "./models/tool-command.ts";
 import { ToolWord } from "./models/tool-word.ts";
 
 export class Resources {
+  public static readonly commandKind: WorkKind = new WorkKind("command", "commands");
   public static readonly highWatermark: number = 1_048_576;
   public static readonly lowWatermark: number = 262_144;
   public static readonly stallMilliseconds: number = 10_000;

@@ -53,7 +53,7 @@ export class AgentHostFixture {
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("/usr/bin/fish", String.empty);
     this.fileSystem.folders.add("/work");
-    this.context.answer("beginWork", t => this.work.begin(t));
+    this.context.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
     this.host = new TerminalHost(
       this.spawner,
       this.fileSystem,

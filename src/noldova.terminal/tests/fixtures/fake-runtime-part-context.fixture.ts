@@ -130,7 +130,7 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
     this.answer("publishService", (name, service) => void this.services.set(name, service));
     this.answer("startProcessAsync", request => this.startAsync(request));
     this.answer("getWorkFolderAsync", () => this.workFolder ??= mkdtemp(path.join(tmpdir(), "noldova-terminal-work-")));
-    this.answer("beginWork", description => this.work.begin(description));
+    this.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
   }
 
   public async closeClientAsync(connection: number, window: number | null): Promise<void> {

@@ -200,7 +200,7 @@ class HostFixture {
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("C:\\Windows\\System32\\cmd.exe", String.empty);
     this.fileSystem.folders.add("/work");
-    this.context.answer("beginWork", t => this.work.begin(t));
+    this.context.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
     this.host = new TerminalHost(
       this.spawner,
       this.fileSystem,
@@ -774,10 +774,11 @@ describe("TerminalHost", () => {
     fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm start\r\n\u001b]6973;C;${nonce}\u0007listening`);
     await vi.waitFor(() => assert.equal(fixture.commandStarted.published.length, 1));
     const running: readonly string[] = fixture.work.descriptions;
+    const counted: readonly string[] = fixture.work.report.running.map(t => `${t.count} ${t.kind.one} ${t.kind.many}`);
     fixture.process.exit(1);
     await vi.waitFor(() => assert.equal(fixture.exited.published.length, 1));
 
-    assert.deepEqual([running, fixture.work.descriptions], [["npm start is running in Server."], []]);
+    assert.deepEqual([running, counted, fixture.work.descriptions, fixture.work.report.running], [["npm start is running in Server."], ["1 command commands"], [], []]);
     await fixture.endAllAsync();
   });
 
