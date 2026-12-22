@@ -960,7 +960,9 @@ function defineRealShellTests(covered: readonly string[]): void {
           await fixture.typeAsync(sessionId, historyLine);
           await fixture.waitForAsync(sessionId, () => readCounts().length > known && fixture.kinds(sessionId).endsWith("B"),
             `${shellId} did not count its history and prompt again.`);
-          return readCounts().at(-1) ?? 0;
+          const count: number | undefined = readCounts().at(-1);
+          assert.ok(!Object.isUndefined(count), `${shellId} printed no history count.`);
+          return count;
         };
         await promptAsync(isPowerShell
           ? "function noldovaprobe { param([switch] $Alpha, [string] $Beta) }\r"
