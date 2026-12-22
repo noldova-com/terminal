@@ -31,6 +31,7 @@ import { TerminalPager } from "../../../../src/app/services/terminal-pager.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { BoundKeys } from "../../../fixtures/bound-keys.fixture.ts";
 import { Contrast } from "../../../fixtures/contrast.fixture.ts";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { KeyBinding } from "../../../fixtures/key-binding.fixture.ts";
@@ -101,7 +102,7 @@ async function emulateAsync(query: string, name: string, value: string): Promise
   const changed: Promise<void> = new Promise<void>(resolve => {
     media.onchange = () => resolve();
   });
-  await cdp().send("Emulation.setEmulatedMedia", { features: [{ name, value }] });
+  await EmulatedMediaFixture.emulateAsync(name, value);
   await changed;
 }
 
@@ -165,7 +166,7 @@ class CellColor {
 
 describe("TerminalPaneComponent", () => {
   afterEach(async () => {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+    await EmulatedMediaFixture.resetAsync();
     vi.restoreAllMocks();
     document.documentElement.style.removeProperty("--nol-text-terminal");
     document.documentElement.style.removeProperty("--nol-font-mono");
