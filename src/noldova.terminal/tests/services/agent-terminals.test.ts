@@ -196,6 +196,34 @@ describe("AgentTerminals", () => {
     assert.deepEqual([listed, command.status, fixture.process.ends, fixture.writer.files.get(command.logFile)], [[], "Exited", 1, "building\nbuilt\n"]);
   });
 
+  it("gives the terminal opened again under a closed one's id, and still ends the closed one's one-shot", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    const size: JsonValue = { cols: 80, rows: 24 };
+    const id: string = await fixture.withoutIntegrationAsync(async () => {
+      const opened: JsonValue = await fixture.host.handleAsync("terminal.open", { shellId: "fish", folder: "/work", size, storedLimit: 104_857_600 }, APP);
+      await fixture.spawnedAsync(1);
+      return TerminalReference.fromJson(opened).sessionId;
+    });
+    const closed: IAgentTerminal | undefined = fixture.terminals.find(id);
+    assert.ok(!Object.isUndefined(closed));
+    const command: IAgentCommand = closed.run("make", closed.readPrompt(), 0);
+    await fixture.spawnedAsync(2);
+    const oneShot: FakePtyProcess = fixture.process;
+    await fixture.host.closeConnectionAsync(1, null);
+    const listed: readonly IAgentTerminal[] = fixture.terminals.list();
+
+    await fixture.host.handleAsync("terminal.restore", { size, shellId: null, storedLimit: 104_857_600 }, new RequestClient(2, 1, true));
+    const again: IAgentTerminal | undefined = fixture.terminals.find(id);
+    assert.ok(!Object.isUndefined(again));
+    const states: readonly boolean[] = [again === closed, closed.isRunning, again.isRunning];
+    const listedAgain: readonly IAgentTerminal[] = fixture.terminals.list();
+    const statusBefore: string = command.status;
+    await fixture.terminals.endAllAsync();
+
+    assert.deepEqual([listed, states, listedAgain], [[], [false, false, true], [again]]);
+    assert.deepEqual([statusBefore, command.status, oneShot.ends], ["Running", "Exited", 1]);
+  });
+
   it("logs a one-shot that can't be ended, and still ends the others", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
     const terminal: IAgentTerminal = await fixture.openFishAsync();
