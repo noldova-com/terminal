@@ -94,8 +94,17 @@ export class OneShotCommand implements IAgentCommand {
     if (this.hasEnded || this.isKilled)
       return false;
     this.isKilled = true;
-    void this.endAsync().catch((error: unknown) => this.logEndFailed(error));
+    void this.stopAsync();
     return true;
+  }
+
+  public async stopAsync(): Promise<void> {
+    try {
+      await this.endAsync();
+    }
+    catch (error: unknown) {
+      this.logEndFailed(error);
+    }
   }
 
   public static toLaunch(shell: Shell, command: string): OneShotLaunch {

@@ -13,11 +13,12 @@ import path from "node:path";
 
 import type { JsonValue } from "@noldova/context.json";
 import { TerminalAttachment, TerminalReference } from "@noldova/terminal.protocol";
-import { afterEach, describe, it, vi } from "vitest";
+import { afterEach, describe, it, type MockInstance, vi } from "vitest";
 
 import { RequestClient } from "../../src/models/request-client.ts";
 import { TerminalPrompt } from "../../src/models/terminal-prompt.ts";
 import { AgentTerminals } from "../../src/services/agent-terminals.ts";
+import type { TerminalHost } from "../../src/services/terminal-host.ts";
 import { StaleTerminalException } from "../../src/tools/exceptions/stale-terminal.exception.ts";
 import type { IAgentCommand } from "../../src/tools/interfaces/i-agent-command.ts";
 import type { IAgentTerminal } from "../../src/tools/interfaces/i-agent-terminal.ts";
@@ -128,6 +129,16 @@ describe("AgentTerminals", () => {
     assert.equal(fixture.spawner.spawned[0]?.ends, 1);
   });
 
+  it("keeps a terminal whose shell ended while it's still open", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    const terminal: IAgentTerminal = await fixture.openFishAsync();
+
+    fixture.process.exit(0);
+
+    assert.deepEqual([terminal.isRunning, fixture.terminals.list()], [false, [terminal]]);
+    assert.equal(fixture.terminals.find(terminal.id), terminal);
+  });
+
   it("runs a command at the prompt it showed, and keeps the terminal's log", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
     const terminal: IAgentTerminal = await fixture.openBashAsync();
@@ -141,6 +152,88 @@ describe("AgentTerminals", () => {
     assert.deepEqual([command.method, command.status, command.exitCode, command.cwd, command.logFile], ["InShell", "Exited", 0, "/work", path.join(LOGS, `${terminal.id}.log`)]);
     assert.equal(fixture.writer.files.get(command.logFile), "make\nbuilt\n");
     assert.equal(terminal.run("ls", terminal.readPrompt(), 0).logFile, command.logFile);
+  });
+
+  it("ends its terminals only once their log files hold all the output", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    const terminal: IAgentTerminal = await fixture.openBashAsync();
+    const written: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    fixture.writer.hold = written.promise;
+    const command: IAgentCommand = terminal.run("make", terminal.readPrompt(), 0);
+    fixture.process.emitData(`make\r\n${fixture.mark("C")}`);
+    fixture.process.emitData(`built\r\n${fixture.mark("D", "0")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
+    const hostEnd: MockInstance<TerminalHost["endAllAsync"]> = vi.spyOn(fixture.host, "endAllAsync");
+
+    const order: string[] = [];
+    const ending: Promise<void> = fixture.terminals.endAllAsync().then(() => void order.push("log written"));
+    await hostEnd.mock.results[0]?.value;
+    order.push("terminals ended");
+    written.resolve();
+    await ending;
+
+    assert.deepEqual([order, terminal.isRunning, fixture.writer.files.get(command.logFile)],
+      [["terminals ended", "log written"], false, "make\nbuilt\n$ "]);
+  });
+
+  it("ends a running one-shot with its terminals, also one whose terminal the person closed, and waits for its output", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    fixture.host.bindAgentSession("session-1", "example.chat/42");
+    const terminal: IAgentTerminal = await fixture.openFishAsync();
+    const command: IAgentCommand = terminal.run("make", terminal.readPrompt(), 0);
+    await fixture.spawnedAsync(2);
+    await fixture.host.handleAsync("terminal.close", { sessionId: terminal.id }, APP);
+    const listed: readonly IAgentTerminal[] = fixture.terminals.list();
+    const written: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    fixture.writer.hold = written.promise;
+    fixture.process.emitData("building\r\n");
+    fixture.process.emitData("built\r\n");
+
+    const ending: Promise<void> = fixture.terminals.endAllAsync();
+    await command.waitForEndAsync(1_000, SIGNAL);
+    written.resolve();
+    await ending;
+
+    assert.deepEqual([listed, command.status, fixture.process.ends, fixture.writer.files.get(command.logFile)], [[], "Exited", 1, "building\nbuilt\n"]);
+  });
+
+  it("gives the terminal opened again under a closed one's id, and still ends the closed one's one-shot", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    const size: JsonValue = { cols: 80, rows: 24 };
+    const id: string = await fixture.withoutIntegrationAsync(async () => {
+      const opened: JsonValue = await fixture.host.handleAsync("terminal.open", { shellId: "fish", folder: "/work", size, storedLimit: 104_857_600 }, APP);
+      await fixture.spawnedAsync(1);
+      return TerminalReference.fromJson(opened).sessionId;
+    });
+    const closed: IAgentTerminal | undefined = fixture.terminals.find(id);
+    assert.ok(!Object.isUndefined(closed));
+    const command: IAgentCommand = closed.run("make", closed.readPrompt(), 0);
+    await fixture.spawnedAsync(2);
+    const oneShot: FakePtyProcess = fixture.process;
+    await fixture.host.closeConnectionAsync(1, null);
+    const listed: readonly IAgentTerminal[] = fixture.terminals.list();
+
+    await fixture.host.handleAsync("terminal.restore", { size, shellId: null, storedLimit: 104_857_600 }, new RequestClient(2, 1, true));
+    const again: IAgentTerminal | undefined = fixture.terminals.find(id);
+    assert.ok(!Object.isUndefined(again));
+    const states: readonly boolean[] = [again === closed, closed.isRunning, again.isRunning];
+    const listedAgain: readonly IAgentTerminal[] = fixture.terminals.list();
+    const statusBefore: string = command.status;
+    await fixture.terminals.endAllAsync();
+
+    assert.deepEqual([listed, states, listedAgain], [[], [false, false, true], [again]]);
+    assert.deepEqual([statusBefore, command.status, oneShot.ends], ["Running", "Exited", 1]);
+  });
+
+  it("logs a one-shot that can't be ended, and still ends the others", async () => {
+    const fixture: TerminalsFixture = new TerminalsFixture();
+    const terminal: IAgentTerminal = await fixture.openFishAsync();
+    terminal.run("make", terminal.readPrompt(), 0);
+    await fixture.spawnedAsync(2);
+    vi.spyOn(fixture.process, "endAsync").mockRejectedValue(new Error("The program is stuck."));
+
+    await fixture.terminals.endAllAsync();
+
+    assert.deepEqual([fixture.log.messages.filter(t => t.includes("The program is stuck.")).length, terminal.isRunning], [1, false]);
   });
 
   it("keeps the person's commands for the panes of every terminal of that shell the person types in, and none of an agent's", async () => {

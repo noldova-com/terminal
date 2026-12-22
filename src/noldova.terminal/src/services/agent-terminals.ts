@@ -25,7 +25,7 @@ export class AgentTerminals implements IAgentTerminals {
   private readonly writer: IFileSystemWriter;
   private readonly logFolder: string;
   private readonly log: IModuleLog;
-  private readonly terminals: Map<string, AgentTerminal> = new Map<string, AgentTerminal>();
+  private readonly terminals: Map<HostedTerminal, AgentTerminal> = new Map<HostedTerminal, AgentTerminal>();
 
   public constructor(host: TerminalHost, writer: IFileSystemWriter, logFolder: string, log: IModuleLog) {
     this.host = host;
@@ -36,9 +36,9 @@ export class AgentTerminals implements IAgentTerminals {
 
   public list(): readonly IAgentTerminal[] {
     const hosted: readonly HostedTerminal[] = this.host.terminals;
-    for (const id of this.terminals.keys()) {
-      if (!hosted.some(t => t.session.sessionId === id))
-        this.terminals.delete(id);
+    for (const [known, terminal] of this.terminals) {
+      if (!terminal.hasOpenWork && !hosted.includes(known))
+        this.terminals.delete(known);
     }
     return hosted.map(t => this.wrap(t));
   }
@@ -65,11 +65,23 @@ export class AgentTerminals implements IAgentTerminals {
     this.host.unbindAgentSession(agentSessionId);
   }
 
+  public async endAllAsync(): Promise<void> {
+    const terminals: readonly AgentTerminal[] = [...this.terminals.values()];
+    const ending: Promise<unknown> = Promise.allSettled(terminals.map(t => t.endAsync()));
+    try {
+      await this.host.endAllAsync();
+    }
+    finally {
+      await ending;
+      await Promise.all(terminals.map(t => t.flushLogAsync()));
+    }
+  }
+
   private wrap(hosted: HostedTerminal): AgentTerminal {
-    let terminal: AgentTerminal | undefined = this.terminals.get(hosted.session.sessionId);
+    let terminal: AgentTerminal | undefined = this.terminals.get(hosted);
     if (Object.isUndefined(terminal)) {
       terminal = new AgentTerminal(hosted, this.host, this.writer, this.logFolder, this.log);
-      this.terminals.set(hosted.session.sessionId, terminal);
+      this.terminals.set(hosted, terminal);
     }
     return terminal;
   }

@@ -45,7 +45,7 @@ import { TerminalTools } from "./tools/services/terminal-tools.ts";
 
 export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = SavedTerminals.migrations;
-  private host: TerminalHost | null = null;
+  private terminals: AgentTerminals | null = null;
   private tools: TerminalTools | null = null;
   private environment: IEnvironmentSource | null = null;
 
@@ -108,9 +108,10 @@ export class RuntimePart implements IRuntimePart {
         context.registerMethod(name, { handleAsync: t => host.handleAsync(name, t.payload, RequestClient.fromContext(t)) });
       context.onClientClosed(t => host.closeConnectionAsync(t.connection, t.window));
       context.publishService(Resources.ownersService, new TerminalOwnerService(host));
-      const tools: TerminalTools = new TerminalTools(new AgentTerminals(host, writer, await context.getWorkFolderAsync(), context.log));
+      const terminals: AgentTerminals = new AgentTerminals(host, writer, await context.getWorkFolderAsync(), context.log);
+      const tools: TerminalTools = new TerminalTools(terminals);
       tools.publish(context.tools, context.log);
-      this.host = host;
+      this.terminals = terminals;
       this.tools = tools;
       this.environment = environment;
     }
@@ -122,14 +123,14 @@ export class RuntimePart implements IRuntimePart {
   }
 
   public async deactivateAsync(): Promise<void> {
-    const host: TerminalHost | null = this.host;
+    const terminals: AgentTerminals | null = this.terminals;
     const environment: IEnvironmentSource | null = this.environment;
     this.tools?.dispose();
     this.tools = null;
-    this.host = null;
+    this.terminals = null;
     this.environment = null;
     try {
-      await host?.endAllAsync();
+      await terminals?.endAllAsync();
     }
     finally {
       environment?.end();
