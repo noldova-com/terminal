@@ -953,13 +953,23 @@ function defineRealShellTests(covered: readonly string[]): void {
           await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B"),
             `${shellId} did not prompt again.`);
         };
+        const readCounts = (): readonly number[] => [...fixture.text(sessionId).matchAll(/\[history-(\d+)\]/gu)].map(t => Number(t[1]));
         const historyLine: string = isPowerShell ? "echo \"[history-$(@(Get-History).Count)]\"\r" : "echo \"[history-$(fc -l 1 | wc -l | tr -d ' ')]\"\r";
+        const countHistoryAsync = async (): Promise<number> => {
+          const known: number = readCounts().length;
+          await fixture.typeAsync(sessionId, historyLine);
+          await fixture.waitForAsync(sessionId, () => readCounts().length > known && fixture.kinds(sessionId).endsWith("B"),
+            `${shellId} did not count its history and prompt again.`);
+          const count: number | undefined = readCounts().at(-1);
+          assert.ok(!Object.isUndefined(count), `${shellId} printed no history count.`);
+          return count;
+        };
         await promptAsync(isPowerShell
           ? "function noldovaprobe { param([switch] $Alpha, [string] $Beta) }\r"
           : "autoload -Uz compinit && compinit -u -D && _noldova_probe() { compadd -- --alpha --beta gamma } && compdef _noldova_probe noldovaprobe\r");
         if (isPowerShell)
           await promptAsync("$null = TabExpansion2 -inputScript 'noldovaprobe -' -cursorColumn 14\r");
-        await promptAsync(historyLine);
+        const counted: number = await countHistoryAsync();
         assert.equal(fixture.marks(sessionId).findLast(t => t.value?.startsWith("Options=") === true)?.value, "Options=1");
         await fixture.typeAsync(sessionId, "noldovaprobe -");
         await fixture.waitForQuietAsync(sessionId);
@@ -992,14 +1002,13 @@ function defineRealShellTests(covered: readonly string[]): void {
           `it asked and the last options mark ${JSON.stringify(fixture.marks(sessionId).findLast(t => t.kind === "O")?.value ?? null)}. ` +
           `Marks: ${fixture.kinds(sessionId)}. Output ends with: ${JSON.stringify(fixture.text(sessionId).slice(-OUTPUT_TAIL))}`;
         await fixture.typeAsync(sessionId, "\u007f".repeat(14));
-        await promptAsync(historyLine);
-        const counts: readonly string[] = [...fixture.text(sessionId).matchAll(/\[history-(\d+)\]/gu)].map(t => t[1] ?? String.empty);
+        const recounted: number = await countHistoryAsync();
 
         assert.deepEqual([completion.isShellTab, completion.items.map(t => [t.label, t.kind])],
           [false, isPowerShell ? [["-Alpha", "Option"], ["-Beta", "Option"]] : [["--alpha", "Option"], ["--beta", "Option"]]], answer);
         assert.equal(after, before, "The binding changed the screen.");
         assert.equal(answeredMarks, "O", "The binding sent marks other than its answer, such as a prompt or a command's.");
-        assert.equal(Number(counts.at(-1)) - Number(counts.at(-2)), 1, `The history grew by more than the line that counts it: ${counts.join(", ")}.`);
+        assert.equal(recounted - counted, 1, `The history grew by more than the line that counts it: from ${counted} to ${recounted}.`);
         await fixture.callAsync("terminal.close", { sessionId });
       });
 
