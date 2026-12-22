@@ -133,6 +133,10 @@ export class TerminalHost {
     this.context = context;
   }
 
+  public get usesConPty(): boolean {
+    return !Object.isNull(this.windowsPty);
+  }
+
   public async handleAsync(method: string, payload: JsonValue, client: RequestClient): Promise<JsonValue> {
     this.audience.see(client);
     switch (method) {

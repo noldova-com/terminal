@@ -24,9 +24,11 @@ import type { VisualStudioInstallation } from "../../src/models/visual-studio-in
 import { CommandRunner } from "../../src/services/command-runner.ts";
 import { ContextPtySpawner } from "../../src/services/context-pty-spawner.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
+import { LogFile } from "../../src/services/log-file.ts";
 import { OneShotCommand } from "../../src/services/one-shot-command.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { VisualStudioReader } from "../../src/services/visual-studio.reader.ts";
+import { AgentHostFixture } from "../fixtures/agent-host.fixture.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
 
 const CMD: string = "C:\\Windows\\System32\\cmd.exe";
@@ -108,6 +110,29 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     assert.deepEqual(["\"a b\"", "\"one&two\"", "three&four^", "\"bang!\"", "\"q^^\""].map(t => output.includes(t)), [true, true, true, true, true],
       output);
     assert.equal(exitCode, 3);
+  });
+
+  it("answers the pseudo console's opening question without the answer reaching the command's input or output", async test => {
+    test.skip(process.platform !== "win32", WINDOWS_ONLY);
+    const signal: AbortSignal = AbortSignal.timeout(RUN_MS);
+    const fixture: AgentHostFixture = new AgentHostFixture("win32", new ContextPtySpawner(context));
+    const command: OneShotCommand = new OneShotCommand(fixture.host, new Shell("cmd", "Command Prompt", TerminalShellKind.CommandPrompt, CMD, [], true), tmpdir(),
+      "echo ready& set /p KEYS=& set KEYS", 0, new LogFile(fixture.writer, "/logs/t1.log", fixture.log), fixture.log);
+    try {
+      while (!signal.aborted && !command.readSince(0).text.includes("ready"))
+        await command.waitForOutputAsync(command.readSince(0).endOffset, RUN_MS, signal);
+      command.write("typed\r");
+      await command.waitForEndAsync(RUN_MS, signal);
+
+      const text: string = command.readSince(0).text;
+      assert.match(text, /^KEYS=typed$/mu, JSON.stringify(text));
+      assert.equal(text.includes("?1;2c"), false, JSON.stringify(text));
+      assert.equal(command.exitCode, 0);
+    }
+    finally {
+      await command.endAsync();
+      await AgentHostFixture.endLeftAsync();
+    }
   });
 
   it("runs a command after a Command Prompt's start, in a Command Prompt of its own rather than one in the terminal's folder", async test => {

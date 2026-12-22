@@ -118,6 +118,8 @@ export class Resources {
   public static readonly escapesOnly: RegExp = /^(?:\u001b\[[0-9;?]*[A-Za-z])*(?:\u001b(?:\[[0-9;?]*)?)?$/u;
   public static readonly resizeStall: RegExp = /^(?:\u001b\[[0-9;?]*[A-Za-z])*\u001b\[6n(?:\u001b(?:\[[0-9;]*H?)?)?$/u;
   public static readonly cursorRequest: string = "\u001b[6n";
+  public static readonly deviceAttributesOpening: RegExp = /^(?:\u001b\[[0-9;?]+[A-Za-z])*\u001b\[c/u;
+  public static readonly deviceAttributesAnswer: string = "\u001b[?1;2c";
   public static readonly cursorAnswers: RegExp = /\u001b\[\d+;\d+R/gu;
   public static readonly whiteSpace: RegExp = /\s+/gu;
   public static readonly controlCharacters: RegExp = /[\u0000-\u001f\u007f-\u009f]/gu;

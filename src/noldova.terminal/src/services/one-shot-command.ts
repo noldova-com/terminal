@@ -33,6 +33,7 @@ export class OneShotCommand implements IAgentCommand {
   private readonly changes: ChangeSignal = new ChangeSignal();
   private readonly log: IModuleLog;
   private terminal: PseudoTerminal | null = null;
+  private opening: string | null;
   private hasEnded: boolean = false;
   private isKilled: boolean = false;
   private code: number | null = null;
@@ -45,6 +46,7 @@ export class OneShotCommand implements IAgentCommand {
   public constructor(host: TerminalHost, shell: Shell, folder: string, command: string, timeoutMilliseconds: number, logFile: LogFile, log: IModuleLog) {
     this.logFile = logFile.path;
     this.log = log;
+    this.opening = host.usesConPty ? String.empty : null;
     this.output.subscribe(t => logFile.append(t));
     this.timer = timeoutMilliseconds > 0 ? setTimeout(() => this.interrupt(), timeoutMilliseconds).unref() : undefined;
     this.started = this.startAsync(host, shell, folder, command);
@@ -120,6 +122,7 @@ export class OneShotCommand implements IAgentCommand {
         launch.environment);
       this.terminal = new PseudoTerminal(process, {
         onData: t => {
+          this.answerConPty(t);
           this.output.append(t);
           this.changes.notify();
         },
@@ -132,6 +135,17 @@ export class OneShotCommand implements IAgentCommand {
       this.output.append(message);
       this.end(null);
     }
+  }
+
+  private answerConPty(data: string): void {
+    if (Object.isNull(this.opening))
+      return;
+    this.opening += data;
+    if (Resources.deviceAttributesOpening.test(this.opening)) {
+      this.opening = null;
+      this.write(Resources.deviceAttributesAnswer);
+    } else if (this.output.endOffset > 0)
+      this.opening = null;
   }
 
   private logEndFailed(error: unknown): void {
