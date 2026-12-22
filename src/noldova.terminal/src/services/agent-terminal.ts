@@ -114,6 +114,10 @@ export class AgentTerminal implements IAgentTerminal {
     return this.hosted.hasRecentTyping || (this.hasShellIntegration && (this.session.readPromptLine() ?? String.empty).length > 0);
   }
 
+  public get hasOpenWork(): boolean {
+    return this.isRunning || this.oneShot?.isRunning === true || this.logFile?.isWriting === true;
+  }
+
   private get hasUnechoedInput(): boolean {
     const received: number | null = this.hosted.inputReceivedLength;
     if (Object.isNull(received) || !this.hosted.hasRecentInput)
@@ -163,6 +167,14 @@ export class AgentTerminal implements IAgentTerminal {
   public async closeAsync(): Promise<void> {
     await this.oneShot?.endAsync();
     await this.host.closeTerminalAsync(this.id);
+    await this.flushLogAsync();
+  }
+
+  public async endAsync(): Promise<void> {
+    await Promise.all([this.oneShot?.stopAsync(), this.session.endAsync()]);
+  }
+
+  public async flushLogAsync(): Promise<void> {
     await this.logFile?.flushAsync();
   }
 

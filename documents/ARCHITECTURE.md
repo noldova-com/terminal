@@ -811,6 +811,7 @@ The tools reach terminals only through `IAgentTerminals`, which the runtime part
   - PowerShell gets `-NoProfile -Command`, after its start command, such as Developer PowerShell's Enter-VsDevShell.
   - A WSL terminal runs it in its distribution, `wsl.exe -d <name> -e sh -c <command>`.
 - The first command an agent runs in a terminal opens the terminal's log file, owner-only on macOS and Linux, which takes the terminal's text and its one-shots' output from then on, up to 16,777,216 characters: at that limit the file ends with a line saying it stops there, and the module's log says so once; a write that fails is written to the module's log once and the file stops there.
+  When the part deactivates, it ends the agents' running one-shots with the terminals, then waits until each log file holds all its text, also for a terminal closed just before.
 - A terminal waits for a secret while its last line asks for a password, passphrase or PIN and ends with a colon. Only English prompts are recognized, so a prompt in another language reads as a command waiting for input.
 - The runtime keeps the 32 latest ended terminals, so their text stays readable, and forgets older ones.
 

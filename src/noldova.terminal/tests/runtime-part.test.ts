@@ -20,6 +20,7 @@ import { afterEach, describe, it, type MockInstance, vi } from "vitest";
 import { RuntimePart, SystemRequirement, UnsupportedSystemException } from "../src/api/index.ts";
 import { HostEndedException } from "../src/exceptions/host-ended.exception.ts";
 import { SystemShortfall } from "../src/models/system-shortfall.ts";
+import { AgentTerminals } from "../src/services/agent-terminals.ts";
 import { InheritedEnvironment } from "../src/services/inherited-environment.ts";
 import { MacEnvironment } from "../src/services/mac-environment.ts";
 import { ShellEnvironment } from "../src/services/shell-environment.ts";
@@ -269,6 +270,18 @@ describe("RuntimePart", () => {
 
     assert.equal(owners, service);
     await part.deactivateAsync();
+  });
+
+  it("ends the agents' terminals, which waits for their log files, at deactivation, once", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    const ended: MockInstance<AgentTerminals["endAllAsync"]> = vi.spyOn(AgentTerminals.prototype, "endAllAsync");
+    const part: RuntimePart = new RuntimePart();
+    await part.activateAsync(context);
+
+    await part.deactivateAsync();
+    await part.deactivateAsync();
+
+    assert.equal(ended.mock.calls.length, 1);
   });
 
   it("answers a method through its handler", async () => {

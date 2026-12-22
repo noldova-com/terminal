@@ -36,8 +36,8 @@ export class AgentTerminals implements IAgentTerminals {
 
   public list(): readonly IAgentTerminal[] {
     const hosted: readonly HostedTerminal[] = this.host.terminals;
-    for (const id of this.terminals.keys()) {
-      if (!hosted.some(t => t.session.sessionId === id))
+    for (const [id, terminal] of this.terminals) {
+      if (!terminal.hasOpenWork && !hosted.some(t => t.session.sessionId === id))
         this.terminals.delete(id);
     }
     return hosted.map(t => this.wrap(t));
@@ -63,6 +63,18 @@ export class AgentTerminals implements IAgentTerminals {
 
   public endSession(agentSessionId: string): void {
     this.host.unbindAgentSession(agentSessionId);
+  }
+
+  public async endAllAsync(): Promise<void> {
+    const terminals: readonly AgentTerminal[] = [...this.terminals.values()];
+    const ending: Promise<unknown> = Promise.allSettled(terminals.map(t => t.endAsync()));
+    try {
+      await this.host.endAllAsync();
+    }
+    finally {
+      await ending;
+      await Promise.all(terminals.map(t => t.flushLogAsync()));
+    }
   }
 
   private wrap(hosted: HostedTerminal): AgentTerminal {

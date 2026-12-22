@@ -20,9 +20,9 @@ export class LogFile {
   private pending: string = String.empty;
   private length: number = 0;
   private writing: Promise<void> = Promise.resolve();
-  private isWriting: boolean = false;
   private hasFailed: boolean = false;
 
+  public isWriting: boolean = false;
   public readonly path: string;
 
   public constructor(writer: IFileSystemWriter, path: string, log: IModuleLog) {
