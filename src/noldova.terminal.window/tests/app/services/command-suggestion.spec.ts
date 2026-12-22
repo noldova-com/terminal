@@ -485,16 +485,3 @@ describe("CommandSuggestion", () => {
     expect([composing.map(t => harness.suggestion.take(t)), harness.suggestion.take(SuggestionHarness.keyDown("End"))]).toEqual([[null, null, null], "atus"]);
   });
 });
-
-describe("CommandSuggestion's fake timers", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("advance past an idle callback that asks for another while it is the only timer, as xterm's idle tasks do", async () => {
-    IdleTimers.useFake();
-    setTimeout(() => requestIdleCallback(() => requestIdleCallback(() => undefined)), 10);
-
-    await expect(vi.advanceTimersByTimeAsync(10)).resolves.toBeDefined();
-  });
-});

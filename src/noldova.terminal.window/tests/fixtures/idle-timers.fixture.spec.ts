@@ -28,6 +28,13 @@ describe("IdleTimers", () => {
     expect(ran.sort()).toEqual(["frame", "interval", "timeout"]);
   });
 
+  it("moves past an idle callback that asks for another while it is the only timer, as xterm's idle tasks do", async () => {
+    IdleTimers.useFake();
+    setTimeout(() => requestIdleCallback(() => requestIdleCallback(() => undefined)), 10);
+
+    await expect(IdleTimers.advanceAsync(10)).resolves.toBeUndefined();
+  });
+
   it("fails once moving the clock takes longer than its limit, and names the timer that keeps it busy", async () => {
     let isBusy: boolean = true;
     const askAgain = (): void => {
