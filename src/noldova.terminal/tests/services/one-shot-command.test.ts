@@ -92,6 +92,42 @@ describe("OneShotCommand", () => {
     assert.deepEqual(fixture.spawner.environments.map(t => t["NOLDOVA_TERMINAL_COMMAND"]), [undefined, "make all", undefined]);
   });
 
+  it("answers a Windows pseudo console's opening question once, and leaves it out of the output", async () => {
+    const fixture: OneShotFixture = new OneShotFixture("win32");
+    const command: OneShotCommand = await fixture.runAsync(CMD);
+
+    fixture.process.emitData("\u001b[1t\u001b[");
+    fixture.process.emitData("c\u001b[?1004h");
+    const opened: readonly string[] = [...fixture.process.writes];
+    for (const data of ["\u001b[c", "built\r\n", "\u001b[c"])
+      fixture.process.emitData(data);
+
+    assert.deepEqual(opened, ["\u001b[?1;2c"]);
+    assert.deepEqual(fixture.process.writes, opened);
+    assert.equal(command.readSince(0).text, "built\n");
+  });
+
+  it("answers no question that comes after a command's first text", async () => {
+    for (const data of [["built\r\n", "more\r\n", "\u001b[c"], ["\u001b[1tbuilt\u001b[c"]]) {
+      const fixture: OneShotFixture = new OneShotFixture("win32");
+      await fixture.runAsync(CMD);
+
+      for (const chunk of data)
+        fixture.process.emitData(chunk);
+
+      assert.deepEqual(fixture.process.writes, [], data.join(String.empty));
+    }
+  });
+
+  it("answers no question from a command outside Windows", async () => {
+    const fixture: OneShotFixture = new OneShotFixture();
+    await fixture.runAsync();
+
+    fixture.process.emitData("\u001b[c");
+
+    assert.deepEqual(fixture.process.writes, []);
+  });
+
   it("takes keys while it runs, and tells a password prompt", async () => {
     const fixture: OneShotFixture = new OneShotFixture();
     const command: OneShotCommand = await fixture.runAsync();

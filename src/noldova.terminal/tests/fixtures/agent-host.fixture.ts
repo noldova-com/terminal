@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
+import type { IPtySpawner } from "../../src/interfaces/i-pty-spawner.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
 import { Resources } from "../../src/resources.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
@@ -48,19 +49,19 @@ export class AgentHostFixture {
   public readonly settings: FakeModuleSettings = new FakeModuleSettings();
   public readonly host: TerminalHost;
 
-  public constructor() {
+  public constructor(platform: string = "linux", spawner: IPtySpawner | null = null) {
     this.fileSystem.files.set("/etc/shells", "/bin/bash\n/usr/bin/fish\n");
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("/usr/bin/fish", String.empty);
     this.fileSystem.folders.add("/work");
     this.context.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
     this.host = new TerminalHost(
-      this.spawner,
+      spawner ?? this.spawner,
       this.fileSystem,
       new ShellIntegration(this.writer, "/tmp", this.log, null, this.settings, "linux"),
       new TerminalHistoryFolder(this.historyWriter, this.fileSystem, this.signaller, "/tmp", 400, this.log),
       new ShellLocator("linux", "x64", { SHELL: "/bin/bash" }, null, this.fileSystem, new FakeCommandRunner(), this.log),
-      "linux",
+      platform,
       "6.8.0",
       new LatestEnvironment(new InheritedEnvironment({ SHELL: "/bin/bash" }), { SHELL: "/bin/bash" }),
       "/home/a",
