@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -32,6 +32,7 @@ import { AgentHostFixture } from "../fixtures/agent-host.fixture.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
 
 const CMD: string = "C:\\Windows\\System32\\cmd.exe";
+const POWERSHELL: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const WINDOWS_ONLY: string = "Command Prompt, Visual Studio's developer shells and WSL run only on Windows.";
 const RUN_MS: number = 30_000;
 
@@ -66,8 +67,14 @@ class OneShotRuns {
       let output: string = String.empty;
       limit.addEventListener("abort", () => reject(new Error(`${shell.id} did not exit within ${RUN_MS} ms: ${output}`)), { once: true });
       pty.onData(t => output += t);
-      pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/gu, String.empty), t.exitCode)));
+      pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/gu, String.empty), t.exitCode)));
     });
+  }
+
+  public static async addModuleAsync(folder: string, name: string, command: string, answer: string): Promise<void> {
+    await mkdir(path.join(folder, name));
+    await writeFile(path.join(folder, name, `${name}.psm1`), `function ${command} { '${answer}' }`);
+    await writeFile(path.join(folder, name, `${name}.psd1`), `@{ RootModule = '${name}.psm1'; ModuleVersion = '1.0.0'; FunctionsToExport = @('${command}') }`);
   }
 
   public static async listInstallationsAsync(context: FakeRuntimePartContext): Promise<readonly string[]> {
@@ -132,6 +139,25 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     finally {
       await command.endAsync();
       await AgentHostFixture.endLeftAsync();
+    }
+  });
+
+  it("answers from Windows PowerShell's own modules without looking through the others, and still finds a person's own", async test => {
+    test.skip(process.platform !== "win32", WINDOWS_ONLY);
+    const folder: string = await mkdtemp(path.join(tmpdir(), "one shot "));
+    try {
+      await OneShotRuns.addModuleAsync(folder, "Replacing", "Write-Output", "replaced");
+      await OneShotRuns.addModuleAsync(folder, "Person", "Get-Person", "found");
+      const own: Record<string, string> = Object.fromEntries(Object.entries(environment).filter(([t]) => t.toLowerCase() !== "psmodulepath"));
+
+      const { output, exitCode }: OneShotRun = await OneShotRuns.runAsync(context, { ...own, PSModulePath: folder, PSExecutionPolicyPreference: "Bypass" },
+        new Shell("powershell", "Windows PowerShell", TerminalShellKind.PowerShell, POWERSHELL, [], false), "Write-Output own; Get-Person; exit 4", folder);
+
+      assert.deepEqual(output.trim().split(/\s+/u), ["own", "found"], output);
+      assert.equal(exitCode, 4, output);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
     }
   });
 

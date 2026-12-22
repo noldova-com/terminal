@@ -25,6 +25,7 @@ import { ChangeSignal } from "./change-signal.ts";
 import { FailureText } from "./failure-text.ts";
 import type { LogFile } from "./log-file.ts";
 import { OutputLog } from "./output-log.ts";
+import { PowerShellModules } from "./power-shell-modules.ts";
 import { PseudoTerminal } from "./pseudo-terminal.ts";
 import type { TerminalHost } from "./terminal-host.ts";
 
@@ -116,9 +117,10 @@ export class OneShotCommand implements IAgentCommand {
       case Resources.cmdExecutable:
         return OneShotCommand.toCmdLaunch(shell, command);
       case Resources.pwshExecutable:
+        return new OneShotLaunch(shell.file, [...Resources.powerShellOneShotArguments, OneShotCommand.afterStart(shell, command)]);
       case Resources.windowsPowerShellExecutable:
         return new OneShotLaunch(shell.file,
-          [...Resources.powerShellOneShotArguments, Object.isNull(shell.startCommand) ? command : `${shell.startCommand}${Resources.lineFeed}${command}`]);
+          [...Resources.powerShellOneShotArguments, PowerShellModules.loadBefore(OneShotCommand.afterStart(shell, command))]);
       default:
         return new OneShotLaunch(shell.file, [...Resources.posixOneShotArguments, command]);
     }
@@ -166,6 +168,10 @@ export class OneShotCommand implements IAgentCommand {
     this.code = exitCode;
     this.hasEnded = true;
     this.changes.notify();
+  }
+
+  private static afterStart(shell: Shell, command: string): string {
+    return Object.isNull(shell.startCommand) ? command : `${shell.startCommand}${Resources.lineFeed}${command}`;
   }
 
   private static toCmdLaunch(shell: Shell, command: string): OneShotLaunch {

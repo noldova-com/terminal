@@ -12,6 +12,7 @@ import { TerminalShellKind } from "@noldova/terminal.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { Shell } from "../../src/models/shell.ts";
+import { Resources } from "../../src/resources.ts";
 import { LogFile } from "../../src/services/log-file.ts";
 import { OneShotCommand } from "../../src/services/one-shot-command.ts";
 import { OutputChunk } from "../../src/tools/models/output-chunk.ts";
@@ -70,7 +71,7 @@ describe("OneShotCommand", () => {
       "[/d /s /c \"make all\"]",
       "[/d /s /c \"make all\"]",
       "[-NoProfile -Command make all]",
-      "[-NoProfile -Command make all]"
+      `[-NoProfile -Command ${Resources.powerShellModuleLoad}\nmake all]`
     ]);
   });
 
@@ -87,7 +88,7 @@ describe("OneShotCommand", () => {
       "C:\\Windows\\System32\\wsl.exe [-d Ubuntu -e sh -c make all]",
       `${CMD} [/d /s /c ""${script}" -startdir=none -arch=amd64 -host_arch=amd64 "-note=a&b" "-x=c^d" && "${CMD}" /d /v:on /s /c ""${CMD}" ` +
         "/d /s /c \"set \"NOLDOVA_TERMINAL_COMMAND=\" ^& !NOLDOVA_TERMINAL_COMMAND!\"\"\"]",
-      `${POWERSHELL} [-NoProfile -Command Enter-VsDevShell a1\nmake all]`
+      `${POWERSHELL} [-NoProfile -Command ${Resources.powerShellModuleLoad}\nEnter-VsDevShell a1\nmake all]`
     ]);
     assert.deepEqual(fixture.spawner.environments.map(t => t["NOLDOVA_TERMINAL_COMMAND"]), [undefined, "make all", undefined]);
   });

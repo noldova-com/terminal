@@ -142,6 +142,8 @@ export class Resources {
   public static readonly wslOneShotArguments: readonly string[] = ["-e", "sh", "-c"];
   public static readonly oneShotCommandVariable: string = "NOLDOVA_TERMINAL_COMMAND";
   public static readonly powerShellOneShotArguments: readonly string[] = ["-NoProfile", "-Command"];
+  public static readonly powerShellModuleLoad: string = "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { 'Utility', 'Management' | ForEach-Object { " +
+    "try { Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.' + $_) -ErrorAction Ignore } catch { } }; $Error.Clear() }";
   public static readonly posixOneShotArguments: readonly string[] = ["-c"];
   public static readonly logFileExtension: string = ".log";
   public static readonly terminalName: string = "xterm-256color";
