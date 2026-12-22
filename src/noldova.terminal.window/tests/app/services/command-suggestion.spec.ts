@@ -91,7 +91,63 @@ class SuggestionHarness {
   }
 }
 
+const PROBE_NATIVE: typeof setTimeout = globalThis.setTimeout.bind(globalThis);
+const PROBE_CLOCK: () => number = performance.now.bind(performance);
+
+class Probe455 {
+  private static readonly names: readonly string[] = ["setTimeout", "setInterval", "requestAnimationFrame", "queueMicrotask", "setImmediate"];
+  private static readonly counts: Map<string, number> = new Map();
+  private static started: number = 0;
+
+  public static start(): void {
+    Probe455.counts.clear();
+    Probe455.started = PROBE_CLOCK();
+    const scope = globalThis as unknown as Record<string, ((...values: unknown[]) => unknown) | undefined>;
+    for (const name of Probe455.names) {
+      const fake = scope[name];
+      if (typeof fake !== "function")
+        continue;
+      const counted = (...values: unknown[]): unknown => {
+        const at: string = (new Error().stack ?? "").split("\n").slice(2, 7).map(t => t.trim().replace(/https?:\/\/[^/]*/u, "").replace(/\?[^:]*/u, "")).join(" < ");
+        const key: string = `${name}(${String(values[1])}) ${at}`;
+        Probe455.counts.set(key, (Probe455.counts.get(key) ?? 0) + 1);
+        return fake(...values);
+      };
+      scope[name] = Object.assign(counted, fake);
+    }
+  }
+
+  public static async watchAsync(label: string, work: () => Promise<unknown>): Promise<void> {
+    let ended: boolean = false;
+    PROBE_NATIVE(() => {
+      if (!ended)
+        Probe455.report(`${label} STUCK`);
+    }, 12_000);
+    await work();
+    ended = true;
+    if (label === "probe 0" || PROBE_CLOCK() - Probe455.started > 700)
+      Probe455.report(`${label} ENDED`);
+  }
+
+  private static report(label: string): void {
+    const motion: boolean = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const top: string = [...Probe455.counts].sort((x, y) => y[1] - x[1]).slice(0, 5).map(t => `\n   P455 ${t[1]} x ${t[0]}`).join("");
+    console.error(`P455 ${label} after ${Math.round(PROBE_CLOCK() - Probe455.started)} ms, reduced ${motion}, visible ${document.visibilityState}, animations ${document.getAnimations().length}, elements ${document.querySelectorAll("*").length}${top}`);
+  }
+}
+
 describe("CommandSuggestion", () => {
+  it.each(Array.from({ length: 60 }, (_, index: number) => index))("P455 probe %i", async index => {
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git st");
+    IdleTimers.useFake();
+    Probe455.start();
+    harness.terminal.input("\u001b[D");
+    await Probe455.watchAsync(`probe ${index}`, () => vi.advanceTimersByTimeAsync(1_000));
+    expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("atus");
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     SuggestionHarness.disposeAll();
