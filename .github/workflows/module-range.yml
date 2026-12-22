@@ -22,7 +22,7 @@ concurrency:
 jobs:
   module-range:
     name: Module range
-    uses: noldova-com/desktop/.github/workflows/module-range.yml@40523271a5628450d571303677e03700c807419e # v0.0.16
+    uses: noldova-com/desktop/.github/workflows/module-range.yml@64878bf3fa6c4dd32e7269b62845eb44103e6c00 # v0.0.64
     permissions:
       contents: read
       issues: write
