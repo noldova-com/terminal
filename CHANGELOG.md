@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.26
+
+- On Windows, an agent's command in a terminal without shell integration, such as Command Prompt, no longer waits 3 seconds at its start: it answers the question Windows' pseudo console opens with. `echo 1` in Command Prompt takes 0.1 seconds, down from 3.1 (#442).
+- In such a terminal with Windows PowerShell, a command first loads PowerShell's own two modules, so `echo` and the like no longer search every installed module: 0.5 seconds with about 250 modules and no module cache, down from 22. The permission request shows this load in the program line, and an error counts its line, so a one-line command's error says line 2 (#443).
+- When the terminal part stops, it ends every agent's terminal and one-shot command and waits until their log files hold the last output (#441).
+- Terminal needs Noldova Desktop 0.0.66 or later: `module.json`'s `noldovaDesktop` range and the `@noldova/desktop.*` peers start at 0.0.66, the UI kit peer, `@noldova/ui.components.angular`, at 0.0.104, and the Angular peers at 22.3.4 (#437).
+
 ## 0.0.25
 
 - Each running command counts as a command in Noldova Desktop's tray menu, as in "24 commands running", instead of as a task: the terminal gives `beginWork` the words for one and for many (#397).
