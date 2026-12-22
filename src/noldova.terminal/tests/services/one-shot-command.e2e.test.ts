@@ -9,9 +9,11 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 
 import { FakeModuleLog, FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import { TerminalShellKind } from "@noldova/terminal.protocol";
@@ -26,6 +28,7 @@ import { ContextPtySpawner } from "../../src/services/context-pty-spawner.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 import { LogFile } from "../../src/services/log-file.ts";
 import { OneShotCommand } from "../../src/services/one-shot-command.ts";
+import { PowerShellModules } from "../../src/services/power-shell-modules.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { VisualStudioReader } from "../../src/services/visual-studio.reader.ts";
 import { AgentHostFixture } from "../fixtures/agent-host.fixture.ts";
@@ -69,6 +72,13 @@ class OneShotRuns {
       pty.onData(t => output += t);
       pty.onExit(t => resolve(new OneShotRun(output.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/gu, String.empty), t.exitCode)));
     });
+  }
+
+  public static async runWindowsPowerShellAsync(command: string, environment: Readonly<Record<string, string>>): Promise<string> {
+    const shell: ChildProcessWithoutNullStreams = spawn(POWERSHELL, ["-NoProfile", "-Command", command], { env: environment, windowsHide: true, timeout: RUN_MS });
+    const ended: Promise<number | null> = new Promise((resolve, reject) => shell.once("error", reject).once("close", resolve));
+    shell.stdin.end();
+    return (await Promise.all([text(shell.stdout), text(shell.stderr), ended])).map(t => String(t)).join("\n");
   }
 
   public static async addModuleAsync(folder: string, name: string, command: string, answer: string): Promise<void> {
@@ -155,6 +165,32 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
 
       assert.deepEqual(output.trim().split(/\s+/u), ["own", "found"], output);
       assert.equal(exitCode, 4, output);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it.for(["FullLanguage", "ConstrainedLanguage"])("leaves a Windows PowerShell command as it is when the modules can't load, in %s", async (language, test) => {
+    test.skip(process.platform !== "win32", WINDOWS_ONLY);
+    const folder: string = await mkdtemp(path.join(tmpdir(), "one shot "));
+    try {
+      await mkdir(path.join(folder, "Modules"));
+      for (const name of ["Utility", "Management"])
+        await OneShotRuns.addModuleAsync(path.join(folder, "Modules"), `Microsoft.PowerShell.${name}`, "Get-Nothing", "nothing");
+      const replaced: readonly string[] = ["psmodulepath", "psexecutionpolicypreference"];
+      const own: Record<string, string> = Object.fromEntries(Object.entries(environment).filter(([t]) => !replaced.includes(t.toLowerCase())));
+      const restricted: Record<string, string> = { ...own, PSModulePath: folder, PSExecutionPolicyPreference: "Restricted" };
+      const command: string = "$?; $Error.Count; echo made\n[IO.File]::Exists('a')\nZz-Missing\n$Error.Count\n[string]$ExecutionContext.SessionState.LanguageMode\n" +
+        `Import-Module '${path.join(folder, "Modules", "Microsoft.PowerShell.Utility")}'\nexit 3`;
+      const locked: string = `$ExecutionContext.SessionState.LanguageMode = '${language}'; `;
+
+      const [before, after]: readonly string[] = await Promise.all([`\n${command}`, PowerShellModules.loadBefore(command).replace("$PSHOME", () => `'${folder}'`)]
+        .map(t => OneShotRuns.runWindowsPowerShellAsync(locked + t, restricted)));
+
+      assert.equal(after, before);
+      assert.match(String(after), new RegExp(`^${language}\\s*$`, "mu"));
+      assert.match(String(after).replaceAll(/\s+/gu, " "), /scripts is disabled.* 3$/u);
     }
     finally {
       await rm(folder, { recursive: true, force: true });
