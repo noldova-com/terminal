@@ -1180,13 +1180,16 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("has closed its completions once a key that switches the tab was pressed, before anything hides it", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
       new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
       new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
     ])
       .toJson());
     await openTypedAsync(host);
+    host.shown.set(true);
+    await host.settleAsync();
+    await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
     host.textarea.focus();
     host.press({ key: "Tab", code: "Tab", keyCode: 9 });
     await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
@@ -1198,13 +1201,15 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("closes its completions without typing or running any when a program hides it, and has its focus again once it is back", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
       new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
       new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
     ])
       .toJson());
     await openTypedAsync(host);
+    host.shown.set(true);
+    await host.settleAsync();
     await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
     host.textarea.focus();
     host.press({ key: "Tab", code: "Tab", keyCode: 9 });

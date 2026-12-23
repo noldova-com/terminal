@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RendererSwitch } from "../../../src/app/services/renderer-switch.ts";
 import { Resources } from "../../../src/resources.ts";
@@ -191,18 +191,19 @@ describe("RendererSwitch", () => {
     expect(harness.terminal.element?.classList.contains("focus")).toBe(false);
   });
 
-  it.each([true, false])("puts its terminal's input and focus back when the renderer can't be disposed (without input: %s)", isStdinDisabled => {
+  it.each([true, false])("puts its terminal's input and focus back when the renderer's disposal fails (without input: %s)", isStdinDisabled => {
+    const dispose: WebglAddon["dispose"] = WebglAddon.prototype.dispose;
+    vi.spyOn(WebglAddon.prototype, "dispose").mockImplementationOnce(function (this: WebglAddon): void {
+      dispose.call(this);
+      throw new Error("Not disposed");
+    });
     const harness: RendererHarness = createHarness(true);
     harness.open();
     harness.renderer.show();
     harness.terminal.focus();
     harness.terminal.options.disableStdin = isStdinDisabled;
-    const dispose: MockInstance<WebglAddon["dispose"]> = vi.spyOn(WebglAddon.prototype, "dispose").mockImplementation(() => {
-      throw new Error("Not disposed");
-    });
 
     expect(() => harness.renderer.hide()).toThrow("Not disposed");
-    dispose.mockRestore();
 
     expect(harness.terminal.options.disableStdin).toBe(isStdinDisabled);
     expect(harness.terminal.element?.classList.contains("focus")).toBe(true);
