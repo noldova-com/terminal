@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "vitest/config";
 
+import { KeptConnections } from "./scripts/kept-connections.ts";
 import { ClassMetadataCoverage } from "./tests/coverage/class-metadata-coverage.ts";
 
 const cacheDir = fileURLToPath(new URL("../../_build/window/vite", import.meta.url));
@@ -19,6 +20,7 @@ const cacheDir = fileURLToPath(new URL("../../_build/window/vite", import.meta.u
 export default defineConfig({
   plugins: [
     new ClassMetadataCoverage(),
+    new KeptConnections(),
     { name: "noldova:cache-dir", config: { order: "pre", handler: () => ({ cacheDir }) } }
   ],
   optimizeDeps: {

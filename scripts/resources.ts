@@ -296,7 +296,8 @@ export class Resources {
   public static readonly unitFileBudget: number = 1_000;
   public static readonly vitestDuration: string = "duration";
   public static readonly timingRuns: number = 3;
-  public static readonly timingMargin: number = 1.2;
+  public static readonly timingFactorVariable: string = "NOLDOVA_TIMING_LIMIT_FACTOR";
+  public static readonly defaultTimingFactor: number = 1.2;
   public static readonly specMedianBudget: number = 100;
   public static readonly slowComponentTest: number = 1_000;
   public static readonly timingFolder: readonly string[] = ["_build", "timing"];
@@ -690,10 +691,10 @@ export class Resources {
     return `${name}-run-${run}.json`;
   }
 
-  public static formatSpecMedian(file: string, median: number, tests: number, isOver: boolean, isAccepted: boolean): string {
+  public static formatSpecMedian(file: string, median: number, tests: number, isOver: boolean, isAccepted: boolean, factor: number): string {
     const over: string = isAccepted
       ? `, over the ${Resources.specMedianBudget} ms the bar sets, which README.md accepts`
-      : `, over the ${Resources.specMedianBudget} ms the bar sets, with its margin; make it faster, or have a maintainer accept it in README.md, Spec files over a 100 ms median test`;
+      : `, over the ${Resources.specMedianBudget} ms the bar sets, by more than ${factor} times; make it faster, or have a maintainer accept it in README.md, Spec files over a 100 ms median test`;
     return `${!isOver ? "ok" : isAccepted ? "accepted" : "OVER"} ${file}: median test ${median.toFixed(1)} ms over ${tests} tests${isOver ? over : Resources.empty}.`;
   }
 
@@ -713,8 +714,12 @@ export class Resources {
     return `${isAccepted ? "accepted" : "OVER"} ${file}: ${Math.round(time)} ms, over the ${Resources.unitFileBudget} ms a unit test file may take${isAccepted ? ", which README.md accepts" : "; make it faster, or have a maintainer accept it in README.md, Test files over 1 second"}.`;
   }
 
-  public static formatTimingSummary(slowFiles: number, slowSpecs: number): string {
-    return `Timing check: ${slowFiles} unit test files over ${Resources.unitFileBudget} ms and not accepted, ${slowSpecs} spec files over a ${Resources.specMedianBudget} ms median test. Each time is the median of ${Resources.timingRuns} runs, so one run slowed by a busy machine doesn't decide it, and a time counts as over only past the bar plus ${Math.round((Resources.timingMargin - 1) * 100)}%, for the jitter of a quiet test machine; this check is apart from npm test, since its pass condition is a time.`;
+  public static formatTimingSummary(slowFiles: number, slowSpecs: number, factor: number): string {
+    return `Timing check: ${slowFiles} unit test files over ${Resources.unitFileBudget} ms and not accepted, ${slowSpecs} spec files over a ${Resources.specMedianBudget} ms median test. Each time is the median of ${Resources.timingRuns} runs, so one run slowed by a busy machine doesn't decide it, and a time counts as over only past ${factor} times its bar; this check is apart from npm test, since its pass condition is a time.`;
+  }
+
+  public static formatTimingFactorInvalid(value: string): string {
+    return `${Resources.timingFactorVariable} is "${value}", but it must be a number of times the bar, 1 or more.`;
   }
 
   public static formatTestFileSlow(file: string, time: number): string {

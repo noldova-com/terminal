@@ -65,7 +65,7 @@ The files in `scripts/testing` differ from CONTEXT's `scripts` only where this r
 - `test.ts` doesn't compile a package's sources with its own `tsconfig.json`, since `npm run build` compiles and packs the protocol, and it measures coverage under the installed package's `src` folder, where the protocol's archive keeps its `.js` files; `test-project.ts` drops the source `tsconfig.json` path that step used.
 - `config.ts` names the protocol as the one package, with `_build/tests` and `_build/protocol-coverage` as its folders, and has none of CONTEXT's packing settings, `VERSION`, the peer range's `UPPER_BOUND` and the `PACKAGES_FOLDER` archives folder, since `scripts/build.ts` packs the protocol here, nor its PostgreSQL or scripts-test settings, since neither applies here.
 - `suite-script.ts` starts no PostgreSQL server and tests no scripts project, and `script.ts` and `package-info.ts` drop the build, packing and npm helpers, which `scripts/build.ts` does for this repository.
-- `test-timing.ts` and `command-failed.exception.ts` are CONTEXT's, unchanged.
+- `test-timing.ts` compiles the tests itself, so it runs right after `npm run build`, and takes its margin from `NOLDOVA_TIMING_LIMIT_FACTOR`, 50% without it; `command-failed.exception.ts` is CONTEXT's, unchanged.
 Until `@noldova/context.testing` compares objects and checks a thrown error's fields itself ([context#43](https://github.com/noldova-com/context/issues/43)), the tests use `Expect.same` and `Expect.throwsMatching` from `src/noldova.terminal.protocol/tests/support/expect.ts`, which goes once it does.
 The module's tests still run with Vitest, until context.testing has the hooks, fake timers and conditional skips they use, and the window part's specs run with Angular's unit-test builder.
 
@@ -117,7 +117,7 @@ These specs fake the timers of the test page, which all spec files share, for a 
 
 ### Test files over 1 second
 
-A unit test file may take 1 second; `npm run test:timing` fails for a file past that bar plus 20%, from the median of 3 runs, unless this table accepts it, with the reason it needs that time.
+A unit test file may take 1 second; `npm run test:timing` fails for a file past `NOLDOVA_TIMING_LIMIT_FACTOR` times that bar, 1.2 times without it and twice in "Test times" on GitHub's `ubuntu-24.04` runner, from the median of 3 runs, unless this table accepts it, with the reason it needs that time.
 The times are each target's in one full `npm test` run on the test machines, under the whole suite's load: Linux, macOS on the slower of the two Macs, and Windows.
 A target with no time for a file skips it or runs it within 1 second.
 
@@ -128,6 +128,7 @@ A target with no time for a file skips it or runs it within 1 second.
 | `src/noldova.terminal/tests/services/shell-integration.pwsh.e2e.test.ts` | Linux 24 s, macOS 25 s, Windows 42 s | It starts PowerShell 7, many times over, and waits for its prompts, commands and exit through a real pseudo-terminal, and its setup warms its module analysis cache for 15 seconds while its tests run, which its test of the names it would run waits for. |
 | `src/noldova.terminal/tests/services/shell-integration.zsh.e2e.test.ts` | Linux 18 s, macOS 18 s | It starts zsh, many times over, and waits for its prompts, commands and exit through a real pseudo-terminal. |
 | `src/noldova.terminal/tests/services/shell-integration.bash.e2e.test.ts` | Linux 16 s, macOS 16 s | It starts bash, many times over, and waits for its prompts, commands and exit through a real pseudo-terminal, and sh once, and runs the test of a shell's nonce file; on Windows, where neither is installed, it skips every test. |
+| `src/noldova.terminal/tests/services/shell-integration.fish.e2e.test.ts` | Linux 2.9 s | Its 5 tests each start fish and wait for its prompts, commands and exit through a real pseudo-terminal; where fish isn't installed, it skips every test. |
 | `src/noldova.terminal/tests/services/shell-integration.cmd.e2e.test.ts` | Windows 1.4 s | It opens Command Prompt in a terminal twice and runs it twice for a note, after the runtime part's start and the search for shells. |
 | `src/noldova.terminal/tests/runtime-part.e2e.test.ts` | Linux 28 s, macOS 37 s, Windows 87 s | It starts the module's runtime part with real shells and drives it through its published API, as an app does. |
 | `src/noldova.terminal/tests/services/one-shot-command.e2e.test.ts` | Windows 29 s | Windows only: it runs a command after each developer shell's start and in each WSL distribution. |
@@ -154,7 +155,7 @@ A target with no time for a file skips it or runs it within 1 second.
 
 ### Spec files over a 100 ms median test
 
-`npm run test:timing` fails for a window spec file, a look spec's too, whose median test is over 100 milliseconds plus 20%, unless this table accepts it, with its median on the test machines where it is over, the look specs' on the Linux one, and its cause.
+`npm run test:timing` fails for a window spec file, a look spec's too, whose median test is over 100 milliseconds by the same factor, unless this table accepts it, with its median on the test machines where it is over, the look specs' on the Linux one, and its cause.
 
 | Spec file | Median test | Why |
 |---|---|---|
@@ -164,6 +165,7 @@ A target with no time for a file skips it or runs it within 1 second.
 | `src/noldova.terminal.window/tests/app/components/terminal-pane/terminal-pane-completion-look.spec.ts` | 263 ms | Each test opens the completion list over a drawn pane and checks its place and colors in a screenshot. |
 | `src/noldova.terminal.window/tests/app/components/terminal-pane/terminal-pane-suggestion-look.spec.ts` | 316 ms | Each test draws a suggestion after the typed text and reads its color from a screenshot. |
 | `src/noldova.terminal.window/tests/app/components/terminal-panel/terminal-panel-look.spec.ts` | 314 ms | Its 27 tests draw the panel in the kit's looks, light, dark and forced colors, and read xterm's pixels from screenshots, after two animation frames each. |
+| `src/noldova.terminal.window/tests/app/components/terminal-session/terminal-session-edges-look.spec.ts` | 196 to 230 ms | Each of its 4 tests opens a terminal's tab with a real xterm, waits for its size and takes a screenshot, docked and full-window, light and dark. |
 | `src/noldova.terminal.window/tests/app/services/embedded-terminal-look.spec.ts` | 292 ms | Each test embeds a pane in a host and checks where its cells draw in a screenshot. |
 
 ## Flake proof
