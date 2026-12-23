@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.28
+
+- `terminal_interrupt` waits up to 2 seconds for the entered line's command to start before it sends Ctrl+C, so PowerShell and Git Bash no longer lose it, and its answer has a new field, `outcome`: `Ended`, `NotRun`, `Running`, `NotStarted` or `Sent` (#472).
+  When someone typed since the call began, nothing is sent and the call fails as `Stale`.
+- A completion that needs a slow folder gets its list at the next Tab: a read that ends after the request's second is kept for 10 seconds. `TerminalCompletion.isCutShort` says when a folder, a file or git didn't answer in time (#475).
+- In PowerShell and Git Bash on Windows, listing a folder for suggestions no longer opens what a link points to, so a link to a place that doesn't answer can't hold the list up. A link shows by its name alone (#470).
+- The UI kit peer, `@noldova/ui.components.angular`, starts at 0.0.109 (#459).
+
 ## 0.0.27
 
 - A terminal that is hidden or closed while it has the focus stops its cursor's blink timer, so the window no longer keeps that terminal's drawing and text in memory until it closes (#461).
