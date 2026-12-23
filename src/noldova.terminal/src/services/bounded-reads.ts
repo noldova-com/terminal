@@ -45,8 +45,8 @@ export class BoundedReads {
     this.stopping.abort();
   }
 
-  public readEntriesAsync(path: string): Promise<readonly FolderEntry[]> {
-    return this.boundAsync(t => this.reader.readEntriesAsync(path, t), []);
+  public readEntriesAsync(path: string, followsLinks: boolean): Promise<readonly FolderEntry[]> {
+    return this.boundAsync(t => this.reader.readEntriesAsync(path, followsLinks, t), []);
   }
 
   public readTextOrNullAsync(path: string): Promise<string | null> {

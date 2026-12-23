@@ -30,9 +30,9 @@ describe("BoundedReads", () => {
   });
 
   it("answers each read that ends before its time, and is not cut short", async () => {
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
 
-    const entries: readonly FolderEntry[] = await reads.readEntriesAsync("/work");
+    const entries: readonly FolderEntry[] = await reads.readEntriesAsync("/work", true);
     const text: string | null = await reads.readTextOrNullAsync("/work/run.sh");
     const isProgram: boolean = await reads.isProgramAsync("/work/run.sh");
     reads.end();
@@ -46,7 +46,7 @@ describe("BoundedReads", () => {
 
   it("answers whether a path is a link, and that it is one once its time ended", async () => {
     reader.links.set("/work/current", true);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, false), 100);
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
 
     const inTime: readonly boolean[] = [await reads.isLinkAsync("/work/current"), await reads.isLinkAsync("/work/src")];
     await vi.advanceTimersByTimeAsync(100);
@@ -60,8 +60,8 @@ describe("BoundedReads", () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/work", stall.promise);
     reader.stalled.set("/work/run.sh", stall.promise);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
-    const entries: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work");
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
+    const entries: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true);
     const text: Promise<string | null> = reads.readTextOrNullAsync("/work/run.sh");
     let isAnswered: boolean = false;
     void Promise.race([entries, text]).then(() => isAnswered = true);
@@ -85,8 +85,8 @@ describe("BoundedReads", () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/a", stall.promise);
     reader.stalled.set("/b", stall.promise);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
-    const entries: readonly Promise<readonly FolderEntry[]>[] = ["/a", "/b", "/work"].map(t => reads.readEntriesAsync(t));
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
+    const entries: readonly Promise<readonly FolderEntry[]>[] = ["/a", "/b", "/work"].map(t => reads.readEntriesAsync(t, true));
 
     await vi.advanceTimersByTimeAsync(100);
     const answers: readonly (readonly FolderEntry[])[] = await Promise.all(entries);
@@ -101,8 +101,8 @@ describe("BoundedReads", () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/a", stall.promise);
     reader.stalled.set("/b", stall.promise);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
-    const entries: readonly Promise<readonly FolderEntry[]>[] = ["/a", "/b", "/work"].map(t => reads.readEntriesAsync(t));
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
+    const entries: readonly Promise<readonly FolderEntry[]>[] = ["/a", "/b", "/work"].map(t => reads.readEntriesAsync(t, true));
 
     reads.end();
     const waiting: readonly FolderEntry[] = await (entries[2] ?? Promise.resolve([]));
@@ -117,7 +117,7 @@ describe("BoundedReads", () => {
     reader.realPaths.set("C:\\PROGRA~1", "C:\\Program Files");
     reader.realPaths.set("C:\\SLOW~1", "C:\\Slow Drive");
     reader.stalled.set("C:\\SLOW~1", stall.promise);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
 
     const quick: string | null = await reads.readRealPathOrNullAsync("C:\\PROGRA~1");
     const slow: Promise<string | null> = reads.readRealPathOrNullAsync("C:\\SLOW~1");
@@ -131,7 +131,7 @@ describe("BoundedReads", () => {
   it("passes on a read's own failure before its time ends, and is not cut short", async () => {
     const failure: Error = new Error("EACCES");
     reader.realPathFailures.set("/work/run.sh", failure);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
 
     await assert.rejects(reads.readRealPathOrNullAsync("/work/run.sh"), failure);
     reads.end();
@@ -140,10 +140,10 @@ describe("BoundedReads", () => {
   });
 
   it("answers a read started after its time ended at once with the late answer, without reading", async () => {
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
     await vi.advanceTimersByTimeAsync(100);
 
-    const answers: readonly unknown[] = [await reads.readEntriesAsync("/work"), await reads.readTextOrNullAsync("/work/run.sh"),
+    const answers: readonly unknown[] = [await reads.readEntriesAsync("/work", true), await reads.readTextOrNullAsync("/work/run.sh"),
       await reads.isProgramAsync("/work/run.sh")];
 
     assert.deepEqual(answers, [[], null, false]);
@@ -155,7 +155,7 @@ describe("BoundedReads", () => {
   it("never runs out of time once ended", async () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/work/run.sh", stall.promise);
-    const reads: BoundedReads = new BoundedReads(new SharedReads(reader, true), 100);
+    const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
     const text: Promise<string | null> = reads.readTextOrNullAsync("/work/run.sh");
 
     reads.end();

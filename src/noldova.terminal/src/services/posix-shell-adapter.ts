@@ -22,6 +22,7 @@ export class PosixShellAdapter implements IShellAdapter {
   public readonly optionsKeys: string | null;
   public readonly folderKeys: string | null;
   public readonly takesWindowsNames: boolean;
+  public readonly followsLinks: boolean;
   public readonly looksUpMissing: boolean = false;
 
   private readonly isGitBash: boolean;
@@ -33,6 +34,7 @@ export class PosixShellAdapter implements IShellAdapter {
     this.folderKeys = folderKeys;
     this.isGitBash = isWindows && isBash;
     this.takesWindowsNames = isWindows;
+    this.followsLinks = !isWindows;
     this.paths = isWindows ? path.win32 : path.posix;
     this.takesBareNames = this.isGitBash;
   }

@@ -59,11 +59,11 @@ describe("SharedReads on the file system", () => {
   });
 
   it("runs at most two file operations at once, a folder's link stats one at a time, however many links its folders hold", async () => {
-    const reads: SharedReads = new SharedReads(new FileSystemReader(), true);
+    const reads: SharedReads = new SharedReads(new FileSystemReader());
     const signal: AbortSignal = new AbortController().signal;
     let isDone: boolean = false;
     operations.isCounting = true;
-    const reading: Promise<readonly (readonly FolderEntry[])[]> = Promise.all(["a", "b", "c"].map(t => reads.readEntriesAsync(join(folder, t), signal)))
+    const reading: Promise<readonly (readonly FolderEntry[])[]> = Promise.all(["a", "b", "c"].map(t => reads.readEntriesAsync(join(folder, t), true, signal)))
       .finally(() => {
         isDone = true;
       });

@@ -886,18 +886,41 @@ describe("CompletionSource", () => {
       }
     });
 
-    it("passes over a package.json that is a link on Windows, and a node_modules or .bin that is one, for the ones above", async () => {
+    it("offers no scripts on Windows when the nearest package.json is a link, rather than those of the one above, and doesn't open it", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       fixture.fileSystem.refusesTargets = true;
       fixture.fileSystem.files.set("C:\\work\\package.json", JSON.stringify({ scripts: { build: "x" } }));
-      fixture.fileSystem.files.set("C:\\work\\node_modules\\.bin\\tsc", String.empty);
       fixture.fileSystem.links.set("C:\\work\\app\\package.json", false);
+
+      assert.deepEqual([await fixture.choicesAsync("npm run ", "C:\\work\\app\\src", {}, TerminalShellKind.PowerShell),
+        await fixture.choicesAsync("npm run ", "C:\\work", {}, TerminalShellKind.PowerShell)], [[], [new Choice("build", "build", "Script")]]);
+    });
+
+    it("passes over a node_modules or .bin that is a link on Windows, for the ones above", async () => {
+      const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      fixture.fileSystem.refusesTargets = true;
+      fixture.fileSystem.files.set("C:\\work\\node_modules\\.bin\\tsc", String.empty);
       fixture.fileSystem.links.set("C:\\work\\app\\node_modules", true);
       fixture.fileSystem.links.set("C:\\work\\app\\src\\node_modules\\.bin", true);
 
-      assert.deepEqual([await fixture.choicesAsync("npm run ", "C:\\work\\app", {}, TerminalShellKind.PowerShell),
-        await fixture.choicesAsync("npx t", "C:\\work\\app\\src", {}, TerminalShellKind.PowerShell)], [
-        [new Choice("build", "build", "Script")], [new Choice("tsc", "tsc", "Command")]]);
+      assert.deepEqual(await fixture.choicesAsync("npx t", "C:\\work\\app\\src", {}, TerminalShellKind.PowerShell), [new Choice("tsc", "tsc", "Command")]);
+    });
+
+    it("follows a WSL distribution's links on Windows as on Linux, in the list, for package.json, node_modules and autocd", async () => {
+      const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      const work: string = `\\\\wsl.localhost\\${ShellFixture.ofKind(TerminalShellKind.Wsl).name}\\work`;
+      fixture.fileSystem.links.set(`${work}\\current`, true);
+      fixture.fileSystem.links.set(`${work}\\cut.txt`, false);
+      fixture.fileSystem.links.set(`${work}\\package.json`, false);
+      fixture.fileSystem.files.set(`${work}\\package.json`, JSON.stringify({ scripts: { build: "x" } }));
+      fixture.fileSystem.links.set(`${work}\\node_modules`, true);
+      fixture.fileSystem.files.set(`${work}\\node_modules\\.bin\\tsc`, String.empty);
+
+      assert.deepEqual([await fixture.choicesAsync("cat cu", "/work", {}, TerminalShellKind.Wsl), await fixture.choicesAsync("npm run ", "/work", {}, TerminalShellKind.Wsl),
+        await fixture.choicesAsync("npx t", "/work", {}, TerminalShellKind.Wsl),
+        await fixture.missingAsync(["current", "lib"], ["*/"], {}, TerminalShellKind.Wsl)], [
+        [new Choice("current/", "current/", "Folder"), new Choice("cut.txt", "cut.txt", "File")], [new Choice("build", "build", "Script")],
+        [new Choice("tsc", "tsc", "Command")], ["lib"]]);
     });
 
     it("reads a package.json and a node_modules that are links on Linux", async () => {

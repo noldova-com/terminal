@@ -24,20 +24,32 @@ describe("SharedReads", () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     reader.folders.add("/work/src");
     reader.files.set("/work/a.txt", String.empty);
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
 
-    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
-    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
+    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
+    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
 
     assert.equal(second, first);
     assert.deepEqual(await first, [new FolderEntry("src", true), new FolderEntry("a.txt", false)]);
     assert.deepEqual(reader.listed, ["/work"]);
   });
 
+  it("keeps a read that follows links apart from one of the same folder that doesn't", async () => {
+    const reader: FakeFileSystemReader = new FakeFileSystemReader();
+    reader.links.set("/work/current", true);
+    const reads: SharedReads = new SharedReads(reader);
+
+    const followed: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
+    const unfollowed: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", false, OPEN);
+
+    assert.equal(reads.readEntriesAsync("/work", false, OPEN), unfollowed);
+    assert.deepEqual([await followed, await unfollowed], [[new FolderEntry("current", true)], [new FolderEntry("current", false, true)]]);
+  });
+
   it("shares one read of a text and one of a program check per path while each runs", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     reader.files.set("/etc/shells", "/bin/bash\n");
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
 
     const text: Promise<string | null> = reads.readTextOrNullAsync("/etc/shells", OPEN);
     const program: Promise<boolean> = reads.isProgramAsync("/etc/shells", OPEN);
@@ -56,7 +68,7 @@ describe("SharedReads", () => {
     reader.realPathFailures.set("R:\\", Object.assign(new Error("EISDIR: illegal operation on a directory"), { code: "EISDIR" }));
     reader.realPathFailures.set("V:\\", Object.assign(new Error("UNKNOWN: unknown error"), { code: "UNKNOWN" }));
     reader.realPathFailures.set("B:\\", new TypeError("broken"));
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
 
     const real: Promise<string | null> = reads.readRealPathOrNullAsync("C:\\PROGRA~1", OPEN);
 
@@ -68,7 +80,7 @@ describe("SharedReads", () => {
 
   it("starts a new read of a path once the last one ended", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
     const first: Promise<string | null> = reads.readTextOrNullAsync("/work/a.txt", OPEN);
     await first;
     reader.files.set("/work/a.txt", "changed");
@@ -84,16 +96,16 @@ describe("SharedReads", () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/locked", stall.promise);
-    const reads: SharedReads = new SharedReads(reader, true);
-    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", OPEN);
-    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", OPEN);
+    const reads: SharedReads = new SharedReads(reader);
+    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", true, OPEN);
+    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", true, OPEN);
 
     stall.reject(new Error("EACCES"));
 
     await assert.rejects(first, new Error("EACCES"));
     await assert.rejects(second, new Error("EACCES"));
     reader.stalled.delete("/locked");
-    assert.deepEqual(await reads.readEntriesAsync("/locked", OPEN), []);
+    assert.deepEqual(await reads.readEntriesAsync("/locked", true, OPEN), []);
     assert.deepEqual(reader.listed, ["/locked", "/locked"]);
   });
 
@@ -103,11 +115,11 @@ describe("SharedReads", () => {
     reader.stalled.set("/a", stall.promise);
     reader.stalled.set("/b", stall.promise);
     reader.folders.add("/a/src");
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
     const stopping: AbortController = new AbortController();
 
-    const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", stopping.signal), ...["/b", "/c", "/d"]
-      .map(t => reads.readEntriesAsync(t, OPEN))];
+    const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", true, stopping.signal), ...["/b", "/c", "/d"]
+      .map(t => reads.readEntriesAsync(t, true, OPEN))];
     const whileHeld: readonly string[] = [...reader.listed];
     stopping.abort();
     stall.resolve();
@@ -121,13 +133,13 @@ describe("SharedReads", () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/a", stall.promise);
     reader.stalled.set("/b", stall.promise);
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
     const first: AbortController = new AbortController();
     const second: AbortController = new AbortController();
-    const held: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", OPEN), reads.readEntriesAsync("/b", OPEN)];
-    const dropped: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", first.signal);
-    const shared: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", second.signal);
-    const next: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/d", OPEN);
+    const held: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", true, OPEN), reads.readEntriesAsync("/b", true, OPEN)];
+    const dropped: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", true, first.signal);
+    const shared: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", true, second.signal);
+    const next: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/d", true, OPEN);
 
     first.abort();
     const afterFirst: string = await Promise.race([dropped.then(() => "settled", () => "settled"), Promise.resolve("waiting")]);
@@ -141,7 +153,7 @@ describe("SharedReads", () => {
 
   it("refuses a read asked for by a caller that already stopped, and starts nothing", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
-    const reads: SharedReads = new SharedReads(reader, true);
+    const reads: SharedReads = new SharedReads(reader);
     const stopped: AbortController = new AbortController();
     stopped.abort();
 
