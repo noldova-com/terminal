@@ -78,8 +78,11 @@ export class AgentHostFixture {
   }
 
   public static async endLeftAsync(): Promise<void> {
-    for (const fixture of AgentHostFixture.created.splice(0))
+    for (const fixture of AgentHostFixture.created.splice(0)) {
+      for (const process of fixture.spawner.spawned)
+        process.exitIfRunning();
       await fixture.host.endAllAsync();
+    }
   }
 
   public get process(): FakePtyProcess {

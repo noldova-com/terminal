@@ -25,6 +25,11 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
     super.exit(exitCode, signal);
   }
 
+  public exitIfRunning(): void {
+    if (!this.hasExited)
+      this.exit(0);
+  }
+
   public readForegroundProcessAsync(): Promise<ForegroundProcess | null> {
     const group: number | null = this.foregroundProcessGroup;
     if (Object.isNull(group))
