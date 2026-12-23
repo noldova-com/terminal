@@ -63,7 +63,7 @@ describe("SharedReads on the file system", () => {
     const signal: AbortSignal = new AbortController().signal;
     let isDone: boolean = false;
     operations.isCounting = true;
-    const reading: Promise<readonly (readonly FolderEntry[])[]> = Promise.all(["a", "b", "c"].map(t => reads.readEntriesAsync(join(folder, t), signal)))
+    const reading: Promise<readonly (readonly FolderEntry[])[]> = Promise.all(["a", "b", "c"].map(t => reads.readEntriesAsync(join(folder, t), true, signal)))
       .finally(() => {
         isDone = true;
       });

@@ -9,9 +9,11 @@
 export class FolderEntry {
   public readonly name: string;
   public readonly isFolder: boolean;
+  public readonly isLink: boolean;
 
-  public constructor(name: string, isFolder: boolean) {
+  public constructor(name: string, isFolder: boolean, isLink: boolean = false) {
     this.name = name;
     this.isFolder = isFolder;
+    this.isLink = isLink;
   }
 }
