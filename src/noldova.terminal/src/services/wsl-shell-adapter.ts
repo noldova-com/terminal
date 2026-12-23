@@ -22,6 +22,7 @@ export class WslShellAdapter implements IShellAdapter {
   public readonly folderKeys: string | null = null;
   public readonly looksUpMissing: boolean = false;
   public readonly takesWindowsNames: boolean = false;
+  public readonly followsLinks: boolean = true;
   private readonly posix: PosixShellAdapter = new PosixShellAdapter(false, null, null, false);
   private readonly launcher: string;
   private readonly distribution: string;

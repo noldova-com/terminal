@@ -22,6 +22,7 @@ export class FishShellAdapter implements IShellAdapter {
   public readonly folderKeys: string | null = null;
   public readonly looksUpMissing: boolean = false;
   public readonly takesWindowsNames: boolean = false;
+  public readonly followsLinks: boolean = true;
 
   public readWords(line: string): ShellLine {
     let words: string[] = [];

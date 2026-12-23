@@ -25,5 +25,12 @@ describe("FolderEntry", () => {
 
     assert.equal(entry.name, "README.md");
     assert.equal(entry.isFolder, false);
+    assert.equal(entry.isLink, false);
+  });
+
+  it("holds a link's name and that it is a link", () => {
+    const entry: FolderEntry = new FolderEntry("current", false, true);
+
+    assert.deepEqual([entry.name, entry.isFolder, entry.isLink], ["current", false, true]);
   });
 });

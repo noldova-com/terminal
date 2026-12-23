@@ -20,6 +20,8 @@ export class Resources {
   public static readonly workSegments: readonly string[] = ["..", "..", "_build", "window", "angular-package"];
   public static readonly angularWorkPrefix: string = "noldova-angular-package-";
   public static readonly angularCompileTimeout: number = 300_000;
+  public static readonly keptConnectionsPluginName: string = "noldova:kept-connections";
+  public static readonly keptConnectionsMilliseconds: number = 600_000;
 
   public static formatAngularCompileFailed(sources: string, exitCode: number | null, output: string): string {
     return `Compiling ${sources} with the Angular compiler failed with exit code ${exitCode}:
