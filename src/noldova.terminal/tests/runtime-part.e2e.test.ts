@@ -43,6 +43,7 @@ const HIGH_WATERMARK: number = 1_048_576;
 const LARGE_OUTPUT: number = 4 * HIGH_WATERMARK;
 const LARGE_OUTPUT_COMMAND: string = largeOutputCommand(LARGE_OUTPUT);
 const OWNER: string = "example.chat/42";
+const COMMAND_START_MARK: string = "\u001b]6973;C;";
 const PROMPT_END_MARK: string = "\u001b]6973;B;";
 const PROMPT_END_PATTERN: RegExp = /\u001b\]6973;B;[^\u0007]*\u0007/g;
 const COMMAND_END_MARK: string = "\u001b]6973;D;";
@@ -126,6 +127,10 @@ class RuntimeFixture {
 
   public countMarks(sessionId: string, mark: string): number {
     return this.text(sessionId).split(mark).length - 1;
+  }
+
+  public async waitForStartAsync(sessionId: string, startsBefore: number): Promise<void> {
+    await this.waitForOutputAsync(`Terminal ${sessionId}'s next command start`, () => this.countMarks(sessionId, COMMAND_START_MARK) > startsBefore);
   }
 
   public countPromptEnds(sessionId: string): number {
@@ -648,17 +653,17 @@ describe("the runtime part with real shells", () => {
     assert.match(secondText, /second=6\./u);
     assert.doesNotMatch(secondText, /first=|own=/u);
 
-    const starts: number = fixture.countMarks(sessionId, "\u001b]6973;C;");
+    const starts: number = fixture.countMarks(sessionId, COMMAND_START_MARK);
     await fixture.waitForPromptAfterAsync(sessionId, "second=6.");
     assert.equal((await run(IS_WINDOWS ? "Start-Sleep -Seconds 30" : "sleep 30", sessionId)).outcome, "Typed");
     const refused: TerminalRunResult = await run(sum("refused", 4, 4), sessionId);
     assert.equal(refused.outcome, "Busy");
-    const isStarted: boolean = fixture.countMarks(sessionId, "\u001b]6973;C;") > starts;
+    await fixture.waitForStartAsync(sessionId, starts);
     const interruptedAt: number = performance.now();
     const interrupted: TerminalRunResult = await run(sum("interrupted", 5, 5), sessionId, "Interrupt");
     const answeredIn: number = performance.now() - interruptedAt;
-    assert.equal(interrupted.outcome, "Typed", `The interrupt answered ${interrupted.outcome} after ${Math.round(answeredIn)} ms, the sleep ` +
-      `${isStarted ? "had" : "hadn't"} started when it came. RAW ${JSON.stringify(fixture.text(sessionId).slice(-1500))}`);
+    assert.equal(interrupted.outcome, "Typed", `The interrupt answered ${interrupted.outcome} after ${Math.round(answeredIn)} ms. ` +
+      `RAW ${JSON.stringify(fixture.text(sessionId).slice(-1500))}`);
     await fixture.waitForTextAsync(sessionId, "interrupted=10.");
 
     assert.doesNotMatch(fixture.text(sessionId), /refused/u);
