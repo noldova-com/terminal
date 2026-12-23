@@ -282,9 +282,9 @@ export class CompletionSource {
     let current: string = folder;
     for (;;) {
       const bin: string = this.paths.join(current, ...Resources.packageBinFolder);
-      const entries: readonly FolderEntry[] = shell.followsLinks
-        ? await reads.readEntriesAsync(bin, true)
-        : await reads.readUnlinkedEntriesAsync(this.paths.dirname(bin), bin);
+      const entries: readonly FolderEntry[] = await (shell.followsLinks
+        ? reads.readEntriesAsync(bin, true)
+        : reads.readUnlinkedEntriesAsync(this.paths.dirname(bin), bin));
       const names: readonly string[] = [...new Set(entries
         .filter(t => !t.isFolder)
         .map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
@@ -380,7 +380,7 @@ export class CompletionSource {
     let current: string = folder;
     for (;;) {
       const file: string = this.paths.join(current, Resources.packageFile);
-      const read: UnlinkedText = shell.followsLinks ? new UnlinkedText(await reads.readTextOrNullAsync(file)) : await reads.readUnlinkedTextAsync(file);
+      const read: UnlinkedText = await (shell.followsLinks ? CompletionSource.readLinkedTextAsync(reads, file) : reads.readUnlinkedTextAsync(file));
       if (read.isLink || !Object.isNull(read.text) || this.paths.dirname(current) === current)
         return read.text;
       current = this.paths.dirname(current);
@@ -447,6 +447,10 @@ export class CompletionSource {
       ((shell?.takesWindowsNames ?? this.isWindows) && value.includes(Resources.windowsSeparator)) ||
       value.startsWith(Resources.hiddenPrefix) ||
       value.startsWith(Resources.homeWord);
+  }
+
+  private static async readLinkedTextAsync(reads: BoundedReads, file: string): Promise<UnlinkedText> {
+    return new UnlinkedText(await reads.readTextOrNullAsync(file));
   }
 
   private static keyOf(text: string, ignoresCase: boolean): string {
