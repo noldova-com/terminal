@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { InterruptOutcome } from "../enums/interrupt-outcome.ts";
 import type { IAgentCommand } from "./i-agent-command.ts";
 import type { IOutputSource } from "./i-output-source.ts";
 import type { ITerminalPrompt } from "./i-terminal-prompt.ts";
@@ -31,7 +32,7 @@ export interface IAgentTerminal extends IOutputSource {
   readOneShotLine(command: string): string | null;
   run(command: string, expected: ITerminalPrompt, timeoutMilliseconds: number): IAgentCommand;
   write(keys: string, expected: ITerminalPrompt): void;
-  interrupt(expected: ITerminalPrompt): void;
+  interruptAsync(expected: ITerminalPrompt, requireStill: () => void, signal: AbortSignal): Promise<InterruptOutcome>;
   waitForIntegrationAsync(signal: AbortSignal): Promise<void>;
   closeAsync(): Promise<void>;
 }

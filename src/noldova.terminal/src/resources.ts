@@ -19,6 +19,7 @@ import { PowerShellCmdlet } from "./models/powershell-cmdlet.ts";
 import { PowerShellParameter } from "./models/powershell-parameter.ts";
 import { ToolCommand } from "./models/tool-command.ts";
 import { ToolWord } from "./models/tool-word.ts";
+import { InterruptOutcome } from "./tools/enums/interrupt-outcome.ts";
 
 export class Resources {
   public static readonly commandKind: WorkKind = new WorkKind("command", "commands");
@@ -661,7 +662,8 @@ for ($index = 0; $index -lt $names.Count; $index++) {
     "Runs one command line in a terminal waiting at its prompt, after the person allows that exact command. Returns its output, exit code, status and working folder. A command still running at yield_ms keeps running, and terminal_read returns the rest.";
   public static readonly writeToolDescription: string =
     "Sends keys to a terminal, such as an answer to a running program's question, after the person allows those exact keys. Control characters are allowed and shown to the person escaped. Never sends passwords: the person types those.";
-  public static readonly interruptToolDescription: string = "Sends an interrupt (Ctrl+C) to the program running in a terminal, after the person allows it.";
+  public static readonly interruptToolDescription: string = "Sends an interrupt (Ctrl+C) to the program running in a terminal, after the person allows it. When the last line's command hasn't started yet, waits up to 2 seconds for its start first, and the answer says what became of the command.";
+  public static readonly interruptOutcomeFieldDescription: string = "Sent: the interrupt was sent at once, and terminal_read tells what followed. The others follow a line whose command hadn't started yet. Ended: the command ended. NotRun: the shell is at a new prompt and reported no start of a command. Running: a command still runs. NotStarted: the command hasn't started and may still start.";
   public static readonly closeToolDescription: string = "Closes a terminal and ends its shell and the programs in it, after the person allows it.";
   public static readonly terminalIdFieldDescription: string = "The terminal's id, from terminal_open or terminal_list.";
   public static readonly commandFieldDescription: string = "One command line, without newlines or other control characters. It runs exactly as written.";
@@ -821,6 +823,7 @@ exit 0
   public static readonly titleField: string = "title";
   public static readonly shellField: string = "shell";
   public static readonly nameField: string = "name";
+  public static readonly outcomeField: string = "outcome";
   public static readonly shellNameField: string = "shell_name";
   public static readonly cwdField: string = "cwd";
   public static readonly explanationField: string = "explanation";
@@ -1197,8 +1200,19 @@ exit 0
     return `Sent the keys to terminal ${terminalId}. terminal_read returns what follows.`;
   }
 
-  public static formatInterruptSent(terminalId: string): string {
-    return `Sent an interrupt to terminal ${terminalId}.`;
+  public static formatInterrupted(terminalId: string, outcome: InterruptOutcome): string {
+    switch (outcome) {
+      case InterruptOutcome.Sent:
+        return `Sent an interrupt to terminal ${terminalId}.`;
+      case InterruptOutcome.Ended:
+        return `The command in terminal ${terminalId} hadn't started yet when the interrupt came. It has ended.`;
+      case InterruptOutcome.NotRun:
+        return `The command in terminal ${terminalId} hadn't started yet when the interrupt came. The shell is at a new prompt and reported no start of a command.`;
+      case InterruptOutcome.Running:
+        return `Sent an interrupt to terminal ${terminalId}, whose command had only just been entered. A command still runs there: terminal_read tells what it does, and another interrupt can end it.`;
+      case InterruptOutcome.NotStarted:
+        return `Sent an interrupt to terminal ${terminalId}, but the command entered there still hasn't started and may start later. Read the terminal with terminal_read, and interrupt it again if the command runs.`;
+    }
   }
 
   public static formatTerminalClosed(terminalId: string): string {

@@ -717,7 +717,7 @@ export class TerminalHost {
         const signal: AbortSignal = terminal.beginInterrupt();
         const deadline: number = Date.now() + Resources.runInterruptWaitMilliseconds;
         await session.changes.waitUntilAsync(() => !isBusy() || isStarted(), Resources.runInterruptWaitMilliseconds, signal);
-        if (isStarted() && await TerminalHost.waitForCommandAsync(session, isStarted, deadline, signal)) {
+        if (isStarted() && await session.waitForCommandAsync(isStarted, deadline, signal)) {
           session.write(Resources.interruptKey);
           await session.changes.waitUntilAsync(() => !isBusy(), Resources.runInterruptWaitMilliseconds, signal);
         }
@@ -737,21 +737,6 @@ export class TerminalHost {
     if (Object.isNull(build))
       throw new UnsupportedSystemException(SystemRequirement.WindowsBuild, osRelease);
     return build;
-  }
-
-  private static async waitForCommandAsync(session: TerminalSession, isStarted: () => boolean, deadline: number, signal: AbortSignal):
-    Promise<boolean> {
-    for (;;) {
-      const foreground: ForegroundProcess | null = await session.readForegroundProcessAsync();
-      if (!isStarted() || signal.aborted)
-        return false;
-      const isCommand: boolean = Object.isNull(foreground) || foreground.group !== session.pid;
-      if (isCommand && (Object.isNull(foreground) || !foreground.isTerminalProgram))
-        return true;
-      if (Date.now() >= deadline)
-        return isCommand;
-      await session.changes.waitUntilAsync(() => !isStarted(), Math.min(Resources.foregroundPollMilliseconds, deadline - Date.now()), signal);
-    }
   }
 
   private async typeRunAsync(terminal: HostedTerminal, command: string, client: RequestClient, waitsForFit: boolean = false): Promise<TerminalRunResult> {

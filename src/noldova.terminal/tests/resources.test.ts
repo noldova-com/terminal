@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 
 import { Resources } from "../src/resources.ts";
+import { InterruptOutcome } from "../src/tools/enums/interrupt-outcome.ts";
 
 describe("Resources", () => {
   it("maps each shell integration mark's letter to its kind", () => {
@@ -72,7 +73,13 @@ describe("Resources", () => {
     assert.equal(
       Resources.formatInterruptedWithOutput("terminal_read"),
       "terminal_read ended before it finished, so the command its run started was interrupted; the output so far follows.");
-    assert.equal(Resources.formatInterruptSent("t1"), "Sent an interrupt to terminal t1.");
+    assert.deepEqual(Object.values(InterruptOutcome).map(t => Resources.formatInterrupted("t1", t)), [
+      "Sent an interrupt to terminal t1.",
+      "The command in terminal t1 hadn't started yet when the interrupt came. It has ended.",
+      "The command in terminal t1 hadn't started yet when the interrupt came. The shell is at a new prompt and reported no start of a command.",
+      "Sent an interrupt to terminal t1, whose command had only just been entered. A command still runs there: terminal_read tells what it does, and another interrupt can end it.",
+      "Sent an interrupt to terminal t1, but the command entered there still hasn't started and may start later. Read the terminal with terminal_read, and interrupt it again if the command runs."
+    ]);
     assert.equal(Resources.formatCommandSummary("Exited", 0, "/w", false), "\n\n[Status: Exited. Exit code: 0. Working folder: /w.]");
   });
 

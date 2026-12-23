@@ -182,6 +182,10 @@ export class TerminalSession {
     return !Object.isNull(this.exit);
   }
 
+  public get hasUnstartedLine(): boolean {
+    return !this.hasExited && this.commands.isAtPrompt && this.commands.hasEnteredLine && Object.isNull(this.commands.runningCommand);
+  }
+
   public get receivedLength(): number {
     return this.receivedOffset;
   }
@@ -218,6 +222,27 @@ export class TerminalSession {
     await this.changes.waitUntilAsync(() => isStarted() || this.text.endOffset > 0,
       Math.max(0, Resources.shellStartMilliseconds - (Date.now() - startedAt)), signal);
     return true;
+  }
+
+  public async waitForStartedAsync(isWaiting: () => boolean, isStarted: () => boolean, signal: AbortSignal): Promise<void> {
+    const deadline: number = Date.now() + Resources.runInterruptWaitMilliseconds;
+    await this.changes.waitUntilAsync(() => !isWaiting(), Resources.runInterruptWaitMilliseconds, signal);
+    if (isStarted())
+      await this.waitForCommandAsync(isStarted, deadline, signal).catch(() => false);
+  }
+
+  public async waitForCommandAsync(isStarted: () => boolean, deadline: number, signal: AbortSignal): Promise<boolean> {
+    for (;;) {
+      const foreground: ForegroundProcess | null = await this.readForegroundProcessAsync();
+      if (!isStarted() || signal.aborted)
+        return false;
+      const isCommand: boolean = Object.isNull(foreground) || foreground.group !== this.pid;
+      if (isCommand && (Object.isNull(foreground) || !foreground.isTerminalProgram))
+        return true;
+      if (Date.now() >= deadline)
+        return isCommand;
+      await this.changes.waitUntilAsync(() => !isStarted(), Math.min(Resources.foregroundPollMilliseconds, deadline - Date.now()), signal);
+    }
   }
 
   public async askOptionsAsync(keys: string): Promise<ShellOptionsReply> {

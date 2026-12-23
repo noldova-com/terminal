@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { PermissionDecision, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
 import { describe, it } from "vitest";
 
+import { InterruptOutcome } from "../../../src/tools/enums/interrupt-outcome.ts";
 import { TerminalInterruptTool } from "../../../src/tools/services/terminal-interrupt-tool.ts";
 import type { FakeAgentTerminal } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { FakeTerminalPrompt } from "../../fixtures/fake-agent-terminals.fixture.ts";
@@ -28,6 +29,7 @@ describe("TerminalInterruptTool", () => {
       [tool.descriptor.name, tool.descriptor.risk, tool.descriptor.hints?.isDestructive, tool.descriptor.isResumable, tool.descriptor.resource, tool.descriptor.nextTool],
       ["terminal_interrupt", { default: "Medium", maximum: "Medium" }, true, false, "/terminal_id", "terminal_read"]);
     assert.deepEqual(tool.descriptor.inputSchema["required"], ["terminal_id"]);
+    assert.deepEqual(tool.descriptor.outputSchema?.["required"], ["terminal_id", "outcome"]);
   });
 
   it("asks as terminal.interrupt, then interrupts the terminal it showed", async () => {
@@ -56,7 +58,7 @@ describe("TerminalInterruptTool", () => {
       options: ["AllowOnce", "AllowAlways", "Deny"]
     }]);
     assert.equal(terminal.interrupts, 1);
-    assert.deepEqual(result.structured, { terminal_id: "shared" });
+    assert.deepEqual(result.structured, { terminal_id: "shared", outcome: "Sent" });
     assert.equal(ToolHarness.textOf(result), "Sent an interrupt to terminal shared.");
   });
 
@@ -71,6 +73,28 @@ describe("TerminalInterruptTool", () => {
       terminal.prompt = new FakeTerminalPrompt(false, "/work/project");
     });
     await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" })), ToolFailureCode.Stale, "terminal.stale");
+    assert.equal(terminal.interrupts, 0);
+  });
+
+  it("tells what became of a command that hadn't started when the interrupt came", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    harness.terminals.add("t1", "session-1").interruptOutcome = InterruptOutcome.NotStarted;
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+
+    const result: ToolResult = await createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" }));
+
+    assert.deepEqual(result.structured, { terminal_id: "t1", outcome: "NotStarted" });
+    assert.match(ToolHarness.textOf(result), /still hasn't started/u);
+  });
+
+  it("interrupts nothing when the terminal closes while the interrupt waits for the command's start", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
+    terminal.onInterrupting = () => harness.terminals.terminals.splice(0);
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+
+    await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1" })), ToolFailureCode.Stale, "terminal.stale");
+
     assert.equal(terminal.interrupts, 0);
   });
 
