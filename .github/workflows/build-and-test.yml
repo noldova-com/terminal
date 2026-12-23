@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(github.event_name != 'pull_request' && '[{"target":"linux-x64","runner":"ubuntu-24.04","shells":"bash pwsh zsh fish"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm","shells":"bash pwsh zsh fish"},{"target":"macos-x64","runner":"macos-15-intel","shells":"bash pwsh zsh"},{"target":"macos-arm64","runner":"macos-15","shells":"bash pwsh zsh"}]' || '[{"target":"linux-x64","runner":"ubuntu-24.04","shells":"bash pwsh zsh fish"},{"target":"macos-arm64","runner":"macos-15","shells":"bash pwsh zsh"}]') }}
+        include: ${{ fromJSON(github.event_name != 'pull_request' && '[{"target":"linux-x64","runner":"ubuntu-24.04","shells":"bash pwsh zsh fish"},{"target":"linux-x64-fish-4","runner":"ubuntu-26.04","shells":"fish"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm","shells":"bash pwsh zsh fish"},{"target":"macos-x64","runner":"macos-15-intel","shells":"bash pwsh zsh"},{"target":"macos-arm64","runner":"macos-15","shells":"bash pwsh zsh"}]' || '[{"target":"linux-x64","runner":"ubuntu-24.04","shells":"bash pwsh zsh fish"},{"target":"linux-x64-fish-4","runner":"ubuntu-26.04","shells":"fish"},{"target":"macos-arm64","runner":"macos-15","shells":"bash pwsh zsh"}]') }}
     steps:
       - name: Check out the revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,6 +111,16 @@ jobs:
             echo "$shell: $(command -v "$shell")"
           done
 
+      - name: Check that fish is version 4
+        if: matrix.target == 'linux-x64-fish-4'
+        run: |
+          version="$(fish --version)"
+          echo "$version"
+          case "$version" in
+            *" 4."*) ;;
+            *) echo "::error::This job tests fish 4, and the runner has $version."; exit 1 ;;
+          esac
+
       - name: Install the packages
         run: |
           log="$RUNNER_TEMP/npm-ci.log"
@@ -133,6 +143,7 @@ jobs:
         run: npm run build
 
       - name: Run the shell tests
+        if: matrix.target != 'linux-x64-fish-4'
         run: >-
           node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/shells.json"
           src/noldova.terminal/tests/runtime-part.e2e.test.ts
@@ -143,6 +154,14 @@ jobs:
           src/noldova.terminal/tests/services/shell-integration.pwsh-login.e2e.test.ts
           src/noldova.terminal/tests/services/pseudo-terminal.e2e.test.ts
           src/noldova.terminal/tests/services/shell-locator.e2e.test.ts
+
+      - name: Run fish's tests
+        if: matrix.target == 'linux-x64-fish-4'
+        run: >-
+          node node_modules/vitest/vitest.mjs run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/shells.json"
+          -t "\[fish\]"
+          src/noldova.terminal/tests/runtime-part.e2e.test.ts
+          src/noldova.terminal/tests/services/shell-integration.fish.e2e.test.ts
 
       - name: Check that no test of an installed shell skipped
         env:
