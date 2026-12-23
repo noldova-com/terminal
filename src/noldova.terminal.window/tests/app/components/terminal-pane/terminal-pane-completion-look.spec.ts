@@ -75,6 +75,25 @@ class CompletionLook {
     return value;
   }
 
+  public static sizeOfKit(name: string): number {
+    const probe: HTMLElement = document.createElement("div");
+    probe.style.height = `var(${name})`;
+    document.body.append(probe);
+    const height: number = probe.getBoundingClientRect().height;
+    probe.remove();
+    if (height === 0)
+      throw new Error(`The kit has no size ${name}.`);
+    return CompletionLook.rem(height);
+  }
+
+  public static get gap(): number {
+    return CompletionLook.sizeOfKit("--nol-row-gap");
+  }
+
+  public static get rowSize(): number {
+    return CompletionLook.sizeOfKit("--nol-row-height") + CompletionLook.gap;
+  }
+
   public static optionsOf(count: number, label: (index: number) => string = index => `--all-${String(index).padStart(2, "0")}`): TerminalCompletionItem[] {
     return Array.from({ length: count }, (_, index) => new TerminalCompletionItem(label(index), label(index), TerminalCompletionKind.Option));
   }
@@ -125,7 +144,7 @@ describe("TerminalPaneComponent's completion list", () => {
 
   afterEach(() => look.resetAsync());
 
-  it.each(modes)("opens under the word's first cell in the kit's menu look, rows 1.875rem tall, the first one active, in %s mode", async mode => {
+  it.each(modes)("opens under the word's first cell in the kit's menu look, its rows as high as the kit's with their gap, the first one active, in %s mode", async mode => {
     const shown: PaneHost<TerminalPanelComponent> = await look.openAsync(mode);
     const list: HTMLElement = await CompletionLook.listAsync(shown);
 
@@ -143,10 +162,11 @@ describe("TerminalPaneComponent's completion list", () => {
     expect(style.backgroundColor).toBe(CompletionLook.resolve("var(--nol-menu)"));
     expect(style.borderTopColor).toBe(CompletionLook.resolve("var(--nol-menu-border)"));
     expect(CompletionLook.rem(Number.parseFloat(style.paddingTop))).toBeCloseTo(0.25, 3);
+    const rowSize: number = CompletionLook.rowSize;
     const rows: DOMRect[] = CompletionLook.rowsOf(shown).map(t => t.getBoundingClientRect());
     for (const [index, row] of rows.entries()) {
-      expect(CompletionLook.rem(row.height)).toBeCloseTo(1.875, 3);
-      expect(CompletionLook.rem(row.top - box.top)).toBeCloseTo(CompletionLook.rem(1) + 0.25 + 1.875 * index, 2);
+      expect(CompletionLook.rem(row.height)).toBeCloseTo(rowSize, 3);
+      expect(CompletionLook.rem(row.top - box.top)).toBeCloseTo(CompletionLook.rem(1) + 0.25 + rowSize * index, 2);
       expect(CompletionLook.rem(row.left - box.left)).toBeCloseTo(CompletionLook.rem(1), 2);
       expect(CompletionLook.rem(box.right - row.right)).toBeCloseTo(CompletionLook.rem(1), 2);
     }
@@ -155,7 +175,8 @@ describe("TerminalPaneComponent's completion list", () => {
     expect(CompletionLook.rem((label?.left ?? 0) - (rows[0]?.left ?? 0))).toBeCloseTo(0.75, 2);
     const fill: CSSStyleDeclaration = getComputedStyle(first ?? list, "::before");
     expect(fill.backgroundColor).toBe(CompletionLook.resolve("var(--nol-hover)"));
-    expect([fill.top, fill.bottom, fill.left, fill.right].map(t => CompletionLook.rem(Number.parseFloat(t)))).toEqual([0.125, 0.125, 0.25, 0.25]);
+    const halfGap: number = CompletionLook.gap / 2;
+    expect([fill.top, fill.bottom, fill.left, fill.right].map(t => CompletionLook.rem(Number.parseFloat(t)))).toEqual([halfGap, halfGap, 0.25, 0.25]);
     expect(getComputedStyle(CompletionLook.rowsOf(shown)[1] ?? list, "::before").backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(shown.textarea.getAttribute("aria-activedescendant")).toBe(first?.id);
     expect(list.role).toBe("listbox");
@@ -193,7 +214,7 @@ describe("TerminalPaneComponent's completion list", () => {
     const box: DOMRect = list.getBoundingClientRect();
     expect(CompletionLook.sizeOf(shown).rows).toBeLessThan(CompletionLook.items.length + 2);
     expect(CompletionLook.rem(room.bottom - box.bottom)).toBeCloseTo(0, 2);
-    expect(CompletionLook.rem(box.height)).toBeLessThan(0.5 + 1.875 * CompletionLook.items.length);
+    expect(CompletionLook.rem(box.height)).toBeLessThan(0.5 + CompletionLook.rowSize * CompletionLook.items.length);
     expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
   });
 
@@ -202,9 +223,10 @@ describe("TerminalPaneComponent's completion list", () => {
     const shown: PaneHost<TerminalPanelComponent> = await look.openAsync(ModePreference.Light, choices, "40rem");
     const list: HTMLElement = await CompletionLook.listAsync(shown);
 
+    const shownHeight: number = 0.5 + CompletionLook.rowSize * 12;
     expect(CompletionLook.rowsOf(shown)).toHaveLength(20);
-    expect(CompletionLook.rem(list.getBoundingClientRect().height)).toBeCloseTo(0.5 + 1.875 * 12 + 2 * CompletionLook.border(list), 2);
-    expect(CompletionLook.rem(list.clientHeight)).toBeCloseTo(0.5 + 1.875 * 12, 2);
+    expect(CompletionLook.rem(list.getBoundingClientRect().height)).toBeCloseTo(shownHeight + 2 * CompletionLook.border(list), 2);
+    expect(CompletionLook.rem(list.clientHeight)).toBeCloseTo(shownHeight, 2);
     expect(list.scrollTop).toBe(0);
 
     for (let index: number = 0; index < 15; index++)
@@ -216,7 +238,7 @@ describe("TerminalPaneComponent's completion list", () => {
     const box: DOMRect = list.getBoundingClientRect();
     const row: DOMRect = (active ?? list).getBoundingClientRect();
     expect(CompletionLook.rem(row.top - box.top)).toBeGreaterThanOrEqual(CompletionLook.border(list));
-    expect(CompletionLook.rem(row.bottom - box.top)).toBeCloseTo(CompletionLook.border(list) + 0.5 + 1.875 * 12, 2);
+    expect(CompletionLook.rem(row.bottom - box.top)).toBeCloseTo(CompletionLook.border(list) + shownHeight, 2);
   });
 
   it("opens above the cursor's row when the pane has no room below, kept inside the pane's end", async () => {
