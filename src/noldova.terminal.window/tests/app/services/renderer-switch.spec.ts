@@ -66,10 +66,6 @@ class RendererHarness {
     textarea.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
   }
 
-  public settleAsync(): Promise<void> {
-    return new Promise<void>(resolve => setTimeout(resolve));
-  }
-
   public dispose(): void {
     this.terminal.dispose();
     this.host.remove();
@@ -212,22 +208,21 @@ describe("RendererSwitch", () => {
     expect(harness.terminal.element?.classList.contains("focus")).toBe(true);
   });
 
-  it.each(["while it is composed", "right after it was composed"])("sends the shell text once that is hidden %s", async moment => {
+  it.each(["while it is composed", "right after it was composed"])("sends the shell text once that is hidden %s", moment => {
     const harness: RendererHarness = createHarness(true);
     harness.open();
-    harness.renderer.show();
-    harness.terminal.focus();
+    harness.showFocused();
     const sent: string[] = [];
     harness.terminal.onData(t => sent.push(t));
     harness.compose("compositionstart", "", "");
     harness.compose("compositionupdate", "に", "に");
-    await harness.settleAsync();
+    vi.advanceTimersByTime(1);
 
     if (moment === "while it is composed")
       harness.renderer.hide();
     harness.compose("compositionend", "に", "に");
     harness.renderer.hide();
-    await harness.settleAsync();
+    vi.advanceTimersByTime(1);
 
     expect(sent).toEqual(["に"]);
     expect(harness.renderer.isWebgl).toBe(false);
