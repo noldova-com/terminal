@@ -13,18 +13,25 @@ import { Resources } from "../resources.ts";
 export class SharedRead<T> implements IQueuedRead {
   public readonly promise: Promise<T>;
   private readonly answer: PromiseWithResolvers<T> = Promise.withResolvers<T>();
-  private readonly read: () => Promise<T>;
+  private readonly read: (onUnreadable: () => void) => Promise<T>;
   private interest: number = 0;
   private hasStarted: boolean = false;
+  private hasLostCaller: boolean = false;
+  private wasUnreadable: boolean = false;
 
-  public constructor(read: () => Promise<T>) {
+  public constructor(read: (onUnreadable: () => void) => Promise<T>) {
     this.read = read;
     this.promise = this.answer.promise;
+  }
+
+  public get isKept(): boolean {
+    return this.hasLostCaller && !this.wasUnreadable;
   }
 
   public watch(signal: AbortSignal, onDropped: () => void): void {
     this.interest++;
     signal.addEventListener(Resources.abortEvent, () => {
+      this.hasLostCaller = true;
       if (this.hasStarted || --this.interest > 0)
         return;
       this.answer.reject(new ReadDroppedException());
@@ -34,6 +41,6 @@ export class SharedRead<T> implements IQueuedRead {
 
   public startAsync(): Promise<void> {
     this.hasStarted = true;
-    return this.read().then(this.answer.resolve, this.answer.reject);
+    return this.read(() => void (this.wasUnreadable = true)).then(this.answer.resolve, this.answer.reject);
   }
 }

@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { FolderEntry } from "../../src/models/folder-entry.ts";
+import { UnlinkedText } from "../../src/models/unlinked-text.ts";
 import { BoundedReads } from "../../src/services/bounded-reads.ts";
 import { SharedReads } from "../../src/services/shared-reads.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
@@ -44,16 +45,19 @@ describe("BoundedReads", () => {
     assert.deepEqual(reads.listPendingReads(), []);
   });
 
-  it("answers whether a path is a link, and that it is one once its time ended", async () => {
+  it("reads a file and a folder that aren't links, and answers as for a link once its time ended", async () => {
     reader.links.set("/work/current", true);
     const reads: BoundedReads = new BoundedReads(new SharedReads(reader), 100);
 
-    const inTime: readonly boolean[] = [await reads.isLinkAsync("/work/current"), await reads.isLinkAsync("/work/src")];
+    const inTime: readonly unknown[] = [await reads.readUnlinkedTextAsync("/work/current"), await reads.readUnlinkedTextAsync("/work/run.sh"),
+      await reads.readUnlinkedEntriesAsync("/", "/work")];
     await vi.advanceTimersByTimeAsync(100);
-    const late: boolean = await reads.isLinkAsync("/work/src");
+    const late: readonly unknown[] = [await reads.readUnlinkedTextAsync("/work/run.sh"), await reads.readUnlinkedEntriesAsync("/", "/work")];
     reads.end();
 
-    assert.deepEqual([inTime, late, reads.wasCutShort], [[true, false], true, true]);
+    assert.deepEqual([inTime, late, reads.wasCutShort], [
+      [new UnlinkedText(null, true), new UnlinkedText("echo hi"), [new FolderEntry("current", false, true), new FolderEntry("src", true), new FolderEntry("run.sh", false)]],
+      [new UnlinkedText(null, true), []], true]);
   });
 
   it("answers a read still running when its time ends as empty, is cut short, and keeps the read pending until it ends", async () => {

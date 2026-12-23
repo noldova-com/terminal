@@ -43,10 +43,12 @@ class Choice {
 class Completion {
   public readonly replaceFrom: number;
   public readonly choices: readonly Choice[];
+  public readonly isCutShort: boolean;
 
-  public constructor(replaceFrom: number, choices: readonly Choice[]) {
+  public constructor(replaceFrom: number, choices: readonly Choice[], isCutShort: boolean = false) {
     this.replaceFrom = replaceFrom;
     this.choices = choices;
+    this.isCutShort = isCutShort;
   }
 }
 
@@ -67,7 +69,7 @@ class SourceFixture {
     kind: TerminalShellKind = TerminalShellKind.Bash, key: string = "s1", shellNames: ReadonlySet<string> | null = null,
     shellBuiltins: ReadonlySet<string> | null = null): Promise<Completion> {
     const completion: TerminalCompletion = await this.source.completeAsync(key, ShellFixture.ofKind(kind), line, line.length, folder, environment, shellNames, shellBuiltins);
-    return new Completion(completion.replaceFrom, completion.items.map(t => new Choice(t.text, t.label, t.kind)));
+    return new Completion(completion.replaceFrom, completion.items.map(t => new Choice(t.text, t.label, t.kind)), completion.isCutShort);
   }
 
   public async missingAsync(names: readonly string[], shellNames: readonly string[] | null = [], environment: Readonly<Record<string, string>> = {},
@@ -280,8 +282,8 @@ describe("CompletionSource", () => {
         await vi.advanceTimersByTimeAsync(999);
         const isListedEarly: boolean = isListed;
         await vi.advanceTimersByTimeAsync(1);
-        assert.deepEqual([isListedEarly, await first], [false, new Completion(0, [new Choice("git", "git", "Command")])]);
-        assert.deepEqual(await fixture.completeAsync("cat r"), new Completion(5, []));
+        assert.deepEqual([isListedEarly, await first], [false, new Completion(0, [new Choice("git", "git", "Command")], true)]);
+        assert.deepEqual(await fixture.completeAsync("cat r"), new Completion(5, [], true));
         assert.deepEqual(await fixture.completeAsync("cat r", "/work", {}, TerminalShellKind.Bash, "s2"), new Completion(4, [new Choice("run.sh", "run.sh", "File")]));
         assert.deepEqual(fixture.fileSystem.listed, ["/share/bin", "/usr/bin", "/work"]);
         stalled.resolve();
@@ -304,9 +306,9 @@ describe("CompletionSource", () => {
 
         const tabs: Promise<Completion>[] = [1, 2, 3].map(() => fixture.completeAsync("gi", "/work", environment));
         await vi.advanceTimersByTimeAsync(1_000);
-        assert.deepEqual(await Promise.all(tabs), [1, 2, 3].map(() => new Completion(0, [new Choice("git", "git", "Command")])));
+        assert.deepEqual(await Promise.all(tabs), [1, 2, 3].map(() => new Completion(0, [new Choice("git", "git", "Command")], true)));
         assert.deepEqual(fixture.fileSystem.listed, ["/share/bin", "/usr/bin"]);
-        assert.deepEqual(await fixture.completeAsync("gi", "/work", environment), new Completion(2, []));
+        assert.deepEqual(await fixture.completeAsync("gi", "/work", environment), new Completion(2, [], true));
         stalled.resolve();
         await vi.advanceTimersByTimeAsync(0);
         assert.deepEqual(await fixture.completeAsync("gi", "/work", environment), new Completion(0, [new Choice("git", "git", "Command")]));
@@ -328,13 +330,43 @@ describe("CompletionSource", () => {
 
         const lists: Promise<Completion>[] = [fixture.completeAsync("cat a/"), fixture.completeAsync("cat b/")];
         await vi.advanceTimersByTimeAsync(1_000);
-        assert.deepEqual(await Promise.all(lists), [new Completion(4, []), new Completion(4, [])]);
+        assert.deepEqual(await Promise.all(lists), [new Completion(4, [], true), new Completion(4, [], true)]);
         first.resolve();
         await vi.advanceTimersByTimeAsync(0);
-        assert.deepEqual(await fixture.completeAsync("cat r"), new Completion(5, []));
+        assert.deepEqual(await fixture.completeAsync("cat r"), new Completion(5, [], true));
         second.resolve();
         await vi.advanceTimersByTimeAsync(0);
         assert.deepEqual(await fixture.completeAsync("cat r"), new Completion(4, [new Choice("run.sh", "run.sh", "File")]));
+      }
+      finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("lists a folder that answers after every deadline from its late read at the next request, and reads it again 10 seconds after it ended", async () => {
+      vi.useFakeTimers();
+      try {
+        const fixture: SourceFixture = new SourceFixture();
+        const stalled: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        fixture.fileSystem.stalled.set("/work", stalled.promise);
+        fixture.fileSystem.files.set("/work/run.sh", String.empty);
+        const whole: Completion = new Completion(4, [new Choice("run.sh", "run.sh", "File")]);
+
+        const late: Promise<Completion> = fixture.completeAsync("cat r");
+        await vi.advanceTimersByTimeAsync(1_000);
+        const waiting: Completion = await fixture.completeAsync("cat r");
+        stalled.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+        fixture.fileSystem.stalled.set("/work", new Promise<void>(() => undefined));
+        await vi.advanceTimersByTimeAsync(9_999);
+        const kept: Completion = await fixture.completeAsync("cat r");
+        const readsWhileKept: number = fixture.fileSystem.listed.length;
+        await vi.advanceTimersByTimeAsync(1);
+        const again: Promise<Completion> = fixture.completeAsync("cat r");
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        assert.deepEqual([await late, waiting, kept, await again], [new Completion(4, [], true), new Completion(5, [], true), whole, new Completion(4, [], true)]);
+        assert.deepEqual([readsWhileKept, fixture.fileSystem.listed], [1, ["/work", "/work"]]);
       }
       finally {
         vi.useRealTimers();
@@ -350,7 +382,7 @@ describe("CompletionSource", () => {
 
         const completion: Promise<Completion> = fixture.completeAsync("npm run b", "/a/b/c");
         await vi.advanceTimersByTimeAsync(1_000);
-        assert.deepEqual(await completion, new Completion(8, []));
+        assert.deepEqual(await completion, new Completion(8, [], true));
         assert.deepEqual(fixture.fileSystem.listed, ["/a/b/c/package.json"]);
       }
       finally {
@@ -402,6 +434,14 @@ describe("CompletionSource", () => {
         new TerminalCompletionItem("--author", "--author", TerminalCompletionKind.Option)]));
       assert.deepEqual(powerShell.items, [new TerminalCompletionItem("-readme.md", "-readme.md", TerminalCompletionKind.File),
         new TerminalCompletionItem("-ReadOnly", "-ReadOnly", TerminalCompletionKind.Option), new TerminalCompletionItem("-Recurse", "-Recurse", TerminalCompletionKind.Option)]);
+    });
+
+    it("still says that a list was cut short once the options are in", () => {
+      const source: CompletionSource = new SourceFixture().source;
+
+      const listed: TerminalCompletion = source.addOptions(new TerminalCompletion(3, [], false, true), ShellFixture.ofKind(TerminalShellKind.Bash), "ls -", 4, ["--all"]);
+
+      assert.deepEqual([listed.items.length, listed.isCutShort], [1, true]);
     });
 
     it("keeps the list at 500 choices with the options in, and the list as it was when no option fits", () => {
@@ -829,6 +869,17 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.choicesAsync("git checkout main ma", "/work", environment), [new Choice("main.c", "main.c", "File")]);
     });
 
+    it("says the list was cut short when git takes too long, and not when git fails", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/git", String.empty);
+      fixture.runner.answers.set("/usr/bin/git", new CommandTimedOutException("git", 2_000));
+      const late: Completion = await fixture.completeAsync("git checkout ma", "/work", environment);
+      fixture.runner.answers.set("/usr/bin/git", new CommandExitedException("git", new ProcessExit(128, null)));
+      const failed: Completion = await fixture.completeAsync("git checkout ma", "/work", environment);
+
+      assert.deepEqual([late, failed], [new Completion(13, [], true), new Completion(13, [])]);
+    });
+
     it("passes on a failure that isn't git's", async () => {
       const fixture: SourceFixture = new SourceFixture();
       fixture.fileSystem.files.set("/usr/bin/git", String.empty);
@@ -894,6 +945,36 @@ describe("CompletionSource", () => {
 
       assert.deepEqual([await fixture.choicesAsync("npm run ", "C:\\work\\app\\src", {}, TerminalShellKind.PowerShell),
         await fixture.choicesAsync("npm run ", "C:\\work", {}, TerminalShellKind.PowerShell)], [[], [new Choice("build", "build", "Script")]]);
+    });
+
+    it("opens no package.json or node_modules that became a link on Windows after a check that ended past the deadline", async () => {
+      vi.useFakeTimers();
+      try {
+        const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+        fixture.fileSystem.refusesTargets = true;
+        fixture.fileSystem.files.set("C:\\work\\package.json", JSON.stringify({ scripts: { build: "x" } }));
+        fixture.fileSystem.files.set("C:\\work\\node_modules\\.bin\\tsc", String.empty);
+        const completeAsync = async (line: string): Promise<Completion> => fixture.completeAsync(line, "C:\\work", {}, TerminalShellKind.PowerShell);
+        const readAsync = async (line: string, link: string): Promise<readonly Completion[]> => {
+          const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+          fixture.fileSystem.stalledLinkChecks.set(link, stall.promise);
+          const late: Promise<Completion> = completeAsync(line);
+          await vi.advanceTimersByTimeAsync(1_000);
+          stall.resolve();
+          await vi.advanceTimersByTimeAsync(0);
+          fixture.fileSystem.links.set(link, true);
+          const kept: Completion = await completeAsync(line);
+          await vi.advanceTimersByTimeAsync(10_000);
+          return [await late, kept, await completeAsync(line)];
+        };
+
+        assert.deepEqual([await readAsync("npm run b", "C:\\work\\package.json"), await readAsync("npx t", "C:\\work\\node_modules")], [
+          [new Completion(8, [], true), new Completion(8, [new Choice("build", "build", "Script")]), new Completion(8, [])],
+          [new Completion(4, [], true), new Completion(4, [new Choice("tsc", "tsc", "Command")]), new Completion(4, [])]]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
     });
 
     it("passes over a node_modules or .bin that is a link on Windows, for the ones above", async () => {

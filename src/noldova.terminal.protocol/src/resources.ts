@@ -119,6 +119,7 @@ export class Resources {
   public static readonly replaceFromField: string = "replaceFrom";
   public static readonly itemsField: string = "items";
   public static readonly isShellTabField: string = "isShellTab";
+  public static readonly isCutShortField: string = "isCutShort";
   public static readonly edgeField: string = "edge";
   public static readonly rowsAboveField: string = "rowsAbove";
   public static readonly columnField: string = "column";
