@@ -20,11 +20,11 @@ import {
 import { AppearanceService, ModePreference, Typography } from "@noldova/ui.components.angular";
 import { AppearanceFixture, KitStylesheetFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cdp } from "vitest/browser";
 
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { DrawnWait } from "../../../../tests/fixtures/drawn-wait.fixture.ts";
+import { EmulatedMediaFixture } from "../../../../tests/fixtures/emulated-media.fixture.ts";
 import { PaneHost } from "../../../../tests/fixtures/pane-host.fixture.ts";
 
 class CompletionLook {
@@ -39,14 +39,7 @@ class CompletionLook {
   private host: PaneHost<TerminalPanelComponent> | null = null;
 
   public static forcedColorsAsync(value: string): Promise<unknown> {
-    return cdp().send("Emulation.setEmulatedMedia", {
-      features: [
-        { name: "prefers-color-scheme", value: "light" },
-        { name: "prefers-contrast", value: "no-preference" },
-        { name: "prefers-reduced-motion", value: "no-preference" },
-        { name: "forced-colors", value }
-      ]
-    });
+    return EmulatedMediaFixture.emulateAsync("forced-colors", value);
   }
 
   public static rem(pixels: number): number {
@@ -119,7 +112,7 @@ class CompletionLook {
   }
 
   public async resetAsync(): Promise<void> {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+    await EmulatedMediaFixture.resetAsync();
     this.host?.fixture.destroy();
     this.host = null;
     AppearanceFixture.reset();

@@ -9,12 +9,12 @@
 import "@noldova/context.core";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { cdp } from "vitest/browser";
 
 import { CommandColors } from "../../../src/app/models/command-colors.ts";
 import type { TerminalAppearance } from "../../../src/app/models/terminal-appearance.ts";
 import { TerminalThemeReader } from "../../../src/app/services/terminal-theme-reader.ts";
 import { Contrast } from "../../fixtures/contrast.fixture.ts";
+import { EmulatedMediaFixture } from "../../fixtures/emulated-media.fixture.ts";
 
 class ContrastCase {
   public readonly theme: string;
@@ -43,11 +43,12 @@ class ThemeHarness {
   }
 
   public static async forceColorsAsync(scheme: string = "light"): Promise<void> {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }, { name: "prefers-color-scheme", value: scheme }] });
+    await EmulatedMediaFixture.emulateAsync("prefers-color-scheme", scheme);
+    await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
   }
 
   public static async resetAsync(): Promise<void> {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+    await EmulatedMediaFixture.resetAsync();
     for (const element of ThemeHarness.elements.splice(0))
       element.remove();
   }
