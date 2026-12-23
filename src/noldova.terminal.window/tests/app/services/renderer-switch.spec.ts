@@ -16,9 +16,14 @@ import { Resources } from "../../../src/resources.ts";
 
 class RendererHarness {
   public readonly host: HTMLElement = document.createElement("div");
-  public readonly terminal: Terminal = new Terminal();
+  public readonly terminal: Terminal;
   public readonly logs: string[] = [];
-  public readonly renderer: RendererSwitch = new RendererSwitch(this.terminal, t => this.logs.push(t));
+  public readonly renderer: RendererSwitch;
+
+  public constructor(cursorBlink: boolean) {
+    this.terminal = new Terminal({ cursorBlink });
+    this.renderer = new RendererSwitch(this.terminal, t => this.logs.push(t));
+  }
 
   public open(): void {
     this.host.style.inlineSize = "40rem";
@@ -42,6 +47,16 @@ class RendererHarness {
       canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
+  public writeAsync(data: string): Promise<void> {
+    return new Promise<void>(resolve => this.terminal.write(data, resolve));
+  }
+
+  public showFocused(): void {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame"] });
+    this.renderer.show();
+    this.terminal.focus();
+  }
+
   public dispose(): void {
     this.terminal.dispose();
     this.host.remove();
@@ -51,8 +66,13 @@ class RendererHarness {
 describe("RendererSwitch", () => {
   const harnesses: RendererHarness[] = [];
 
-  function createHarness(): RendererHarness {
-    const harness: RendererHarness = new RendererHarness();
+  function countLastingTimers(): number {
+    vi.advanceTimersByTime(5_000);
+    return vi.getTimerCount();
+  }
+
+  function createHarness(cursorBlink: boolean = false): RendererHarness {
+    const harness: RendererHarness = new RendererHarness(cursorBlink);
     harnesses.push(harness);
     return harness;
   }
@@ -76,6 +96,43 @@ describe("RendererSwitch", () => {
     expect([harness.renderer.isWebgl, shownCanvases > 0, harness.canvasCount]).toEqual([false, true, 0]);
     harness.renderer.show();
     expect(harness.renderer.isWebgl).toBe(true);
+  });
+
+  it("leaves no blink timer once hidden with the focus, which it keeps", () => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    harness.showFocused();
+    const shown: number = countLastingTimers();
+
+    harness.renderer.hide();
+
+    expect([shown > 0, countLastingTimers()]).toEqual([true, 0]);
+    expect([document.activeElement === harness.terminal.textarea, harness.terminal.element?.classList.contains("focus")]).toEqual([true, true]);
+  });
+
+  it("leaves no blink timer once hidden after its terminal left the page with the focus", () => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    harness.showFocused();
+    const shown: number = countLastingTimers();
+
+    harness.host.remove();
+    harness.renderer.hide();
+
+    expect([shown > 0, countLastingTimers()]).toEqual([true, 0]);
+    expect(harness.terminal.element?.classList.contains("focus")).toBe(false);
+  });
+
+  it("leaves no blink timer once hidden with the focus when only the shell asked for a blinking cursor", async () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    await harness.writeAsync("\x1b[5 q");
+    harness.showFocused();
+    const shown: number = countLastingTimers();
+
+    harness.renderer.hide();
+
+    expect([shown > 0, countLastingTimers()]).toEqual([true, 0]);
   });
 
   it("keeps the DOM renderer and says why when WebGL can't load", () => {

@@ -43,8 +43,17 @@ export class RendererSwitch {
   }
 
   public hide(): void {
-    this.webgl?.dispose();
+    if (Object.isNull(this.webgl))
+      return;
+    this.tellFocus(Resources.blurEvent);
+    this.webgl.dispose();
     this.webgl = null;
+    if (document.activeElement === this.terminal.textarea)
+      this.tellFocus(Resources.focusEvent);
+  }
+
+  private tellFocus(change: string): void {
+    this.terminal.textarea?.dispatchEvent(new FocusEvent(change));
   }
 
   private fallBack(message: string): void {
