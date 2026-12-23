@@ -43,8 +43,37 @@ export class RendererSwitch {
   }
 
   public hide(): void {
-    this.webgl?.dispose();
+    if (Object.isNull(this.webgl))
+      return;
+    const webgl: WebglAddon = this.webgl;
     this.webgl = null;
+    const { element, textarea } = this.terminal;
+    const isFocused: boolean = element?.classList.contains(Resources.xtermFocusClass) === true;
+    const isComposing: boolean = !Object.isNull(element?.querySelector(Resources.xtermCompositionSelector) ?? null);
+    if (Object.isUndefined(textarea) || !isFocused || isComposing)
+      webgl.dispose();
+    else
+      this.disposeFocused(webgl, textarea);
+  }
+
+  // @xterm/addon-webgl 0.19.0 leaves its cursor's blink timer running when it is disposed, and only a blur stops it in every case.
+  // While text is being composed there is no blur, since xterm would drop that text, and the timer runs on.
+  // This goes away with the addon's first stable release that stops the timer itself (noldova-com/terminal#462).
+  private disposeFocused(webgl: WebglAddon, textarea: HTMLTextAreaElement): void {
+    const { options } = this.terminal;
+    const isStdinDisabled: boolean = options.disableStdin === true;
+    const text: string = textarea.value;
+    options.disableStdin = true;
+    try {
+      textarea.dispatchEvent(new FocusEvent(Resources.blurEvent));
+      webgl.dispose();
+    }
+    finally {
+      textarea.value = text;
+      if (document.activeElement === textarea)
+        textarea.dispatchEvent(new FocusEvent(Resources.focusEvent));
+      options.disableStdin = isStdinDisabled;
+    }
   }
 
   private fallBack(message: string): void {
