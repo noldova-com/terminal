@@ -331,6 +331,7 @@ export class Resources {
   public static readonly isFocusedOnOpenInput: string = "isFocusedOnOpen";
   public static readonly scrollEvent: string = "scroll";
   public static readonly focusEvent: string = "focus";
+  public static readonly xtermFocusClass: string = "focus";
   public static readonly scrollbarRangeTag: string = "div";
   public static readonly redShift: number = 16;
   public static readonly greenShift: number = 8;

@@ -135,6 +135,38 @@ describe("RendererSwitch", () => {
     expect([shown > 0, countLastingTimers()]).toEqual([true, 0]);
   });
 
+  it.each([[true, false], [true, true], [false, false]])("sends the shell no focus report once hidden (focused: %s, without input: %s)", async (isFocused, isStdinDisabled) => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    await harness.writeAsync("\x1b[?1004h");
+    harness.renderer.show();
+    harness.terminal.focus();
+    if (!isFocused)
+      harness.terminal.blur();
+    harness.terminal.options.disableStdin = isStdinDisabled;
+    const sent: string[] = [];
+    harness.terminal.onData(t => sent.push(t));
+
+    harness.renderer.hide();
+
+    expect(sent).toEqual([]);
+    expect(harness.terminal.options.disableStdin).toBe(isStdinDisabled);
+    expect(harness.terminal.element?.classList.contains("focus")).toBe(isFocused);
+  });
+
+  it("leaves its terminal without the focus once hidden after the window lost it", () => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    harness.renderer.show();
+    harness.terminal.focus();
+    harness.terminal.textarea?.dispatchEvent(new FocusEvent("blur"));
+
+    harness.renderer.hide();
+
+    expect(document.activeElement === harness.terminal.textarea).toBe(true);
+    expect(harness.terminal.element?.classList.contains("focus")).toBe(false);
+  });
+
   it("keeps the DOM renderer and says why when WebGL can't load", () => {
     const harness: RendererHarness = createHarness();
     harness.open();

@@ -45,11 +45,20 @@ export class RendererSwitch {
   public hide(): void {
     if (Object.isNull(this.webgl))
       return;
-    this.tellFocus(Resources.blurEvent);
-    this.webgl.dispose();
+    if (this.terminal.element?.classList.contains(Resources.xtermFocusClass) === true)
+      this.disposeFocused(this.webgl);
+    else
+      this.webgl.dispose();
     this.webgl = null;
-    if (document.activeElement === this.terminal.textarea)
-      this.tellFocus(Resources.focusEvent);
+  }
+
+  private disposeFocused(webgl: WebglAddon): void {
+    const isStdinDisabled: boolean = this.terminal.options.disableStdin === true;
+    this.terminal.options.disableStdin = true;
+    this.tellFocus(Resources.blurEvent);
+    webgl.dispose();
+    this.tellFocus(Resources.focusEvent);
+    this.terminal.options.disableStdin = isStdinDisabled;
   }
 
   private tellFocus(change: string): void {
