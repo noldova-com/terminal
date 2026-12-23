@@ -13,10 +13,14 @@ import { readFileSync } from "node:fs";
 import { Resources } from "../resources.ts";
 
 class ReportedTest {
+  public readonly file: string;
+  public readonly title: string;
   public readonly name: string;
   public readonly status: string;
 
-  public constructor(name: string, status: string) {
+  public constructor(file: string, title: string, name: string, status: string) {
+    this.file = file;
+    this.title = title;
     this.name = name;
     this.status = status;
   }
@@ -39,6 +43,22 @@ class ShellRunCheck {
     return Array.isArray(value) ? value : [];
   }
 
+  private static compareRequired(shell: string, named: readonly ReportedTest[]): readonly string[] {
+    const files: Readonly<Record<string, readonly string[]>> | undefined = Resources.requiredShellTests[shell];
+    if (Object.isUndefined(files))
+      return [];
+    const isOf = (test: ReportedTest, file: string): boolean => test.file.replaceAll(Resources.windowsSeparator, Resources.posixSeparator)
+      .endsWith(`${Resources.posixSeparator}${file}`);
+    return [
+      ...Object.keys(files).flatMap(file => (files[file] ?? [])
+        .filter(t => !named.some(u => u.title === t && isOf(u, file)))
+        .map(t => Resources.formatShellTestMissing(shell, file, t))),
+      ...named
+        .filter(t => !Object.keys(files).some(u => files[u]?.includes(t.title) === true && isOf(t, u)))
+        .map(t => Resources.formatShellTestUnlisted(shell, t.file, t.title))
+    ];
+  }
+
   public run(): readonly string[] {
     if (this.shells.length === 0)
       return [Resources.shellRunUsage];
@@ -54,6 +74,7 @@ class ShellRunCheck {
         problems.push(Resources.formatShellUntested(shell));
       else
         console.log(Resources.formatShellTested(shell, named.length));
+      problems.push(...ShellRunCheck.compareRequired(shell, named));
     }
     return problems;
   }
@@ -65,8 +86,10 @@ class ShellRunCheck {
       for (const test of ShellRunCheck.list(ShellRunCheck.field(file, Resources.vitestTests))) {
         const name: unknown = ShellRunCheck.field(test, Resources.vitestName);
         const status: unknown = ShellRunCheck.field(test, Resources.vitestStatus);
-        if (Object.isString(name) && Object.isString(status))
-          tests.push(new ReportedTest(name, status));
+        const title: unknown = ShellRunCheck.field(test, Resources.vitestTitle);
+        const path: unknown = ShellRunCheck.field(file, Resources.vitestFileName);
+        if (Object.isString(name) && Object.isString(status) && Object.isString(title) && Object.isString(path))
+          tests.push(new ReportedTest(path, title, name, status));
       }
     return tests;
   }

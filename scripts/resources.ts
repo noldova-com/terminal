@@ -288,6 +288,7 @@ export class Resources {
   public static readonly vitestFiles: string = "testResults";
   public static readonly vitestTests: string = "assertionResults";
   public static readonly vitestName: string = "fullName";
+  public static readonly vitestTitle: string = "title";
   public static readonly vitestStatus: string = "status";
   public static readonly vitestPassed: string = "passed";
   public static readonly vitestFileName: string = "name";
@@ -317,6 +318,18 @@ export class Resources {
   public static readonly slowFileListRow: RegExp = /^\| `([^`]+)` \| [^|]+ \| .+ \|$/;
   public static readonly testTimeUsage: string = "Give the Vitest JSON report, such as: node scripts/checks/test-time-check.ts _build/test-times.json";
   public static readonly shellRunUsage: string = "Give the Vitest JSON report, then each shell whose tests must all pass, such as: node scripts/checks/shell-run-check.ts shells.json bash zsh fish";
+  public static readonly requiredShellTests: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+    fish: {
+      "src/noldova.terminal/tests/runtime-part.e2e.test.ts": ["[fish] runs fish and closes it"],
+      "src/noldova.terminal/tests/services/shell-integration.fish.e2e.test.ts": [
+        "[fish] moves fish to a folder whose name holds spaces, quotes, other scripts and its own special characters, and answers with it",
+        "[fish] reports fish's working folder whole when its name holds U+009C",
+        "[fish] reports fish's working folder whole when its name holds the mark's separator, and a backslash and a tab where the system allows them",
+        "[fish] marks fish's prompts and commands after config.fish, keeps the person's prompts' status, and hands no nonce or folder on",
+        "[fish] answers an ask for options with fish's own completions that start with -, the screen unchanged and no other mark sent"
+      ]
+    }
+  };
   public static readonly windowSpecPrefix: string = `${Resources.windowFolder}/`;
   public static readonly lookSpecSuffix: string = "-look.spec.ts";
   public static readonly angularCompilerEntry: readonly string[] = [Resources.modulesFolder, "@angular", "compiler-cli", "bundles", "src", "bin", "ngc.js"];
@@ -685,6 +698,14 @@ export class Resources {
 
   public static formatShellUntested(shell: string): string {
     return `${shell}: no test tagged ${Resources.formatShellTag(shell)} passed; this job installs ${shell} to test it.`;
+  }
+
+  public static formatShellTestMissing(shell: string, file: string, title: string): string {
+    return `${shell}: "${title}" of ${file} isn't in the report; a renamed, moved or removed test also changes Resources.requiredShellTests.`;
+  }
+
+  public static formatShellTestUnlisted(shell: string, file: string, title: string): string {
+    return `${shell}: "${title}" of ${file} isn't in Resources.requiredShellTests, so nothing would notice if it went; add it there.`;
   }
 
   public static formatTimingReport(name: string, run: number): string {
