@@ -309,7 +309,7 @@ describe("AgentTerminals", () => {
 
     assert.throws(() => terminal.run("make", shown, 0), StaleTerminalException);
     assert.throws(() => terminal.write("y\r", shown), StaleTerminalException);
-    assert.throws(() => terminal.interrupt(shown), StaleTerminalException);
+    await assert.rejects(terminal.interruptAsync(shown, () => undefined, SIGNAL), StaleTerminalException);
     assert.deepEqual(fixture.process.writes, []);
   });
 
@@ -622,7 +622,7 @@ describe("AgentTerminals", () => {
     assert.equal(terminal.readPrompt().isIdle, false);
     fixture.process.emitData(`\r\n${fixture.mark("C")}[sudo] password for a: `);
     terminal.write("secret\r", terminal.readPrompt());
-    terminal.interrupt(terminal.readPrompt());
+    await terminal.interruptAsync(terminal.readPrompt(), () => undefined, SIGNAL);
 
     assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", null, true, 2));
     assert.deepEqual(fixture.process.writes, ["secret\r", "\u0003"]);
@@ -633,15 +633,17 @@ describe("AgentTerminals", () => {
     const terminal: IAgentTerminal = await fixture.openBashAsync();
     const subshell: IAgentCommand = terminal.run("(sleep 100)", terminal.readPrompt(), 0);
     fixture.process.emitData("(sleep 100)\r\n");
-    terminal.interrupt(terminal.readPrompt());
-    fixture.process.emitData(`^C\r\n${fixture.mark("P", "Cwd=/work")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
-    const subshellState: readonly unknown[] = [subshell.status, subshell.exitCode];
     vi.useFakeTimers();
     try {
+      const interrupting: Promise<string> = terminal.interruptAsync(terminal.readPrompt(), () => undefined, SIGNAL);
+      await vi.advanceTimersByTimeAsync(2_000);
+      fixture.process.emitData(`^C\r\n${fixture.mark("P", "Cwd=/work")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
+      await interrupting;
+      const subshellState: readonly unknown[] = [subshell.status, subshell.exitCode];
       const command: IAgentCommand = terminal.run("python3", terminal.readPrompt(), 0);
       fixture.process.emitData(`python3\r\n${fixture.mark("C")}>>> `);
 
-      terminal.interrupt(terminal.readPrompt());
+      await terminal.interruptAsync(terminal.readPrompt(), () => undefined, SIGNAL);
       fixture.process.emitData("\r\nKeyboardInterrupt\r\n>>> ");
       await vi.advanceTimersByTimeAsync(10_000);
 
@@ -701,7 +703,7 @@ describe("AgentTerminals", () => {
     const oneShot: number = 1;
     fixture.spawner.spawned[oneShot]?.emitData("Password: ");
     terminal.write("secret\r", terminal.readPrompt());
-    terminal.interrupt(terminal.readPrompt());
+    await terminal.interruptAsync(terminal.readPrompt(), () => undefined, SIGNAL);
 
     assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, null, null, true, 0));
     assert.deepEqual(fixture.spawner.calls[oneShot], "/usr/bin/fish [-c make] in /work at 120x30");

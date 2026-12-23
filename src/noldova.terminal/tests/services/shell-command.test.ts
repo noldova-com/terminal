@@ -146,6 +146,51 @@ describe("ShellCommand", () => {
     assert.equal(finished.status, "Exited");
   });
 
+  it("interrupts a command that hasn't started at its time limit once it starts, and counts the grace from there", async () => {
+    vi.useFakeTimers();
+    const fixture: CommandFixture = new CommandFixture();
+    fixture.process.emitData(`$ ${ShellMarks.mark("B")}`);
+    const command: ShellCommand = fixture.run(1_000);
+
+    await vi.advanceTimersByTimeAsync(2_500);
+    const early: readonly string[] = [...fixture.process.writes];
+    fixture.process.emitData(`make\r\n${ShellMarks.mark("C")}step 1\r\n`);
+    await vi.advanceTimersByTimeAsync(1_999);
+    const started: string = command.status;
+    await vi.advanceTimersByTimeAsync(1);
+
+    assert.deepEqual([early, fixture.process.writes], [["make\r"], ["make\r", "\u0003"]]);
+    assert.deepEqual([started, command.status, command.exitCode], ["Running", "Killed", null]);
+  });
+
+  it("sends no interrupt for a command that ends while the interrupt waits for its start", async () => {
+    vi.useFakeTimers();
+    const fixture: CommandFixture = new CommandFixture();
+    fixture.process.emitData(`$ ${ShellMarks.mark("B")}`);
+    const command: ShellCommand = fixture.run();
+
+    const interrupted: boolean = command.interrupt();
+    fixture.process.emitData(`make\r\n${ShellMarks.mark("C")}built\r\n${ShellMarks.mark("D", "0")}${ShellMarks.mark("A")}$ ${ShellMarks.mark("B")}`);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    assert.deepEqual([interrupted, command.status, fixture.process.writes], [true, "Killed", ["make\r"]]);
+  });
+
+  it("interrupts a command that still hasn't started two seconds after its time limit, and ends killed after the grace", async () => {
+    vi.useFakeTimers();
+    const fixture: CommandFixture = new CommandFixture();
+    fixture.process.emitData(`$ ${ShellMarks.mark("B")}`);
+    const command: ShellCommand = fixture.run(1_000);
+
+    await vi.advanceTimersByTimeAsync(2_999);
+    const early: readonly string[] = [...fixture.process.writes];
+    await vi.advanceTimersByTimeAsync(1);
+    const late: readonly string[] = [...fixture.process.writes];
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    assert.deepEqual([early, late, command.status], [["make\r"], ["make\r", "\u0003"], "Killed"]);
+  });
+
   it("lets go of its time limit once the command ends before it", async () => {
     vi.useFakeTimers();
     const fixture: CommandFixture = new CommandFixture();

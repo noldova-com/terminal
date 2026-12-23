@@ -39,9 +39,17 @@ export abstract class TerminalTool<TInput> implements IToolHandler {
       return action();
     }
     catch (error: unknown) {
-      if (error instanceof StaleTerminalException)
-        throw ToolFailures.create(ToolFailureCode.Stale, Resources.staleCode, Resources.formatTerminalStale(terminalId));
-      throw error;
+      throw TerminalTool.toStaleFailure(terminalId, error);
+    }
+  }
+
+  protected static async actOnGrantedStateAsync<TResult>(terminalId: string, context: ToolCallContext, actAsync: () => Promise<TResult>): Promise<TResult> {
+    context.markSending();
+    try {
+      return await actAsync();
+    }
+    catch (error: unknown) {
+      throw TerminalTool.toStaleFailure(terminalId, error);
     }
   }
 
@@ -53,6 +61,12 @@ export abstract class TerminalTool<TInput> implements IToolHandler {
     if (!Object.isNull(command) && AbortReasonReader.interruptsCommand(signal) && command.interrupt())
       return ToolFailures.forEndedCall(signal, Resources.formatInterruptedWithOutput(action), report.toResult(Resources.interruptedNote));
     return ToolFailures.forEndedCall(signal, Resources.formatEndedWithOutput(action), report.toResult());
+  }
+
+  private static toStaleFailure(terminalId: string, error: unknown): unknown {
+    return error instanceof StaleTerminalException
+      ? ToolFailures.create(ToolFailureCode.Stale, Resources.staleCode, Resources.formatTerminalStale(terminalId))
+      : error;
   }
 
   private static refuseInvalid<TValue>(moduleCode: string, read: () => TValue): TValue {

@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { CommandStatus } from "../../src/tools/enums/command-status.ts";
+import { InterruptOutcome } from "../../src/tools/enums/interrupt-outcome.ts";
 import { RunMethod } from "../../src/tools/enums/run-method.ts";
 import { StaleTerminalException } from "../../src/tools/exceptions/stale-terminal.exception.ts";
 import type { IAgentCommand } from "../../src/tools/interfaces/i-agent-command.ts";
@@ -113,6 +114,8 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public readonly runs: AgentRun[] = [];
   public readonly writes: string[] = [];
   public interrupts: number = 0;
+  public interruptOutcome: InterruptOutcome = InterruptOutcome.Sent;
+  public onInterrupting: (() => void) | null = null;
   public onClosing: (() => void) | null = null;
   public closes: number = 0;
 
@@ -143,9 +146,14 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
     this.writes.push(keys);
   }
 
-  public interrupt(expected: ITerminalPrompt): void {
+  public async interruptAsync(expected: ITerminalPrompt, requireStill: () => void): Promise<InterruptOutcome> {
     this.requireExpected(expected);
+    if (!Object.isNull(this.onInterrupting)) {
+      this.onInterrupting();
+      requireStill();
+    }
     this.interrupts++;
+    return this.interruptOutcome;
   }
 
   public finishStart(): void {

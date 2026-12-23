@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { JsonException, type JsonValue } from "@noldova/context.json";
+import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, PermissionDecision, RequestContext, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
 import { RuntimeTerminalOwners, TerminalAttachment, TerminalCommandEnded, TerminalExited, TerminalLaunched, TerminalOutput, TerminalReference, TerminalRunEnded, TerminalRunOutput, TerminalRunResult, TerminalSessions, TerminalShells, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
@@ -905,6 +905,36 @@ describe("the runtime part with real shells", () => {
     await fixture.callAsync("terminal.close", { sessionId });
     await fixture.part.deactivateAsync();
   });
+
+  for (const shellId of ["bash", "zsh", "git-bash", "pwsh", "powershell"])
+    it(`[${shellId}] ends or never runs a command an agent interrupts right after it entered the line`, async context => {
+      const fixture: RuntimeFixture = new RuntimeFixture();
+      await fixture.part.activateAsync(fixture.context);
+      const shells: readonly string[] = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null)).shells.map(t => t.id);
+      context.skip(!shells.includes(shellId), `${shellId} is not installed.`);
+      const session: ToolSession = fixture.openToolSession(folder, OWNER);
+      const callAsync = async (name: string, input: JsonObject): Promise<ToolResult> => {
+        fixture.permissions.answerNext(PermissionDecision.AllowedOnce);
+        const result: unknown = await session.callAsync(name, input);
+        assert.ok(result instanceof ToolResult, `${name} failed: ${JSON.stringify(result)}`);
+        return result;
+      };
+      const terminal_id: string = String((await callAsync("terminal_open", { shell: shellId })).structured?.["terminal_id"]);
+      const sleep: string = shellId === "pwsh" || shellId === "powershell" ? `Start-Sleep -Seconds ${LONG_SLEEP_SECONDS}` : `sleep ${LONG_SLEEP_SECONDS}`;
+
+      await callAsync("terminal_write", { terminal_id, keys: `${sleep}\r` });
+      const outcomes: unknown[] = [];
+      do
+        outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
+      while (outcomes.at(-1) === "NotStarted");
+      if (shellId === "git-bash" && ["Running", "Sent"].includes(String(outcomes.at(-1))))
+        outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
+
+      assert.ok(["Ended", "NotRun", "Sent"].includes(String(outcomes.at(-1))), `The interrupts' outcomes: ${outcomes.join(", ")}. ${JSON.stringify(fixture.text(terminal_id).slice(-OUTPUT_TAIL))}`);
+      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after the interrupt`, () => fixture.countPromptEnds(terminal_id) > 1);
+      await fixture.callAsync("terminal.close", { sessionId: terminal_id });
+      await fixture.part.deactivateAsync();
+    });
 
   const promptShells: readonly PromptShellCase[] = IS_WINDOWS
     ? [new PromptShellCase("powershell", String.empty), new PromptShellCase("git-bash", "\\w\\$ ")]

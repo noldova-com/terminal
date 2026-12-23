@@ -19,6 +19,7 @@ import type { OutputChunk } from "../tools/models/output-chunk.ts";
 import type { TerminalSession } from "./terminal-session.ts";
 
 export class ShellCommand implements IAgentCommand {
+  private static readonly unending: AbortSignal = new AbortController().signal;
   private readonly session: TerminalSession;
   private readonly line: TypedLine;
   private readonly run: number;
@@ -109,6 +110,19 @@ export class ShellCommand implements IAgentCommand {
     if (this.hasEnded || this.isKilled)
       return false;
     this.isKilled = true;
+    if (this.session.hasUnstartedLine)
+      void this.interruptStartedAsync();
+    else
+      this.sendInterrupt();
+    return true;
+  }
+
+  private async interruptStartedAsync(): Promise<void> {
+    if (await this.session.waitForLineAsync(ShellCommand.unending) && !this.hasEnded)
+      this.sendInterrupt();
+  }
+
+  private sendInterrupt(): void {
     this.session.write(Resources.interruptKey);
     setTimeout(() => {
       if (this.hasEnded)
@@ -117,6 +131,5 @@ export class ShellCommand implements IAgentCommand {
       this.session.changes.notify();
     }, Resources.graceMilliseconds)
       .unref();
-    return true;
   }
 }

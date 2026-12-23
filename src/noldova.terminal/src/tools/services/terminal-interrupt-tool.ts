@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { type IToolDescriptor, type ToolResult, ToolRisk } from "@noldova/desktop.runtime";
 
 import { Resources } from "../../resources.ts";
+import { InterruptOutcome } from "../enums/interrupt-outcome.ts";
 import type { ITerminalPrompt } from "../interfaces/i-terminal-prompt.ts";
 import type { AgentTerminalAccess } from "../models/agent-terminal-access.ts";
 import { PermissionAsk } from "../models/permission-ask.ts";
@@ -33,8 +34,11 @@ export class TerminalInterruptTool extends TerminalTool<TerminalTargetInput> {
     outputSchema: {
       type: Resources.jsonObjectType,
       additionalProperties: false,
-      required: [Resources.terminalIdField],
-      properties: { [Resources.terminalIdField]: { type: Resources.jsonStringType } }
+      required: [Resources.terminalIdField, Resources.outcomeField],
+      properties: {
+        [Resources.terminalIdField]: { type: Resources.jsonStringType },
+        [Resources.outcomeField]: { type: Resources.jsonStringType, enum: Object.values(InterruptOutcome), description: Resources.interruptOutcomeFieldDescription }
+      }
     },
     hints: { isReadOnly: false, isDestructive: true, isOpenWorld: false },
     risk: { default: ToolRisk.Medium, maximum: ToolRisk.Medium },
@@ -74,7 +78,11 @@ export class TerminalInterruptTool extends TerminalTool<TerminalTargetInput> {
         PermissionAsk.listSubject([access.terminal.id])),
       context);
     this.accessPolicy.requireStill(access, context);
-    TerminalTool.actOnGrantedState(input.terminalId, context, () => access.terminal.interrupt(prompt));
-    return ToolResults.create(Resources.formatInterruptSent(input.terminalId), { [Resources.terminalIdField]: input.terminalId }, null);
+    const outcome: InterruptOutcome = await TerminalTool.actOnGrantedStateAsync(input.terminalId, context,
+      () => access.terminal.interruptAsync(prompt, () => this.accessPolicy.requireStill(access, context), context.signal));
+    return ToolResults.create(Resources.formatInterrupted(input.terminalId, outcome), {
+      [Resources.terminalIdField]: input.terminalId,
+      [Resources.outcomeField]: outcome
+    }, null);
   }
 }
