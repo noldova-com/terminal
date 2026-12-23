@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { IdleTimers } from "./idle-timers.fixture.ts";
 
@@ -46,16 +46,24 @@ describe("IdleTimers", () => {
 
     const moving: Promise<void> = IdleTimers.advanceAsync(100_000_000, 100);
 
-    await expect(moving).rejects.toThrow(/^The fake clock moved \d+ of 100000000 ms in 100 ms, with \d+ timers waiting\. A real timer of 0 ms took \d+ ms in the visible page\. Timers asked for meanwhile:\n\d+ x setTimeout\(0\) at askAgain /u);
-    isBusy = false;
+    try {
+      await expect(moving).rejects.toThrow(/^The fake clock moved \d+ of 100000000 ms in 100 ms, with \d+ timers waiting\. A real timer of 0 ms took \d+ ms in the visible page\. Timers asked for meanwhile:\n\d+ x setTimeout\(0\) at askAgain /u);
+    }
+    finally {
+      isBusy = false;
+    }
   });
 
   it("says so when no timer was asked for while the clock couldn't move", async () => {
-    vi.spyOn(vi, "advanceTimersByTimeAsync").mockImplementationOnce(() => new Promise<never>(() => undefined));
+    const moving: MockInstance<typeof vi.advanceTimersByTimeAsync> = vi.spyOn(vi, "advanceTimersByTimeAsync").mockImplementationOnce(() => new Promise<never>(() => undefined));
     IdleTimers.useFake();
 
-    await expect(IdleTimers.advanceAsync(10, 20)).rejects.toThrow(/moved 0 of 10 ms in 20 ms, with 0 timers waiting\..*Timers asked for meanwhile: none$/u);
-    vi.mocked(vi.advanceTimersByTimeAsync).mockRestore();
+    try {
+      await expect(IdleTimers.advanceAsync(10, 20)).rejects.toThrow(/moved 0 of 10 ms in 20 ms, with 0 timers waiting\..*Timers asked for meanwhile: none$/u);
+    }
+    finally {
+      moving.mockRestore();
+    }
   });
 
   it("puts the real timers back with Vitest's own call", () => {

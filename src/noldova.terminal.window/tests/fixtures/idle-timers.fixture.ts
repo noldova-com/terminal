@@ -18,9 +18,9 @@ export class IdleTimers {
 
   public static useFake(): void {
     vi.useFakeTimers({ toNotFake: ["requestIdleCallback", "cancelIdleCallback"] });
-    globalThis.setTimeout = IdleTimers.count("setTimeout", globalThis.setTimeout);
-    globalThis.setInterval = IdleTimers.count("setInterval", globalThis.setInterval);
-    globalThis.requestAnimationFrame = IdleTimers.count("requestAnimationFrame", globalThis.requestAnimationFrame);
+    IdleTimers.countTimeouts(globalThis.setTimeout);
+    IdleTimers.countIntervals(globalThis.setInterval);
+    IdleTimers.countFrames(globalThis.requestAnimationFrame);
   }
 
   public static async advanceAsync(milliseconds: number, limit: number = IdleTimers.LIMIT): Promise<void> {
@@ -44,15 +44,31 @@ export class IdleTimers {
     }
   }
 
-  private static count<T extends (...values: never[]) => unknown>(name: string, timer: T): T {
-    return new Proxy(timer, {
-      apply: (target: T, scope: unknown, values: unknown[]): unknown => {
-        const callers: string = String(new Error("asked").stack).split("\n").slice(2, 6).map(t => t.trim()).join(" < ");
-        const key: string = `${name}(${String(values[1])}) ${callers}`;
-        IdleTimers.asked.set(key, (IdleTimers.asked.get(key) ?? 0) + 1);
-        return Reflect.apply(target, scope, values);
-      }
-    });
+  private static countTimeouts(fake: typeof setTimeout): void {
+    globalThis.setTimeout = Object.assign(<T extends unknown[]>(handler: (...values: T) => void, delay?: number, ...values: T) => {
+      IdleTimers.note(`setTimeout(${delay})`);
+      return fake(handler, delay, ...values);
+    }, fake);
+  }
+
+  private static countIntervals(fake: typeof setInterval): void {
+    globalThis.setInterval = Object.assign(<T extends unknown[]>(handler: (...values: T) => void, delay?: number, ...values: T) => {
+      IdleTimers.note(`setInterval(${delay})`);
+      return fake(handler, delay, ...values);
+    }, fake);
+  }
+
+  private static countFrames(fake: typeof requestAnimationFrame): void {
+    globalThis.requestAnimationFrame = (draw: FrameRequestCallback): number => {
+      IdleTimers.note("requestAnimationFrame()");
+      return fake(draw);
+    };
+  }
+
+  private static note(timer: string): void {
+    const callers: string = String(new Error("asked").stack).split("\n").slice(3, 7).map(t => t.trim()).join(" < ");
+    const key: string = `${timer} ${callers}`;
+    IdleTimers.asked.set(key, (IdleTimers.asked.get(key) ?? 0) + 1);
   }
 
   private static describeAsked(): string {

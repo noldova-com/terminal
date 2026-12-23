@@ -113,6 +113,7 @@ These specs fake the timers of the test page, which all spec files share, for a 
 | `src/noldova.terminal.window/tests/app/services/completion-list.spec.ts` | One test checks that a Tab the shell answers with only a bell gives up after the 1 second the list waits for an answer; no event says the shell answered nothing. |
 | `src/noldova.terminal.window/tests/app/services/renderer-switch.spec.ts` | One test runs the timer xterm's WebGL addon sets after a lost context, before it reports the loss. |
 | `src/noldova.terminal.window/tests/app/services/command-suggestion.spec.ts` | Its tests of keys held back after a key the shell answers slowly wait out the moment with no new output that ends the hold; no event says that nothing more came. |
+| `src/noldova.terminal.window/tests/fixtures/idle-timers.fixture.spec.ts` | It tests the helper that fakes the clock for `command-suggestion` and moves it. |
 
 ### Test files over 1 second
 
