@@ -193,8 +193,8 @@ export class CompletionSource {
     const workFolder: string | null = shell.toLocalPath(folder, this.readVariable(environment, Resources.temporaryFolderVariable) ?? null);
     if (Object.isNull(workFolder))
       return names;
-    const folders: ReadonlySet<string> = new Set((await reads.readEntriesAsync(workFolder))
-      .filter(t => t.isFolder)
+    const folders: ReadonlySet<string> = new Set((await reads.readEntriesAsync(workFolder, shell.followsLinks))
+      .filter(t => t.isFolder || t.isLink)
       .map(t => shell.takesWindowsNames ? t.name.toLowerCase() : t.name));
     return names.filter(t => !folders.has(shell.takesWindowsNames ? t.toLowerCase() : t));
   }
@@ -254,7 +254,7 @@ export class CompletionSource {
       words.length === Resources.subcommandWordCount &&
       words[0] === Resources.npmCommand &&
       Resources.npmRunCommands.some(t => shellLine.words[1] === t))
-      return this.listScriptsAsync(reads, workFolder);
+      return this.listScriptsAsync(reads, shell, workFolder);
     const home: string | null = this.homeOf(shell, environment);
     const paths: Promise<readonly CompletionCandidate[]> = this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome ? home : null, temporaryFolder);
     const command: string | undefined = words.length === 1 ? words[0] : undefined;
@@ -280,7 +280,9 @@ export class CompletionSource {
   private async listPackageBinsAsync(reads: BoundedReads, shell: IShellAdapter, folder: string): Promise<readonly CompletionCandidate[]> {
     let current: string = folder;
     for (;;) {
-      const entries: readonly FolderEntry[] = await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder));
+      const entries: readonly FolderEntry[] = await this.crossesLinkAsync(reads, shell, current, Resources.packageBinFolder)
+        ? []
+        : await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder), shell.followsLinks);
       const names: readonly string[] = [...new Set(entries
         .filter(t => !t.isFolder)
         .map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
@@ -299,11 +301,11 @@ export class CompletionSource {
       return [];
     const separator: string = end >= 0 ? value.charAt(end) : shell.separator;
     const showsHidden: boolean = value.slice(end + 1).startsWith(Resources.hiddenPrefix);
-    return (await reads.readEntriesAsync(folder))
+    return (await reads.readEntriesAsync(folder, shell.followsLinks))
       .filter(t => showsHidden || !t.name.startsWith(Resources.hiddenPrefix))
       .map(t => t.isFolder
         ? new CompletionCandidate(`${typedFolder}${t.name}${separator}`, `${t.name}${separator}`, TerminalCompletionKind.Folder, false)
-        : new CompletionCandidate(`${typedFolder}${t.name}`, t.name, TerminalCompletionKind.File, true));
+        : new CompletionCandidate(`${typedFolder}${t.name}`, t.name, TerminalCompletionKind.File, !t.isLink));
   }
 
   private async listCommandsAsync(reads: BoundedReads, shell: IShellAdapter, builtins: readonly string[], environment: Readonly<Record<string, string>>,
@@ -314,7 +316,7 @@ export class CompletionSource {
         .split(path.win32.delimiter)
         .filter(t => t !== String.empty)
       : null;
-    const entries: readonly (readonly FolderEntry[])[] = await Promise.all(this.searchFolders(shell, environment).map(t => reads.readEntriesAsync(t)));
+    const entries: readonly (readonly FolderEntry[])[] = await Promise.all(this.searchFolders(shell, environment).map(t => reads.readEntriesAsync(t, shell.followsLinks)));
     const names: string[] = [...builtins];
     for (const entry of entries.flat()) {
       const extension: string = this.paths.extname(entry.name).toLowerCase();
@@ -351,13 +353,8 @@ export class CompletionSource {
       .map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Branch, true));
   }
 
-  private async listScriptsAsync(reads: BoundedReads, folder: string): Promise<readonly CompletionCandidate[]> {
-    let current: string = folder;
-    let text: string | null = await reads.readTextOrNullAsync(this.paths.join(current, Resources.packageFile));
-    while (Object.isNull(text) && this.paths.dirname(current) !== current) {
-      current = this.paths.dirname(current);
-      text = await reads.readTextOrNullAsync(this.paths.join(current, Resources.packageFile));
-    }
+  private async listScriptsAsync(reads: BoundedReads, shell: IShellAdapter, folder: string): Promise<readonly CompletionCandidate[]> {
+    const text: string | null = await this.readPackageAsync(reads, shell, folder);
     if (Object.isNull(text))
       return [];
     let parsed: unknown;
@@ -375,6 +372,30 @@ export class CompletionSource {
     if (!Object.isObject(scripts) || Array.isArray(scripts))
       return [];
     return Object.keys(scripts).map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Script, true));
+  }
+
+  private async readPackageAsync(reads: BoundedReads, shell: IShellAdapter, folder: string): Promise<string | null> {
+    let current: string = folder;
+    for (;;) {
+      if (await this.crossesLinkAsync(reads, shell, current, [Resources.packageFile]))
+        return null;
+      const text: string | null = await reads.readTextOrNullAsync(this.paths.join(current, Resources.packageFile));
+      if (!Object.isNull(text) || this.paths.dirname(current) === current)
+        return text;
+      current = this.paths.dirname(current);
+    }
+  }
+
+  private async crossesLinkAsync(reads: BoundedReads, shell: IShellAdapter, folder: string, names: readonly string[]): Promise<boolean> {
+    if (shell.followsLinks)
+      return false;
+    let current: string = folder;
+    for (const name of names) {
+      current = this.paths.join(current, name);
+      if (await reads.isLinkAsync(current))
+        return true;
+    }
+    return false;
   }
 
   private async findProgramAsync(reads: BoundedReads, shell: IShellAdapter, name: string, environment: Readonly<Record<string, string>>): Promise<string | null> {

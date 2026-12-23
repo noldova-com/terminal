@@ -26,12 +26,24 @@ describe("SharedReads", () => {
     reader.files.set("/work/a.txt", String.empty);
     const reads: SharedReads = new SharedReads(reader);
 
-    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
-    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
+    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
+    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
 
     assert.equal(second, first);
     assert.deepEqual(await first, [new FolderEntry("src", true), new FolderEntry("a.txt", false)]);
     assert.deepEqual(reader.listed, ["/work"]);
+  });
+
+  it("keeps a read that follows links apart from one of the same folder that doesn't", async () => {
+    const reader: FakeFileSystemReader = new FakeFileSystemReader();
+    reader.links.set("/work/current", true);
+    const reads: SharedReads = new SharedReads(reader);
+
+    const followed: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
+    const unfollowed: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", false, OPEN);
+
+    assert.equal(reads.readEntriesAsync("/work", false, OPEN), unfollowed);
+    assert.deepEqual([await followed, await unfollowed], [[new FolderEntry("current", true)], [new FolderEntry("current", false, true)]]);
   });
 
   it("shares one read of a text and one of a program check per path while each runs", async () => {
@@ -85,15 +97,15 @@ describe("SharedReads", () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/locked", stall.promise);
     const reads: SharedReads = new SharedReads(reader);
-    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", OPEN);
-    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", OPEN);
+    const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", true, OPEN);
+    const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", true, OPEN);
 
     stall.reject(new Error("EACCES"));
 
     await assert.rejects(first, new Error("EACCES"));
     await assert.rejects(second, new Error("EACCES"));
     reader.stalled.delete("/locked");
-    assert.deepEqual(await reads.readEntriesAsync("/locked", OPEN), []);
+    assert.deepEqual(await reads.readEntriesAsync("/locked", true, OPEN), []);
     assert.deepEqual(reader.listed, ["/locked", "/locked"]);
   });
 
@@ -106,8 +118,8 @@ describe("SharedReads", () => {
     const reads: SharedReads = new SharedReads(reader);
     const stopping: AbortController = new AbortController();
 
-    const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", stopping.signal), ...["/b", "/c", "/d"]
-      .map(t => reads.readEntriesAsync(t, OPEN))];
+    const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", true, stopping.signal), ...["/b", "/c", "/d"]
+      .map(t => reads.readEntriesAsync(t, true, OPEN))];
     const whileHeld: readonly string[] = [...reader.listed];
     stopping.abort();
     stall.resolve();
@@ -124,10 +136,10 @@ describe("SharedReads", () => {
     const reads: SharedReads = new SharedReads(reader);
     const first: AbortController = new AbortController();
     const second: AbortController = new AbortController();
-    const held: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", OPEN), reads.readEntriesAsync("/b", OPEN)];
-    const dropped: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", first.signal);
-    const shared: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", second.signal);
-    const next: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/d", OPEN);
+    const held: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", true, OPEN), reads.readEntriesAsync("/b", true, OPEN)];
+    const dropped: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", true, first.signal);
+    const shared: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/c", true, second.signal);
+    const next: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/d", true, OPEN);
 
     first.abort();
     const afterFirst: string = await Promise.race([dropped.then(() => "settled", () => "settled"), Promise.resolve("waiting")]);

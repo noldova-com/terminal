@@ -23,6 +23,7 @@ export class PowerShellShellAdapter implements IShellAdapter {
   public readonly optionsKeys: string | null = Resources.powerShellOptionsKeys;
   public readonly folderKeys: string | null = Resources.powerShellFolderKeys;
   public readonly takesWindowsNames: boolean;
+  public readonly followsLinks: boolean;
   public readonly looksUpMissing: boolean = true;
   private readonly binding: PowerShellBinding;
 
@@ -32,6 +33,7 @@ export class PowerShellShellAdapter implements IShellAdapter {
     this.separator = isWindows ? Resources.windowsSeparator : Resources.posixSeparator;
     this.binding = new PowerShellBinding(isWindows);
     this.takesWindowsNames = isWindows;
+    this.followsLinks = !isWindows;
     this.paths = isWindows ? path.win32 : path.posix;
   }
 

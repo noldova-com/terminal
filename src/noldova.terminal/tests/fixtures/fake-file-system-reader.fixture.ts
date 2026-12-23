@@ -18,6 +18,8 @@ export class FakeFileSystemReader implements IFileSystemReader {
   public readonly bytes: Map<string, Uint8Array> = new Map<string, Uint8Array>();
   public readonly folders: Set<string> = new Set<string>();
   public readonly aliases: Set<string> = new Set<string>();
+  public readonly links: Map<string, boolean> = new Map<string, boolean>();
+  public refusesTargets: boolean = false;
   public readonly realPaths: Map<string, string> = new Map<string, string>();
   public readonly realPathFailures: Map<string, Error> = new Map<string, Error>();
   public hold: Promise<void> | null = null;
@@ -42,7 +44,12 @@ export class FakeFileSystemReader implements IFileSystemReader {
     return this.folders.has(path);
   }
 
+  public async isLinkAsync(path: string): Promise<boolean> {
+    return this.links.has(path);
+  }
+
   public async readTextOrNullAsync(path: string): Promise<string | null> {
+    this.checkTarget(path);
     this.listed.push(path);
     const stall: Promise<void> | undefined = this.stalled.get(path);
     if (!Object.isUndefined(stall))
@@ -58,12 +65,18 @@ export class FakeFileSystemReader implements IFileSystemReader {
     return [...this.folders].filter(t => dirname(t) === path).map(t => basename(t));
   }
 
-  public async readEntriesAsync(path: string): Promise<readonly FolderEntry[]> {
+  public async readEntriesAsync(path: string, followsLinks: boolean): Promise<readonly FolderEntry[]> {
+    this.checkTarget(path);
     this.listed.push(path);
     const stall: Promise<void> | undefined = this.stalled.get(path);
     if (!Object.isUndefined(stall))
       await stall;
+    const links: readonly string[] = [...this.links.keys()].filter(t => this.parentOf(t) === path);
+    if (followsLinks)
+      for (const link of links)
+        this.checkTarget(link);
     return [
+      ...links.map(t => followsLinks ? new FolderEntry(this.nameOf(t), this.links.get(t) === true) : new FolderEntry(this.nameOf(t), false, true)),
       ...[...this.folders].filter(t => this.parentOf(t) === path).map(t => new FolderEntry(this.nameOf(t), true)),
       ...[...this.files.keys(), ...this.aliases].filter(t => this.parentOf(t) === path).map(t => new FolderEntry(this.nameOf(t), false))
     ];
@@ -78,6 +91,12 @@ export class FakeFileSystemReader implements IFileSystemReader {
     if (!Object.isUndefined(failure))
       throw failure;
     return this.realPaths.get(path) ?? null;
+  }
+
+  private checkTarget(path: string): void {
+    const link: string | undefined = [...this.links.keys()].find(t => path === t || path.startsWith(`${t}/`) || path.startsWith(`${t}\\`));
+    if (this.refusesTargets && !Object.isUndefined(link))
+      throw new Error(`The target of ${link} was opened.`);
   }
 
   private parentOf(path: string): string {
