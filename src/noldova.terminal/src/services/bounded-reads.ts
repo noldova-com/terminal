@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { ReadDroppedException } from "../exceptions/read-dropped.exception.ts";
 import type { FolderEntry } from "../models/folder-entry.ts";
+import { UnlinkedText } from "../models/unlinked-text.ts";
 import type { SharedReads } from "./shared-reads.ts";
 
 const CUT_SHORT: unique symbol = Symbol();
@@ -40,6 +41,10 @@ export class BoundedReads {
     return [...this.pending];
   }
 
+  public markCutShort(): void {
+    this.hasCutShort = true;
+  }
+
   public end(): void {
     clearTimeout(this.timer);
     this.stopping.abort();
@@ -53,8 +58,12 @@ export class BoundedReads {
     return this.boundAsync(t => this.reader.readTextOrNullAsync(path, t), null);
   }
 
-  public isLinkAsync(path: string): Promise<boolean> {
-    return this.boundAsync(t => this.reader.isLinkAsync(path, t), true);
+  public readUnlinkedEntriesAsync(parent: string, path: string): Promise<readonly FolderEntry[]> {
+    return this.boundAsync(t => this.reader.readUnlinkedEntriesAsync(parent, path, t), []);
+  }
+
+  public readUnlinkedTextAsync(path: string): Promise<UnlinkedText> {
+    return this.boundAsync(t => this.reader.readUnlinkedTextAsync(path, t), new UnlinkedText(null, true));
   }
 
   public isProgramAsync(path: string): Promise<boolean> {

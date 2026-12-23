@@ -214,6 +214,29 @@ describe("FileSystemReader", () => {
     }
   });
 
+  it("says a folder it can't list and a path it can't resolve are unreadable, but not a missing file or program, nor what it read", async () => {
+    const reader: FileSystemReader = new FileSystemReader();
+    const gone: string = join(folder, "gone");
+    const long: string = join(folder, "a".repeat(5000));
+    const isUnreadableAsync = async (read: (onUnreadable: () => void) => Promise<unknown>): Promise<boolean> => {
+      let isUnreadable: boolean = false;
+      await read(() => {
+        isUnreadable = true;
+      });
+      return isUnreadable;
+    };
+
+    assert.deepEqual([await isUnreadableAsync(t => reader.readEntriesAsync(gone, true, t)), await isUnreadableAsync(t => reader.readRealPathOrNullAsync(gone, t)),
+      await isUnreadableAsync(t => reader.readEntriesAsync(folder, true, t)), await isUnreadableAsync(t => reader.readRealPathOrNullAsync(folder, t)),
+      await isUnreadableAsync(t => reader.readTextOrNullAsync(gone, t)), await isUnreadableAsync(t => reader.isProgramAsync(gone, t)),
+      await isUnreadableAsync(t => reader.isLinkAsync(gone, t)), await isUnreadableAsync(t => reader.readTextOrNullAsync(file, t)),
+      await isUnreadableAsync(t => reader.isProgramAsync(file, t)), await isUnreadableAsync(t => reader.isLinkAsync(file, t))],
+      [true, true, false, false, false, false, false, false, false, false]);
+    if (process.platform !== "win32")
+      assert.deepEqual([await isUnreadableAsync(t => reader.readTextOrNullAsync(long, t)), await isUnreadableAsync(t => reader.isProgramAsync(long, t)),
+        await isUnreadableAsync(t => reader.isLinkAsync(long, t))], [true, true, true]);
+  });
+
   it("passes on a failure other than a missing path", async () => {
     const reader: FileSystemReader = new FileSystemReader();
     const invalid: string = join(folder, "bad\u0000name");

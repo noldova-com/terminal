@@ -1231,13 +1231,13 @@ describe("TerminalHost", () => {
     const sessionId: string = await fixture.openAsync();
     const completeAsync = (line: string): Promise<JsonValue> => fixture.host.handleAsync("terminal.complete", { sessionId, line, cursor: line.length }, APP);
 
-    assert.deepEqual(await completeAsync("cat s"), { replaceFrom: 4, isShellTab: false, items: [
+    assert.deepEqual(await completeAsync("cat s"), { replaceFrom: 4, isShellTab: false, isCutShort: false, items: [
       { text: "setup.sh", label: "setup.sh", kind: "File" },
       { text: "src/", label: "src/", kind: "Folder" }
     ] });
-    assert.deepEqual(await completeAsync("gr"), { replaceFrom: 0, isShellTab: false, items: [{ text: "grep", label: "grep", kind: "Command" }] });
+    assert.deepEqual(await completeAsync("gr"), { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [{ text: "grep", label: "grep", kind: "Command" }] });
     fixture.reportCwd(fixture.process, "/work/src");
-    assert.deepEqual(await completeAsync("cat m"), { replaceFrom: 4, isShellTab: false, items: [{ text: "main.ts", label: "main.ts", kind: "File" }] });
+    assert.deepEqual(await completeAsync("cat m"), { replaceFrom: 4, isShellTab: false, isCutShort: false, items: [{ text: "main.ts", label: "main.ts", kind: "File" }] });
   });
 
   it("completes commands from the PATH the shell reported at its last prompt that did, over the one it started with", async () => {
@@ -1249,12 +1249,12 @@ describe("TerminalHost", () => {
 
     fixture.reportPath(fixture.process, "/work/.venv/bin:/usr/bin");
     fixture.reportCwd(fixture.process, "/work");
-    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, items: [
+    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [
       { text: "grep", label: "grep", kind: "Command" },
       { text: "grepx", label: "grepx", kind: "Command" }
     ] });
     fixture.reportPath(fixture.process, "/usr/bin");
-    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, items: [{ text: "grep", label: "grep", kind: "Command" }] });
+    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [{ text: "grep", label: "grep", kind: "Command" }] });
   });
 
   it("completes the aliases, functions, builtins and keywords the shell reported at its last prompt, and none of them before", async () => {
@@ -1439,9 +1439,9 @@ describe("TerminalHost", () => {
     const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
     const completeAsync = (): Promise<JsonValue> => fixture.host.handleAsync("terminal.complete", { sessionId, line: "zz", cursor: 2 }, APP);
 
-    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, items: [{ text: "zzcmd", label: "zzcmd", kind: "Command" }] });
+    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [{ text: "zzcmd", label: "zzcmd", kind: "Command" }] });
     fixture.reportPath(fixture.process, "C:\\tools\\x3bC:\\Windows");
-    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, items: [
+    assert.deepEqual(await completeAsync(), { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [
       { text: "zzcmd", label: "zzcmd", kind: "Command" },
       { text: "zztool", label: "zztool", kind: "Command" }
     ] });
@@ -1457,7 +1457,7 @@ describe("TerminalHost", () => {
 
     const completion: JsonValue = await fixture.host.handleAsync("terminal.complete", { sessionId, line: "ls --a", cursor: 6, asksShell: true }, APP);
 
-    assert.deepEqual(completion, { replaceFrom: 3, isShellTab: false, items: [
+    assert.deepEqual(completion, { replaceFrom: 3, isShellTab: false, isCutShort: false, items: [
       { text: "--a;b", label: "--a;b", kind: "Option" },
       { text: "--all", label: "--all", kind: "Option" },
       { text: "--and.txt", label: "--and.txt", kind: "File" },
@@ -1482,10 +1482,10 @@ describe("TerminalHost", () => {
     const unbound: JsonValue = await completeAsync("ls -", true);
 
     assert.deepEqual([beforePrompt, firstWord, unasked, unbound], [
-      { replaceFrom: 3, isShellTab: false, items: [] },
-      { replaceFrom: 0, isShellTab: false, items: [{ text: "grep", label: "grep", kind: "Command" }] },
-      { replaceFrom: 3, isShellTab: false, items: [] },
-      { replaceFrom: 3, isShellTab: false, items: [] }
+      { replaceFrom: 3, isShellTab: false, isCutShort: false, items: [] },
+      { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [{ text: "grep", label: "grep", kind: "Command" }] },
+      { replaceFrom: 3, isShellTab: false, isCutShort: false, items: [] },
+      { replaceFrom: 3, isShellTab: false, isCutShort: false, items: [] }
     ]);
     assert.deepEqual(fixture.process.writes, []);
   });
@@ -1497,7 +1497,7 @@ describe("TerminalHost", () => {
 
     const completion: JsonValue = await fixture.host.handleAsync("terminal.complete", { sessionId, line: "ls -", cursor: 4, asksShell: true }, APP);
 
-    assert.deepEqual(completion, { replaceFrom: 3, isShellTab: false, items: [] });
+    assert.deepEqual(completion, { replaceFrom: 3, isShellTab: false, isCutShort: false, items: [] });
     assert.deepEqual(fixture.process.writes, []);
   });
 
@@ -1518,10 +1518,31 @@ describe("TerminalHost", () => {
       const answered: JsonValue = await completeAsync();
 
       assert.deepEqual([timedOut, answered], [
-        { replaceFrom: 4, isShellTab: true, items: [] },
-        { replaceFrom: 3, isShellTab: false, items: [{ text: "--long", label: "--long", kind: "Option" }] }
+        { replaceFrom: 4, isShellTab: true, isCutShort: false, items: [] },
+        { replaceFrom: 3, isShellTab: false, isCutShort: false, items: [{ text: "--long", label: "--long", kind: "Option" }] }
       ]);
       assert.deepEqual(fixture.process.writes, ["\u001b[24;7~", "\t", "\u001b[24;7~"]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says a list was cut short beside the shell's plain Tab when both a folder and the shell's completers don't answer in time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      fixture.fileSystem.files.set("/bin/zsh", String.empty);
+      const sessionId: string = await fixture.openAsync(ZSH_OPEN);
+      fixture.reportOptions(fixture.process, true);
+      const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      fixture.fileSystem.stalled.set("/work", stall.promise);
+
+      const late: Promise<JsonValue> = fixture.host.handleAsync("terminal.complete", { sessionId, line: "ls -", cursor: 4, asksShell: true }, APP);
+      await vi.advanceTimersByTimeAsync(3_500);
+
+      assert.deepEqual(await late, { replaceFrom: 4, isShellTab: true, isCutShort: true, items: [] });
+      stall.resolve();
     }
     finally {
       vi.useRealTimers();
@@ -2898,11 +2919,11 @@ describe("TerminalHost", () => {
       const launched: TerminalLaunched = await launchAsync(fixture, { ...launch, environment: { PATH: "/opt/tools" } });
 
       assert.deepEqual(await fixture.host.handleAsync("terminal.complete", { sessionId: launched.sessionId, line: "gr", cursor: 2 }, APP),
-        { replaceFrom: 0, isShellTab: false, items: [{ text: "grepx", label: "grepx", kind: "Command" }] });
+        { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [{ text: "grepx", label: "grepx", kind: "Command" }] });
       fixture.fileSystem.files.set("/work/bin/grepy", String.empty);
       fixture.reportPath(fixture.process, "/work/bin");
       assert.deepEqual(await fixture.host.handleAsync("terminal.complete", { sessionId: launched.sessionId, line: "gr", cursor: 2 }, APP),
-        { replaceFrom: 0, isShellTab: false, items: [{ text: "grepy", label: "grepy", kind: "Command" }] });
+        { replaceFrom: 0, isShellTab: false, isCutShort: false, items: [{ text: "grepy", label: "grepy", kind: "Command" }] });
       await fixture.endAllAsync();
     });
 
