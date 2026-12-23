@@ -8,8 +8,9 @@
 
 import "@noldova/context.core";
 
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { RendererSwitch } from "../../../src/app/services/renderer-switch.ts";
 import { Resources } from "../../../src/resources.ts";
@@ -55,6 +56,18 @@ class RendererHarness {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame"] });
     this.renderer.show();
     this.terminal.focus();
+  }
+
+  public compose(type: string, data: string, value: string): void {
+    const { textarea } = this.terminal;
+    if (Object.isUndefined(textarea))
+      throw new Error("The terminal isn't open.");
+    textarea.value = value;
+    textarea.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
+  }
+
+  public settleAsync(): Promise<void> {
+    return new Promise<void>(resolve => setTimeout(resolve));
   }
 
   public dispose(): void {
@@ -165,6 +178,59 @@ describe("RendererSwitch", () => {
 
     expect(document.activeElement === harness.terminal.textarea).toBe(true);
     expect(harness.terminal.element?.classList.contains("focus")).toBe(false);
+  });
+
+  it("leaves the focus where it went meanwhile once hidden", () => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    harness.renderer.show();
+    harness.terminal.focus();
+    const field: HTMLInputElement = document.createElement("input");
+    harness.host.append(field);
+    harness.terminal.textarea?.addEventListener("blur", () => field.focus(), { once: true });
+
+    harness.renderer.hide();
+
+    expect(document.activeElement === field).toBe(true);
+    expect(harness.terminal.element?.classList.contains("focus")).toBe(false);
+  });
+
+  it.each([true, false])("puts its terminal's input and focus back when the renderer can't be disposed (without input: %s)", isStdinDisabled => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    harness.renderer.show();
+    harness.terminal.focus();
+    harness.terminal.options.disableStdin = isStdinDisabled;
+    const dispose: MockInstance<WebglAddon["dispose"]> = vi.spyOn(WebglAddon.prototype, "dispose").mockImplementation(() => {
+      throw new Error("Not disposed");
+    });
+
+    expect(() => harness.renderer.hide()).toThrow("Not disposed");
+    dispose.mockRestore();
+
+    expect(harness.terminal.options.disableStdin).toBe(isStdinDisabled);
+    expect(harness.terminal.element?.classList.contains("focus")).toBe(true);
+  });
+
+  it.each(["while it is composed", "right after it was composed"])("sends the shell text once that is hidden %s", async moment => {
+    const harness: RendererHarness = createHarness(true);
+    harness.open();
+    harness.renderer.show();
+    harness.terminal.focus();
+    const sent: string[] = [];
+    harness.terminal.onData(t => sent.push(t));
+    harness.compose("compositionstart", "", "");
+    harness.compose("compositionupdate", "に", "に");
+    await harness.settleAsync();
+
+    if (moment === "while it is composed")
+      harness.renderer.hide();
+    harness.compose("compositionend", "に", "に");
+    harness.renderer.hide();
+    await harness.settleAsync();
+
+    expect(sent).toEqual(["に"]);
+    expect(harness.renderer.isWebgl).toBe(false);
   });
 
   it("keeps the DOM renderer and says why when WebGL can't load", () => {

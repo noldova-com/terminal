@@ -45,24 +45,34 @@ export class RendererSwitch {
   public hide(): void {
     if (Object.isNull(this.webgl))
       return;
-    if (this.terminal.element?.classList.contains(Resources.xtermFocusClass) === true)
-      this.disposeFocused(this.webgl);
-    else
-      this.webgl.dispose();
+    const webgl: WebglAddon = this.webgl;
     this.webgl = null;
+    const { element, textarea } = this.terminal;
+    const isFocused: boolean = element?.classList.contains(Resources.xtermFocusClass) === true;
+    const isComposing: boolean = !Object.isNull(element?.querySelector(Resources.xtermCompositionSelector) ?? null);
+    if (Object.isUndefined(textarea) || !isFocused || isComposing)
+      webgl.dispose();
+    else
+      this.disposeFocused(webgl, textarea);
   }
 
-  private disposeFocused(webgl: WebglAddon): void {
-    const isStdinDisabled: boolean = this.terminal.options.disableStdin === true;
-    this.terminal.options.disableStdin = true;
-    this.tellFocus(Resources.blurEvent);
-    webgl.dispose();
-    this.tellFocus(Resources.focusEvent);
-    this.terminal.options.disableStdin = isStdinDisabled;
-  }
-
-  private tellFocus(change: string): void {
-    this.terminal.textarea?.dispatchEvent(new FocusEvent(change));
+  // @xterm/addon-webgl 0.19.0 leaves its cursor's blink timer running when it is disposed, and only a blur stops it in every case.
+  // This goes away with the addon's first stable release that stops the timer itself (noldova-com/terminal#462).
+  private disposeFocused(webgl: WebglAddon, textarea: HTMLTextAreaElement): void {
+    const { options } = this.terminal;
+    const isStdinDisabled: boolean = options.disableStdin === true;
+    const text: string = textarea.value;
+    options.disableStdin = true;
+    try {
+      textarea.dispatchEvent(new FocusEvent(Resources.blurEvent));
+      webgl.dispose();
+    }
+    finally {
+      textarea.value = text;
+      if (document.activeElement === textarea)
+        textarea.dispatchEvent(new FocusEvent(Resources.focusEvent));
+      options.disableStdin = isStdinDisabled;
+    }
   }
 
   private fallBack(message: string): void {

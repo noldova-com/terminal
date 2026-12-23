@@ -1179,6 +1179,24 @@ describe("TerminalPaneComponent", () => {
     expect(host.element.querySelector(`.${Resources.completionListClass}`)).toBeNull();
   });
 
+  it("has closed its completions once a key that switches the tab was pressed, before anything hides it", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
+      new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
+      new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
+    ])
+      .toJson());
+    await openTypedAsync(host);
+    host.textarea.focus();
+    host.press({ key: "Tab", code: "Tab", keyCode: 9 });
+    await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+
+    host.press({ key: "PageDown", code: "PageDown", keyCode: 34, ctrlKey: true });
+
+    expect(host.element.querySelector(`.${Resources.completionListClass}`)).toBeNull();
+    expect(document.activeElement).toBe(host.textarea);
+  });
+
   it("asks the runtime again, without the shell, for the line once the shell erased part of the word it asked for", async () => {
     const style: HTMLStyleElement = document.createElement("style");
     style.textContent = `.${Resources.completionListClass} { position: absolute; }`;
