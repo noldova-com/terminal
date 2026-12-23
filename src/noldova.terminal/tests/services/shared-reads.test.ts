@@ -159,15 +159,15 @@ describe("SharedReads", () => {
       reader.stalled.set("/work", stall.promise);
       const reads: SharedReads = new SharedReads(reader);
       const stopping: AbortController = new AbortController();
-      const late: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", stopping.signal);
+      const late: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, stopping.signal);
 
       stopping.abort();
       stall.resolve();
       await late;
       await vi.advanceTimersByTimeAsync(9_999);
-      const kept: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
+      const kept: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
       await vi.advanceTimersByTimeAsync(1);
-      const again: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
+      const again: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, OPEN);
       await again;
 
       assert.deepEqual([kept === late, again === late, reader.listed], [true, false, ["/work", "/work"]]);
@@ -183,14 +183,14 @@ describe("SharedReads", () => {
     reader.stalled.set("/work", stall.promise);
     const reads: SharedReads = new SharedReads(reader);
     const stopping: AbortController = new AbortController();
-    const late: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", stopping.signal);
+    const late: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", true, stopping.signal);
 
     stopping.abort();
     stall.reject(new Error("EIO"));
     await assert.rejects(late, new Error("EIO"));
     reader.stalled.delete("/work");
 
-    assert.deepEqual([await reads.readEntriesAsync("/work", OPEN), reader.listed], [[], ["/work", "/work"]]);
+    assert.deepEqual([await reads.readEntriesAsync("/work", true, OPEN), reader.listed], [[], ["/work", "/work"]]);
   });
 
   it("refuses a read asked for by a caller that already stopped, and starts nothing", async () => {
