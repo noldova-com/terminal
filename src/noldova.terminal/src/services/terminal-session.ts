@@ -224,15 +224,11 @@ export class TerminalSession {
     return true;
   }
 
-  public async waitForLineAsync(signal: AbortSignal): Promise<boolean> {
-    const commands: CommandTracker = this.commands;
+  public async waitForStartedAsync(isWaiting: () => boolean, isStarted: () => boolean, signal: AbortSignal): Promise<void> {
     const deadline: number = Date.now() + Resources.runInterruptWaitMilliseconds;
-    const isWaiting = (): boolean => this.commands === commands && this.hasUnstartedLine;
-    const isStarted = (): boolean => this.commands === commands && !this.hasExited && !Object.isNull(commands.runningCommand);
     await this.changes.waitUntilAsync(() => !isWaiting(), Resources.runInterruptWaitMilliseconds, signal);
     if (isStarted())
       await this.waitForCommandAsync(isStarted, deadline, signal).catch(() => false);
-    return isWaiting() || isStarted();
   }
 
   public async waitForCommandAsync(isStarted: () => boolean, deadline: number, signal: AbortSignal): Promise<boolean> {

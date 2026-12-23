@@ -15,6 +15,7 @@ import { TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
 import { afterEach, describe, it, vi } from "vitest";
 
 import { HostedTerminal } from "../../src/models/hosted-terminal.ts";
+import { RequestClient } from "../../src/models/request-client.ts";
 import { Shell } from "../../src/models/shell.ts";
 import { TerminalPrompt } from "../../src/models/terminal-prompt.ts";
 import { AgentTerminal } from "../../src/services/agent-terminal.ts";
@@ -50,6 +51,10 @@ class AgentTerminalFixture extends AgentHostFixture {
     vi.useFakeTimers();
     terminal.write("make\r", terminal.readPrompt());
     return terminal;
+  }
+
+  public async typeAsync(terminal: AgentTerminal, data: string): Promise<void> {
+    await this.host.handleAsync("terminal.input", { sessionId: terminal.id, data }, new RequestClient(1, 1, true));
   }
 
   public showPrompt(): void {
@@ -461,6 +466,71 @@ describe("AgentTerminal", () => {
 
       assert.deepEqual([await early.outcome, early.checks, shell.writes], [outcome, 0, ["make\r"]]);
     });
+
+  for (const [arrival, parts] of [["in one piece", 1], ["one after the other", 3]] as const)
+    it(`sends no interrupt to a line the person typed ahead when the command's start, end and new prompt come ${arrival}`, async () => {
+      const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+      const terminal: AgentTerminal = await fixture.enterLineAsync();
+      const early: EarlyInterrupt = new EarlyInterrupt(terminal);
+      const output: readonly string[] = [`make\r\n${fixture.mark("C")}`, `built\r\n${fixture.mark("D", "0")}`,
+        `${fixture.mark("P", "Cwd=/work")}${fixture.mark("A")}$ ${fixture.mark("B")}`];
+
+      await fixture.typeAsync(terminal, "deploy\r");
+      for (const part of parts === 1 ? [output.join(String.empty)] : output)
+        fixture.process.emitData(part);
+      await vi.advanceTimersByTimeAsync(0);
+      const outcome: InterruptOutcome = await early.outcome;
+      fixture.process.emitData(`deploy\r\n${fixture.mark("C")}`);
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      assert.deepEqual([outcome, fixture.process.writes], ["Ended", ["make\r", "deploy\r"]]);
+    });
+
+  it("sends no interrupt when the person typed while the foreground program is read", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.enterLineAsync();
+    const reading: PromiseWithResolvers<null> = Promise.withResolvers<null>();
+    vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValue(reading.promise);
+    const early: EarlyInterrupt = new EarlyInterrupt(terminal);
+
+    fixture.process.emitData(`make\r\n${fixture.mark("C")}`);
+    await vi.advanceTimersByTimeAsync(0);
+    await fixture.typeAsync(terminal, "deploy\r");
+    reading.resolve(null);
+
+    await assert.rejects(early.outcome, t => StaleRefusal.check(t, terminal.id));
+    assert.deepEqual(fixture.process.writes, ["make\r", "deploy\r"]);
+  });
+
+  it("sends no interrupt when the person typed at a line that never starts", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.enterLineAsync();
+    const early: EarlyInterrupt = new EarlyInterrupt(terminal);
+    const refused: Promise<void> = assert.rejects(early.outcome, t => StaleRefusal.check(t, terminal.id));
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await fixture.typeAsync(terminal, "rest");
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await refused;
+    assert.deepEqual(fixture.process.writes, ["make\r", "rest"]);
+  });
+
+  it("keeps waiting for the command's start when the shell redraws its prompt in place", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.enterLineAsync();
+    const early: EarlyInterrupt = new EarlyInterrupt(terminal);
+
+    fixture.process.emitData(fixture.mark("A"));
+    fixture.process.emitData(`$ ${fixture.mark("B")}`);
+    await vi.advanceTimersByTimeAsync(500);
+    const held: readonly string[] = [...fixture.process.writes];
+    fixture.process.emitData(`make\r\n${fixture.mark("C")}`);
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.process.emitData(fixture.mark("D", "130"));
+
+    assert.deepEqual([held, await early.outcome, fixture.process.writes], [["make\r"], "Ended", ["make\r", "\u0003"]]);
+  });
 
   it("sends no interrupt when the terminal is no longer the agent's once the command starts", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();

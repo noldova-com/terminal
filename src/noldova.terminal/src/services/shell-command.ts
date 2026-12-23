@@ -23,6 +23,7 @@ export class ShellCommand implements IAgentCommand {
   private readonly session: TerminalSession;
   private readonly line: TypedLine;
   private readonly run: number;
+  private isInterrupting: boolean = false;
   private isKilled: boolean = false;
   private givenUp: OutputSpan | null = null;
 
@@ -71,6 +72,10 @@ export class ShellCommand implements IAgentCommand {
       this.session.hasExited;
   }
 
+  private get isUnstarted(): boolean {
+    return this.line.isOpen && (this.session.commands.isAtPrompt || this.session.commands.isDrawingPrompt);
+  }
+
   private get outputStart(): number {
     if (!Object.isNull(this.givenUp))
       return this.givenUp.start;
@@ -107,10 +112,10 @@ export class ShellCommand implements IAgentCommand {
   }
 
   public interrupt(): boolean {
-    if (this.hasEnded || this.isKilled)
+    if (this.hasEnded || this.isInterrupting)
       return false;
-    this.isKilled = true;
-    if (this.session.hasUnstartedLine)
+    this.isInterrupting = true;
+    if (this.isUnstarted)
       void this.interruptStartedAsync();
     else
       this.sendInterrupt();
@@ -118,11 +123,14 @@ export class ShellCommand implements IAgentCommand {
   }
 
   private async interruptStartedAsync(): Promise<void> {
-    if (await this.session.waitForLineAsync(ShellCommand.unending) && !this.hasEnded)
+    await this.session.waitForStartedAsync(() => !this.hasEnded && Object.isNull(this.tracked), () => !this.hasEnded && !Object.isNull(this.tracked),
+      ShellCommand.unending);
+    if (!this.hasEnded)
       this.sendInterrupt();
   }
 
   private sendInterrupt(): void {
+    this.isKilled = true;
     this.session.write(Resources.interruptKey);
     setTimeout(() => {
       if (this.hasEnded)

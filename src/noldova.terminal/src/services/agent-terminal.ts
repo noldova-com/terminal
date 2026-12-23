@@ -23,7 +23,7 @@ import type { IAgentCommand } from "../tools/interfaces/i-agent-command.ts";
 import type { IAgentTerminal } from "../tools/interfaces/i-agent-terminal.ts";
 import type { ITerminalPrompt } from "../tools/interfaces/i-terminal-prompt.ts";
 import type { OutputChunk } from "../tools/models/output-chunk.ts";
-import type { CommandTracker } from "./command-tracker.ts";
+import { EnteredLine } from "./entered-line.ts";
 import { LogFile } from "./log-file.ts";
 import { OneShotCommand } from "./one-shot-command.ts";
 import { ShellCommand } from "./shell-command.ts";
@@ -167,14 +167,16 @@ export class AgentTerminal implements IAgentTerminal {
       this.send(Resources.interruptKey);
       return InterruptOutcome.Sent;
     }
-    const commands: CommandTracker = this.session.commands;
-    const marks: number = commands.commandMarks;
-    if (await this.session.waitForLineAsync(signal)) {
+    const line: EnteredLine = new EnteredLine(this.session);
+    await this.session.waitForStartedAsync(() => line.isWaiting, () => line.isStarted, signal);
+    if (line.isWaiting || line.isStarted) {
       requireStill();
+      if (this.hosted.inputCount !== expected.inputCount)
+        throw new StaleTerminalException(this.id);
       this.send(Resources.interruptKey);
-      await this.session.changes.waitUntilAsync(() => AgentTerminal.isOver(this.readInterrupted(commands, marks)), Resources.graceMilliseconds, signal);
+      await this.session.changes.waitUntilAsync(() => AgentTerminal.isOver(AgentTerminal.readInterrupted(line)), Resources.graceMilliseconds, signal);
     }
-    return this.readInterrupted(commands, marks);
+    return AgentTerminal.readInterrupted(line);
   }
 
   public async closeAsync(): Promise<void> {
@@ -225,16 +227,6 @@ export class AgentTerminal implements IAgentTerminal {
     }
   }
 
-  private readInterrupted(commands: CommandTracker, marks: number): InterruptOutcome {
-    if (this.session.hasExited || this.session.commands !== commands)
-      return InterruptOutcome.Ended;
-    if (this.session.hasUnstartedLine)
-      return InterruptOutcome.NotStarted;
-    if (!Object.isNull(commands.runningCommand))
-      return InterruptOutcome.Running;
-    return commands.commandMarks === marks ? InterruptOutcome.NotRun : InterruptOutcome.Ended;
-  }
-
   private send(data: string): void {
     if (this.oneShot?.isRunning === true)
       this.oneShot.write(data);
@@ -256,6 +248,14 @@ export class AgentTerminal implements IAgentTerminal {
   private requireExpected(expected: ITerminalPrompt): void {
     if (!this.readPrompt().equals(expected))
       throw new StaleTerminalException(this.id);
+  }
+
+  private static readInterrupted(line: EnteredLine): InterruptOutcome {
+    if (line.isWaiting)
+      return InterruptOutcome.NotStarted;
+    if (line.isStarted)
+      return InterruptOutcome.Running;
+    return line.isLost || line.hasMarks ? InterruptOutcome.Ended : InterruptOutcome.NotRun;
   }
 
   private static isOver(outcome: InterruptOutcome): boolean {
