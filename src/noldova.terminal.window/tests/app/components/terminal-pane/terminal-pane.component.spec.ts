@@ -151,6 +151,29 @@ async function openTypedAsync(host: PaneHost<TerminalPaneComponent>): Promise<vo
   await vi.waitFor(() => expect(host.text).toContain("$ git st"), { timeout: SpecWait.milliseconds });
 }
 
+async function openCompletionsAsync(): Promise<PaneHost<TerminalPaneComponent>> {
+  const style: HTMLStyleElement = document.createElement("style");
+  style.textContent = `.${Resources.completionListClass} { position: absolute; }`;
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+  const host: PaneHost<TerminalPaneComponent> = createPane(true);
+  host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
+    new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
+    new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
+  ])
+    .toJson());
+  await host.attachedAsync();
+  await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+  await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(""), { timeout: SpecWait.milliseconds });
+  host.runtime.output("s1", 0, "$ ", [new TerminalInputMark(2, TerminalInputEdge.Start)]);
+  host.runtime.output("s1", 2, "git st");
+  await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: 8 }), { timeout: SpecWait.milliseconds });
+  host.textarea.focus();
+  host.press({ key: "Tab", code: "Tab", keyCode: 9 });
+  await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+  return host;
+}
+
 function addField(): HTMLInputElement {
   const field: HTMLInputElement = document.body.appendChild(document.createElement("input"));
   onTestFinished(() => field.remove());
@@ -1180,19 +1203,7 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("has closed its completions once a key that switches the tab was pressed, before anything hides it", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane();
-    host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
-      new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
-      new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
-    ])
-      .toJson());
-    await openTypedAsync(host);
-    host.shown.set(true);
-    await host.settleAsync();
-    await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
-    host.textarea.focus();
-    host.press({ key: "Tab", code: "Tab", keyCode: 9 });
-    await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    const host: PaneHost<TerminalPaneComponent> = await openCompletionsAsync();
 
     host.press({ key: "PageDown", code: "PageDown", keyCode: 34, ctrlKey: true });
 
@@ -1201,19 +1212,7 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("closes its completions without typing or running any when a program hides it, and has its focus again once it is back", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane();
-    host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
-      new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
-      new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
-    ])
-      .toJson());
-    await openTypedAsync(host);
-    host.shown.set(true);
-    await host.settleAsync();
-    await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
-    host.textarea.focus();
-    host.press({ key: "Tab", code: "Tab", keyCode: 9 });
-    await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    const host: PaneHost<TerminalPaneComponent> = await openCompletionsAsync();
     const typed: readonly string[] = [...host.inputs];
 
     host.shown.set(false);

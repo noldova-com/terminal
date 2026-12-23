@@ -58,12 +58,17 @@ class RendererHarness {
     this.terminal.focus();
   }
 
-  public compose(type: string, data: string, value: string): void {
+  public compose(type: string, data: string): void {
+    this.terminal.textarea?.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
+  }
+
+  public composeText(text: string): void {
     const { textarea } = this.terminal;
     if (Object.isUndefined(textarea))
       throw new Error("The terminal isn't open.");
-    textarea.value = value;
-    textarea.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
+    this.compose("compositionstart", "");
+    textarea.value = text;
+    this.compose("compositionupdate", text);
   }
 
   public dispose(): void {
@@ -215,13 +220,12 @@ describe("RendererSwitch", () => {
     harness.showFocused();
     const sent: string[] = [];
     harness.terminal.onData(t => sent.push(t));
-    harness.compose("compositionstart", "", "");
-    harness.compose("compositionupdate", "に", "に");
+    harness.composeText("に");
     vi.advanceTimersByTime(1);
 
     if (moment === "while it is composed")
       harness.renderer.hide();
-    harness.compose("compositionend", "に", "に");
+    harness.compose("compositionend", "に");
     harness.renderer.hide();
     vi.advanceTimersByTime(1);
 
