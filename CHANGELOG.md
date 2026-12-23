@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.27
+
+- A terminal that is hidden or closed while it has the focus stops its cursor's blink timer, so the window no longer keeps that terminal's drawing and text in memory until it closes (#461).
+  Text that is being composed when the drawing goes, with an input method or a dead key, still reaches the shell once.
+- Terminal needs Noldova Desktop 0.0.67 or later: `module.json`'s `noldovaDesktop` range and the `@noldova/desktop.*` peers start at 0.0.67, and the UI kit peer, `@noldova/ui.components.angular`, at 0.0.107 (#451, #464).
+
 ## 0.0.26
 
 - On Windows, an agent's command in a terminal without shell integration, such as Command Prompt, no longer waits 3 seconds at its start: it answers the question Windows' pseudo console opens with. `echo 1` in Command Prompt takes 0.1 seconds, down from 3.1 (#442).
