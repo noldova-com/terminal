@@ -50,6 +50,7 @@ class InstalledTerminal {
         }
       }
       finally {
+        await database.shellSaves.endAsync();
         database.close();
       }
     }

@@ -62,6 +62,7 @@ export class SupervisedTerminals {
       await this.processes.stopAllAsync();
     }
     finally {
+      await this.database.shellSaves.endAsync();
       this.database.close();
       this.lock.release();
       await rm(this.folder, { recursive: true, force: true });
