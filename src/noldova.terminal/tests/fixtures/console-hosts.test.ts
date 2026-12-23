@@ -62,6 +62,10 @@ class FakeWindowsProcessApi implements IWindowsProcessApi {
     throw new Error("Not used.");
   }
 
+  public readConsoleHost(): number | null {
+    throw new Error("Not used.");
+  }
+
   public terminateProcess(): boolean {
     throw new Error("Not used.");
   }
