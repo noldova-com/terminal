@@ -947,6 +947,36 @@ describe("CompletionSource", () => {
         await fixture.choicesAsync("npm run ", "C:\\work", {}, TerminalShellKind.PowerShell)], [[], [new Choice("build", "build", "Script")]]);
     });
 
+    it("opens no package.json or node_modules that became a link on Windows after a check that ended past the deadline", async () => {
+      vi.useFakeTimers();
+      try {
+        const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+        fixture.fileSystem.refusesTargets = true;
+        fixture.fileSystem.files.set("C:\\work\\package.json", JSON.stringify({ scripts: { build: "x" } }));
+        fixture.fileSystem.files.set("C:\\work\\node_modules\\.bin\\tsc", String.empty);
+        const completeAsync = async (line: string): Promise<Completion> => fixture.completeAsync(line, "C:\\work", {}, TerminalShellKind.PowerShell);
+        const readAsync = async (line: string, link: string): Promise<readonly Completion[]> => {
+          const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+          fixture.fileSystem.stalledLinkChecks.set(link, stall.promise);
+          const late: Promise<Completion> = completeAsync(line);
+          await vi.advanceTimersByTimeAsync(1_000);
+          stall.resolve();
+          await vi.advanceTimersByTimeAsync(0);
+          fixture.fileSystem.links.set(link, true);
+          const kept: Completion = await completeAsync(line);
+          await vi.advanceTimersByTimeAsync(10_000);
+          return [await late, kept, await completeAsync(line)];
+        };
+
+        assert.deepEqual([await readAsync("npm run b", "C:\\work\\package.json"), await readAsync("npx t", "C:\\work\\node_modules")], [
+          [new Completion(8, [], true), new Completion(8, [new Choice("build", "build", "Script")]), new Completion(8, [])],
+          [new Completion(4, [], true), new Completion(4, [new Choice("tsc", "tsc", "Command")]), new Completion(4, [])]]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("passes over a node_modules or .bin that is a link on Windows, for the ones above", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       fixture.fileSystem.refusesTargets = true;

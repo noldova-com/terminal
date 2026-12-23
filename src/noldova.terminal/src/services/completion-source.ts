@@ -27,6 +27,7 @@ import type { ProgramCall } from "../models/program-call.ts";
 import type { Shell } from "../models/shell.ts";
 import { ShellLine } from "../models/shell-line.ts";
 import type { ToolCommand } from "../models/tool-command.ts";
+import { UnlinkedText } from "../models/unlinked-text.ts";
 import { Resources } from "../resources.ts";
 import { BoundedReads } from "./bounded-reads.ts";
 import type { CommandTracker } from "./command-tracker.ts";
@@ -280,9 +281,10 @@ export class CompletionSource {
   private async listPackageBinsAsync(reads: BoundedReads, shell: IShellAdapter, folder: string): Promise<readonly CompletionCandidate[]> {
     let current: string = folder;
     for (;;) {
-      const entries: readonly FolderEntry[] = await this.crossesLinkAsync(reads, shell, current, Resources.packageBinFolder)
-        ? []
-        : await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder), shell.followsLinks);
+      const bin: string = this.paths.join(current, ...Resources.packageBinFolder);
+      const entries: readonly FolderEntry[] = shell.followsLinks
+        ? await reads.readEntriesAsync(bin, true)
+        : await reads.readUnlinkedEntriesAsync(this.paths.dirname(bin), bin);
       const names: readonly string[] = [...new Set(entries
         .filter(t => !t.isFolder)
         .map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
@@ -377,25 +379,12 @@ export class CompletionSource {
   private async readPackageAsync(reads: BoundedReads, shell: IShellAdapter, folder: string): Promise<string | null> {
     let current: string = folder;
     for (;;) {
-      if (await this.crossesLinkAsync(reads, shell, current, [Resources.packageFile]))
-        return null;
-      const text: string | null = await reads.readTextOrNullAsync(this.paths.join(current, Resources.packageFile));
-      if (!Object.isNull(text) || this.paths.dirname(current) === current)
-        return text;
+      const file: string = this.paths.join(current, Resources.packageFile);
+      const read: UnlinkedText = shell.followsLinks ? new UnlinkedText(await reads.readTextOrNullAsync(file)) : await reads.readUnlinkedTextAsync(file);
+      if (read.isLink || !Object.isNull(read.text) || this.paths.dirname(current) === current)
+        return read.text;
       current = this.paths.dirname(current);
     }
-  }
-
-  private async crossesLinkAsync(reads: BoundedReads, shell: IShellAdapter, folder: string, names: readonly string[]): Promise<boolean> {
-    if (shell.followsLinks)
-      return false;
-    let current: string = folder;
-    for (const name of names) {
-      current = this.paths.join(current, name);
-      if (await reads.isLinkAsync(current))
-        return true;
-    }
-    return false;
   }
 
   private async findProgramAsync(reads: BoundedReads, shell: IShellAdapter, name: string, environment: Readonly<Record<string, string>>): Promise<string | null> {

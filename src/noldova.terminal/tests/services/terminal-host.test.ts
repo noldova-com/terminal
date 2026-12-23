@@ -1528,6 +1528,27 @@ describe("TerminalHost", () => {
     }
   });
 
+  it("says a list was cut short beside the shell's plain Tab when both a folder and the shell's completers don't answer in time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/zsh", PATH: "/usr/bin" });
+      fixture.fileSystem.files.set("/bin/zsh", String.empty);
+      const sessionId: string = await fixture.openAsync(ZSH_OPEN);
+      fixture.reportOptions(fixture.process, true);
+      const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      fixture.fileSystem.stalled.set("/work", stall.promise);
+
+      const late: Promise<JsonValue> = fixture.host.handleAsync("terminal.complete", { sessionId, line: "ls -", cursor: 4, asksShell: true }, APP);
+      await vi.advanceTimersByTimeAsync(3_500);
+
+      assert.deepEqual(await late, { replaceFrom: 4, isShellTab: true, isCutShort: true, items: [] });
+      stall.resolve();
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("describes the asked names with the terminal's shell program and the PATH its last prompt reported", async () => {
     const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash", PATH: "/usr/bin" });
     const sessionId: string = await fixture.openAsync();

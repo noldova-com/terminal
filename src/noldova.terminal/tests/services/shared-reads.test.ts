@@ -14,6 +14,7 @@ import { describe, it, vi } from "vitest";
 
 import { ReadDroppedException } from "../../src/exceptions/read-dropped.exception.ts";
 import { FolderEntry } from "../../src/models/folder-entry.ts";
+import { UnlinkedText } from "../../src/models/unlinked-text.ts";
 import { SharedReads } from "../../src/services/shared-reads.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 
@@ -191,6 +192,83 @@ describe("SharedReads", () => {
     reader.stalled.delete("/work");
 
     assert.deepEqual([await reads.readEntriesAsync("/work", true, OPEN), reader.listed], [[], ["/work", "/work"]]);
+  });
+
+  it("keeps no late read that a file system error answered as empty, so the next caller reads again, but keeps a missing file as one", async () => {
+    const reader: FakeFileSystemReader = new FakeFileSystemReader();
+    reader.files.set("/work/run.sh", "echo hi");
+    reader.realPaths.set("/work", "/real");
+    reader.realPathFailures.set("/work", Object.assign(new Error("EIO"), { code: "EIO" }));
+    const reads: SharedReads = new SharedReads(reader);
+    const readLateAsync = async <T>(path: string, read: (signal: AbortSignal) => Promise<T>): Promise<readonly T[]> => {
+      const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      const stopping: AbortController = new AbortController();
+      reader.stalled.set(path, stall.promise);
+      const late: Promise<T> = read(stopping.signal);
+      stopping.abort();
+      stall.resolve();
+      const answer: T = await late;
+      reader.stalled.clear();
+      reader.unreadable.clear();
+      reader.realPathFailures.clear();
+      return [answer, await read(OPEN)];
+    };
+
+    reader.unreadable.add("/work");
+    const entries: readonly unknown[] = await readLateAsync("/work", t => reads.readEntriesAsync("/work", true, t));
+    reader.unreadable.add("/work");
+    const unlinkedEntries: readonly unknown[] = await readLateAsync("/work", t => reads.readUnlinkedEntriesAsync("/", "/work", t));
+    reader.unreadable.add("/work/run.sh");
+    const text: readonly unknown[] = await readLateAsync("/work/run.sh", t => reads.readTextOrNullAsync("/work/run.sh", t));
+    reader.unreadable.add("/work/run.sh");
+    const unlinkedText: readonly unknown[] = await readLateAsync("/work/run.sh", t => reads.readUnlinkedTextAsync("/work/run.sh", t));
+    reader.unreadable.add("/work/run.sh");
+    const program: readonly unknown[] = await readLateAsync("/work/run.sh", t => reads.isProgramAsync("/work/run.sh", t));
+    reader.realPathFailures.set("/work", Object.assign(new Error("EIO"), { code: "EIO" }));
+    const realPath: readonly unknown[] = await readLateAsync("/work", t => reads.readRealPathOrNullAsync("/work", t));
+    reader.listed.length = 0;
+    const missing: readonly unknown[] = await readLateAsync("/work/gone", t => reads.readTextOrNullAsync("/work/gone", t));
+
+    const listed: readonly FolderEntry[] = [new FolderEntry("run.sh", false)];
+    assert.deepEqual([entries, unlinkedEntries, text, unlinkedText, program, realPath, missing, reader.listed], [[[], listed], [[], listed], [null, "echo hi"],
+      [new UnlinkedText(null), new UnlinkedText("echo hi")], [false, true], [null, "/real"], [null, null], ["/work/gone"]]);
+  });
+
+  it("reads a file and a folder only when neither is a link nor under one, and keeps a late read's answer rather than its check's, so a link made since isn't opened", async () => {
+    vi.useFakeTimers();
+    try {
+      const reader: FakeFileSystemReader = new FakeFileSystemReader();
+      reader.refusesTargets = true;
+      reader.files.set("/work/package.json", "{}");
+      reader.files.set("/work/node_modules/.bin/tsc", String.empty);
+      const reads: SharedReads = new SharedReads(reader);
+      const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      reader.stalledLinkChecks.set("/work/package.json", stall.promise);
+      reader.stalledLinkChecks.set("/work/node_modules", stall.promise);
+      const stopping: AbortController = new AbortController();
+      const readAll = (signal: AbortSignal): Promise<readonly unknown[]> => Promise.all([reads.readUnlinkedTextAsync("/work/package.json", signal),
+        reads.readUnlinkedEntriesAsync("/work/node_modules", "/work/node_modules/.bin", signal)]);
+
+      const late: Promise<readonly unknown[]> = readAll(stopping.signal);
+      stopping.abort();
+      stall.resolve();
+      const answers: readonly unknown[] = await late;
+      reader.links.set("/work/package.json", false);
+      reader.links.set("/work/node_modules", true);
+      const kept: readonly unknown[] = await readAll(OPEN);
+      await vi.advanceTimersByTimeAsync(10_000);
+      const linked: readonly unknown[] = await readAll(OPEN);
+      reader.links.clear();
+      reader.links.set("/work/node_modules/.bin", true);
+      const linkedBin: readonly unknown[] = await readAll(OPEN);
+
+      const whole: readonly unknown[] = [new UnlinkedText("{}"), [new FolderEntry("tsc", false)]];
+      assert.deepEqual([answers, kept, linked, linkedBin], [whole, whole, [new UnlinkedText(null, true), []], [new UnlinkedText("{}"), []]]);
+      assert.deepEqual(reader.listed, ["/work/package.json", "/work/node_modules/.bin", "/work/package.json"]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses a read asked for by a caller that already stopped, and starts nothing", async () => {

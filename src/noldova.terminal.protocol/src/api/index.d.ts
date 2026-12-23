@@ -3911,7 +3911,9 @@ export declare class TerminalCompletion {
 
   /**
    * Whether a folder, a file or git didn't answer in time, now or for an earlier request of the terminal whose read still runs, so choices
-   * may be missing; asking again a little later can give them. When `false`, an answer with no items means that nothing fits.
+   * may be missing; asking again a little later can give them. When `false`, an answer with no items means that nothing fits, unless
+   * {@link TerminalCompletion.isShellTab} is `true`: such an answer never has items, and this then tells only about folders, files and git, not
+   * about the shell's own answer.
    */
   public readonly isCutShort: boolean;
 

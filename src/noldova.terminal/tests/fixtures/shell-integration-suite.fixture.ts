@@ -238,11 +238,16 @@ class RuntimeFixture {
   }
 
   public async completeWholeAsync(sessionId: string, line: string): Promise<TerminalCompletion> {
-    return vi.waitFor(async () => {
-      const completion: TerminalCompletion = TerminalCompletion.fromJson(await this.callAsync("terminal.complete", { sessionId, line, cursor: line.length }));
-      assert.ok(!completion.isCutShort, `The completion of ${JSON.stringify(line)} was cut short.`);
+    const answer: TerminalCompletion | Error = await vi.waitFor(async () => {
+      const completion: TerminalCompletion | Error = await this.callAsync("terminal.complete", { sessionId, line, cursor: line.length })
+        .then(t => TerminalCompletion.fromJson(t))
+        .catch((error: unknown) => error instanceof Error ? error : new Error(String(error)));
+      assert.ok(completion instanceof Error || !completion.isCutShort, `The completion of ${JSON.stringify(line)} was cut short.`);
       return completion;
     }, { timeout: WAIT_MS, interval: TEXT_POLL_MS });
+    if (answer instanceof Error)
+      throw answer;
+    return answer;
   }
 
   public async waitForPromptAsync(sessionId: string, marked: number, description: string): Promise<void> {

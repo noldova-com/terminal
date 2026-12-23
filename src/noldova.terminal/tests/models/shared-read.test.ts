@@ -84,4 +84,23 @@ describe("SharedRead", () => {
     assert.equal(dropped, 0);
     assert.equal(await read.promise, "answer");
   });
+
+  it("is kept only once a watcher stopped waiting for it and its read found nothing unreadable", async () => {
+    const readAsync = async (isLeft: boolean, isUnreadable: boolean): Promise<boolean> => {
+      const read: SharedRead<string | null> = new SharedRead<string | null>(async onUnreadable => {
+        if (isUnreadable)
+          onUnreadable();
+        return null;
+      });
+      const watcher: AbortController = new AbortController();
+      read.watch(watcher.signal, () => undefined);
+      const started: Promise<void> = read.startAsync();
+      if (isLeft)
+        watcher.abort();
+      await started;
+      return read.isKept;
+    };
+
+    assert.deepEqual([await readAsync(true, false), await readAsync(true, true), await readAsync(false, false)], [true, false, false]);
+  });
 });

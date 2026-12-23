@@ -18,16 +18,18 @@ export class FileSystemReader implements IFileSystemReader {
     return (await FileSystemReader.readOrAsync(() => stat(path), null, Resources.unreadablePathCodes))?.isFile() ?? false;
   }
 
-  public async isProgramAsync(path: string): Promise<boolean> {
+  public async isProgramAsync(path: string, onUnreadable?: () => void): Promise<boolean> {
     try {
       return (await stat(path)).isFile();
     }
     catch (error: unknown) {
       if (!FileSystemReader.hasCode(error, Resources.unreadablePathCodes))
         throw error;
-      if (!FileSystemReader.hasCode(error, Resources.accessDeniedCodes))
-        return false;
-      return (await FileSystemReader.readOrAsync(() => lstat(path), null, Resources.unreadablePathCodes))?.isSymbolicLink() === true;
+      const isAlias: boolean = FileSystemReader.hasCode(error, Resources.accessDeniedCodes) &&
+        (await FileSystemReader.readOrAsync(() => lstat(path), null, Resources.unreadablePathCodes))?.isSymbolicLink() === true;
+      if (!isAlias && !FileSystemReader.hasCode(error, Resources.missingPathCodes))
+        onUnreadable?.();
+      return isAlias;
     }
   }
 
@@ -35,13 +37,14 @@ export class FileSystemReader implements IFileSystemReader {
     return (await FileSystemReader.readOrAsync(() => stat(path), null, Resources.unreadablePathCodes))?.isDirectory() ?? false;
   }
 
-  public isLinkAsync(path: string): Promise<boolean> {
+  public isLinkAsync(path: string, onUnreadable?: () => void): Promise<boolean> {
     return FileSystemReader.readOrAsync(() => FileSystemReader.readOrAsync(async () => (await lstat(path)).isSymbolicLink(), false, Resources.missingPathCodes),
-      true, Resources.unreadablePathCodes);
+      true, Resources.unreadablePathCodes, onUnreadable);
   }
 
-  public readTextOrNullAsync(path: string): Promise<string | null> {
-    return FileSystemReader.readOrAsync(() => readFile(path, Resources.utf8Encoding), null, Resources.unreadablePathCodes);
+  public readTextOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null> {
+    return FileSystemReader.readOrAsync(() => FileSystemReader.readOrAsync(() => readFile(path, Resources.utf8Encoding), null, Resources.missingPathCodes),
+      null, Resources.unreadablePathCodes, onUnreadable);
   }
 
   public readBytesOrNullAsync(path: string): Promise<Uint8Array | null> {
@@ -54,8 +57,8 @@ export class FileSystemReader implements IFileSystemReader {
       .map(t => t.name);
   }
 
-  public async readEntriesAsync(path: string, followsLinks: boolean): Promise<readonly FolderEntry[]> {
-    const entries: readonly Dirent[] = await FileSystemReader.readOrAsync(() => readdir(path, { withFileTypes: true }), [], Resources.unreadablePathCodes);
+  public async readEntriesAsync(path: string, followsLinks: boolean, onUnreadable?: () => void): Promise<readonly FolderEntry[]> {
+    const entries: readonly Dirent[] = await FileSystemReader.readOrAsync(() => readdir(path, { withFileTypes: true }), [], Resources.unreadablePathCodes, onUnreadable);
     const listed: FolderEntry[] = [];
     for (const entry of entries) {
       const file: string = join(path, entry.name);
@@ -65,18 +68,19 @@ export class FileSystemReader implements IFileSystemReader {
     return listed;
   }
 
-  public readRealPathOrNullAsync(path: string): Promise<string | null> {
-    return FileSystemReader.readOrAsync(() => realpath(path), null, Resources.unreadablePathCodes);
+  public readRealPathOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null> {
+    return FileSystemReader.readOrAsync(() => realpath(path), null, Resources.unreadablePathCodes, onUnreadable);
   }
 
-  private static async readOrAsync<T>(read: () => Promise<T>, fallback: T, codes: readonly string[]): Promise<T> {
+  private static async readOrAsync<T>(read: () => Promise<T>, fallback: T, codes: readonly string[], onUnreadable?: () => void): Promise<T> {
     try {
       return await read();
     }
     catch (error: unknown) {
-      if (FileSystemReader.hasCode(error, codes))
-        return fallback;
-      throw error;
+      if (!FileSystemReader.hasCode(error, codes))
+        throw error;
+      onUnreadable?.();
+      return fallback;
     }
   }
 

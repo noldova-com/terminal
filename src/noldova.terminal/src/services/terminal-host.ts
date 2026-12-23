@@ -1051,7 +1051,7 @@ export class TerminalHost {
       Object.isUndefined(keys) ? Promise.resolve(ShellOptionsReply.none) : terminal.session.askOptionsAsync(keys)
     ]);
     if (reply.isTimedOut)
-      return new TerminalCompletion(params.cursor, [], true);
+      return new TerminalCompletion(params.cursor, [], true, completion.isCutShort);
     return Object.isNull(reply.options)
       ? completion
       : this.completions.addOptions(completion, terminal.shell, params.line, params.cursor, reply.options);

@@ -25,6 +25,8 @@ export class FakeFileSystemReader implements IFileSystemReader {
   public hold: Promise<void> | null = null;
   public readonly held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public readonly stalled: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+  public readonly stalledLinkChecks: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+  public readonly unreadable: Set<string> = new Set<string>();
   public readonly listed: string[] = [];
   public readonly resolved: string[] = [];
 
@@ -32,7 +34,10 @@ export class FakeFileSystemReader implements IFileSystemReader {
     return this.files.has(path);
   }
 
-  public async isProgramAsync(path: string): Promise<boolean> {
+  public async isProgramAsync(path: string, onUnreadable?: () => void): Promise<boolean> {
+    await this.stalled.get(path);
+    if (this.isUnreadable(path, onUnreadable))
+      return false;
     return this.files.has(path) || this.aliases.has(path);
   }
 
@@ -45,15 +50,19 @@ export class FakeFileSystemReader implements IFileSystemReader {
   }
 
   public async isLinkAsync(path: string): Promise<boolean> {
-    return this.links.has(path);
+    const isLink: boolean = this.links.has(path);
+    await this.stalledLinkChecks.get(path);
+    return isLink;
   }
 
-  public async readTextOrNullAsync(path: string): Promise<string | null> {
+  public async readTextOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null> {
     this.checkTarget(path);
     this.listed.push(path);
     const stall: Promise<void> | undefined = this.stalled.get(path);
     if (!Object.isUndefined(stall))
       await stall;
+    if (this.isUnreadable(path, onUnreadable))
+      return null;
     return this.files.get(path) ?? null;
   }
 
@@ -65,12 +74,14 @@ export class FakeFileSystemReader implements IFileSystemReader {
     return [...this.folders].filter(t => dirname(t) === path).map(t => basename(t));
   }
 
-  public async readEntriesAsync(path: string, followsLinks: boolean): Promise<readonly FolderEntry[]> {
+  public async readEntriesAsync(path: string, followsLinks: boolean, onUnreadable?: () => void): Promise<readonly FolderEntry[]> {
     this.checkTarget(path);
     this.listed.push(path);
     const stall: Promise<void> | undefined = this.stalled.get(path);
     if (!Object.isUndefined(stall))
       await stall;
+    if (this.isUnreadable(path, onUnreadable))
+      return [];
     const links: readonly string[] = [...this.links.keys()].filter(t => this.parentOf(t) === path);
     if (followsLinks)
       for (const link of links)
@@ -91,6 +102,13 @@ export class FakeFileSystemReader implements IFileSystemReader {
     if (!Object.isUndefined(failure))
       throw failure;
     return this.realPaths.get(path) ?? null;
+  }
+
+  private isUnreadable(path: string, onUnreadable?: () => void): boolean {
+    const isUnreadable: boolean = this.unreadable.has(path);
+    if (isUnreadable)
+      onUnreadable?.();
+    return isUnreadable;
   }
 
   private checkTarget(path: string): void {
