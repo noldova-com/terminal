@@ -95,7 +95,7 @@ The test-wait check in `npm test` refuses a fixed pause of the forms TESTING.md 
 | Test file | Why it pauses |
 |---|---|
 | `src/noldova.terminal/tests/services/pseudo-terminal.e2e.test.ts` | Between checks, 25 ms apart, of whether a shell's background child still runs after the shell ended, for up to 10 seconds: no event tells a process's end to a program that isn't its parent. |
-| `src/noldova.terminal.window/tests/app/services/command-suggestion.spec.ts` | One spec sets a 10 ms `setTimeout` under the specs' fake clock, so nothing waits in real time, to check that the clock advances past idle callbacks that ask for more, as xterm's idle tasks do; it tests the specs' clock, not this repository's code, and whether it stays is the maintainers' call. |
+| `src/noldova.terminal.window/tests/fixtures/idle-timers.fixture.spec.ts` | Its specs set timers under the fake clock they test, so nothing waits in real time for them: that the clock runs each timer whose time comes, that it moves past idle callbacks that ask for more, as xterm's idle tasks do, and that a timer that keeps it busy is named. |
 | `src/noldova.terminal.window/tests/app/components/terminal-panel/terminal-panel-look.spec.ts` | Two animation frames before each screenshot or pixel read, since xterm's WebGL draw and the browser's composite of it raise no event. |
 
 | Test file | How it waits on time |
@@ -113,6 +113,7 @@ These specs fake the timers of the test page, which all spec files share, for a 
 | `src/noldova.terminal.window/tests/app/services/completion-list.spec.ts` | One test checks that a Tab the shell answers with only a bell gives up after the 1 second the list waits for an answer; no event says the shell answered nothing. |
 | `src/noldova.terminal.window/tests/app/services/renderer-switch.spec.ts` | One test runs the timer xterm's WebGL addon sets after a lost context, before it reports the loss. Three look for a blink timer left after the renderer is hidden, which no event shows. |
 | `src/noldova.terminal.window/tests/app/services/command-suggestion.spec.ts` | Its tests of keys held back after a key the shell answers slowly wait out the moment with no new output that ends the hold; no event says that nothing more came. |
+| `src/noldova.terminal.window/tests/fixtures/idle-timers.fixture.spec.ts` | It tests the helper that fakes the clock for `command-suggestion` and moves it. |
 
 ### Test files over 1 second
 

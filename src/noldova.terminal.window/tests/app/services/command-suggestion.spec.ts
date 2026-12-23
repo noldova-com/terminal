@@ -62,7 +62,7 @@ class SuggestionHarness {
 
   public async writeFakedAsync(data: string): Promise<void> {
     const written: Promise<void> = this.writeAsync(data);
-    await vi.advanceTimersByTimeAsync(0);
+    await IdleTimers.advanceAsync(0);
     await written;
   }
 
@@ -405,12 +405,12 @@ describe("CommandSuggestion", () => {
     IdleTimers.useFake();
 
     harness.terminal.input("\t");
-    await vi.advanceTimersByTimeAsync(150);
+    await IdleTimers.advanceAsync(150);
     expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
     await harness.writeFakedAsync("\u0007");
-    await vi.advanceTimersByTimeAsync(99);
+    await IdleTimers.advanceAsync(99);
     expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBeNull();
-    await vi.advanceTimersByTimeAsync(1);
+    await IdleTimers.advanceAsync(1);
 
     expect(harness.suggestion.take(SuggestionHarness.keyDown("ArrowRight"))).toBe("atus");
   });
@@ -422,9 +422,9 @@ describe("CommandSuggestion", () => {
     IdleTimers.useFake();
 
     harness.terminal.input("\u001b[D");
-    await vi.advanceTimersByTimeAsync(999);
+    await IdleTimers.advanceAsync(999);
     expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
-    await vi.advanceTimersByTimeAsync(1);
+    await IdleTimers.advanceAsync(1);
 
     expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("atus");
   });
@@ -436,7 +436,7 @@ describe("CommandSuggestion", () => {
     IdleTimers.useFake();
 
     harness.terminal.input("a");
-    await vi.advanceTimersByTimeAsync(1_500);
+    await IdleTimers.advanceAsync(1_500);
     expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
     await harness.writeFakedAsync("a");
 
@@ -451,9 +451,9 @@ describe("CommandSuggestion", () => {
 
     harness.terminal.input("u");
     await harness.writeFakedAsync("a");
-    await vi.advanceTimersByTimeAsync(99);
+    await IdleTimers.advanceAsync(99);
     expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBeNull();
-    await vi.advanceTimersByTimeAsync(1);
+    await IdleTimers.advanceAsync(1);
 
     expect(harness.suggestion.take(SuggestionHarness.keyDown("End"))).toBe("tus");
   });
@@ -483,18 +483,5 @@ describe("CommandSuggestion", () => {
     const composing: readonly KeyboardEvent[] = [SuggestionHarness.keyDown("ArrowRight", { isComposing: true }), SuggestionHarness.keyDown("End", { isComposing: true }), SuggestionHarness.keyDown("Process")];
 
     expect([composing.map(t => harness.suggestion.take(t)), harness.suggestion.take(SuggestionHarness.keyDown("End"))]).toEqual([[null, null, null], "atus"]);
-  });
-});
-
-describe("CommandSuggestion's fake timers", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("advance past an idle callback that asks for another while it is the only timer, as xterm's idle tasks do", async () => {
-    IdleTimers.useFake();
-    setTimeout(() => requestIdleCallback(() => requestIdleCallback(() => undefined)), 10);
-
-    await expect(vi.advanceTimersByTimeAsync(10)).resolves.toBeDefined();
   });
 });

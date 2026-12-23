@@ -13,7 +13,7 @@ import { DefaultTheme, ThemeMode, type Theme } from "@noldova/ui.components.angu
 import { AppearanceFixture, KitStylesheetFixture } from "@noldova/ui.components.angular/testing";
 import { Terminal, type IDisposable } from "@xterm/xterm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cdp, page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import type { TerminalAppearance } from "../../../../src/app/models/terminal-appearance.ts";
@@ -21,6 +21,7 @@ import { TerminalThemeReader } from "../../../../src/app/services/terminal-theme
 import { Resources } from "../../../../src/resources.ts";
 import { Contrast } from "../../../../tests/fixtures/contrast.fixture.ts";
 import { DrawnWait } from "../../../../tests/fixtures/drawn-wait.fixture.ts";
+import { EmulatedMediaFixture } from "../../../../tests/fixtures/emulated-media.fixture.ts";
 import { PaneHost } from "../../../../tests/fixtures/pane-host.fixture.ts";
 import { ScreenShot } from "../../../../tests/fixtures/screen-shot.fixture.ts";
 
@@ -249,15 +250,11 @@ describe("TerminalPanelComponent in the kit's look", () => {
   const inside = (inner: DOMRect, outer: DOMRect): boolean =>
     inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom;
 
-  const forcedColorsAsync = (value: string, motion: string = "no-preference", scheme: string = "light"): Promise<unknown> => cdp()
-    .send("Emulation.setEmulatedMedia", {
-      features: [
-        { name: "prefers-color-scheme", value: scheme },
-        { name: "prefers-contrast", value: "no-preference" },
-        { name: "prefers-reduced-motion", value: motion },
-        { name: "forced-colors", value }
-      ]
-    });
+  const forcedColorsAsync = async (value: string, motion: string = "no-preference", scheme: string = "light"): Promise<void> => {
+    await EmulatedMediaFixture.emulateAsync("prefers-color-scheme", scheme);
+    await EmulatedMediaFixture.emulateAsync("prefers-reduced-motion", motion);
+    await EmulatedMediaFixture.emulateAsync("forced-colors", value);
+  };
   const resolve = (color: string): string => {
     const probe: HTMLElement = document.createElement("span");
     probe.style.forcedColorAdjust = "none";
@@ -305,7 +302,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
   };
 
   afterEach(async () => {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+    await EmulatedMediaFixture.resetAsync();
     host?.fixture.destroy();
     host = null;
     surface?.remove();

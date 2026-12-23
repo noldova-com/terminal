@@ -18,6 +18,7 @@ import { cdp } from "vitest/browser";
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { DrawnWait } from "../../../../tests/fixtures/drawn-wait.fixture.ts";
+import { EmulatedMediaFixture } from "../../../../tests/fixtures/emulated-media.fixture.ts";
 import { FakeRuntime } from "../../../../tests/fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../../tests/fixtures/pane-host.fixture.ts";
 import { ScreenShot } from "../../../../tests/fixtures/screen-shot.fixture.ts";
@@ -32,7 +33,7 @@ describe("TerminalPaneComponent's colors for a typed command", () => {
   let host: PaneHost<TerminalPanelComponent> | null = null;
 
   afterEach(async () => {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [] });
+    await EmulatedMediaFixture.resetAsync();
     host?.fixture.destroy();
     host = null;
     AppearanceFixture.reset();
@@ -169,7 +170,7 @@ describe("TerminalPaneComponent's colors for a typed command", () => {
   });
 
   it("colors nothing in forced colors, where the kit colors no code", async () => {
-    await cdp().send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+    await EmulatedMediaFixture.emulateAsync("forced-colors", "active");
     const shown: PaneHost<TerminalPanelComponent> = await openAsync(ModePreference.Light, true);
     const plain: string = plainOf();
     const gap: undefined = undefined;
