@@ -20,7 +20,8 @@ export class TerminalCompletionTests {
     const json: object = {
       replaceFrom: 3,
       items: Object.values(TerminalCompletionKind).map(t => ({ text: `My\\ ${t}`, label: `My ${t}`, kind: t })),
-      isShellTab: false
+      isShellTab: false,
+      isCutShort: false
     };
     const completion: TerminalCompletion = TerminalCompletion.fromJson(json);
 
@@ -40,7 +41,14 @@ export class TerminalCompletionTests {
   public saysWhenTheShellGotAPlainTabInPlaceOfAListAndThatItDidntWhenLeftOut(): void {
     Assert.areEqual(true, TerminalCompletion.fromJson({ replaceFrom: 0, items: [], isShellTab: true }).isShellTab);
     Assert.areEqual(false, TerminalCompletion.fromJson({ replaceFrom: 0, items: [] }).isShellTab);
-    Expect.same({ replaceFrom: 2, items: [], isShellTab: true }, new TerminalCompletion(2, [], true).toJson());
+    Expect.same({ replaceFrom: 2, items: [], isShellTab: true, isCutShort: false }, new TerminalCompletion(2, [], true).toJson());
+  }
+
+  @TestMethod
+  public saysWhenTheAnswerWasCutShortAndThatItWasntWhenLeftOut(): void {
+    Assert.areEqual(true, TerminalCompletion.fromJson({ replaceFrom: 0, items: [], isCutShort: true }).isCutShort);
+    Assert.areEqual(false, TerminalCompletion.fromJson({ replaceFrom: 0, items: [] }).isCutShort);
+    Expect.same({ replaceFrom: 2, items: [], isShellTab: false, isCutShort: true }, new TerminalCompletion(2, [], false, true).toJson());
   }
 
   @TestMethod
@@ -67,6 +75,7 @@ export class TerminalCompletionTests {
   public namesTheFieldItCannotRead(): void {
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [{ text: "ls", label: "ls", kind: "Flag" }] }), { name: "JsonException", path: "$.items.0.kind" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [], isShellTab: 1 }), { name: "JsonException", path: "$.isShellTab" });
+    Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [], isCutShort: 1 }), { name: "JsonException", path: "$.isCutShort" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: [{ text: "ls", label: "ls", kind: "File", detail: String.empty }] }), { name: "JsonException" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ replaceFrom: 0, items: {} }), { name: "JsonException", path: "$.items" });
     Expect.throwsMatching(() => TerminalCompletion.fromJson({ items: [] }), { name: "JsonException", path: "$.replaceFrom" });

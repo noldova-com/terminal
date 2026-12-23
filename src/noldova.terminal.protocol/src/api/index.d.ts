@@ -1487,6 +1487,11 @@ export declare class Resources {
   public static readonly isShellTabField: string;
 
   /**
+   * The name of a message's `isCutShort` field.
+   */
+  public static readonly isCutShortField: string;
+
+  /**
    * The name of a message's `items` field.
    */
   public static readonly itemsField: string;
@@ -3905,11 +3910,18 @@ export declare class TerminalCompletion {
   public readonly isShellTab: boolean;
 
   /**
+   * Whether a folder, a file or git didn't answer in time, now or for an earlier request of the terminal whose read still runs, so choices
+   * may be missing; asking again a little later can give them. When `false`, an answer with no items means that nothing fits.
+   */
+  public readonly isCutShort: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param replaceFrom Where the word starts: an integer from `0` to {@link Resources.maximumSuggestionLength}.
    * @param items The choices: at most {@link Resources.maximumCompletionItems}.
    * @param isShellTab Whether the shell got a plain Tab in place of a list; `false` when left out.
+   * @param isCutShort Whether choices may be missing because something didn't answer in time; `false` when left out.
    * @throws {@link ArgumentException} Synchronously, when the start isn't an integer in its range, or there are too many choices.
    *
    * @example
@@ -3926,13 +3938,13 @@ export declare class TerminalCompletion {
    * }
    * ```
    */
-  public constructor(replaceFrom: number, items: readonly TerminalCompletionItem[], isShellTab?: boolean);
+  public constructor(replaceFrom: number, items: readonly TerminalCompletionItem[], isShellTab?: boolean, isCutShort?: boolean);
 
   /**
    * Reads the answer from its wire form.
    *
-   * @param value The wire form, untrusted: an object with the fields `replaceFrom` and `items`, each required, and `isShellTab`, `false`
-   * when absent, and no others; each item an object with exactly the fields `text`, `label` and `kind`.
+   * @param value The wire form, untrusted: an object with the fields `replaceFrom` and `items`, each required, and `isShellTab` and
+   * `isCutShort`, each `false` when absent, and no others; each item an object with exactly the fields `text`, `label` and `kind`.
    * @returns The answer.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
    * breaks the constructor's rules; the exception's path names the field.

@@ -40,6 +40,10 @@ export class BoundedReads {
     return [...this.pending];
   }
 
+  public markCutShort(): void {
+    this.hasCutShort = true;
+  }
+
   public end(): void {
     clearTimeout(this.timer);
     this.stopping.abort();

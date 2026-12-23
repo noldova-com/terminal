@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { ReadDroppedException } from "../../src/exceptions/read-dropped.exception.ts";
 import { FolderEntry } from "../../src/models/folder-entry.ts";
@@ -137,6 +137,48 @@ describe("SharedReads", () => {
     await Promise.all([...held, next]);
 
     assert.deepEqual([afterFirst, shared === dropped, reader.listed], ["waiting", true, ["/a", "/b", "/d"]]);
+  });
+
+  it("keeps a read that ended after a caller stopped waiting for 10 seconds, then reads again", async () => {
+    vi.useFakeTimers();
+    try {
+      const reader: FakeFileSystemReader = new FakeFileSystemReader();
+      const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      reader.stalled.set("/work", stall.promise);
+      const reads: SharedReads = new SharedReads(reader);
+      const stopping: AbortController = new AbortController();
+      const late: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", stopping.signal);
+
+      stopping.abort();
+      stall.resolve();
+      await late;
+      await vi.advanceTimersByTimeAsync(9_999);
+      const kept: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
+      await vi.advanceTimersByTimeAsync(1);
+      const again: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
+      await again;
+
+      assert.deepEqual([kept === late, again === late, reader.listed], [true, false, ["/work", "/work"]]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps no late read that failed", async () => {
+    const reader: FakeFileSystemReader = new FakeFileSystemReader();
+    const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    reader.stalled.set("/work", stall.promise);
+    const reads: SharedReads = new SharedReads(reader);
+    const stopping: AbortController = new AbortController();
+    const late: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", stopping.signal);
+
+    stopping.abort();
+    stall.reject(new Error("EIO"));
+    await assert.rejects(late, new Error("EIO"));
+    reader.stalled.delete("/work");
+
+    assert.deepEqual([await reads.readEntriesAsync("/work", OPEN), reader.listed], [[], ["/work", "/work"]]);
   });
 
   it("refuses a read asked for by a caller that already stopped, and starts nothing", async () => {

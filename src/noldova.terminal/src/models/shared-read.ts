@@ -16,15 +16,21 @@ export class SharedRead<T> implements IQueuedRead {
   private readonly read: () => Promise<T>;
   private interest: number = 0;
   private hasStarted: boolean = false;
+  private hasLostCaller: boolean = false;
 
   public constructor(read: () => Promise<T>) {
     this.read = read;
     this.promise = this.answer.promise;
   }
 
+  public get wasLeft(): boolean {
+    return this.hasLostCaller;
+  }
+
   public watch(signal: AbortSignal, onDropped: () => void): void {
     this.interest++;
     signal.addEventListener(Resources.abortEvent, () => {
+      this.hasLostCaller = true;
       if (this.hasStarted || --this.interest > 0)
         return;
       this.answer.reject(new ReadDroppedException());

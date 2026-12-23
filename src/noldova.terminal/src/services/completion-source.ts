@@ -14,6 +14,7 @@ import type { IModuleLog } from "@noldova/desktop.runtime";
 import { Resources as ProtocolResources, TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind, TerminalMissingCommands } from "@noldova/terminal.protocol";
 
 import { CommandFailedException } from "../exceptions/command-failed.exception.ts";
+import { CommandTimedOutException } from "../exceptions/command-timed-out.exception.ts";
 import type { ICommandRunner } from "../interfaces/i-command-runner.ts";
 import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
 import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
@@ -61,8 +62,10 @@ export class CompletionSource {
   public async completeAsync(key: string, target: Shell, line: string, cursor: number, folder: string,
     environment: Readonly<Record<string, string>>, shellNames: ReadonlySet<string> | null, shellBuiltins: ReadonlySet<string> | null): Promise<TerminalCompletion> {
     const shell: IShellAdapter | null = this.adapters.of(target);
-    if (Object.isNull(shell) || this.stuck.includes(key))
+    if (Object.isNull(shell))
       return new TerminalCompletion(cursor, []);
+    if (this.stuck.includes(key))
+      return new TerminalCompletion(cursor, [], false, true);
     const builtins: readonly string[] = shell.listBuiltins(shellNames, shellBuiltins);
     return this.readAsync(key, t => this.completeLineAsync(t, shell, builtins, line.slice(0, cursor), folder, environment));
   }
@@ -95,7 +98,7 @@ export class CompletionSource {
     if (added.length === 0)
       return completion;
     const items: readonly TerminalCompletionItem[] = [...completion.items, ...added].sort((a, b) => a.label.localeCompare(b.label, Resources.sortLocale));
-    return new TerminalCompletion(completion.replaceFrom, items.slice(0, ProtocolResources.maximumCompletionItems));
+    return new TerminalCompletion(completion.replaceFrom, items.slice(0, ProtocolResources.maximumCompletionItems), completion.isShellTab, completion.isCutShort);
   }
 
   public async findMissingAsync(key: string, shell: CommandTracker, prompt: number, target: Shell, folder: string, names: readonly string[],
@@ -232,7 +235,7 @@ export class CompletionSource {
           ? [new TerminalCompletionItem(text, t.label, t.kind, t.description)]
           : [];
       });
-    return new TerminalCompletion(shellLine.start, items.slice(0, ProtocolResources.maximumCompletionItems));
+    return new TerminalCompletion(shellLine.start, items.slice(0, ProtocolResources.maximumCompletionItems), false, reads.wasCutShort);
   }
 
   private listAsync(reads: BoundedReads, shell: IShellAdapter, builtins: readonly string[], shellLine: ShellLine, folder: string,
@@ -332,9 +335,11 @@ export class CompletionSource {
       output = await this.runner.runAsync(call.file, call.args, Resources.completionCommandMilliseconds);
     }
     catch (error: unknown) {
-      if (error instanceof CommandFailedException)
-        return [];
-      throw error;
+      if (!(error instanceof CommandFailedException))
+        throw error;
+      if (error instanceof CommandTimedOutException)
+        reads.markCutShort();
+      return [];
     }
     return output
       .split(Resources.lineBreaks)

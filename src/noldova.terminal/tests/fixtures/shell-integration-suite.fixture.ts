@@ -237,6 +237,14 @@ class RuntimeFixture {
     }, { timeout: WAIT_MS, interval: TEXT_POLL_MS });
   }
 
+  public async completeWholeAsync(sessionId: string, line: string): Promise<TerminalCompletion> {
+    return vi.waitFor(async () => {
+      const completion: TerminalCompletion = TerminalCompletion.fromJson(await this.callAsync("terminal.complete", { sessionId, line, cursor: line.length }));
+      assert.ok(!completion.isCutShort, `The completion of ${JSON.stringify(line)} was cut short.`);
+      return completion;
+    }, { timeout: WAIT_MS, interval: TEXT_POLL_MS });
+  }
+
   public async waitForPromptAsync(sessionId: string, marked: number, description: string): Promise<void> {
     await this.waitForAsync(sessionId, () => this.kinds(sessionId).length > marked && this.kinds(sessionId).endsWith("B"), description);
   }
@@ -918,7 +926,7 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
       const completeAsync = async (): Promise<readonly string[]> => {
         await fixture.waitForCompletionsAsync(sessionId, POWERSHELL_IDS.includes(shellId));
-        return TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line: "noldovapro", cursor: 10 })).items.map(t => t.label);
+        return (await fixture.completeWholeAsync(sessionId, "noldovapro")).items.map(t => t.label);
       };
       assert.deepEqual(await completeAsync(), []);
 
@@ -1258,7 +1266,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).length > marked && fixture.kinds(sessionId).endsWith("B"),
           "Git Bash did not prompt again after PATH changed.");
         await fixture.waitForCompletionsAsync(sessionId, false);
-        return TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line: "noldovapro", cursor: 10 })).items.map(t => t.label);
+        return (await fixture.completeWholeAsync(sessionId, "noldovapro")).items.map(t => t.label);
       };
 
       assert.deepEqual([await changePathAsync(bin), await changePathAsync(failing)], [["noldovaprobe"], []]);

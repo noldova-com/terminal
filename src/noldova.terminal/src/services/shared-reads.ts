@@ -54,8 +54,13 @@ export class SharedReads {
     let shared: SharedRead<T> | undefined = running.get(path);
     if (Object.isUndefined(shared)) {
       const created: SharedRead<T> = new SharedRead<T>(read);
-      const settled = (): void => void running.delete(path);
-      void created.promise.then(settled, settled);
+      const forget = (): void => void running.delete(path);
+      void created.promise.then(() => {
+        if (created.wasLeft)
+          setTimeout(forget, Resources.completionLateReadMilliseconds).unref();
+        else
+          forget();
+      }, forget);
       running.set(path, created);
       this.waiting.add(created);
       shared = created;
