@@ -13,7 +13,9 @@ import type { SpawnSyncReturns } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { ScriptException } from "../exceptions/script.exception.ts";
 import { Resources } from "../resources.ts";
+import { TimingFactor } from "./timing-factor.ts";
 
 class TimingCheck {
   private static readonly root: string = path.dirname(path.dirname(import.meta.dirname));
@@ -64,6 +66,10 @@ class TimingCheck {
   }
 
   public run(): number {
+    const factor: number = TimingFactor.parse(process.env[Resources.timingFactorVariable], Resources.defaultTimingFactor);
+    const browserStatus: number = TimingCheck.spawn(TimingCheck.window, [path.join(TimingCheck.root, ...Resources.playwrightEntry), ...Resources.browserInstallArguments]);
+    if (browserStatus !== 0)
+      return browserStatus;
     mkdirSync(TimingCheck.folder, { recursive: true });
     for (let run = 1; run <= Resources.timingRuns; run++) {
       const unitReport: string = path.join(TimingCheck.folder, Resources.formatTimingReport(Resources.unitTimingName, run));
@@ -101,9 +107,9 @@ class TimingCheck {
       console.error(problem);
     if (problems.length > 0 || Object.isUndefined(acceptedFiles) || Object.isUndefined(acceptedSpecs))
       return 1;
-    const slowFiles: number = this.reportUnitFiles(acceptedFiles);
-    const slowSpecs: number = this.reportSpecs(acceptedSpecs);
-    console.log(Resources.formatTimingSummary(slowFiles, slowSpecs));
+    const slowFiles: number = this.reportUnitFiles(acceptedFiles, factor);
+    const slowSpecs: number = this.reportSpecs(acceptedSpecs, factor);
+    console.log(Resources.formatTimingSummary(slowFiles, slowSpecs, factor));
     return slowFiles + slowSpecs > 0 ? 1 : 0;
   }
 
@@ -140,11 +146,11 @@ class TimingCheck {
     }
   }
 
-  private reportUnitFiles(accepted: ReadonlySet<string>): number {
+  private reportUnitFiles(accepted: ReadonlySet<string>, factor: number): number {
     let slow: number = 0;
     for (const [file, times] of [...this.fileTimes].sort(([left], [right]) => left.localeCompare(right))) {
       const time: number = TimingCheck.median(times);
-      if (time <= Resources.unitFileBudget * Resources.timingMargin)
+      if (time <= Resources.unitFileBudget * factor)
         continue;
       const isAccepted: boolean = accepted.has(file);
       slow += Number(!isAccepted);
@@ -153,15 +159,15 @@ class TimingCheck {
     return slow;
   }
 
-  private reportSpecs(accepted: ReadonlySet<string>): number {
+  private reportSpecs(accepted: ReadonlySet<string>, factor: number): number {
     let slow: number = 0;
     for (const [file, tests] of [...this.testTimes].sort(([left], [right]) => left.localeCompare(right))) {
       const medians: readonly number[] = [...tests.values()].map(t => TimingCheck.median(t));
       const median: number = TimingCheck.median(medians);
-      const isOver: boolean = median > Resources.specMedianBudget * Resources.timingMargin;
+      const isOver: boolean = median > Resources.specMedianBudget * factor;
       const isAccepted: boolean = accepted.has(file);
       slow += Number(isOver && !isAccepted);
-      console.log(Resources.formatSpecMedian(file, median, tests.size, isOver, isAccepted));
+      console.log(Resources.formatSpecMedian(file, median, tests.size, isOver, isAccepted, factor));
       for (const [title, times] of tests) {
         const time: number = TimingCheck.median(times);
         if (time > Resources.slowComponentTest)
@@ -172,4 +178,12 @@ class TimingCheck {
   }
 }
 
-process.exitCode = new TimingCheck().run();
+try {
+  process.exitCode = new TimingCheck().run();
+}
+catch (error) {
+  if (!(error instanceof ScriptException))
+    throw error;
+  console.error(error.message);
+  process.exitCode = 1;
+}
