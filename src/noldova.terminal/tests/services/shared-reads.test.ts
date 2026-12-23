@@ -24,7 +24,7 @@ describe("SharedReads", () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     reader.folders.add("/work/src");
     reader.files.set("/work/a.txt", String.empty);
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
 
     const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
     const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/work", OPEN);
@@ -37,7 +37,7 @@ describe("SharedReads", () => {
   it("shares one read of a text and one of a program check per path while each runs", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     reader.files.set("/etc/shells", "/bin/bash\n");
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
 
     const text: Promise<string | null> = reads.readTextOrNullAsync("/etc/shells", OPEN);
     const program: Promise<boolean> = reads.isProgramAsync("/etc/shells", OPEN);
@@ -56,7 +56,7 @@ describe("SharedReads", () => {
     reader.realPathFailures.set("R:\\", Object.assign(new Error("EISDIR: illegal operation on a directory"), { code: "EISDIR" }));
     reader.realPathFailures.set("V:\\", Object.assign(new Error("UNKNOWN: unknown error"), { code: "UNKNOWN" }));
     reader.realPathFailures.set("B:\\", new TypeError("broken"));
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
 
     const real: Promise<string | null> = reads.readRealPathOrNullAsync("C:\\PROGRA~1", OPEN);
 
@@ -68,7 +68,7 @@ describe("SharedReads", () => {
 
   it("starts a new read of a path once the last one ended", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
     const first: Promise<string | null> = reads.readTextOrNullAsync("/work/a.txt", OPEN);
     await first;
     reader.files.set("/work/a.txt", "changed");
@@ -84,7 +84,7 @@ describe("SharedReads", () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/locked", stall.promise);
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
     const first: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", OPEN);
     const second: Promise<readonly FolderEntry[]> = reads.readEntriesAsync("/locked", OPEN);
 
@@ -103,7 +103,7 @@ describe("SharedReads", () => {
     reader.stalled.set("/a", stall.promise);
     reader.stalled.set("/b", stall.promise);
     reader.folders.add("/a/src");
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
     const stopping: AbortController = new AbortController();
 
     const all: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", stopping.signal), ...["/b", "/c", "/d"]
@@ -121,7 +121,7 @@ describe("SharedReads", () => {
     const stall: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     reader.stalled.set("/a", stall.promise);
     reader.stalled.set("/b", stall.promise);
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
     const first: AbortController = new AbortController();
     const second: AbortController = new AbortController();
     const held: readonly Promise<readonly FolderEntry[]>[] = [reads.readEntriesAsync("/a", OPEN), reads.readEntriesAsync("/b", OPEN)];
@@ -141,7 +141,7 @@ describe("SharedReads", () => {
 
   it("refuses a read asked for by a caller that already stopped, and starts nothing", async () => {
     const reader: FakeFileSystemReader = new FakeFileSystemReader();
-    const reads: SharedReads = new SharedReads(reader);
+    const reads: SharedReads = new SharedReads(reader, true);
     const stopped: AbortController = new AbortController();
     stopped.abort();
 

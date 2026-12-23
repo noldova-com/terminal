@@ -53,6 +53,10 @@ export class BoundedReads {
     return this.boundAsync(t => this.reader.readTextOrNullAsync(path, t), null);
   }
 
+  public isLinkAsync(path: string): Promise<boolean> {
+    return this.boundAsync(t => this.reader.isLinkAsync(path, t), true);
+  }
+
   public isProgramAsync(path: string): Promise<boolean> {
     return this.boundAsync(t => this.reader.isProgramAsync(path, t), false);
   }

@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, it } from "vitest";
 
-import type { FolderEntry } from "../../src/models/folder-entry.ts";
+import { FolderEntry } from "../../src/models/folder-entry.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 
 describe("FileSystemReader", () => {
@@ -162,12 +162,33 @@ describe("FileSystemReader", () => {
     await symlink(join(entries, "folder"), join(entries, "to-folder"), "junction");
     await symlink(join(entries, "gone"), join(entries, "to-nothing"), "junction");
     try {
-      const listed: readonly FolderEntry[] = [...await reader.readEntriesAsync(entries)].sort((a, b) => a.name.localeCompare(b.name));
+      const listed: readonly FolderEntry[] = [...await reader.readEntriesAsync(entries, true)].sort((a, b) => a.name.localeCompare(b.name));
 
       assert.deepEqual(listed.map(t => t.name), ["file", "folder", "to-folder", "to-nothing"]);
       assert.deepEqual(listed.map(t => t.isFolder), [false, true, true, false]);
-      assert.deepEqual(await reader.readEntriesAsync(join(entries, "gone")), []);
-      assert.deepEqual(await reader.readEntriesAsync(join(entries, "file")), []);
+      assert.deepEqual(await reader.readEntriesAsync(join(entries, "gone"), true), []);
+      assert.deepEqual(await reader.readEntriesAsync(join(entries, "file"), true), []);
+    }
+    finally {
+      await rm(entries, { recursive: true, force: true });
+    }
+  });
+
+  it("lists links as links without following them, whatever they lead to", async () => {
+    const reader: FileSystemReader = new FileSystemReader();
+    const entries: string = await mkdtemp(join(tmpdir(), "terminal-file-system-unfollowed-"));
+    await writeFile(join(entries, "file"), String.empty);
+    await mkdir(join(entries, "folder"));
+    await symlink(join(entries, "folder"), join(entries, "to-folder"), "junction");
+    await symlink(join(entries, "gone"), join(entries, "to-nothing"), "junction");
+    try {
+      const listed: readonly FolderEntry[] = [...await reader.readEntriesAsync(entries, false)].sort((a, b) => a.name.localeCompare(b.name));
+
+      assert.deepEqual(listed, [new FolderEntry("file", false), new FolderEntry("folder", true), new FolderEntry("to-folder", false, true),
+        new FolderEntry("to-nothing", false, true)]);
+      assert.deepEqual(await Promise.all(["file", "folder", "to-folder", "to-nothing", "gone"].map(t => reader.isLinkAsync(join(entries, t)))),
+        [false, false, true, true, false]);
+      assert.equal(await reader.isLinkAsync(join(entries, "a".repeat(300))), process.platform !== "win32");
     }
     finally {
       await rm(entries, { recursive: true, force: true });
@@ -181,11 +202,11 @@ describe("FileSystemReader", () => {
     await symlink(join(links, "loop-a"), join(links, "loop-b"), "junction");
     const long: string = join(folder, "a".repeat(5000));
     try {
-      assert.deepEqual(await reader.readEntriesAsync(join(links, "loop-a")), []);
+      assert.deepEqual(await reader.readEntriesAsync(join(links, "loop-a"), true), []);
       assert.deepEqual(await reader.readFolderNamesAsync(join(links, "loop-a")), []);
       assert.equal(await reader.readTextOrNullAsync(join(links, "loop-a", "package.json")), null);
       assert.equal(await reader.isFolderAsync(join(links, "loop-a")), false);
-      assert.deepEqual(await reader.readEntriesAsync(long), []);
+      assert.deepEqual(await reader.readEntriesAsync(long, true), []);
       assert.equal(await reader.readTextOrNullAsync(long), null);
     }
     finally {
@@ -200,7 +221,7 @@ describe("FileSystemReader", () => {
     await assert.rejects(reader.readTextOrNullAsync(folder), { code: "EISDIR" });
     await assert.rejects(reader.readBytesOrNullAsync(folder), { code: "EISDIR" });
     for (const read of [(): Promise<unknown> => reader.isFileAsync(invalid), (): Promise<unknown> => reader.isProgramAsync(invalid), (): Promise<unknown> => reader.isFolderAsync(invalid),
-      (): Promise<unknown> => reader.readFolderNamesAsync(invalid), (): Promise<unknown> => reader.readEntriesAsync(invalid)])
+      (): Promise<unknown> => reader.readFolderNamesAsync(invalid), (): Promise<unknown> => reader.readEntriesAsync(invalid, true)])
       await assert.rejects(read(), { code: "ERR_INVALID_ARG_VALUE" });
   });
 
@@ -214,7 +235,7 @@ describe("FileSystemReader", () => {
     await mkdir(join(locked, "inner"), { mode: 0o000 });
     try {
       assert.equal(await reader.readTextOrNullAsync(text), null);
-      assert.deepEqual(await reader.readEntriesAsync(join(locked, "inner")), []);
+      assert.deepEqual(await reader.readEntriesAsync(join(locked, "inner"), true), []);
       assert.deepEqual(await reader.readFolderNamesAsync(join(locked, "inner")), []);
       assert.equal(await reader.isFileAsync(join(locked, "inner", "pwsh")), false);
       await assert.rejects(reader.readBytesOrNullAsync(text), { code: "EACCES" });

@@ -517,6 +517,8 @@ A terminal of bash, zsh or PowerShell shows one list of what can follow at the c
   - after `npm run` or `npm run-script`, the scripts of the nearest `package.json` up from the folder;
   - for the second word after `npm`, `git`, `dotnet` or `docker`, unless it starts like a path, that tool's own commands from a table in the runtime's `Resources`, each with its one-line description, then the paths; after `node` the files ending in `.js`, `.mjs`, `.cjs`, `.ts`, `.mts` or `.cts` first, then the other paths; after `npx` the programs of the nearest `node_modules/.bin` up from the folder first, one per name on Windows, without `.cmd` or `.ps1`, then the paths;
   - else the files and folders of the word's folder, from the shell's working folder; a name starting with a dot shows only for a word starting with one.
+    On Windows, a link shows by its name alone, without a separator, and its target isn't opened to tell whether it is a folder, so a link to a place that doesn't answer can't hold the list up; an open quote stays open after it.
+    There, a `package.json`, `node_modules` or `.bin` that is a link is passed over for the one above, and a link in the working folder counts as a folder where autocd takes one, so its name is never colored as missing.
     A `~/` starting the word is the home folder only where the shell reads it so: unquoted and unescaped in bash and zsh, and in a quote too in PowerShell.
 - The folder is the shell's last reported working folder, else the one it started in.
   Git Bash on Windows reports `/c/Users` for `C:\Users`, which the runtime reads as such, and `/tmp` as the folder the shell reported for it, else the one its TEMP names; any other path of its own, outside a drive, gives no files.

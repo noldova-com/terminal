@@ -35,6 +35,11 @@ export class FileSystemReader implements IFileSystemReader {
     return (await FileSystemReader.readOrAsync(() => stat(path), null, Resources.unreadablePathCodes))?.isDirectory() ?? false;
   }
 
+  public isLinkAsync(path: string): Promise<boolean> {
+    return FileSystemReader.readOrAsync(() => FileSystemReader.readOrAsync(async () => (await lstat(path)).isSymbolicLink(), false, Resources.missingPathCodes),
+      true, Resources.unreadablePathCodes);
+  }
+
   public readTextOrNullAsync(path: string): Promise<string | null> {
     return FileSystemReader.readOrAsync(() => readFile(path, Resources.utf8Encoding), null, Resources.unreadablePathCodes);
   }
@@ -49,11 +54,14 @@ export class FileSystemReader implements IFileSystemReader {
       .map(t => t.name);
   }
 
-  public async readEntriesAsync(path: string): Promise<readonly FolderEntry[]> {
+  public async readEntriesAsync(path: string, followsLinks: boolean): Promise<readonly FolderEntry[]> {
     const entries: readonly Dirent[] = await FileSystemReader.readOrAsync(() => readdir(path, { withFileTypes: true }), [], Resources.unreadablePathCodes);
     const listed: FolderEntry[] = [];
-    for (const entry of entries)
-      listed.push(new FolderEntry(entry.name, entry.isDirectory() || entry.isSymbolicLink() && await this.isFolderAsync(join(path, entry.name))));
+    for (const entry of entries) {
+      const file: string = join(path, entry.name);
+      const isLink: boolean = !followsLinks && entry.isSymbolicLink() && await this.isLinkAsync(file);
+      listed.push(new FolderEntry(entry.name, entry.isDirectory() || entry.isSymbolicLink() && !isLink && await this.isFolderAsync(file), isLink));
+    }
     return listed;
   }
 

@@ -17,23 +17,30 @@ import { Resources } from "../resources.ts";
 
 export class SharedReads {
   private readonly reader: IFileSystemReader;
+  private readonly followsLinks: boolean;
   private readonly entries: Map<string, SharedRead<readonly FolderEntry[]>> = new Map<string, SharedRead<readonly FolderEntry[]>>();
   private readonly texts: Map<string, SharedRead<string | null>> = new Map<string, SharedRead<string | null>>();
+  private readonly links: Map<string, SharedRead<boolean>> = new Map<string, SharedRead<boolean>>();
   private readonly programs: Map<string, SharedRead<boolean>> = new Map<string, SharedRead<boolean>>();
   private readonly realPaths: Map<string, SharedRead<string | null>> = new Map<string, SharedRead<string | null>>();
   private readonly waiting: Set<IQueuedRead> = new Set<IQueuedRead>();
   private running: number = 0;
 
-  public constructor(reader: IFileSystemReader) {
+  public constructor(reader: IFileSystemReader, followsLinks: boolean) {
     this.reader = reader;
+    this.followsLinks = followsLinks;
   }
 
   public readEntriesAsync(path: string, signal: AbortSignal): Promise<readonly FolderEntry[]> {
-    return this.share(this.entries, path, signal, () => this.reader.readEntriesAsync(path));
+    return this.share(this.entries, path, signal, () => this.reader.readEntriesAsync(path, this.followsLinks));
   }
 
   public readTextOrNullAsync(path: string, signal: AbortSignal): Promise<string | null> {
     return this.share(this.texts, path, signal, () => this.reader.readTextOrNullAsync(path));
+  }
+
+  public isLinkAsync(path: string, signal: AbortSignal): Promise<boolean> {
+    return this.share(this.links, path, signal, () => this.reader.isLinkAsync(path));
   }
 
   public isProgramAsync(path: string, signal: AbortSignal): Promise<boolean> {

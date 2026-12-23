@@ -55,7 +55,7 @@ export class CompletionSource {
     this.paths = this.isWindows ? path.win32 : path.posix;
     this.homeFolder = homeFolder;
     this.adapters = new ShellAdapters(this.isWindows);
-    this.shared = new SharedReads(fileSystem);
+    this.shared = new SharedReads(fileSystem, !this.isWindows);
   }
 
   public async completeAsync(key: string, target: Shell, line: string, cursor: number, folder: string,
@@ -191,7 +191,7 @@ export class CompletionSource {
     if (Object.isNull(workFolder))
       return names;
     const folders: ReadonlySet<string> = new Set((await reads.readEntriesAsync(workFolder))
-      .filter(t => t.isFolder)
+      .filter(t => t.isFolder || t.isLink)
       .map(t => shell.takesWindowsNames ? t.name.toLowerCase() : t.name));
     return names.filter(t => !folders.has(shell.takesWindowsNames ? t.toLowerCase() : t));
   }
@@ -277,7 +277,9 @@ export class CompletionSource {
   private async listPackageBinsAsync(reads: BoundedReads, shell: IShellAdapter, folder: string): Promise<readonly CompletionCandidate[]> {
     let current: string = folder;
     for (;;) {
-      const entries: readonly FolderEntry[] = await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder));
+      const entries: readonly FolderEntry[] = await this.crossesLinkAsync(reads, current, Resources.packageBinFolder)
+        ? []
+        : await reads.readEntriesAsync(this.paths.join(current, ...Resources.packageBinFolder));
       const names: readonly string[] = [...new Set(entries
         .filter(t => !t.isFolder)
         .map(t => shell.takesWindowsNames ? t.name.replace(Resources.packageBinExtension, String.empty) : t.name))];
@@ -300,7 +302,7 @@ export class CompletionSource {
       .filter(t => showsHidden || !t.name.startsWith(Resources.hiddenPrefix))
       .map(t => t.isFolder
         ? new CompletionCandidate(`${typedFolder}${t.name}${separator}`, `${t.name}${separator}`, TerminalCompletionKind.Folder, false)
-        : new CompletionCandidate(`${typedFolder}${t.name}`, t.name, TerminalCompletionKind.File, true));
+        : new CompletionCandidate(`${typedFolder}${t.name}`, t.name, TerminalCompletionKind.File, !t.isLink));
   }
 
   private async listCommandsAsync(reads: BoundedReads, shell: IShellAdapter, builtins: readonly string[], environment: Readonly<Record<string, string>>,
@@ -348,10 +350,10 @@ export class CompletionSource {
 
   private async listScriptsAsync(reads: BoundedReads, folder: string): Promise<readonly CompletionCandidate[]> {
     let current: string = folder;
-    let text: string | null = await reads.readTextOrNullAsync(this.paths.join(current, Resources.packageFile));
+    let text: string | null = await this.readPackageAsync(reads, current);
     while (Object.isNull(text) && this.paths.dirname(current) !== current) {
       current = this.paths.dirname(current);
-      text = await reads.readTextOrNullAsync(this.paths.join(current, Resources.packageFile));
+      text = await this.readPackageAsync(reads, current);
     }
     if (Object.isNull(text))
       return [];
@@ -370,6 +372,22 @@ export class CompletionSource {
     if (!Object.isObject(scripts) || Array.isArray(scripts))
       return [];
     return Object.keys(scripts).map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Script, true));
+  }
+
+  private async readPackageAsync(reads: BoundedReads, folder: string): Promise<string | null> {
+    return await this.crossesLinkAsync(reads, folder, [Resources.packageFile]) ? null : reads.readTextOrNullAsync(this.paths.join(folder, Resources.packageFile));
+  }
+
+  private async crossesLinkAsync(reads: BoundedReads, folder: string, names: readonly string[]): Promise<boolean> {
+    if (!this.isWindows)
+      return false;
+    let current: string = folder;
+    for (const name of names) {
+      current = this.paths.join(current, name);
+      if (await reads.isLinkAsync(current))
+        return true;
+    }
+    return false;
   }
 
   private async findProgramAsync(reads: BoundedReads, shell: IShellAdapter, name: string, environment: Readonly<Record<string, string>>): Promise<string | null> {
