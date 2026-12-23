@@ -57,6 +57,7 @@ export class RendererSwitch {
   }
 
   // @xterm/addon-webgl 0.19.0 leaves its cursor's blink timer running when it is disposed, and only a blur stops it in every case.
+  // While text is being composed there is no blur, since xterm would drop that text, and the timer runs on.
   // This goes away with the addon's first stable release that stops the timer itself (noldova-com/terminal#462).
   private disposeFocused(webgl: WebglAddon, textarea: HTMLTextAreaElement): void {
     const { options } = this.terminal;

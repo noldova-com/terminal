@@ -1197,6 +1197,34 @@ describe("TerminalPaneComponent", () => {
     expect(document.activeElement).toBe(host.textarea);
   });
 
+  it("closes its completions without typing or running any when a program hides it, and has its focus again once it is back", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
+      new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
+      new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
+    ])
+      .toJson());
+    await openTypedAsync(host);
+    await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    host.textarea.focus();
+    host.press({ key: "Tab", code: "Tab", keyCode: 9 });
+    await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    const typed: readonly string[] = [...host.inputs];
+
+    host.shown.set(false);
+    await host.settleAsync();
+
+    expect(host.element.querySelector(`.${Resources.completionListClass}`)).toBeNull();
+    expect(document.activeElement).toBe(host.textarea);
+    host.textarea.blur();
+    host.fixture.componentInstance.focusWhenShown();
+    host.shown.set(true);
+    await host.settleAsync();
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), { timeout: SpecWait.milliseconds });
+    expect(host.element.querySelector(".xterm")?.classList.contains("focus")).toBe(true);
+    expect(host.inputs).toEqual(typed);
+  });
+
   it("asks the runtime again, without the shell, for the line once the shell erased part of the word it asked for", async () => {
     const style: HTMLStyleElement = document.createElement("style");
     style.textContent = `.${Resources.completionListClass} { position: absolute; }`;
