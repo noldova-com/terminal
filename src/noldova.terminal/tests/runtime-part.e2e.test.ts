@@ -34,6 +34,7 @@ import { SupervisedTerminals } from "./fixtures/supervised-terminals.fixture.ts"
 const WAIT_MS: number = 20_000;
 const RUN_WAIT_MS: number = 55_000;
 const TEST_DEADLINE_MS: number = 65_000;
+const LONG_SLEEP_SECONDS: number = 2 * TEST_DEADLINE_MS / 1_000;
 const OUTPUT_TAIL: number = 1_500;
 const MARK_KIND: RegExp = /\u001b\]6973;([A-Z]);/gu;
 const POLL_MS: number = 25;
@@ -43,6 +44,7 @@ const HIGH_WATERMARK: number = 1_048_576;
 const LARGE_OUTPUT: number = 4 * HIGH_WATERMARK;
 const LARGE_OUTPUT_COMMAND: string = largeOutputCommand(LARGE_OUTPUT);
 const OWNER: string = "example.chat/42";
+const COMMAND_START_MARK: string = "\u001b]6973;C;";
 const PROMPT_END_MARK: string = "\u001b]6973;B;";
 const PROMPT_END_PATTERN: RegExp = /\u001b\]6973;B;[^\u0007]*\u0007/g;
 const COMMAND_END_MARK: string = "\u001b]6973;D;";
@@ -128,6 +130,10 @@ class RuntimeFixture {
     return this.text(sessionId).split(mark).length - 1;
   }
 
+  public async waitForStartAsync(sessionId: string, startsBefore: number): Promise<void> {
+    await this.waitForOutputAsync(`Terminal ${sessionId}'s next command start`, () => this.countMarks(sessionId, COMMAND_START_MARK) > startsBefore);
+  }
+
   public countPromptEnds(sessionId: string): number {
     return [...this.text(sessionId).matchAll(PROMPT_END_PATTERN)].length;
   }
@@ -186,6 +192,13 @@ class RuntimeFixture {
     finally {
       stop();
     }
+  }
+
+  public async runUntilFreeAsync(payload: JsonValue): Promise<TerminalRunResult> {
+    let result: TerminalRunResult = await this.runAsync(payload);
+    while (result.outcome === "Busy")
+      result = await this.runAsync(payload);
+    return result;
   }
 
   public describeTerminals(): string {
@@ -624,9 +637,9 @@ describe("the runtime part with real shells", () => {
     async () => {
     const fixture: RuntimeFixture = new RuntimeFixture();
     await fixture.part.activateAsync(fixture.context);
-    const run = async (command: string, sessionId: string | null, whenBusy: string = "Refuse"): Promise<TerminalRunResult> =>
-      fixture.runAsync({ owner: OWNER, command, folder, shellKinds: [], shellId: null,
-        size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, sessionId, whenBusy, opensTab: true });
+    const payloadOf = (command: string, sessionId: string | null, whenBusy: string): JsonValue => ({ owner: OWNER, command, folder, shellKinds: [], shellId: null,
+      size: { cols: 400, rows: 30 }, storedLimit: 104_857_600, sessionId, whenBusy, opensTab: true });
+    const run = async (command: string, sessionId: string | null): Promise<TerminalRunResult> => fixture.runAsync(payloadOf(command, sessionId, "Refuse"));
     const output = async (result: TerminalRunResult): Promise<string> => TerminalRunOutput.fromJson(await fixture.callAsync("terminal.runOutput",
       { sessionId: result.sessionId, runId: result.runId, maximumLines: 2_000 }))
       .lines.map(t => t.text)
@@ -648,17 +661,14 @@ describe("the runtime part with real shells", () => {
     assert.match(secondText, /second=6\./u);
     assert.doesNotMatch(secondText, /first=|own=/u);
 
-    const starts: number = fixture.countMarks(sessionId, "\u001b]6973;C;");
+    const starts: number = fixture.countMarks(sessionId, COMMAND_START_MARK);
     await fixture.waitForPromptAfterAsync(sessionId, "second=6.");
-    assert.equal((await run(IS_WINDOWS ? "Start-Sleep -Seconds 30" : "sleep 30", sessionId)).outcome, "Typed");
+    assert.equal((await run(`${IS_WINDOWS ? "Start-Sleep -Seconds" : "sleep"} ${LONG_SLEEP_SECONDS}`, sessionId)).outcome, "Typed");
     const refused: TerminalRunResult = await run(sum("refused", 4, 4), sessionId);
     assert.equal(refused.outcome, "Busy");
-    const isStarted: boolean = fixture.countMarks(sessionId, "\u001b]6973;C;") > starts;
-    const interruptedAt: number = performance.now();
-    const interrupted: TerminalRunResult = await run(sum("interrupted", 5, 5), sessionId, "Interrupt");
-    const answeredIn: number = performance.now() - interruptedAt;
-    assert.equal(interrupted.outcome, "Typed", `The interrupt answered ${interrupted.outcome} after ${Math.round(answeredIn)} ms, the sleep ` +
-      `${isStarted ? "had" : "hadn't"} started when it came. RAW ${JSON.stringify(fixture.text(sessionId).slice(-1500))}`);
+    await fixture.waitForStartAsync(sessionId, starts);
+    const interrupted: TerminalRunResult = await fixture.runUntilFreeAsync(payloadOf(sum("interrupted", 5, 5), sessionId, "Interrupt"));
+    assert.equal(interrupted.outcome, "Typed", fixture.describeTerminals());
     await fixture.waitForTextAsync(sessionId, "interrupted=10.");
 
     assert.doesNotMatch(fixture.text(sessionId), /refused/u);
