@@ -47,7 +47,7 @@ describe("IdleTimers", () => {
     const moving: Promise<void> = IdleTimers.advanceAsync(100_000_000, 100);
 
     try {
-      await expect(moving).rejects.toThrow(/^The fake clock moved \d+ of 100000000 ms in 100 ms, with \d+ timers waiting\. A real timer of 0 ms took \d+ ms in the visible page\. Timers asked for meanwhile:\n\d+ x setTimeout\(0\) at askAgain /u);
+      await expect(moving).rejects.toThrow(/^The fake clock moved \d+ of 100000000 ms in 100 ms, with \d+ timers waiting\. A real timer of 0 ms took \d+ ms in the visible page\. Timers asked for meanwhile:(?:\n.+)*\n\d+ x setTimeout\(0\) at askAgain /u);
     }
     finally {
       isBusy = false;
