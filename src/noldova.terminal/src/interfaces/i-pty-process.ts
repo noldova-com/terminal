@@ -31,4 +31,6 @@ export interface IPtyProcess {
   endAsync(): Promise<boolean>;
 
   readForegroundProcessAsync(): Promise<ForegroundProcess | null>;
+
+  readCommandPromptFolderAsync(): Promise<string | null>;
 }

@@ -21,6 +21,7 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly commandEnds: TerminalCommandEnded[] = [];
   public readonly promptStarts: TerminalReference[] = [];
   public readonly commands: string[] = [];
+  public readonly lines: string[] = [];
   public readonly starts: TerminalCommandStart[] = [];
   public readonly printed: string[] = [];
   public readonly screens: boolean[] = [];
@@ -83,6 +84,10 @@ export class SessionRecorder implements ITerminalSessionListener {
     this.failures.push(failure);
     for (const waiter of this.failureWaiters.splice(0))
       waiter(failure);
+  }
+
+  public onLineEntered(command: string): void {
+    this.lines.push(command);
   }
 
   public onResizeUnasked(sessionId: string): void {

@@ -16,6 +16,7 @@ import { Resources as ProtocolResources, TerminalCompletion, TerminalCompletionI
 import { CommandFailedException } from "../exceptions/command-failed.exception.ts";
 import { CommandTimedOutException } from "../exceptions/command-timed-out.exception.ts";
 import type { ICommandRunner } from "../interfaces/i-command-runner.ts";
+import type { IDriveReader } from "../interfaces/i-drive-reader.ts";
 import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
 import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
 import { CommandListing } from "../models/command-listing.ts";
@@ -32,6 +33,7 @@ import { Resources } from "../resources.ts";
 import { BoundedReads } from "./bounded-reads.ts";
 import type { CommandTracker } from "./command-tracker.ts";
 import { FailureText } from "./failure-text.ts";
+import { LocalFileReader } from "./local-file-reader.ts";
 import { SharedReads } from "./shared-reads.ts";
 import { ShellAdapters } from "./shell-adapters.ts";
 
@@ -42,6 +44,7 @@ export class CompletionSource {
   private readonly homeFolder: string;
   private readonly adapters: ShellAdapters;
   private readonly shared: SharedReads;
+  private readonly localShared: SharedReads;
   private readonly stuck: string[] = [];
   private readonly listed: WeakMap<CommandTracker, CommandListing> = new WeakMap<CommandTracker, CommandListing>();
   private readonly looked: WeakMap<CommandTracker, PowerShellLookup> = new WeakMap<CommandTracker, PowerShellLookup>();
@@ -50,7 +53,7 @@ export class CompletionSource {
   private readonly lookups: WeakMap<CommandTracker, CommandRun> = new WeakMap<CommandTracker, CommandRun>();
   private readonly log: IModuleLog;
 
-  public constructor(fileSystem: IFileSystemReader, runner: ICommandRunner, platform: string, homeFolder: string, log: IModuleLog) {
+  public constructor(fileSystem: IFileSystemReader, runner: ICommandRunner, platform: string, homeFolder: string, log: IModuleLog, drives: IDriveReader) {
     this.runner = runner;
     this.log = log;
     this.isWindows = platform === Resources.windowsPlatform;
@@ -58,6 +61,7 @@ export class CompletionSource {
     this.homeFolder = homeFolder;
     this.adapters = new ShellAdapters(this.isWindows);
     this.shared = new SharedReads(fileSystem);
+    this.localShared = new SharedReads(new LocalFileReader(fileSystem, drives));
   }
 
   public async completeAsync(key: string, target: Shell, line: string, cursor: number, folder: string,
@@ -68,7 +72,9 @@ export class CompletionSource {
     if (this.stuck.includes(key))
       return new TerminalCompletion(cursor, [], false, true);
     const builtins: readonly string[] = shell.listBuiltins(shellNames, shellBuiltins);
-    return this.readAsync(key, t => this.completeLineAsync(t, shell, builtins, line.slice(0, cursor), folder, environment));
+    return this.readAsync(key, async t => shell.isCommandPrompt && !await this.takesFolderAsync(t, shell, line.slice(0, cursor), folder)
+      ? new TerminalCompletion(cursor, [], false, t.wasCutShort)
+      : this.completeLineAsync(t, shell, builtins, line.slice(0, cursor), folder, environment), shell.isCommandPrompt ? this.localShared : this.shared);
   }
 
   public adapterOf(target: Shell): IShellAdapter | null {
@@ -105,7 +111,7 @@ export class CompletionSource {
   public async findMissingAsync(key: string, shell: CommandTracker, prompt: number, target: Shell, folder: string, names: readonly string[],
     shellNames: ReadonlySet<string> | null, environment: Readonly<Record<string, string>>): Promise<TerminalMissingCommands> {
     const adapter: IShellAdapter | null = this.adapters.of(target);
-    if (Object.isNull(adapter) || adapter.looksUpMissing || Object.isNull(shellNames) || this.stuck.includes(key))
+    if (Object.isNull(adapter) || adapter.isCommandPrompt || adapter.looksUpMissing || Object.isNull(shellNames) || this.stuck.includes(key))
       return new TerminalMissingCommands([]);
     const takesBareNames: boolean = adapter.takesBareNames;
     const search: string = JSON.stringify([target.kind, target.name, this.readVariable(environment, Resources.pathVariable),
@@ -200,8 +206,8 @@ export class CompletionSource {
     return names.filter(t => !folders.has(shell.takesWindowsNames ? t.toLowerCase() : t));
   }
 
-  private async readAsync<T>(key: string, list: (reads: BoundedReads) => Promise<T>): Promise<T> {
-    const reads: BoundedReads = new BoundedReads(this.shared, Resources.completionReadMilliseconds);
+  private async readAsync<T>(key: string, list: (reads: BoundedReads) => Promise<T>, shared: SharedReads = this.shared): Promise<T> {
+    const reads: BoundedReads = new BoundedReads(shared, Resources.completionReadMilliseconds);
     try {
       return await list(reads);
     }
@@ -212,6 +218,17 @@ export class CompletionSource {
         void Promise.allSettled([read]).then(() => this.stuck.splice(this.stuck.indexOf(key), 1));
       }
     }
+  }
+
+  private async takesFolderAsync(reads: BoundedReads, shell: IShellAdapter, line: string, folder: string): Promise<boolean> {
+    const value: string = shell.readWords(line).value;
+    const typedParts: readonly string[] = value.split(Resources.windowsPathSeparators).slice(0, -1);
+    return !value.includes(Resources.commandPromptVariableMark) &&
+      !value.startsWith(Resources.posixSeparator) &&
+      !Resources.sharePath.test(value) &&
+      !Resources.driveRelativePath.test(value) &&
+      typedParts.every(t => t === Resources.currentFolderPart || t === Resources.parentFolderPart || !Resources.unsafePathPart.test(t.replace(Resources.driveStart, String.empty))) &&
+      !Object.isNull(await reads.readRealPathOrNullAsync(folder));
   }
 
   private async completeLineAsync(reads: BoundedReads, shell: IShellAdapter, builtins: readonly string[], line: string, folder: string,
@@ -226,7 +243,8 @@ export class CompletionSource {
     const expandsHome: boolean = shell.expandsHome(shellLine.startsQuoted);
     const keepsHome: boolean = expandsHome && this.isHome(shell, shellLine.value);
     const candidates: readonly CompletionCandidate[] = (await this.listAsync(reads, shell, builtins, shellLine, folder, environment, expandsHome))
-      .filter(t => (ignoresCase ? t.value.toLowerCase() : t.value).startsWith(prefix));
+      .filter(t => (ignoresCase ? t.value.toLowerCase() : t.value).startsWith(prefix) &&
+        !(shell.isCommandPrompt && t.value.includes(Resources.commandPromptVariableMark)));
     const items: TerminalCompletionItem[] = [...new Map(candidates.map(t => [t.value, t])).values()]
       .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, Resources.sortLocale))
       .flatMap(t => {
@@ -247,6 +265,7 @@ export class CompletionSource {
     const temporaryFolder: string | null = this.readVariable(environment, Resources.temporaryFolderVariable) ?? null;
     const workFolder: string | null = shell.toLocalPath(folder, temporaryFolder);
     if (!Object.isNull(workFolder) &&
+      !shell.isCommandPrompt &&
       words.length === Resources.subcommandWordCount &&
       words[0] === Resources.gitCommand &&
       Resources.gitBranchCommands.some(t => shellLine.words[1] === t))

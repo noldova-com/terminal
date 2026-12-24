@@ -18,6 +18,7 @@ import { CommandColorSpan } from "../models/command-color-span.ts";
 import { CommandColors } from "../models/command-colors.ts";
 import { CommandContinuation } from "../models/command-continuation.ts";
 import { CommandLineTokens } from "./command-line-tokens.ts";
+import { CommandPromptTokens } from "./command-prompt-tokens.ts";
 
 export class CommandColoring {
   private readonly terminal: Terminal;
@@ -27,6 +28,7 @@ export class CommandColoring {
   private isDrawnByShell: boolean = false;
   private isPowerShell: boolean = false;
   private isZsh: boolean = false;
+  private isCommandPrompt: boolean = false;
   private asksNames: boolean = false;
   private colors: CommandColors = new CommandColors();
   private start: IMarker | null = null;
@@ -63,6 +65,7 @@ export class CommandColoring {
   public setShell(kind: TerminalShellKind): void {
     this.isPowerShell = kind === TerminalShellKind.PowerShell;
     this.isZsh = kind === TerminalShellKind.Zsh;
+    this.isCommandPrompt = kind === TerminalShellKind.CommandPrompt;
     this.isDrawnByShell = kind === TerminalShellKind.Fish;
     this.asksNames = kind === TerminalShellKind.Bash || kind === TerminalShellKind.Zsh || kind === TerminalShellKind.PowerShell;
     this.update();
@@ -164,7 +167,7 @@ export class CommandColoring {
       return [];
     const kinds: (CommandTokenKind | undefined)[] = new Array<CommandTokenKind | undefined>(text.length);
     const unasked: Set<string> = new Set<string>();
-    for (const token of CommandLineTokens.read(text, this.isPowerShell, this.isZsh)) {
+    for (const token of this.isCommandPrompt ? CommandPromptTokens.read(text) : CommandLineTokens.read(text, this.isPowerShell, this.isZsh)) {
       const name: string = text.slice(token.start, token.end);
       const isAsked: boolean = token.kind === CommandTokenKind.Command && this.asksNames && Resources.askedCommandPattern.test(name);
       if (isAsked && !this.missing.has(name))

@@ -426,9 +426,10 @@ When node-pty reports the exit without its code, Noldova Desktop's pseudo-termin
 ### Earlier commands
 
 A terminal of bash, zsh or PowerShell with the integration shows the rest of the newest earlier command that starts with what the person typed, in grey after the cursor, as fish and PowerShell's PSReadLine do; a fish terminal shows none, since fish shows its own.
+Command Prompt shows it too, without the integration, as [Command Prompt's line](#command-prompts-line) says.
 
 - Only the runtime trusts the marks, so it tells the window where the shell's line is: each `terminal.output` carries `inputs`, offsets into its data where the line starts, at a prompt's end, or ends, at a prompt's or a command's start or its end; a restart ends it too.
-  An agent's terminal gets none, so its panes never suggest; neither does a shell without the integration.
+  An agent's terminal gets none, so its panes never suggest; neither does a shell without the integration, but Command Prompt.
 - zsh's integration puts a mark of its own at the start of a right prompt, `RPROMPT`, and another at its end, each time zsh draws it, and the runtime passes the first on as a `RightPrompt` input; the right prompt's column comes only from that mark, never from the line's text.
 - The runtime reads the line typed at a prompt, which tells whether a person is typing before it types for an agent or changes the folder, from the shell's output since the prompt's end without each right prompt the shell marked the end of.
 - The runtime's mirror keeps the line's start as a marker, so `terminal.attach` gives it as `input`, rows above the cursor's row and a column, with the column of a right prompt marked on that row since, or null outside a prompt or on the alternate screen.
@@ -451,12 +452,27 @@ A terminal of bash, zsh or PowerShell with the integration shows the rest of the
   A prediction PSReadLine draws inline is text after the cursor, so the rest shows nothing while it is there, and only one suggestion shows.
   PSReadLine's list view draws below the line, so there the rest and the list both show.
 
+### Command Prompt's line
+
+Command Prompt has no integration, as [Running an app's commands](#running-an-apps-commands) says why, so nothing marks where its line starts.
+Windows tells the working folder of Command Prompt's own process, which Noldova Desktop's pseudo-terminal reads, and its default prompt is that folder and `>`, so the runtime finds the line without putting anything in the prompt, the environment or the arguments.
+
+- `CommandPromptLine` asks for the folder at the first key a person types at a line, once a line, and the key goes to the shell without waiting for the answer. Nothing is read by a timer, or while an entered line hasn't been read from the mirror yet.
+- The line's start counts as known only when the cursor's line, with the rows it wraps over joined, starts with exactly the folder and `>`. The runtime then sends a `Start` input with `start`, the rows above the cursor's row and the column, since the prompt went out before.
+- Noldova Desktop gives the folder of the Command Prompt that waits for input, a nested one's too, and none while it runs any other program. So a program that prints a line like a prompt gets no suggestions, while a batch file, which runs in Command Prompt itself, can print one with `set /p`; suggestions then show there, and nothing runs, is deleted or is allowed because of them.
+- Where a line doesn't start so, there are no suggestions, colors or list: with a `PROMPT` of the person's own, in a nested shell of another kind, and while a windowed program started from the prompt, such as `notepad`, or a window `start` opened is still open, since it stays Command Prompt's child until it closes.
+- Enter records the line when its start was known, over the rows it wraps to, trimmed and cut as above; a line that starts with white space isn't recorded. It is kept with the shell's other commands, in memory only.
+  It starts no command for the runtime: no `terminal.commandStarted`, no waiting run, and no say in whether an agent may type.
+- The folder lives only in that one answer. The terminal's `cwd`, its tab, `terminal.changeFolder`, saved terminals, branch names, where a new terminal opens and the agent tools don't get it (#139).
+
 ### Command colors
 
-A terminal of bash, zsh or PowerShell with the integration can color the command the person types at its prompt, as the shell would read it.
+A terminal of bash, zsh or PowerShell with the integration can color the command the person types at its prompt, as the shell would read it, and so can one of Command Prompt where its line's start is known.
 A fish terminal colors nothing, since fish colors its own line.
 
-- The pane finds the line as the suggestion does, from the runtime's line start and right prompt marks, and `terminal.attach` gives the shell's kind as `shellKind`, so the pane reads the line by bash and zsh's rules or by PowerShell's.
+- The pane finds the line as the suggestion does, from the runtime's line start and right prompt marks, and `terminal.attach` gives the shell's kind as `shellKind`, so the pane reads the line by bash and zsh's rules, by PowerShell's or by Command Prompt's.
+  In Command Prompt, `^` escapes the next character outside double quotes, the only quotes there are, `%name%` is a variable, a word that starts with `/` or `-` is an option, a new command starts after `&`, `|`, `&&`, `||` and `(`, and `rem` or `::` starts a comment.
+  It doesn't report its names, so none is ever shown as missing.
 - bash's and zsh's integrations end the continuation prompt, `PS2`, with a mark of their own each time the shell draws it, as for a command over several lines or a here-document's body, and the runtime passes it on as a `Continuation` input. As with `PS1`, a `PS2` that holds the mark is unexported at each prompt so no program it starts gets the nonce, so a `PS2` the person exported reaches no nested shell, tmux or `sudo -E`, which draw their own default `> `; PowerShell's PSReadLine draws its continuation prompt itself, with no place for a mark, so a PowerShell command is colored on its first line only.
   `terminal.attach` gives no continuation, so a pane that attaches while a command goes on over several lines colors its first line only.
 - After each write the pane reads the line from its own screen, from its start over the rows it wraps to, cut before a right prompt marked on its start row, and then each line it goes on to after a continuation mark, joined by line breaks, and splits it into parts: the command's name, a shell keyword, an option, a quoted string, a path, a variable, an operator or redirection, and a comment; a plain argument has no part.
@@ -498,7 +514,7 @@ A fish terminal colors nothing, since fish colors its own line.
 
 ### Completion list
 
-A terminal of bash, zsh or PowerShell shows one list of what can follow at the cursor, the same in every shell.
+A terminal of bash, zsh, PowerShell or Command Prompt shows one list of what can follow at the cursor, the same in every shell.
 
 - `terminal.complete` takes the terminal, the line as the pane reads it from its screen from where the shell's line starts, the cursor in it, and `asksShell` for a key the person pressed to complete.
   It answers with `replaceFrom`, where the cursor's word starts, and at most 500 `items`, each with the `text` the shell gets in place of the line from there to the cursor, the `label` the list shows and its `kind`: `File`, `Folder`, `Command`, `Branch`, `Script` or `Option`, `isShellTab` when the shell got a plain Tab in place of a list, and `isCutShort` when a folder, a file or git didn't answer in time, so choices may be missing and an empty answer doesn't mean that nothing fits. An answer with `isShellTab` never lists anything, whatever fits, and its `isCutShort` still says how the reads beside the shell's answer went; a shell that alone didn't answer in time leaves it `false`.
@@ -506,7 +522,8 @@ A terminal of bash, zsh or PowerShell shows one list of what can follow at the c
 - `CompletionSource` reads the line up to the cursor into words as the shell does, in `ShellWords`: bash and zsh with quotes and the backslash, PowerShell with quotes and the backtick, a pipe, a semicolon or an ampersand starting the next command.
   It reads no expansion, so a variable stays as typed.
 - Each shell's differences sit in one adapter, an `IShellAdapter` that `ShellAdapters` gives for the terminal's shell: its word rules, whether names ignore case, its path separator, how its paths map to the system's (Git Bash's), its own names, the keys that ask it for options, whether it looks missing commands up itself, as PowerShell does, whether it takes Windows' names, whether the lists follow links, how it reads a PATH, and how a program such as git runs for it.
-  The engine asks the adapter and never the shell kind; Command Prompt and other shells have no adapter yet, so they get no items.
+  The engine asks the adapter and never the shell kind; other shells have no adapter, so they get no items.
+  Command Prompt's adapter reads words by its rules, quotes a name that holds a space or one of its special characters, such as `&`, `^`, `(` or `)`, and gives its own commands, such as `dir` and `cd`. A name with a `%` in it is left out, since Command Prompt expands it even in quotes, and a word with one gets no list.
   fish's adapter reads `\'` and `\\` inside single quotes, `\"`, `\$` and `\\` inside double quotes, and the backslash outside, starts the next command after `|`, `;`, `&` and `(`, and after `and`, `or`, `not` and the other keywords that run the next word, such as `command`, and writes a path with fish's special characters escaped outside quotes, or `\'` and `\\` inside single quotes.
   - A WSL distribution's adapter, one per distribution, reads words, names and builtins as bash's, with case kept and `/` as the separator; it reads the distribution's folders and files through its own file system, `\\wsl.localhost\<name>`, so a Linux path, a link and a name's case stay the distribution's, and reads its PATH's absolute folders there too; a Linux path whose name holds a backslash, which the share would read as a separator and so as another folder, lists nothing, and such a PATH entry is skipped.
   - It runs the git its PATH finds in the distribution, as `wsl.exe -d <name> --exec /usr/bin/git -C <folder>` with Linux paths, and reads `~` as the home its shell reported.
@@ -528,6 +545,11 @@ A terminal of bash, zsh or PowerShell shows one list of what can follow at the c
   A completion never waits for a read: it starts one when none is under way and lists from the last finished one, which a shell's start also leaves, or from the app's inherited environment before any finished.
   So a change to the system's variables shows from the first completion after that read finishes. A read that fails, as when `reg.exe` runs too long, leaves the last good one in place for completions, while a shell's start then takes the inherited environment, as [Starting a shell](#starting-a-shell) says.
   On Windows a read's file work waits for one of Node's four I/O threads, which other file work can hold for long, so a completion that waited for it could wait as long (#137).
+- For Command Prompt the folder is the one Windows gives when the list is asked for, never a stored one, and without it, or where the pane doesn't know the line's start, Tab goes to Command Prompt, which completes names itself. No branch is listed, since git would read that folder.
+  The disk is looked at only then, never while the person types, and only through `LocalFileReader`, also for PATH's folders, npm's scripts and `npx`'s programs, since opening a share only to look would send the person's sign-in to its server:
+  - A path has to be `<letter>:\…`, at most 4,096 characters, without control characters, a device's name such as `aux` or `com1.txt`, or a part that ends in a dot or a space. A share, `\\?\`, `\\.\` and `D:name` are refused, as the folder and as what the person typed.
+  - Its drive has to be a volume of this computer, or `subst`'s name for a folder of one, by what `QueryDosDevice` says the letter stands for, which asks no server. So a network drive gets no files, while its earlier commands and colors still show.
+  - A link is read before it is followed, part by part, and its target has to pass the same checks, for at most 40 links. One that doesn't pass is listed by its name alone and never opened.
 - Each item's text is written back as the shell reads it.
   In a quote still open at the cursor, it stays in that quote, closed but after a folder, so the person can go on into it.
   Otherwise, as for a word whose quote closed before the cursor, bash's and zsh's special characters are escaped, and a leading `~` that isn't the home folder too; PowerShell quotes it where it must be.

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { Resources as ProtocolResources, TerminalInputStart, TerminalRunOutput, type TerminalLine, type TerminalSize } from "@noldova/terminal.protocol";
 import { SerializeAddon } from "@xterm/addon-serialize";
-import type { IBuffer, IBufferLine, IMarker, Terminal as XtermTerminal } from "@xterm/headless";
+import type { IBuffer, IBufferCell, IBufferLine, IDisposable, IMarker, Terminal as XtermTerminal } from "@xterm/headless";
 
 import type { ITerminalMirrorListener } from "../interfaces/i-terminal-mirror-listener.ts";
 import { MirrorLine } from "../models/mirror-line.ts";
@@ -105,6 +105,34 @@ export class TerminalMirror {
     }));
   }
 
+  public findInputAsync(prompt: string): Promise<TerminalInputStart | null> {
+    const offset: number = this.writtenOffset;
+    return new Promise<TerminalInputStart | null>(resolve => this.terminal.write(String.empty, () => {
+      if (this.isDisposed)
+        resolve(null);
+      else
+        resolve(this.writtenOffset === offset ? this.startInputAfter(prompt) : this.findInputAsync(prompt));
+    }));
+  }
+
+  public enterInputAsync(): Promise<string | null> {
+    return new Promise<string | null>(resolve => this.terminal.write(String.empty, () => {
+      const start: IMarker | undefined = this.inputStart;
+      if (this.isDisposed || Object.isUndefined(start) || !this.isCursorOnInput(start)) {
+        resolve(null);
+        return;
+      }
+      const typed: string | null = this.readInput();
+      const leaving: IDisposable = this.terminal.onWriteParsed(() => {
+        if (this.isCursorOnInput(start))
+          return;
+        leaving.dispose();
+        const entered: string | null = this.readInput();
+        resolve(Object.isNull(entered) || entered.startsWith(typed ?? String.empty) ? entered ?? typed : null);
+      });
+    }));
+  }
+
   public isBracketedPasteAsync(): Promise<boolean> {
     return new Promise<boolean>(resolve => this.terminal.write(String.empty, () => resolve(this.terminal.modes.bracketedPasteMode)));
   }
@@ -134,6 +162,51 @@ export class TerminalMirror {
     this.isDisposed = true;
     this.releaseOldest();
     this.terminal.dispose();
+  }
+
+  private startInputAfter(prompt: string): TerminalInputStart | null {
+    const buffer: IBuffer = this.terminal.buffer.active;
+    if (buffer.type !== Resources.normalBufferType)
+      return null;
+    const cursor: number = buffer.baseY + buffer.cursorY;
+    let first: number = cursor;
+    while (buffer.getLine(first)?.isWrapped === true)
+      first--;
+    let text: string = String.empty;
+    for (let row: number = first; row <= cursor; row++)
+      for (let column: number = 0; column < (row === cursor ? buffer.cursorX : this.terminal.cols); column++) {
+        const cell: IBufferCell | undefined = buffer.getLine(row)?.getCell(column);
+        if (Object.isUndefined(cell) || cell.getWidth() === 0)
+          continue;
+        const characters: string = cell.getChars();
+        text += characters.length > 0 ? characters : Resources.blankCell;
+        if (!prompt.startsWith(text))
+          return null;
+        if (text.length === prompt.length)
+          return this.startInputAt(row, column + cell.getWidth());
+      }
+    return null;
+  }
+
+  private startInputAt(row: number, column: number): TerminalInputStart {
+    const buffer: IBuffer = this.terminal.buffer.active;
+    const rowsAbove: number = buffer.baseY + buffer.cursorY - row;
+    this.inputStart?.dispose();
+    this.inputStart = this.terminal.registerMarker(-rowsAbove);
+    this.inputColumn = column;
+    this.rightPrompt = null;
+    return new TerminalInputStart(rowsAbove, column);
+  }
+
+  private isCursorOnInput(start: IMarker): boolean {
+    const buffer: IBuffer = this.terminal.buffer.normal;
+    const cursor: number = buffer.baseY + buffer.cursorY;
+    if (start.isDisposed || cursor < start.line)
+      return false;
+    for (let row: number = start.line + 1; row <= cursor; row++)
+      if (buffer.getLine(row)?.isWrapped !== true)
+        return false;
+    return true;
   }
 
   private readInput(): string | null {

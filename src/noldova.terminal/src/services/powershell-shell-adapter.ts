@@ -24,6 +24,7 @@ export class PowerShellShellAdapter implements IShellAdapter {
   public readonly folderKeys: string | null = Resources.powerShellFolderKeys;
   public readonly takesWindowsNames: boolean;
   public readonly followsLinks: boolean;
+  public readonly isCommandPrompt: boolean = false;
   public readonly looksUpMissing: boolean = true;
   private readonly binding: PowerShellBinding;
 

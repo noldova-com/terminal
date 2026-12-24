@@ -406,6 +406,7 @@ export class TerminalHost {
       onOutputPrinted: t => publish(this.events.outputPrinted, t.toJson()),
       onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
+      onLineEntered: t => this.addCommand(shell.id, t),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t)),
       onEndFailed: (id, message) => this.log.write(Resources.formatShellEndFailed(id, message))
@@ -1030,8 +1031,13 @@ export class TerminalHost {
     const keys: string | undefined = params.asksShell && this.completions.followsCommand(terminal.shell, params.line, params.cursor)
       ? this.completions.adapterOf(terminal.shell)?.optionsKeys ?? undefined
       : undefined;
+    const folder: string | null = terminal.shell.kind === TerminalShellKind.CommandPrompt
+      ? await terminal.session.readCommandPromptFolderAsync()
+      : terminal.session.cwd ?? terminal.folder;
+    if (Object.isNull(folder))
+      return new TerminalCompletion(params.cursor, []);
     const [completion, reply] = await Promise.all([
-      this.completions.completeAsync(params.sessionId, terminal.shell, params.line, params.cursor, terminal.session.cwd ?? terminal.folder,
+      this.completions.completeAsync(params.sessionId, terminal.shell, params.line, params.cursor, folder,
         this.readCompletionEnvironment(terminal), terminal.session.shellNames, terminal.session.shellBuiltins),
       Object.isUndefined(keys) ? Promise.resolve(ShellOptionsReply.none) : terminal.session.askOptionsAsync(keys)
     ]);
@@ -1176,7 +1182,7 @@ export class TerminalHost {
       terminal.keyCount++;
       terminal.hasPersonInput = true;
     }
-    terminal.session.write(params.data, !isReply);
+    terminal.session.write(params.data, !isReply, !isReply);
   }
 
   private async writeAsync(params: TerminalWriteParams, client: RequestClient): Promise<void> {

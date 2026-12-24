@@ -188,6 +188,9 @@ describe("FileSystemReader", () => {
         new FolderEntry("to-nothing", false, true)]);
       assert.deepEqual(await Promise.all(["file", "folder", "to-folder", "to-nothing", "gone"].map(t => reader.isLinkAsync(join(entries, t)))),
         [false, false, true, true, false]);
+      assert.deepEqual((await Promise.all(["file", "folder", "gone", "to-nothing"].map(t => reader.readLinkOrNullAsync(join(entries, t))))).map(t => t?.replace(/[\\/]$/u, String.empty)),
+        [undefined, undefined, undefined, join(entries, "gone")]);
+      assert.equal(await reader.readLinkOrNullAsync(join(entries, "a".repeat(300))), process.platform === "win32" ? null : String.empty);
       assert.equal(await reader.isLinkAsync(join(entries, "a".repeat(300))), process.platform !== "win32");
     }
     finally {

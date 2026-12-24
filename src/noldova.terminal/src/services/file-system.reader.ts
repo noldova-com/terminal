@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 import type { Dirent } from "node:fs";
-import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
@@ -40,6 +40,11 @@ export class FileSystemReader implements IFileSystemReader {
   public isLinkAsync(path: string, onUnreadable?: () => void): Promise<boolean> {
     return FileSystemReader.readOrAsync(() => FileSystemReader.readOrAsync(async () => (await lstat(path)).isSymbolicLink(), false, Resources.missingPathCodes),
       true, Resources.unreadablePathCodes, onUnreadable);
+  }
+
+  public readLinkOrNullAsync(path: string): Promise<string | null> {
+    return FileSystemReader.readOrAsync(() => FileSystemReader.readOrAsync(async () => (await lstat(path)).isSymbolicLink() ? await readlink(path) : null,
+      null, Resources.missingPathCodes), String.empty, Resources.unreadablePathCodes);
   }
 
   public readTextOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null> {

@@ -214,10 +214,10 @@ export class TerminalConnection {
     this.sink.follow(output.stored);
     let from: number = 0;
     for (const input of output.inputs) {
-      if (input.offset <= previous)
+      if (input.offset < previous || input.offset === previous && Object.isNull(input.start))
         continue;
       const index: number = input.offset - previous;
-      this.sink.write(data.slice(from, index), () => this.sink.markInput(input.edge));
+      this.sink.write(data.slice(from, index), () => this.sink.markInput(input.edge, input.start));
       from = index;
     }
     this.sink.write(data.slice(from), () => this.acknowledge(end));

@@ -492,6 +492,22 @@ describe("CommandColoring", () => {
     expect(asked).toEqual([["gti"], ["gti", "gtx"]]);
   });
 
+  it("colors Command Prompt's line by its own rules from where it starts, and asks about no name", async () => {
+    const asked: (readonly string[])[] = [];
+    open(40);
+    coloring.setShell(TerminalShellKind.CommandPrompt);
+    coloring.setFinder(async names => {
+      asked.push(names);
+      return names;
+    });
+
+    await writeAsync("C:\\>dir /b");
+    coloring.startInputAt(0, 4);
+
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("....CCC.OO"), { timeout: DrawnWait.milliseconds });
+    expect(asked).toEqual([]);
+  });
+
   it("asks nothing once resumed with no finder set", async () => {
     open(40);
     coloring.setShell(TerminalShellKind.Bash);

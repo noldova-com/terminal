@@ -29,6 +29,7 @@ import { Resources } from "../../src/resources.ts";
 import { CommandRunner } from "../../src/services/command-runner.ts";
 import { CommandTracker } from "../../src/services/command-tracker.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
+import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { SpawnedPrograms } from "../fixtures/spawned-programs.fixture.ts";
 
@@ -197,7 +198,7 @@ describe("CommandRunner", () => {
       `{ stdio: ["ignore", "inherit", "inherit"], detached: true }); require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(child.pid)); child.unref();`,
     "process.stdout.write('0\\n');"];
     context.answer("startProcessAsync", t => programs.startAsync(new ProcessRequest(process.execPath, ["-e", scripts.shift() ?? String.empty], t.workingFolder, t.environment, [], t.signal)));
-    const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), new CommandRunner(context), process.platform, tmpdir(), new FakeModuleLog());
+    const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), new CommandRunner(context), process.platform, tmpdir(), new FakeModuleLog(), new FakeDriveReader());
     const shell: CommandTracker = new CommandTracker(() => String.empty);
     const names: ReadonlySet<string> = new Set(["ll"]);
     try {

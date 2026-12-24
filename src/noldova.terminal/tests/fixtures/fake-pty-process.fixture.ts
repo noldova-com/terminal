@@ -20,6 +20,8 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
   public isEndForced: boolean = false;
   public foregroundProcessGroup: number | null = null;
   public isForegroundShellCopy: boolean = false;
+  public commandPromptFolder: string | null = null;
+  public folderReads: number = 0;
 
   public override exit(exitCode: number | undefined, signal?: number): void {
     this.hasExited = true;
@@ -37,6 +39,11 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
       return Promise.resolve(null);
     const isShell: boolean = this.isForegroundShellCopy || group === this.pid;
     return Promise.resolve(new ForegroundProcess(group, isShell ? "/bin/bash" : "/usr/bin/make", isShell ? "bash" : "make", "/bin/bash", "bash"));
+  }
+
+  public async readCommandPromptFolderAsync(): Promise<string | null> {
+    this.folderReads++;
+    return await Promise.resolve(this.commandPromptFolder);
   }
 
   public endAsync(): Promise<boolean> {

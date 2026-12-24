@@ -26,6 +26,7 @@ import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { TerminalHistoryFolder } from "../../src/services/terminal-history-folder.ts";
 import { TerminalHost } from "../../src/services/terminal-host.ts";
 import { FakeCommandRunner } from "./fake-command-runner.fixture.ts";
+import { FakeDriveReader } from "./fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "./fake-file-system-reader.fixture.ts";
 import { FakeFileSystemWriter } from "./fake-file-system-writer.fixture.ts";
 import { FakeProcessSignaller } from "./fake-process-signaller.fixture.ts";
@@ -71,7 +72,7 @@ export class AgentHostFixture {
         this.commandAdded, new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
         new FakeEventChannel()),
       new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
-      new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log),
+      new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log, new FakeDriveReader()),
       new CommandDescriber(new FakeCommandRunner(), this.log),
       this.context);
     AgentHostFixture.created.push(this);

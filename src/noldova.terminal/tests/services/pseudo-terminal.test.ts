@@ -56,6 +56,17 @@ class Recorder {
 }
 
 describe("PseudoTerminal", () => {
+  it("hands on Command Prompt's folder, and null once the shell exited", async () => {
+    const process: FakePtyProcess = new FakePtyProcess(7);
+    const terminal: PseudoTerminal = new Recorder().create(process);
+    process.commandPromptFolder = "C:\\work";
+
+    const running: string | null = await terminal.readCommandPromptFolderAsync();
+    process.exit(0);
+
+    assert.deepEqual([running, await terminal.readCommandPromptFolderAsync()], ["C:\\work", null]);
+  });
+
   it("hands on its shell's foreground process, and null once the shell exited", async () => {
     const process: FakePtyProcess = new FakePtyProcess(7);
     const terminal: PseudoTerminal = new Recorder().create(process);

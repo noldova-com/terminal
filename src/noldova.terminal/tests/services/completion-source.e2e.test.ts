@@ -22,6 +22,7 @@ import type { CommandRun } from "../../src/models/command-run.ts";
 import { CommandRunner } from "../../src/services/command-runner.ts";
 import { CommandTracker } from "../../src/services/command-tracker.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
+import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { SpawnedPrograms } from "../fixtures/spawned-programs.fixture.ts";
 
@@ -90,7 +91,7 @@ describe("CompletionSource with this computer's PowerShell, Windows PowerShell o
     runtime.answer("startProcessAsync", t => programs.startAsync(t));
     const log: FakeModuleLog = new FakeModuleLog();
     const runner: WatchedRunner = new WatchedRunner(runtime);
-    const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), runner, process.platform, homedir(), log);
+    const source: CompletionSource = new CompletionSource(new FakeFileSystemReader(), runner, process.platform, homedir(), log, new FakeDriveReader());
     const shell: CommandTracker = new CommandTracker(() => String.empty);
     const environment: Readonly<Record<string, string>> = { PATH: process.env["PATH"] ?? String.empty };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

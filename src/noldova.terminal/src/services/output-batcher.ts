@@ -32,7 +32,7 @@ export class OutputBatcher {
   public append(data: string, inputs: readonly TerminalInputMark[] = []): void {
     const start: number = this.offset + this.length;
     for (const input of inputs)
-      this.inputs.push(new TerminalInputMark(start + input.offset, input.edge));
+      this.inputs.push(new TerminalInputMark(start + input.offset, input.edge, input.start));
     if (data.length === 0)
       return;
     this.parts.push(data);
