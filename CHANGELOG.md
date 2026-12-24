@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.29
+
+- Command Prompt on Windows shows the rest of an earlier command in grey, colors the command being typed and offers the Tab list, as the other shells do. It works with the default prompt; a `PROMPT` of the person's own stays as it is and gets no suggestions. Shares and network drives are never opened for a suggestion (#498).
+- On Windows, a program that Command Prompt runs counts as work, so an update restart or a quit asks before it ends it. The same holds for every Windows shell whose integration didn't load (#506).
+- The log says whether a terminal's shell was ended by force or may still be running (#497).
+- `TerminalNames.sessionView` names the view whose tab shows one terminal (#513).
+- `@noldova/terminal` and `@noldova/terminal.window` take the packages of Noldova Desktop from 0.0.74 instead of 0.0.67, and the module needs Noldova Desktop 0.0.74 or later. The UI kit peer, `@noldova/ui.components.angular`, starts at 0.0.118 instead of 0.0.109 (#480, #484, #490, #496, #505, #512, #486, #492, #494, #500, #502, #508, #515).
+
 ## 0.0.28
 
 - `terminal_interrupt` waits up to 2 seconds for the entered line's command to start before it sends Ctrl+C, so PowerShell and Git Bash no longer lose it, and its answer has a new field, `outcome`: `Ended`, `NotRun`, `Running`, `NotStarted` or `Sent` (#472).
