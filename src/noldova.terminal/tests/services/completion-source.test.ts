@@ -17,6 +17,7 @@ import { describe, it, type MockInstance, vi } from "vitest";
 
 import { MarkKind } from "../../src/enums/mark-kind.ts";
 import { CommandExitedException } from "../../src/exceptions/command-exited.exception.ts";
+import { CommandNotStartedException } from "../../src/exceptions/command-not-started.exception.ts";
 import { CommandTimedOutException } from "../../src/exceptions/command-timed-out.exception.ts";
 import { ShellMark } from "../../src/models/shell-mark.ts";
 import { Resources } from "../../src/resources.ts";
@@ -577,6 +578,38 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.missingAsync(["git", "ll", "gco", "gti"], ["ll", "gco"], { PATH: "/usr/bin" }, TerminalShellKind.Fish), ["gti"]);
     });
 
+    it("asks a WSL distribution itself, and only about the names its shell didn't report, on that shell's PATH", async () => {
+      const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      const environment: Readonly<Record<string, string>> = { PATH: "/usr/bin:/mnt/c/Windows" };
+      fixture.runner.answers.set("/bin/sh", "1\n");
+
+      assert.deepEqual([
+        await fixture.missingAsync(["ll", "git", "./x", "_helper", "gti"], ["ll"], environment, TerminalShellKind.Wsl),
+        await fixture.missingAsync(["gti", "lib"], ["*/"], environment, TerminalShellKind.Wsl),
+        await fixture.missingAsync(["ll"], ["ll"], environment, TerminalShellKind.Wsl)
+      ], [["gti"], ["lib"], []]);
+      assert.deepEqual(fixture.runner.runs.map(t => [t.args.slice(0, 5), t.args.slice(6), t.timeoutMilliseconds]), [
+        [["-d", ShellFixture.ofKind(TerminalShellKind.Wsl).name, "--exec", "/bin/sh", "-c"], ["missing", "/usr/bin:/mnt/c/Windows", String.empty, "git", "gti"], 2_000],
+        [["-d", ShellFixture.ofKind(TerminalShellKind.Wsl).name, "--exec", "/bin/sh", "-c"], ["missing", "/usr/bin:/mnt/c/Windows", "/work", "gti", "lib"], 2_000]
+      ]);
+    });
+
+    it("gives none while a WSL distribution can't answer, says why once until it does, and hides no other error", async () => {
+      const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      const missingAsync = (): Promise<readonly string[]> => fixture.missingAsync(["gti"], [], {}, TerminalShellKind.Wsl);
+      const failed: CommandNotStartedException = new CommandNotStartedException("wsl.exe", new Error("not found"));
+      const found: (readonly string[])[] = [];
+      for (const answer of [failed, failed, "0\n", failed]) {
+        fixture.runner.answers.set("/bin/sh", answer);
+        found.push(await missingAsync());
+      }
+      fixture.runner.answers.set("/bin/sh", new TypeError("a fault"));
+
+      assert.deepEqual(found, [[], [], ["gti"], []]);
+      assert.equal(fixture.log.callsOf("write").filter(t => String(t[0]).includes("The WSL distribution's lookup of the names a command line runs gave up")).length, 2);
+      await assert.rejects(missingAsync(), TypeError);
+    });
+
     it("gives none once a PATH folder doesn't answer by the deadline, nor for that terminal until its read ends", async () => {
       vi.useFakeTimers();
       try {
@@ -987,7 +1020,7 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.choicesAsync("npx t", "C:\\work\\app\\src", {}, TerminalShellKind.PowerShell), [new Choice("tsc", "tsc", "Command")]);
     });
 
-    it("follows a WSL distribution's links on Windows as on Linux, in the list, for package.json, node_modules and autocd", async () => {
+    it("follows a WSL distribution's links on Windows as on Linux, in the list, for package.json and node_modules", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       const work: string = `\\\\wsl.localhost\\${ShellFixture.ofKind(TerminalShellKind.Wsl).name}\\work`;
       fixture.fileSystem.links.set(`${work}\\current`, true);
@@ -998,10 +1031,9 @@ describe("CompletionSource", () => {
       fixture.fileSystem.files.set(`${work}\\node_modules\\.bin\\tsc`, String.empty);
 
       assert.deepEqual([await fixture.choicesAsync("cat cu", "/work", {}, TerminalShellKind.Wsl), await fixture.choicesAsync("npm run ", "/work", {}, TerminalShellKind.Wsl),
-        await fixture.choicesAsync("npx t", "/work", {}, TerminalShellKind.Wsl),
-        await fixture.missingAsync(["current", "lib"], ["*/"], {}, TerminalShellKind.Wsl)], [
+        await fixture.choicesAsync("npx t", "/work", {}, TerminalShellKind.Wsl)], [
         [new Choice("current/", "current/", "Folder"), new Choice("cut.txt", "cut.txt", "File")], [new Choice("build", "build", "Script")],
-        [new Choice("tsc", "tsc", "Command")], ["lib"]]);
+        [new Choice("tsc", "tsc", "Command")]]);
     });
 
     it("reads a package.json and a node_modules that are links on Linux", async () => {

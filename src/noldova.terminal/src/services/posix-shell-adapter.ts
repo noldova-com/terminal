@@ -82,4 +82,8 @@ export class PosixShellAdapter implements IShellAdapter {
   public toProgramCall(file: string, args: readonly string[]): ProgramCall {
     return new ProgramCall(file, args);
   }
+
+  public toMissingCall(): ProgramCall | null {
+    return null;
+  }
 }

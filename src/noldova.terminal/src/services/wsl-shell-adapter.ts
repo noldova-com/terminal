@@ -73,6 +73,11 @@ export class WslShellAdapter implements IShellAdapter {
       .map(t => this.toShellPath(t))]);
   }
 
+  public toMissingCall(names: readonly string[], searchPath: string, folder: string | null): ProgramCall {
+    return this.toProgramCall(Resources.describeShellProgram, [Resources.wslStartArgument, Resources.wslMissingScript, Resources.wslMissingScriptName,
+      searchPath, folder ?? String.empty, ...names]);
+  }
+
   private toShellPath(value: string): string {
     if (!value.toLowerCase().startsWith(`${this.share.toLowerCase()}${Resources.windowsSeparator}`))
       return value;

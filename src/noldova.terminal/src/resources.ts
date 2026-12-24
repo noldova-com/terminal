@@ -568,6 +568,13 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly wslPath: readonly string[] = ["System32", "wsl.exe"];
   public static readonly wslDistributionArgument: string = "-d";
   public static readonly wslExecArgument: string = "--exec";
+  public static readonly wslMissingScriptName: string = "missing";
+  public static readonly wslMissingScript: string = [
+    "IFS=; set -f; PATH=$1; folder=$2; shift 2",
+    "command -v sh >/dev/null || exit 1",
+    "index=0",
+    "for name; do command -v $name >/dev/null || case $folder in /*) [ -d $folder/$name ];; *) false;; esac || echo $index; index=$((index+1)); done"
+  ].join("; ");
   public static readonly wslShareRoot: string = "\\\\wsl.localhost\\";
   public static readonly wslDockerPrefix: string = "docker-desktop";
   public static readonly wslDefaultFlag: string = "1";
@@ -776,6 +783,10 @@ exec "$s" -l`;
   public static readonly environmentReadArguments: readonly string[] = ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand"];
   public static formatPowerShellLookupFailed(count: number, message: string): string {
     return `PowerShell's lookup of ${count} ${count === 1 ? "name" : "names"} a command line runs gave up, so they count as found, as later ones do until one succeeds: ${message}`;
+  }
+
+  public static formatWslLookupFailed(message: string): string {
+    return `The WSL distribution's lookup of the names a command line runs gave up, so they count as found, as later ones do until one succeeds: ${message}`;
   }
 
   public static formatPowerShellLookupSkipped(reason: string): string {

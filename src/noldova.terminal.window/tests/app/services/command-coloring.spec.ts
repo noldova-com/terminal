@@ -387,7 +387,7 @@ describe("CommandColoring", () => {
       await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 1)]).toEqual(["..CCC", "..NNN"]), { timeout: DrawnWait.milliseconds });
     });
 
-    it("asks nothing about a quoted or expanded name, nor for a shell other than bash, zsh or PowerShell, and nothing more once a request fails", async () => {
+    it("asks nothing about a quoted or expanded name, and nothing more once a request fails", async () => {
       open(40);
       coloring.setShell(TerminalShellKind.Zsh);
       coloring.setFinder(async names => {
@@ -402,14 +402,7 @@ describe("CommandColoring", () => {
       await promptAsync();
       await writeAsync("gtx");
       await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 1)).toBe("..CCC"), { timeout: DrawnWait.milliseconds });
-      coloring.setShell(TerminalShellKind.Other);
-      coloring.setFinder(async names => {
-        asked.push(names);
-        return names;
-      });
-      await writeAsync(" | gty");
 
-      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 1)).toBe("..CCC.X.CCC"), { timeout: DrawnWait.milliseconds });
       expect(asked).toEqual([["gti"]]);
       expect(logs)
         .toEqual(["The terminal could not look up typed commands, so it colors them without telling whether they exist: The runtime has no terminal.findCommands."]);
@@ -492,20 +485,40 @@ describe("CommandColoring", () => {
     expect(asked).toEqual([["gti"], ["gti", "gtx"]]);
   });
 
-  it("colors Command Prompt's line by its own rules from where it starts, and asks about no name", async () => {
+  it("asks about a name in every shell but fish, which colors its own line, and leaves it to the runtime which it can answer for", async () => {
+    open(40);
+    const asking: TerminalShellKind[] = [];
+    for (const kind of Object.values(TerminalShellKind)) {
+      coloring.setShell(kind);
+      coloring.setFinder(async names => {
+        asking.push(kind);
+        return names;
+      });
+      await promptAsync();
+      await writeAsync("gti");
+      const row: number = terminal.buffer.active.cursorY;
+      await vi.waitFor(() => expect(DrawnRow.of(host, terminal, row)).toBe(kind === TerminalShellKind.Fish ? "....." : "..NNN"), { timeout: DrawnWait.milliseconds });
+      coloring.endInput();
+      await writeAsync("\r\n");
+    }
+
+    expect(asking).toEqual(Object.values(TerminalShellKind).filter(t => t !== TerminalShellKind.Fish));
+  });
+
+  it("colors Command Prompt's line by its own rules from where it starts, and as found when the runtime names none missing", async () => {
     const asked: (readonly string[])[] = [];
     open(40);
     coloring.setShell(TerminalShellKind.CommandPrompt);
     coloring.setFinder(async names => {
       asked.push(names);
-      return names;
+      return [];
     });
 
     await writeAsync("C:\\>dir /b");
     coloring.startInputAt(0, 4);
 
     await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("....CCC.OO"), { timeout: DrawnWait.milliseconds });
-    expect(asked).toEqual([]);
+    expect(asked).toEqual([["dir"]]);
   });
 
   it("asks nothing once resumed with no finder set", async () => {

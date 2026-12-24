@@ -113,6 +113,12 @@ export class CompletionSource {
     const adapter: IShellAdapter | null = this.adapters.of(target);
     if (Object.isNull(adapter) || adapter.isCommandPrompt || adapter.looksUpMissing || Object.isNull(shellNames) || this.stuck.includes(key))
       return new TerminalMissingCommands([]);
+    const unnamed: readonly string[] = names.filter(t => !this.isPath(adapter, t) && !t.startsWith(Resources.helperNamePrefix) && !this.hasSuffixAlias(t, shellNames));
+    const isAutocd: boolean = shellNames.has(Resources.autocdName);
+    const asked: readonly string[] = unnamed.filter(t => !shellNames.has(t));
+    const call: ProgramCall | null = adapter.toMissingCall(asked, this.readVariable(environment, Resources.pathVariable) ?? String.empty, isAutocd ? folder : null);
+    if (!Object.isNull(call))
+      return this.askMissingAsync(shell, call, asked);
     const takesBareNames: boolean = adapter.takesBareNames;
     const search: string = JSON.stringify([target.kind, target.name, this.readVariable(environment, Resources.pathVariable),
       this.readVariable(environment, Resources.pathExtensionsVariable)]);
@@ -125,11 +131,8 @@ export class CompletionSource {
       this.listed.set(shell, new CommandListing(prompt, search, commands));
       const found: readonly string[] = [...shellNames, ...commands];
       const known: ReadonlySet<string> = new Set(adapter.takesWindowsNames ? found.map(t => t.toLowerCase()) : found);
-      const unknown: readonly string[] = names.filter(t => !this.isPath(adapter, t) &&
-        !t.startsWith(Resources.helperNamePrefix) &&
-        !known.has(this.toCommandName(adapter, t)) &&
-        !this.hasSuffixAlias(t, shellNames));
-      const missing: readonly string[] = unknown.length > 0 && shellNames.has(Resources.autocdName)
+      const unknown: readonly string[] = unnamed.filter(t => !known.has(this.toCommandName(adapter, t)));
+      const missing: readonly string[] = unknown.length > 0 && isAutocd
         ? await this.dropFoldersAsync(reads, adapter, folder, environment, unknown)
         : unknown;
       return new TerminalMissingCommands(reads.wasCutShort ? [] : missing);
@@ -188,6 +191,25 @@ export class CompletionSource {
       }
     }
     return new TerminalMissingCommands(asked.filter(t => answers.get(t) === true));
+  }
+
+  private async askMissingAsync(shell: CommandTracker, call: ProgramCall, names: readonly string[]): Promise<TerminalMissingCommands> {
+    if (names.length === 0)
+      return new TerminalMissingCommands([]);
+    try {
+      const output: string = await this.runner.runAsync(call.file, call.args, Resources.completionCommandMilliseconds);
+      this.failing.delete(shell);
+      const missing: ReadonlySet<string> = new Set(output.split(Resources.lineBreaks));
+      return new TerminalMissingCommands(names.filter((_, index) => missing.has(String(index))));
+    }
+    catch (error: unknown) {
+      if (!(error instanceof CommandFailedException))
+        throw error;
+      if (!this.failing.has(shell))
+        this.log.write(Resources.formatWslLookupFailed(FailureText.read(error)));
+      this.failing.add(shell);
+      return new TerminalMissingCommands([]);
+    }
   }
 
   private hasSuffixAlias(name: string, shellNames: ReadonlySet<string>): boolean {
