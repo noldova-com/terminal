@@ -929,6 +929,7 @@ describe("the runtime part with real shells", () => {
     for (let round = 0; Date.now() - begun < 80_000; round++) {
       const fixture: RuntimeFixture = new RuntimeFixture();
       await fixture.part.activateAsync(fixture.context);
+      await fixture.callAsync("terminal.shells", null);
       const session: ToolSession = fixture.openToolSession(folder, OWNER);
       const callAsync = async (name: string, input: JsonObject): Promise<ToolResult> => {
         fixture.permissions.answerNext(PermissionDecision.AllowedOnce);
@@ -946,7 +947,7 @@ describe("the runtime part with real shells", () => {
       while (outcomes.at(-1) === "NotStarted");
       const interrupted: number = Date.now();
       let next: number = 10_000;
-      while (fixture.countPromptEnds(terminal_id) < 2 && Date.now() - interrupted < 200_000) {
+      while (fixture.countPromptEnds(terminal_id) < 2 && Date.now() - interrupted < 90_000) {
         await new Promise(resolve => setTimeout(resolve, 50));
         if (Date.now() - interrupted > next) {
           probe["probeProcesses"]?.(`STALL round ${String(round)} after ${String(next)} ms: ${outcomes.join(", ")}, ${JSON.stringify(fixture.text(terminal_id).slice(-2_500))}`);
