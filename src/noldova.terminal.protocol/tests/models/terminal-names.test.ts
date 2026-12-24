@@ -49,6 +49,11 @@ export class TerminalNamesTests {
   }
 
   @TestMethod
+  public namesTheViewOfOneTerminal(): void {
+    Assert.areEqual("terminal.session", TerminalNames.sessionView);
+  }
+
+  @TestMethod
   public givesEveryMethodAndEventItsOwnName(): void {
     const names: readonly string[] = [...TerminalNames.methods, ...TerminalNames.events];
 

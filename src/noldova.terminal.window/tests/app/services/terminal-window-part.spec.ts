@@ -137,6 +137,7 @@ describe("TerminalWindowPart", () => {
         ["terminal.panel", "Terminal", "terminal", "Bottom", false, "None", false, null, false],
         ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true]
       ]);
+    expect(runtime.context.views[1]?.name).toBe(TerminalNames.sessionView);
     expect(runtime.context.commands.map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
       ["terminal.new", "New Terminal", "add", "Ctrl+Shift+Backquote"],
       ["terminal.newWithShell", "New Terminal with Shell", "add", null],
