@@ -63,11 +63,20 @@ class StepTrail {
 
   public async withinAsync<T>(promise: Promise<T>, milliseconds: number, step: string): Promise<T> {
     const limit: AbortSignal = AbortSignal.timeout(milliseconds);
-    const ranOut: Promise<never> = new Promise<never>((_, reject) => limit.addEventListener("abort",
-      () => reject(new Error(`Waited ${String(milliseconds / 1000)} s for ${step}, after ${this.toString() || "no step"}. ${PowerShellProcesses.describe()}`)), { once: true }));
-    const value: T = await Promise.race([promise, ranOut]);
-    this.steps.push(`${step} at ${((performance.now() - this.begun) / 1000).toFixed(1)} s`);
-    return value;
+    let stop: () => void = (): void => undefined;
+    const ranOut: Promise<never> = new Promise<never>((_, reject) => {
+      const miss = (): void => reject(new Error(`Waited ${String(milliseconds / 1000)} s for ${step}, after ${this.toString() || "no step"}. ${PowerShellProcesses.describe()}`));
+      limit.addEventListener("abort", miss, { once: true });
+      stop = (): void => limit.removeEventListener("abort", miss);
+    });
+    try {
+      const value: T = await Promise.race([promise, ranOut]);
+      this.steps.push(`${step} at ${((performance.now() - this.begun) / 1000).toFixed(1)} s`);
+      return value;
+    }
+    finally {
+      stop();
+    }
   }
 
   public toString(): string {
