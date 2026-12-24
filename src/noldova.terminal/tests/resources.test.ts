@@ -26,10 +26,12 @@ describe("Resources", () => {
     assert.equal(Resources.formatShellNotFound("fish"), "No shell has the id fish.");
     assert.equal(Resources.formatFolderNotFound("/gone"), "The folder /gone does not exist.");
     assert.equal(Resources.formatUnknownMethod("terminal.unknown"), "The terminal module has no method terminal.unknown.");
-    assert.equal(Resources.formatShellLeftRunning("s1", 42), "The shell of terminal s1, process 42, or a process it started, did not end in time.");
-    assert.equal(Resources.formatLateShellLeftRunning(42), "A shell that started as the terminals ended, process 42, or a process it started, did not end in time.");
-    assert.equal(Resources.formatShellLeftRunning("s1", null), "The shell of terminal s1, or a process it started, did not end in time.");
-    assert.equal(Resources.formatLateShellLeftRunning(null), "A shell that started as the terminals ended, or a process it started, did not end in time.");
+    assert.equal(Resources.formatShellNotEnded("s1", 42, true), "The shell of terminal s1, process 42, or a process it started, did not end in time and was ended by force.");
+    assert.equal(Resources.formatShellNotEnded("s1", 42, false), "The shell of terminal s1, process 42, or a process it started, may still be running.");
+    assert.equal(Resources.formatShellNotEnded("s1", null, false), "The shell of terminal s1, or a process it started, may still be running.");
+    assert.equal(Resources.formatLateShellNotEnded(42, true),
+      "A shell that started as the terminals ended, process 42, or a process it started, did not end in time and was ended by force.");
+    assert.equal(Resources.formatLateShellNotEnded(null, false), "A shell that started as the terminals ended, or a process it started, may still be running.");
     assert.equal(Resources.formatWindowsTooOld("17134"),"The terminal module needs Windows 10 version 1809 (build 17763) or later for its pseudo console; this system is build 17134.");
     assert.equal(Resources.formatGlibcTooOld("2.27"), "The terminal module needs glibc 2.28 or later for its pseudo-terminal library; this system has glibc 2.27.");
     assert.equal(Resources.formatLogFailed("/logs/t1.log", "disk full"), "The log file /logs/t1.log stopped taking output: disk full");

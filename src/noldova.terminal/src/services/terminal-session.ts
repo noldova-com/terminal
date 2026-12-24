@@ -122,6 +122,10 @@ export class TerminalSession {
     return this.terminal.pid;
   }
 
+  public get isEndForced(): boolean {
+    return this.terminal.isEndForced;
+  }
+
   public readForegroundProcessAsync(): Promise<ForegroundProcess | null> {
     return this.terminal.readForegroundProcessAsync();
   }

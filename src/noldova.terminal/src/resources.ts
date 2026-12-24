@@ -977,8 +977,12 @@ exit 0
     return `The terminal module has no method ${method}.`;
   }
 
-  public static formatShellLeftRunning(sessionId: string, pid: number | null): string {
-    return `The shell of terminal ${sessionId}${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, did not end in time.`;
+  public static formatNotEnded(isForced: boolean): string {
+    return isForced ? "did not end in time and was ended by force." : "may still be running.";
+  }
+
+  public static formatShellNotEnded(sessionId: string, pid: number | null, isForced: boolean): string {
+    return `The shell of terminal ${sessionId}${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, ${Resources.formatNotEnded(isForced)}`;
   }
 
   public static formatTerminalHistoryFile(sessionId: string, index: number): string {
@@ -1032,8 +1036,8 @@ exit 0
     return `ConPTY sent terminal ${sessionId} no cursor request within ${String(Resources.cursorAnswerMilliseconds)} ms of a resize, so the keys typed meanwhile went on without one.`;
   }
 
-  public static formatLateShellLeftRunning(pid: number | null): string {
-    return `A shell that started as the terminals ended${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, did not end in time.`;
+  public static formatLateShellNotEnded(pid: number | null, isForced: boolean): string {
+    return `A shell that started as the terminals ended${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, ${Resources.formatNotEnded(isForced)}`;
   }
 
   public static formatLogFailed(path: string, message: string): string {

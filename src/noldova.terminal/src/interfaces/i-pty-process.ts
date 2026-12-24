@@ -14,6 +14,8 @@ import type { IPtyExitEvent } from "./i-pty-exit-event.ts";
 export interface IPtyProcess {
   readonly pid: number | null;
 
+  readonly isEndForced: boolean;
+
   onData(listener: (data: string) => void): IDisposable;
 
   onExit(listener: (event: IPtyExitEvent) => void): IDisposable;

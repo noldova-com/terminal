@@ -56,6 +56,10 @@ export class PseudoTerminal {
     return this.process.pid;
   }
 
+  public get isEndForced(): boolean {
+    return this.process.isEndForced;
+  }
+
   public get isHoldingKeys(): boolean {
     return this.openRequests > 0;
   }

@@ -17,6 +17,7 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
   private hasExited: boolean = false;
   public ends: number = 0;
   public isEndable: boolean = true;
+  public isEndForced: boolean = false;
   public foregroundProcessGroup: number | null = null;
   public isForegroundShellCopy: boolean = false;
 

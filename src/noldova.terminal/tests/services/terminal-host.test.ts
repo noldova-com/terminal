@@ -16,7 +16,7 @@ import path from "node:path";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { ForegroundProcess, MethodFailureException, WorkTracker } from "@noldova/desktop.runtime";
+import { ForegroundProcess, MethodFailureException, PseudoTerminalStopOutcome, WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
@@ -633,12 +633,13 @@ describe("TerminalHost", () => {
     await vi.waitFor(() => assert.deepEqual(fixture.writer.removedFiles.map(t => t.replaceAll("\\", "/")), [nonceFile]));
   });
 
-  for (const isEndable of [true, false]) {
-    it(`ends a shell that started as it ended${isEndable ? String.empty : ", and logs one that stays"}`, async () => {
+  for (const outcome of [PseudoTerminalStopOutcome.Ended, PseudoTerminalStopOutcome.Forced, PseudoTerminalStopOutcome.MayStillRun]) {
+    it(`ends a shell that started as it ended, and logs any but an end in time, here ${outcome}`, async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       const release: PromiseWithResolvers<void> = Promise.withResolvers<void>();
       fixture.spawner.hold = release.promise;
-      fixture.spawner.isEndable = isEndable;
+      fixture.spawner.isEndable = outcome === PseudoTerminalStopOutcome.Ended;
+      fixture.spawner.isEndForced = outcome === PseudoTerminalStopOutcome.Forced;
       const opening: Promise<string> = fixture.openAsync();
       await fixture.spawner.held.promise;
 
@@ -648,7 +649,7 @@ describe("TerminalHost", () => {
       await assert.rejects(opening, HostEndedException);
       assert.equal(fixture.spawner.spawned[0]?.ends, 1);
       assert.equal(fixture.writer.removedFiles.length, 1);
-      assert.deepEqual(fixture.log.messages, isEndable ? [] : ["A shell that started as the terminals ended, process 1000, or a process it started, did not end in time."]);
+      assert.deepEqual(fixture.log.messages, outcome === PseudoTerminalStopOutcome.Ended ? [] : [Resources.formatLateShellNotEnded(1_000, outcome === PseudoTerminalStopOutcome.Forced)]);
       assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), { sessions: [] });
     });
   }
@@ -1960,7 +1961,7 @@ describe("TerminalHost", () => {
 
     assert.equal(await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP), null);
 
-    assert.deepEqual(fixture.log.messages, [`The shell of terminal ${sessionId}, process 1000, or a process it started, did not end in time.`]);
+    assert.deepEqual(fixture.log.messages, [`The shell of terminal ${sessionId}, process 1000, or a process it started, may still be running.`]);
     assert.deepEqual([first.ends, fixture.spawner.spawned.length], [1, 2]);
     assert.deepEqual(fixture.restarted.published, [{ sessionId }]);
     first.exit(0);
@@ -2001,14 +2002,15 @@ describe("TerminalHost", () => {
     assert.equal(fixture.spawner.spawned.length, 1);
   });
 
-  for (const isEndable of [true, false]) {
-    it(`ends the new shell of a restart whose terminal closed meanwhile${isEndable ? String.empty : ", and logs one that stays"}`, async () => {
+  for (const outcome of [PseudoTerminalStopOutcome.Ended, PseudoTerminalStopOutcome.Forced, PseudoTerminalStopOutcome.MayStillRun]) {
+    it(`ends the new shell of a restart whose terminal closed meanwhile, and logs any but an end in time, here ${outcome}`, async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       const sessionId: string = await fixture.openAsync();
       fixture.process.exit(0);
       const release: PromiseWithResolvers<void> = Promise.withResolvers<void>();
       fixture.spawner.hold = release.promise;
-      fixture.spawner.isEndable = isEndable;
+      fixture.spawner.isEndable = outcome === PseudoTerminalStopOutcome.Ended;
+      fixture.spawner.isEndForced = outcome === PseudoTerminalStopOutcome.Forced;
 
       const restarting: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
       await fixture.spawner.held.promise;
@@ -2017,7 +2019,7 @@ describe("TerminalHost", () => {
 
       await assert.rejects(restarting, SessionNotFoundException);
       assert.equal(fixture.process.ends, 1);
-      assert.deepEqual(fixture.log.messages, isEndable ? [] : ["A shell that started as the terminals ended, process 1001, or a process it started, did not end in time."]);
+      assert.deepEqual(fixture.log.messages, outcome === PseudoTerminalStopOutcome.Ended ? [] : [Resources.formatLateShellNotEnded(1_001, outcome === PseudoTerminalStopOutcome.Forced)]);
       assert.deepEqual(fixture.restarted.published, []);
     });
   }
@@ -2077,15 +2079,21 @@ describe("TerminalHost", () => {
     assert.deepEqual([sessions.length, sessions.some(t => t.sessionId === sessionId)], [32, false]);
   });
 
-  it("logs a shell that does not end", async () => {
-    const fixture: HostFixture = await HostFixture.createAsync();
-    const sessionId: string = await fixture.openAsync();
-    fixture.process.isEndable = false;
+  for (const isEndForced of [true, false]) {
+    it(`logs a shell ${isEndForced ? "a close or a restart ended by force" : "that may still run after a close or a restart"}`, async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.spawner.isEndable = false;
+      fixture.spawner.isEndForced = isEndForced;
+      const sessionId: string = await fixture.openAsync();
 
-    await fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      await fixture.host.handleAsync("terminal.close", { sessionId }, APP);
 
-    assert.deepEqual(fixture.log.messages, [`The shell of terminal ${sessionId}, process 1000, or a process it started, did not end in time.`]);
-  });
+      const ending: string = isEndForced ? "did not end in time and was ended by force" : "may still be running";
+      assert.deepEqual(fixture.log.messages, [`The shell of terminal ${sessionId}, process 1000, or a process it started, ${ending}.`,
+        `The shell of terminal ${sessionId}, process 1001, or a process it started, ${ending}.`]);
+    });
+  }
 
   it("keeps only the latest 32 ended terminals", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
@@ -3233,8 +3241,8 @@ describe("TerminalHost", () => {
       fixture.process.exit(0);
 
       assert.deepEqual(fixture.exited.published, [{ sessionId, exit: { exitCode: null, endedBy: "Close" } }]);
-      assert.deepEqual(fixture.log.messages, [`The shell of terminal ${person}, process 1000, or a process it started, did not end in time.`,
-        `The shell of terminal ${sessionId}, process 1001, or a process it started, did not end in time.`]);
+      assert.deepEqual(fixture.log.messages, [`The shell of terminal ${person}, process 1000, or a process it started, may still be running.`,
+        `The shell of terminal ${sessionId}, process 1001, or a process it started, may still be running.`]);
     });
 
     it("ends a launched terminal once as closed when its shell exits while the close removes its stored lines", async () => {
