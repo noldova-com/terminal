@@ -720,7 +720,7 @@ export class Resources {
   }
 
   public static formatNothingTimed(report: string): string {
-    return `The timing report ${report} names no test file with its times, so the check measured nothing; Vitest's JSON report form may have changed.`;
+    return `The timing report ${report} names no test file with its times, so it measured nothing; Vitest's JSON report form may have changed.`;
   }
 
   public static formatTimingListMissing(header: string): string {

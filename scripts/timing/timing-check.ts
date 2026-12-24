@@ -16,31 +16,19 @@ import path from "node:path";
 import { ScriptException } from "../exceptions/script.exception.ts";
 import { Resources } from "../resources.ts";
 import { TimingFactor } from "./timing-factor.ts";
+import { TimingReports } from "./timing-reports.ts";
 
 class TimingCheck {
   private static readonly root: string = path.dirname(path.dirname(import.meta.dirname));
   private static readonly window: string = path.join(TimingCheck.root, Resources.windowFolder);
   private static readonly folder: string = path.join(TimingCheck.root, ...Resources.timingFolder);
 
-  private readonly fileTimes: Map<string, number[]> = new Map<string, number[]>();
-  private readonly testTimes: Map<string, Map<string, number[]>> = new Map<string, Map<string, number[]>>();
-
-  private static field(value: unknown, name: string): unknown {
-    return Object.isObject(value) && !Array.isArray(value) ? Object.fromEntries(Object.entries(value))[name] : undefined;
-  }
-
-  private static list(value: unknown): readonly unknown[] {
-    return Array.isArray(value) ? value : [];
-  }
+  private readonly reports: TimingReports = new TimingReports(TimingCheck.root);
 
   private static median(values: readonly number[]): number {
     const sorted: readonly number[] = [...values].sort((a, b) => a - b);
     const middle: number = Math.floor(sorted.length / 2);
     return sorted.length % 2 === 1 ? sorted[middle] ?? 0 : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
-  }
-
-  private static relative(file: string): string {
-    return path.relative(TimingCheck.root, file).replaceAll(Resources.windowsSeparator, Resources.posixSeparator);
   }
 
   private static spawn(folder: string, step: readonly string[]): number {
@@ -76,27 +64,24 @@ class TimingCheck {
       const unitStatus: number = TimingCheck.spawn(TimingCheck.root, [...Resources.unitTimingArguments, `${Resources.outputFileJsonOption}${unitReport}`]);
       if (unitStatus !== 0)
         return unitStatus;
-      this.readUnit(unitReport);
+      this.reports.readUnit(unitReport);
       const specReport: string = path.join(TimingCheck.folder, Resources.formatTimingReport(Resources.specTimingName, run));
       const specStatus: number = TimingCheck.spawn(TimingCheck.window,
         [path.join(TimingCheck.root, ...Resources.angularCliEntry), ...Resources.specTimingArguments, specReport]);
       if (specStatus !== 0)
         return specStatus;
-      this.readSpecs(specReport);
+      this.reports.readSpecs(specReport);
       const lookReport: string = path.join(TimingCheck.folder, Resources.formatTimingReport(Resources.lookTimingName, run));
       const lookStatus: number = TimingCheck.spawn(TimingCheck.window,
         [path.join(TimingCheck.root, ...Resources.angularCliEntry), ...Resources.lookTimingArguments, lookReport]);
       if (lookStatus !== 0)
         return lookStatus;
-      this.readSpecs(lookReport);
+      this.reports.readSpecs(lookReport);
     }
     const protocolStatus: number = TimingCheck.spawn(TimingCheck.root, [Resources.protocolTiming]);
     if (protocolStatus !== 0)
       return protocolStatus;
-    const problems: readonly string[] = [
-      ...this.fileTimes.size === 0 ? [Resources.formatNothingTimed(Resources.unitTimingName)] : [],
-      ...this.testTimes.size === 0 ? [Resources.formatNothingTimed(Resources.specTimingName)] : []
-    ];
+    const problems: readonly string[] = this.reports.problems;
     const lines: readonly string[] = readFileSync(path.join(TimingCheck.root, Resources.readmeFile), Resources.textEncoding).split(Resources.lineEnd);
     const acceptedFiles: ReadonlySet<string> | undefined = TimingCheck.readAccepted(lines, Resources.slowFileListHeader);
     const acceptedSpecs: ReadonlySet<string> | undefined = TimingCheck.readAccepted(lines, Resources.slowSpecListHeader);
@@ -113,42 +98,9 @@ class TimingCheck {
     return slowFiles + slowSpecs > 0 ? 1 : 0;
   }
 
-  private files(report: string): readonly unknown[] {
-    return TimingCheck.list(TimingCheck.field(JSON.parse(readFileSync(report, Resources.textEncoding)), Resources.vitestFiles));
-  }
-
-  private readUnit(report: string): void {
-    for (const file of this.files(report)) {
-      const name: unknown = TimingCheck.field(file, Resources.vitestFileName);
-      const start: unknown = TimingCheck.field(file, Resources.vitestStartTime);
-      const end: unknown = TimingCheck.field(file, Resources.vitestEndTime);
-      if (!Object.isString(name) || !Object.isNumber(start) || !Object.isNumber(end))
-        continue;
-      const relative: string = TimingCheck.relative(name);
-      this.fileTimes.set(relative, [...this.fileTimes.get(relative) ?? [], end - start]);
-    }
-  }
-
-  private readSpecs(report: string): void {
-    for (const file of this.files(report)) {
-      const name: unknown = TimingCheck.field(file, Resources.vitestFileName);
-      if (!Object.isString(name))
-        continue;
-      const relative: string = TimingCheck.relative(name);
-      const tests: Map<string, number[]> = this.testTimes.get(relative) ?? new Map<string, number[]>();
-      for (const test of TimingCheck.list(TimingCheck.field(file, Resources.vitestTests))) {
-        const title: unknown = TimingCheck.field(test, Resources.vitestName);
-        const duration: unknown = TimingCheck.field(test, Resources.vitestDuration);
-        if (Object.isString(title) && Object.isNumber(duration))
-          tests.set(title, [...tests.get(title) ?? [], duration]);
-      }
-      this.testTimes.set(relative, tests);
-    }
-  }
-
   private reportUnitFiles(accepted: ReadonlySet<string>, factor: number): number {
     let slow: number = 0;
-    for (const [file, times] of [...this.fileTimes].sort(([left], [right]) => left.localeCompare(right))) {
+    for (const [file, times] of [...this.reports.fileTimes].sort(([left], [right]) => left.localeCompare(right))) {
       const time: number = TimingCheck.median(times);
       if (time <= Resources.unitFileBudget * factor)
         continue;
@@ -161,7 +113,7 @@ class TimingCheck {
 
   private reportSpecs(accepted: ReadonlySet<string>, factor: number): number {
     let slow: number = 0;
-    for (const [file, tests] of [...this.testTimes].sort(([left], [right]) => left.localeCompare(right))) {
+    for (const [file, tests] of [...this.reports.testTimes].sort(([left], [right]) => left.localeCompare(right))) {
       const medians: readonly number[] = [...tests.values()].map(t => TimingCheck.median(t));
       const median: number = TimingCheck.median(medians);
       const isOver: boolean = median > Resources.specMedianBudget * factor;
