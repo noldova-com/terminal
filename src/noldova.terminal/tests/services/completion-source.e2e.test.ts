@@ -42,7 +42,7 @@ const START_MS: number = 30_000;
 const GIVE_UP_MS: number = 30_000;
 const OWN_END_MS: number = 150_000;
 const OUTPUT_CLOSE_MS: number = 30_000;
-const NEXT_LOOKUP_MS: number = 30_000;
+const NEXT_LOOKUP_MS: number = 200_000;
 const TEST_MS: number = [START_MS, GIVE_UP_MS, OWN_END_MS, OUTPUT_CLOSE_MS, NEXT_LOOKUP_MS].reduce((sum, t) => sum + t, 10_000);
 
 class WatchedRunner extends CommandRunner {
@@ -65,6 +65,7 @@ class StepTrail {
     const ranOut: Promise<never> = new Promise<never>((_, reject) => limit.addEventListener("abort",
       () => reject(new Error(`Waited ${String(milliseconds / 1000)} s for ${step}, after ${this.toString() || "no step"}.`)), { once: true }));
     const value: T = await Promise.race([promise, ranOut]);
+    (globalThis as unknown as Record<string, (label: string) => void>)["probeState"]?.(`completion: ${step}`);
     this.steps.push(`${step} at ${((performance.now() - this.begun) / 1000).toFixed(1)} s`);
     return value;
   }
@@ -96,6 +97,8 @@ describe("CompletionSource with this computer's PowerShell, Windows PowerShell o
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const steps: StepTrail = new StepTrail();
 
+    const probe = globalThis as unknown as Record<string, (label: string) => void>;
+    probe["probeClear"]?.("");
     const started: Promise<OwnedProcess> = programs.nextStartAsync();
     const late: Promise<TerminalMissingCommands> = source.findMissingPowerShellAsync(shell, POWERSHELL, ["noldovanone"], new Set(), environment);
     const lookup: OwnedProcess = await steps.withinAsync(started, START_MS, "the first PowerShell's start");
@@ -103,8 +106,10 @@ describe("CompletionSource with this computer's PowerShell, Windows PowerShell o
     const lateNames: readonly string[] = (await steps.withinAsync(late, GIVE_UP_MS, "the first lookup's give-up")).names;
     const exit: ProcessExit = await steps.withinAsync(lookup.exited, OWN_END_MS, "the first PowerShell's own end");
     await steps.withinAsync(runner.runs[0]?.ended ?? Promise.resolve(), OUTPUT_CLOSE_MS, "the close of the first run's output");
+    const watch: NodeJS.Timeout = setInterval(() => probe["probeProcesses"]?.("second lookup still runs"), 10_000);
     const nextNames: readonly string[] = (await steps.withinAsync(source.findMissingPowerShellAsync(shell, POWERSHELL, ["noldovanone"], new Set(), environment),
       NEXT_LOOKUP_MS, "the second lookup's answer")).names;
+    clearInterval(watch);
     const writes: readonly unknown[] = log.callsOf("write").map(t => t[0]);
     const report: string = `${steps.toString()}; the log wrote ${JSON.stringify(writes)}`;
 

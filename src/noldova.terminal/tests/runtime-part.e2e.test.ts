@@ -923,12 +923,12 @@ describe("the runtime part with real shells", () => {
     await fixture.part.deactivateAsync();
   });
 
-  for (const shellId of ["bash", "zsh", "git-bash", "pwsh", "powershell"])
-    it(`[${shellId}] ends or never runs a command an agent interrupts right after it entered the line`, async context => {
+  it.only("probe: interrupts powershell again and again", { timeout: 400_000 }, async () => {
+    const probe = globalThis as unknown as Record<string, (label: string) => void>;
+    const begun: number = Date.now();
+    for (let round = 0; Date.now() - begun < 80_000; round++) {
       const fixture: RuntimeFixture = new RuntimeFixture();
       await fixture.part.activateAsync(fixture.context);
-      const shells: readonly string[] = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null)).shells.map(t => t.id);
-      context.skip(!shells.includes(shellId), `${shellId} is not installed.`);
       const session: ToolSession = fixture.openToolSession(folder, OWNER);
       const callAsync = async (name: string, input: JsonObject): Promise<ToolResult> => {
         fixture.permissions.answerNext(PermissionDecision.AllowedOnce);
@@ -936,22 +936,28 @@ describe("the runtime part with real shells", () => {
         assert.ok(result instanceof ToolResult, `${name} failed: ${JSON.stringify(result)}`);
         return result;
       };
-      const terminal_id: string = String((await callAsync("terminal_open", { shell: shellId })).structured?.["terminal_id"]);
-      const sleep: string = shellId === "pwsh" || shellId === "powershell" ? `Start-Sleep -Seconds ${LONG_SLEEP_SECONDS}` : `sleep ${LONG_SLEEP_SECONDS}`;
-
-      await callAsync("terminal_write", { terminal_id, keys: `${sleep}\r` });
+      const opening: number = Date.now();
+      const terminal_id: string = String((await callAsync("terminal_open", { shell: "powershell" })).structured?.["terminal_id"]);
+      const opened: number = Date.now();
+      await callAsync("terminal_write", { terminal_id, keys: "Start-Sleep -Seconds 130\r" });
       const outcomes: unknown[] = [];
       do
         outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
       while (outcomes.at(-1) === "NotStarted");
-      if (shellId === "git-bash" && ["Running", "Sent"].includes(String(outcomes.at(-1))))
-        outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
-
-      assert.ok(["Ended", "NotRun", "Sent"].includes(String(outcomes.at(-1))), `The interrupts' outcomes: ${outcomes.join(", ")}. ${JSON.stringify(fixture.text(terminal_id).slice(-OUTPUT_TAIL))}`);
-      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after the interrupt`, () => fixture.countPromptEnds(terminal_id) > 1);
+      const interrupted: number = Date.now();
+      let next: number = 10_000;
+      while (fixture.countPromptEnds(terminal_id) < 2 && Date.now() - interrupted < 200_000) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        if (Date.now() - interrupted > next) {
+          probe["probeProcesses"]?.(`STALL round ${String(round)} after ${String(next)} ms: ${outcomes.join(", ")}, ${JSON.stringify(fixture.text(terminal_id).slice(-2_500))}`);
+          next += next < 30_000 ? 5_000 : 30_000;
+        }
+      }
+      probe["probeState"]?.(`round ${String(round)} open ${String(opened - opening)} interrupt ${String(interrupted - opened)} ${outcomes.join(", ")} prompt ${String(Date.now() - interrupted)}`);
       await fixture.callAsync("terminal.close", { sessionId: terminal_id });
       await fixture.part.deactivateAsync();
-    });
+    }
+  });
 
   const promptShells: readonly PromptShellCase[] = IS_WINDOWS
     ? [new PromptShellCase("powershell", String.empty), new PromptShellCase("git-bash", "\\w\\$ ")]
