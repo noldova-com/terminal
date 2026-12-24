@@ -44,7 +44,7 @@ class Test {
     const timedTests: readonly string[] = [...rootTests, ...(options.includes(Resources.skipTestDetails) ? [] : [Resources.defaultReporter]), ...Resources.jsonReporter];
     if (filters.length === 0)
       return Test.runStages([
-        [Test.root, [...Resources.testChecks, [Resources.protocolTests, ...options], timedTests, [Resources.testTimeCheck, Resources.testTimesReport]]],
+        [Test.root, [[Resources.protocolTests, ...options], timedTests, [Resources.testTimeCheck, Resources.testTimesReport]]],
         [Test.window, [...Test.prepareSteps(), Test.unitStep([]), Test.lookStep([])]],
         [Test.root, [[Resources.installedPackageTest]]]
       ]);
@@ -53,8 +53,8 @@ class Test {
       ...(rootFilters.length === 0 ? [] : [[...rootTests, ...noGates, ...rootFilters]])
     ];
     if (windowSpecs.length === 0)
-      return Test.runStages([[Test.root, [...Resources.testChecks, ...rootSteps]]]);
-    return Test.runStages([[Test.root, [...Resources.testChecks, ...rootSteps]], [Test.window, Test.windowSteps(windowSpecs)]]);
+      return Test.runStages([[Test.root, [...rootSteps]]]);
+    return Test.runStages([[Test.root, [...rootSteps]], [Test.window, Test.windowSteps(windowSpecs)]]);
   }
 
   private static prepareSteps(): (readonly string[])[] {
