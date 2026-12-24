@@ -58,6 +58,11 @@ export class ProcessState {
     }
   }
 
+  public static read(file: string, args: readonly string[]): string | null {
+    const result: SpawnSyncReturns<string> = spawnSync(file, args, { encoding: "utf8", timeout: ProcessState.readMilliseconds, windowsHide: true });
+    return Object.isUndefined(result.error) && result.status === 0 ? result.stdout : null;
+  }
+
   private static readOnPosix(pid: number): ProcessReading {
     const cpu: string | null = ProcessState.read("ps", ["-o", "time=", "-p", String(pid)]);
     const table: string | null = ProcessState.read("ps", ["-A", "-o", "pid=,ppid=,comm="]);
@@ -79,11 +84,6 @@ export class ProcessState {
       `$env:PSModulePath = "$PSHOME\\Modules"; `
       + `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.Name }`]);
     return new ProcessReading(cpu, Object.isNull(listed) ? ["unreadable"] : listed.split(/\r?\n/u).map(t => t.trim()).filter(t => t !== String.empty));
-  }
-
-  private static read(file: string, args: readonly string[]): string | null {
-    const result: SpawnSyncReturns<string> = spawnSync(file, args, { encoding: "utf8", timeout: ProcessState.readMilliseconds, windowsHide: true });
-    return Object.isUndefined(result.error) && result.status === 0 ? result.stdout : null;
   }
 
   private static isRunningOnLinux(pid: number): boolean {

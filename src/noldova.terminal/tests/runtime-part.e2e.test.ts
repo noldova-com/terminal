@@ -27,6 +27,7 @@ import { ShellEnvironment } from "../src/services/shell-environment.ts";
 import { XtermHeadlessLoader } from "../src/services/xterm-headless-loader.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { type FakeEventChannel, FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
+import { PowerShellProcesses } from "./fixtures/power-shell-processes.fixture.ts";
 import { PrivateFolder } from "./fixtures/private-folder.fixture.ts";
 import { ProcessState } from "./fixtures/process-state.fixture.ts";
 import { SupervisedTerminals } from "./fixtures/supervised-terminals.fixture.ts";
@@ -153,7 +154,12 @@ class RuntimeFixture {
   }
 
   public async waitForOutputAsync(description: string, condition: () => boolean): Promise<void> {
-    await this.channel("terminal.output").waitUntilAsync(description, condition);
+    try {
+      await this.channel("terminal.output").waitUntilAsync(description, condition);
+    }
+    catch (error: unknown) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)}\n${this.describeTerminals()}`, { cause: error });
+    }
   }
 
   public async waitForPromptAfterAsync(sessionId: string, output: string): Promise<void> {
@@ -204,7 +210,7 @@ class RuntimeFixture {
   public describeTerminals(): string {
     const processIds: readonly number[] = terminals.processIdsOf(this.context);
     const shells: string = processIds.length === 0 ? "No shell started." : `Shells: ${processIds.map(t => ProcessState.describe(t)).join("; ")}.`;
-    return `${this.describeOutputs()}\n${shells}`;
+    return `${this.describeOutputs()}\n${shells}\n${PowerShellProcesses.describe()}`;
   }
 
   private describeOutputs(): string {
@@ -948,7 +954,7 @@ describe("the runtime part with real shells", () => {
         outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
 
       assert.ok(["Ended", "NotRun", "Sent"].includes(String(outcomes.at(-1))), `The interrupts' outcomes: ${outcomes.join(", ")}. ${JSON.stringify(fixture.text(terminal_id).slice(-OUTPUT_TAIL))}`);
-      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after the interrupt`, () => fixture.countPromptEnds(terminal_id) > 1);
+      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after interrupts that answered ${outcomes.join(", ")}`, () => fixture.countPromptEnds(terminal_id) > 1);
       await fixture.callAsync("terminal.close", { sessionId: terminal_id });
       await fixture.part.deactivateAsync();
     });
