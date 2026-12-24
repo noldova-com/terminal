@@ -166,6 +166,14 @@ describe("PseudoTerminal", () => {
 
     assert.equal(await new Recorder().create(process).endAsync(), false);
   });
+
+  for (const isEndForced of [true, false])
+    it(`hands on whether the primitive ended a shell by force, here ${isEndForced}`, () => {
+      const process: FakePtyProcess = new FakePtyProcess();
+      process.isEndForced = isEndForced;
+
+      assert.equal(new Recorder().create(process).isEndForced, isEndForced);
+    });
 });
 
 describe("PseudoTerminal's cursor requests on ConPTY", () => {

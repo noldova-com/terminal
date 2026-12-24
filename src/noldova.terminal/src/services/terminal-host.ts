@@ -1097,11 +1097,11 @@ export class TerminalHost {
     try {
       const session: TerminalSession = terminal.session;
       if (!session.hasExited && !await session.endAsync())
-        this.log.write(Resources.formatShellLeftRunning(sessionId, session.pid));
+        this.log.write(Resources.formatShellNotEnded(sessionId, session.pid, session.isEndForced));
       const started: StartedShell = await this.startShellAsync(terminal.shell, terminal.folder, size, null, terminal.environment ?? {});
       if (this.sessions.get(sessionId) !== terminal) {
         if (!await started.process.endAsync())
-          this.log.write(Resources.formatLateShellLeftRunning(started.process.pid));
+          this.log.write(Resources.formatLateShellNotEnded(started.process.pid, started.process.isEndForced));
         throw new SessionNotFoundException(sessionId);
       }
       session.restart(started.process, started.nonce, size);
@@ -1322,7 +1322,7 @@ export class TerminalHost {
   private async stopAsync(session: TerminalSession): Promise<boolean> {
     const hasEnded: boolean = await session.endAsync();
     if (!hasEnded)
-      this.log.write(Resources.formatShellLeftRunning(session.sessionId, session.pid));
+      this.log.write(Resources.formatShellNotEnded(session.sessionId, session.pid, session.isEndForced));
     return hasEnded;
   }
 
@@ -1413,7 +1413,7 @@ export class TerminalHost {
     const process: IPtyProcess = await this.spawner.spawnAsync(file, args, folder, size.columns, size.rows, this.withVariables(base, environment), inheritCursor);
     if (this.hasEnded) {
       if (!await process.endAsync())
-        this.log.write(Resources.formatLateShellLeftRunning(process.pid));
+        this.log.write(Resources.formatLateShellNotEnded(process.pid, process.isEndForced));
       throw new HostEndedException();
     }
     return process;

@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { constants } from "node:os";
 
-import type { ForegroundProcess, PseudoTerminal, PseudoTerminalExit, Registration } from "@noldova/desktop.runtime";
+import { type ForegroundProcess, type PseudoTerminal, type PseudoTerminalExit, PseudoTerminalStopOutcome, type Registration } from "@noldova/desktop.runtime";
 
 import type { IDisposable } from "../interfaces/i-disposable.ts";
 import type { IPtyExitEvent } from "../interfaces/i-pty-exit-event.ts";
@@ -25,6 +25,10 @@ export class ContextPtyProcess implements IPtyProcess {
 
   public get pid(): number {
     return this.terminal.processId;
+  }
+
+  public get isEndForced(): boolean {
+    return this.terminal.stopOutcome === PseudoTerminalStopOutcome.Forced;
   }
 
   public onData(listener: (data: string) => void): IDisposable {

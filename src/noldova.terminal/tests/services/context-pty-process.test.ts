@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import assert from "node:assert/strict";
 import { constants } from "node:os";
 
-import { ForegroundProcess, PseudoTerminal } from "@noldova/desktop.runtime";
+import { ForegroundProcess, PseudoTerminal, PseudoTerminalStopOutcome } from "@noldova/desktop.runtime";
 import { describe, it, vi } from "vitest";
 
 import type { IDisposable } from "../../src/interfaces/i-disposable.ts";
@@ -202,4 +202,15 @@ describe("ContextPtyProcess", () => {
 
     assert.deepEqual([await process.endAsync(), await process.endAsync(), stops.length], [false, false, 1]);
   });
+
+  for (const outcome of [PseudoTerminalStopOutcome.Ended, PseudoTerminalStopOutcome.Forced, PseudoTerminalStopOutcome.MayStillRun])
+    it(`tells a forced end only once the stop has ended and its outcome is Forced, here ${outcome}`, async () => {
+      const process: ContextPtyProcess = new ContextPtyProcess(new PseudoTerminal(new FakePtyHandle(), "/bin/bash", new Date(),
+        () => Promise.resolve(outcome === PseudoTerminalStopOutcome.Ended), undefined, undefined, undefined, undefined, undefined, () => outcome));
+
+      const before: boolean = process.isEndForced;
+      await process.endAsync();
+
+      assert.deepEqual([before, process.isEndForced], [false, outcome === PseudoTerminalStopOutcome.Forced]);
+    });
 });

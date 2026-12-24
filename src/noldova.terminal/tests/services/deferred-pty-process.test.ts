@@ -99,6 +99,19 @@ describe("DeferredPtyProcess", () => {
     assert.equal(await deferred.endAsync(), true);
   });
 
+  it("was ended by force only when its started shell was", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    starter.process.isEndForced = true;
+
+    const before: boolean = deferred.isEndForced;
+    deferred.start();
+    await starter.startedAsync();
+
+    assert.deepEqual([before, deferred.isEndForced], [false, true]);
+    assert.equal(await deferred.endAsync(), true);
+  });
+
   it("has no foreground process until its shell starts, then its shell's", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();
