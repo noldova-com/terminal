@@ -158,7 +158,7 @@ class RuntimeFixture {
       await this.channel("terminal.output").waitUntilAsync(description, condition);
     }
     catch (error: unknown) {
-      throw new Error(`${error instanceof Error ? error.message : String(error)}\n${this.describeTerminals()}`, { cause: error });
+      throw new Error(`${error instanceof Error ? error.message : String(error)}\n${this.describeTerminals()}\n${PowerShellProcesses.describe()}`, { cause: error });
     }
   }
 
@@ -210,7 +210,7 @@ class RuntimeFixture {
   public describeTerminals(): string {
     const processIds: readonly number[] = terminals.processIdsOf(this.context);
     const shells: string = processIds.length === 0 ? "No shell started." : `Shells: ${processIds.map(t => ProcessState.describe(t)).join("; ")}.`;
-    return `${this.describeOutputs()}\n${shells}\n${PowerShellProcesses.describe()}`;
+    return `${this.describeOutputs()}\n${shells}`;
   }
 
   private describeOutputs(): string {
