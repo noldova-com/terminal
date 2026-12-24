@@ -391,6 +391,23 @@ describe("the runtime part with real shells", () => {
     }
   });
 
+  it("reports a program Command Prompt runs as work named by the shell, until the prompt is back", async context => {
+    context.skip(!IS_WINDOWS, "Command Prompt is Windows only.");
+    const fixture: RuntimeFixture = new RuntimeFixture();
+    await fixture.part.activateAsync(fixture.context);
+    const { sessionId }: TerminalReference = TerminalReference.fromJson(await fixture.callAsync("terminal.open",
+      { shellId: "cmd", folder, size: { cols: 400, rows: 30 }, storedLimit: 104_857_600 }));
+    await fixture.waitForTextAsync(sessionId, `${folder}>`);
+
+    await fixture.typeAsync(sessionId, `"${process.execPath}" -e "setInterval(() => {}, 1000)"\r`);
+    await vi.waitFor(() => assert.equal(fixture.context.work.descriptions.length, 1), { timeout: WAIT_MS, interval: POLL_MS });
+    const running: string | undefined = fixture.context.work.descriptions[0];
+    await fixture.typeAsync(sessionId, "\u0003");
+    await vi.waitFor(() => assert.deepEqual(fixture.context.work.descriptions, []), { timeout: WAIT_MS, interval: POLL_MS });
+
+    assert.match(running ?? String.empty, /node\.exe"? +-e "setInterval\(\(\) => \{\}, 1000\)" is running in Command Prompt\.$/u);
+  });
+
   it("opens the default shell in the person's home folder when the pane names neither", async () => {
     const fixture: RuntimeFixture = new RuntimeFixture();
     await fixture.part.activateAsync(fixture.context);

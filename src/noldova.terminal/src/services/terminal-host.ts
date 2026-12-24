@@ -1352,7 +1352,7 @@ export class TerminalHost {
 
   private watchForeground(terminal: HostedTerminal): void {
     const sessionId: string = terminal.session.sessionId;
-    if (!Object.isNull(this.windowsPty) || this.foregroundWatches.has(sessionId))
+    if (this.foregroundWatches.has(sessionId))
       return;
     const startedAt: number = Date.now();
     const schedule = (): void => {
@@ -1395,7 +1395,7 @@ export class TerminalHost {
       return true;
     }
     const description: string = Resources.formatRunningCommand(foreground.commandLine ?? foreground.program,
-      terminal.name ?? (session.title === String.empty ? terminal.shell.name : session.title));
+      terminal.name ?? (session.title === String.empty || !Object.isNull(this.windowsPty) ? terminal.shell.name : session.title));
     if (this.foregroundWork.get(session.sessionId) !== description) {
       this.beginWork(session.sessionId, description);
       this.foregroundWork.set(session.sessionId, description);
