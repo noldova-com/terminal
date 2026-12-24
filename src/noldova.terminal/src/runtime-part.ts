@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { homedir, release, tmpdir } from "node:os";
 
-import type { IRuntimePart, IRuntimePartContext, Migration } from "@noldova/desktop.runtime";
+import { type IRuntimePart, type IRuntimePartContext, type Migration, WindowsDriveReader } from "@noldova/desktop.runtime";
 import { TerminalNames } from "@noldova/terminal.protocol";
 
 import { UnsupportedSystemException } from "./exceptions/unsupported-system.exception.ts";
@@ -101,7 +101,7 @@ export class RuntimePart implements IRuntimePart {
         context.log,
         events,
         new SavedTerminals(context.database, context.log),
-        new CompletionSource(reader, runner, process.platform, homedir(), context.log),
+        new CompletionSource(reader, runner, process.platform, homedir(), context.log, WindowsDriveReader.create()),
         new CommandDescriber(runner, context.log),
         context);
       for (const name of TerminalNames.methods)

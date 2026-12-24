@@ -203,6 +203,30 @@ export class Resources {
   public static readonly doubleQuote: string = "\"";
   public static readonly wordBreaks: string = " \t";
   public static readonly commandBreaks: string = "|;&";
+  public static readonly commandPromptEnd: string = ">";
+  public static readonly commandPromptEscape: string = "^";
+  public static readonly commandPromptVariableMark: string = "%";
+  public static readonly commandPromptWordBreaks: string = " \t,;=<>";
+  public static readonly commandPromptCommandBreaks: string = "|&()";
+  public static readonly commandPromptLineEnd: RegExp = /[\r\n\u0003]/u;
+  public static readonly commandPromptSpecial: RegExp = /[\s&^()[\]{}=;!'+,`~]/u;
+  public static readonly commandPromptBuiltins: readonly string[] = ["assoc", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir",
+    "echo", "endlocal", "erase", "exit", "for", "ftype", "goto", "if", "md", "mkdir", "mklink", "move", "path", "pause", "popd", "prompt", "pushd",
+    "rd", "rem", "ren", "rename", "rmdir", "set", "setlocal", "shift", "start", "time", "title", "type", "ver", "verify", "vol"];
+  public static readonly windowsPathSeparators: RegExp = /[\\/]/u;
+  public static readonly currentFolderPart: string = ".";
+  public static readonly parentFolderPart: string = "..";
+  public static readonly driveLength: number = 2;
+  public static readonly driveStart: RegExp = /^[a-z]:$/iu;
+  public static readonly driveRootedPath: RegExp = /^[a-z]:\\/iu;
+  public static readonly sharePath: RegExp = /^[\\/]{2}/u;
+  public static readonly driveRelativePath: RegExp = /^[a-z]:(?![\\/])/iu;
+  public static readonly unsafePathPart: RegExp = /[\p{Cc}<>:"|?*/]|[. ]$/u;
+  public static readonly deviceName: RegExp = /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|(?:com|lpt)[0-9¹²³]) *(?:\.|$)/iu;
+  public static readonly localVolume: RegExp = /^\\Device\\HarddiskVolume\d+$/iu;
+  public static readonly substitutedDrivePrefix: string = "\\??\\";
+  public static readonly maximumLocalPathLength: number = 4_096;
+  public static readonly maximumFollowedLinks: number = 40;
   public static readonly posixQuotedEscapes: string = "\"\\$`";
   public static readonly posixSpecial: RegExp = /[\s"'\\$`|&;<>()*?[\]{}!#]/gu;
   public static readonly posixQuotedSpecial: RegExp = /["\\$`]/gu;

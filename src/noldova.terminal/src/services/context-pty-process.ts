@@ -86,6 +86,10 @@ export class ContextPtyProcess implements IPtyProcess {
     return this.terminal.readForegroundProcessAsync();
   }
 
+  public readCommandPromptFolderAsync(): Promise<string | null> {
+    return this.terminal.readCommandPromptFolderAsync();
+  }
+
   public pause(): void {
     this.terminal.pause();
   }

@@ -12,6 +12,7 @@ import { TerminalShellKind } from "@noldova/terminal.protocol";
 import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
 import type { Shell } from "../models/shell.ts";
 import { Resources } from "../resources.ts";
+import { CommandPromptShellAdapter } from "./command-prompt-shell-adapter.ts";
 import { FishShellAdapter } from "./fish-shell-adapter.ts";
 import { PosixShellAdapter } from "./posix-shell-adapter.ts";
 import { PowerShellShellAdapter } from "./powershell-shell-adapter.ts";
@@ -24,6 +25,7 @@ export class ShellAdapters {
   public constructor(isWindows: boolean) {
     this.adapters = new Map<TerminalShellKind, IShellAdapter>([
       [TerminalShellKind.PowerShell, new PowerShellShellAdapter(isWindows)],
+      [TerminalShellKind.CommandPrompt, new CommandPromptShellAdapter()],
       [TerminalShellKind.Bash, new PosixShellAdapter(isWindows, null, null, true)],
       [TerminalShellKind.Zsh, new PosixShellAdapter(isWindows, Resources.zshOptionsKeys, Resources.zshFolderKeys, false)],
       [TerminalShellKind.Fish, new FishShellAdapter()]

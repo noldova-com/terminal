@@ -19,7 +19,9 @@ export class FakeFileSystemReader implements IFileSystemReader {
   public readonly folders: Set<string> = new Set<string>();
   public readonly aliases: Set<string> = new Set<string>();
   public readonly links: Map<string, boolean> = new Map<string, boolean>();
+  public readonly linkTargets: Map<string, string> = new Map<string, string>();
   public refusesTargets: boolean = false;
+  public refusesAll: boolean = false;
   public readonly realPaths: Map<string, string> = new Map<string, string>();
   public readonly realPathFailures: Map<string, Error> = new Map<string, Error>();
   public hold: Promise<void> | null = null;
@@ -53,6 +55,11 @@ export class FakeFileSystemReader implements IFileSystemReader {
     const isLink: boolean = this.links.has(path);
     await this.stalledLinkChecks.get(path);
     return isLink;
+  }
+
+  public async readLinkOrNullAsync(path: string): Promise<string | null> {
+    this.checkTarget(path.slice(0, path.lastIndexOf("\\")));
+    return this.linkTargets.get(path) ?? null;
   }
 
   public async readTextOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null> {
@@ -112,6 +119,8 @@ export class FakeFileSystemReader implements IFileSystemReader {
   }
 
   private checkTarget(path: string): void {
+    if (this.refusesAll)
+      throw new Error(`The disk was asked for ${path}.`);
     const link: string | undefined = [...this.links.keys()].find(t => path === t || path.startsWith(`${t}/`) || path.startsWith(`${t}\\`));
     if (this.refusesTargets && !Object.isUndefined(link))
       throw new Error(`The target of ${link} was opened.`);

@@ -23,6 +23,7 @@ export class PosixShellAdapter implements IShellAdapter {
   public readonly folderKeys: string | null;
   public readonly takesWindowsNames: boolean;
   public readonly followsLinks: boolean;
+  public readonly isCommandPrompt: boolean = false;
   public readonly looksUpMissing: boolean = false;
 
   private readonly isGitBash: boolean;

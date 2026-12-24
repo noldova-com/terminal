@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { FailureCode } from "@noldova/desktop.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { EndedBy, TerminalExit, TerminalLine, TerminalLineRange, TerminalNames, TerminalPaneReference, TerminalSize, TerminalTextRun, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, TerminalInputEdge, TerminalInputMark, type TerminalLinePage } from "@noldova/terminal.protocol";
+import { EndedBy, TerminalExit, TerminalInputStart, TerminalLine, TerminalLineRange, TerminalNames, TerminalPaneReference, TerminalSize, TerminalTextRun, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, TerminalInputEdge, TerminalInputMark, type TerminalLinePage } from "@noldova/terminal.protocol";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ITerminalSink } from "../../../src/app/interfaces/i-terminal-sink.ts";
@@ -36,8 +36,8 @@ class SinkRecorder implements ITerminalSink {
     this.events.push(`write ${attachment.snapshot + attachment.pending}`);
   }
 
-  public markInput(edge: TerminalInputEdge): void {
-    this.events.push(`input ${edge}`);
+  public markInput(edge: TerminalInputEdge, start: TerminalInputStart | null): void {
+    this.events.push(`input ${edge}${Object.isNull(start) ? String.empty : ` ${start.rowsAbove},${start.column}`}`);
   }
 
   public addCommand(command: string): void {
@@ -166,6 +166,18 @@ describe("TerminalConnection", () => {
 
     expect(harness.sink.events.slice(3)).toEqual(["write $ ", "write ls", "write \r\n", "write out", "write ", "input Start", "input End", "input Start"]);
     await vi.waitFor(() => expect(harness.sent(TerminalNames.ackMethod).at(-1)).toEqual({ sessionId: "s1", paneId: "p1", offset: 14 }), { timeout: SpecWait.milliseconds });
+  });
+
+  it("marks a line the runtime found on the screen where it starts, also at the end of output it already wrote", async () => {
+    const harness: ConnectionHarness = createHarness();
+    harness.runtime.offset = 5;
+    await harness.openAsync();
+
+    harness.runtime.output("s1", 5, "d", [new TerminalInputMark(5, TerminalInputEdge.End), new TerminalInputMark(5, TerminalInputEdge.Start, new TerminalInputStart(1, 8))]);
+    for (const callback of harness.sink.callbacks)
+      callback();
+
+    expect(harness.sink.events.slice(3)).toEqual(["write ", "write d", "input Start 1,8"]);
   });
 
   it("gives the sink each command added to its session's shell, and those added while it attaches after the attachment's", async () => {

@@ -36,6 +36,10 @@ class ForegroundTerminal extends PseudoTerminal {
   public override readForegroundProcessAsync(): Promise<ForegroundProcess | null> {
     return Promise.resolve(this.foreground);
   }
+
+  public override readCommandPromptFolderAsync(): Promise<string | null> {
+    return Promise.resolve("C:\\work");
+  }
 }
 
 class ExitCase {
@@ -74,6 +78,7 @@ describe("ContextPtyProcess", () => {
 
     const foreground: ForegroundProcess = new ForegroundProcess(5_000, "/usr/bin/make", "make", "/bin/bash", "bash");
     const none: ForegroundProcess | null = await process.readForegroundProcessAsync();
+    assert.equal(await process.readCommandPromptFolderAsync(), "C:\\work");
     terminal.foreground = foreground;
 
     assert.deepEqual([none, await process.readForegroundProcessAsync()], [null, foreground]);

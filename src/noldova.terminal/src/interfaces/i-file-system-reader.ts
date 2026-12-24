@@ -6,24 +6,16 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { FolderEntry } from "../models/folder-entry.ts";
+import type { ICompletionFileReader } from "./i-completion-file-reader.ts";
 
-export interface IFileSystemReader {
+export interface IFileSystemReader extends ICompletionFileReader {
   isFileAsync(path: string): Promise<boolean>;
 
-  isProgramAsync(path: string, onUnreadable?: () => void): Promise<boolean>;
-
   isFolderAsync(path: string): Promise<boolean>;
-
-  readTextOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null>;
 
   readBytesOrNullAsync(path: string): Promise<Uint8Array | null>;
 
   readFolderNamesAsync(path: string): Promise<readonly string[]>;
 
-  isLinkAsync(path: string, onUnreadable?: () => void): Promise<boolean>;
-
-  readEntriesAsync(path: string, followsLinks: boolean, onUnreadable?: () => void): Promise<readonly FolderEntry[]>;
-
-  readRealPathOrNullAsync(path: string, onUnreadable?: () => void): Promise<string | null>;
+  readLinkOrNullAsync(path: string): Promise<string | null>;
 }

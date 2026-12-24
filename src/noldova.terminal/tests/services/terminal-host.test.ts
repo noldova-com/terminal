@@ -53,6 +53,7 @@ import { TerminalHost } from "../../src/services/terminal-host.ts";
 import { TerminalSession } from "../../src/services/terminal-session.ts";
 import { CodedError } from "../fixtures/coded-error.fixture.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
+import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { FakeFileSystemWriter } from "../fixtures/fake-file-system-writer.fixture.ts";
 import { FakeFolderAccess } from "../fixtures/fake-folder-access.fixture.ts";
@@ -216,7 +217,7 @@ class HostFixture {
         this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
         this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
-      new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log),
+      new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log, new FakeDriveReader()),
       new CommandDescriber(this.runner, this.log),
       this.context);
     HostFixture.created.push(this);
@@ -3687,6 +3688,31 @@ describe("TerminalHost", () => {
       HostSteps.emitMarks(fixture, fixture.process, "C;", "D;1", "P;Cwd=/work", "A;", "$ ", "B;");
 
       assert.deepEqual((await changing).toJson(), { cwd: null, followsFolders: true, notTyped: null });
+      await fixture.endAllAsync();
+    });
+
+    it("gives Command Prompt's folder to a completion only, and its entered line to the terminals of its shell, as no command", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      for (const folder of ["C:\\work", "C:\\other"])
+        fixture.fileSystem.folders.add(folder);
+      fixture.fileSystem.files.set("C:\\work\\start.txt", String.empty).set("C:\\other\\moved.txt", String.empty);
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, shellId: "cmd", folder: "C:\\work" }, APP));
+      const sessionId: string = launched.sessionId ?? String.empty;
+
+      const unknown: readonly string[] = await fixture.completeLabelsAsync(sessionId, "type ");
+      fixture.process.commandPromptFolder = "C:\\other";
+      const moved: readonly string[] = await fixture.completeLabelsAsync(sessionId, "type ");
+      fixture.process.emitData("C:\\other>");
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "dir" }, APP);
+      fixture.process.emitData("dir");
+      await vi.waitFor(() => assert.ok(fixture.output.published.some(t => TerminalOutput.fromJson(t).inputs.length > 0)));
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "\r" }, APP);
+      fixture.process.emitData("\r\nC:\\other>");
+      await vi.waitFor(() => assert.deepEqual(fixture.commandAdded.published, [{ sessionId, command: "dir" }]));
+
+      assert.deepEqual([unknown, moved], [[], ["moved.txt"]]);
+      assert.deepEqual([fixture.cwdChanged.published, fixture.commandStarted.published, fixture.outputStarted.published, fixture.promptStarted.published,
+        (await fixture.listAsync()).map(t => t.folder)], [[], [], [], [], ["C:\\work"]]);
       await fixture.endAllAsync();
     });
 

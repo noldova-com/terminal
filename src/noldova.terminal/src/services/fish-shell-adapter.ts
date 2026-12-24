@@ -23,6 +23,7 @@ export class FishShellAdapter implements IShellAdapter {
   public readonly looksUpMissing: boolean = false;
   public readonly takesWindowsNames: boolean = false;
   public readonly followsLinks: boolean = true;
+  public readonly isCommandPrompt: boolean = false;
 
   public readWords(line: string): ShellLine {
     let words: string[] = [];

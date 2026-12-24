@@ -311,6 +311,17 @@ export class Resources {
   public static readonly macPlatformPrefix: string = "Mac";
   public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly pageArgument: string = "page";
+  public static readonly commandPromptParts: RegExp = /\d?[<>]+(?:&\d)?|[|&()]+|(?:"[^"]*(?:"|$)|\^.?|[^\s,;="^|&()<>])+/gsu;
+  public static readonly commandPromptOperator: RegExp = /^(?:\d?[<>]|[|&()])/u;
+  public static readonly commandPromptInnerParts: RegExp = /"|%(?:[^%\s":]+(?::[^%"]*)?%|~?[a-z]*\d|%?(?:~[a-z]+|[a-z])(?![\w%]))/giu;
+  public static readonly commandPromptOption: RegExp = /^(?:\/[^\s\\/]|-.)/u;
+  public static readonly commandPromptPath: RegExp = /[\\/]|^\.|^[a-z]:/iu;
+  public static readonly commandPromptRemark: RegExp = /^(?:@?rem(?:$|[\s,;=])|::)/iu;
+  public static readonly commandPromptKeywords: readonly string[] = ["if", "for", "else", "do", "call"];
+  public static readonly commandPromptInnerKeywords: readonly string[] = ["not", "exist", "defined", "errorlevel", "equ", "neq", "lss", "leq", "gtr",
+    "geq", "in", "do", "else"];
+  public static readonly commandPromptCommandKeywords: readonly string[] = ["else", "do", "call"];
+  public static readonly commandPromptListKeyword: string = "in";
   public static readonly commandWordSeparator: string = " ";
   public static readonly commandSpanFieldSeparator: string = ",";
   public static readonly commandColorDecorationLayer: "bottom" = "bottom";

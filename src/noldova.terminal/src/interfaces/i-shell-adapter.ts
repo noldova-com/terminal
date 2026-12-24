@@ -17,6 +17,7 @@ export interface IShellAdapter {
   readonly looksUpMissing: boolean;
   readonly takesWindowsNames: boolean;
   readonly followsLinks: boolean;
+  readonly isCommandPrompt: boolean;
   readWords(line: string): ShellLine;
   writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean): string;
   escapesWildcards(words: readonly string[]): boolean;

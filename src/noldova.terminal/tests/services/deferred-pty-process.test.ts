@@ -118,10 +118,13 @@ describe("DeferredPtyProcess", () => {
     starter.process.foregroundProcessGroup = 42;
 
     const before: ForegroundProcess | null = await deferred.readForegroundProcessAsync();
+    starter.process.commandPromptFolder = "C:\\work";
+    const folderBefore: string | null = await deferred.readCommandPromptFolderAsync();
     deferred.resize(120, 30);
     deferred.start();
     await starter.startedAsync();
 
+    assert.deepEqual([folderBefore, await deferred.readCommandPromptFolderAsync()], [null, "C:\\work"]);
     assert.deepEqual([before, deferred.pid, (await deferred.readForegroundProcessAsync())?.group], [null, 7, 42]);
     assert.equal(await deferred.endAsync(), true);
   });

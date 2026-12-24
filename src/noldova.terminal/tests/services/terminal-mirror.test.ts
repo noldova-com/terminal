@@ -13,7 +13,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Resources as ProtocolResources, TerminalSize, type TerminalLine, type TerminalRunOutput } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalInputStart, TerminalSize, type TerminalLine, type TerminalRunOutput } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { MirrorLine } from "../../src/models/mirror-line.ts";
@@ -449,5 +449,86 @@ describe("TerminalMirror", () => {
     erased.dispose();
     await recorder.history.closeAsync();
     await erasedRecorder.history.closeAsync();
+  });
+
+  it("finds the line after a prompt on the cursor's row or the rows it wraps from, and nothing where the text differs", async () => {
+    const mirror: TerminalMirror = new MirrorRecorder().create(20);
+
+    mirror.write("C:\\work>di");
+    const plain: TerminalInputStart | null = await mirror.findInputAsync("C:\\work>");
+    const other: TerminalInputStart | null = await mirror.findInputAsync("C:\\Work>");
+    const longer: TerminalInputStart | null = await mirror.findInputAsync("C:\\work>dir>");
+    mirror.write("\r\nC:\\日本\\a long folder name>di");
+    const wrapped: TerminalInputStart | null = await mirror.findInputAsync("C:\\日本\\a long folder name>");
+    const kept: TerminalInputStart | null = (await mirror.snapshotAsync()).input;
+    mirror.write("\u001b[?1049hC:\\work>");
+
+    assert.deepEqual([plain, other, longer, wrapped, kept, await mirror.findInputAsync("C:\\work>")],
+      [new TerminalInputStart(0, 8), null, null, new TerminalInputStart(0, 7), new TerminalInputStart(0, 7), null]);
+    mirror.dispose();
+  });
+
+  it("finds the line after a prompt whose space the console skipped over", async () => {
+    const mirror: TerminalMirror = new MirrorRecorder().create();
+    mirror.write("C:\\my\u001b[Cwork>d");
+
+    assert.deepEqual(await mirror.findInputAsync("C:\\my work>"), new TerminalInputStart(0, 11));
+    mirror.dispose();
+  });
+
+  it("looks for a prompt's line again when output came while it looked, and finds none once it is disposed", async () => {
+    const mirror: TerminalMirror = new MirrorRecorder().create();
+    mirror.write("C:\\work>");
+
+    const finding: Promise<TerminalInputStart | null> = mirror.findInputAsync("C:\\work>");
+    mirror.write("d\r\n");
+    const found: TerminalInputStart | null = await finding;
+    const late: Promise<TerminalInputStart | null> = mirror.findInputAsync("C:\\work>");
+    const entered: Promise<string | null> = mirror.enterInputAsync();
+    mirror.dispose();
+
+    assert.deepEqual([found, await late, await entered], [null, null, null]);
+  });
+
+  it("reads an entered line once the cursor leaves it, with what was still to be echoed and over the rows it wraps to", async () => {
+    const mirror: TerminalMirror = new MirrorRecorder().create(20);
+    mirror.write("C:\\work>echo a");
+    await mirror.findInputAsync("C:\\work>");
+
+    const entered: Promise<string | null> = mirror.enterInputAsync();
+    await MirrorSteps.writeAsync(mirror, " long line of text");
+    mirror.write("\r\na long line of text\r\n");
+
+    assert.equal(await entered, "echo a long line of text");
+    mirror.dispose();
+  });
+
+  it("keeps an entered line that a cleared screen took, and none that other text replaced", async () => {
+    const mirror: TerminalMirror = new MirrorRecorder().create();
+    const entered: (string | null)[] = [];
+    for (const [typed, answer] of [["cls", "\u001b[2J\u001b[H\r\nC:\\work>"], ["dir", "\r\u001b[2KC:\\work>other\r\n"], ["", "\r\n"], ["", "ver\r\n"]] as const) {
+      mirror.write(`\r\nC:\\work>${typed}`);
+      await mirror.findInputAsync("C:\\work>");
+      const reading: Promise<string | null> = mirror.enterInputAsync();
+      mirror.write(answer);
+      entered.push(await reading);
+    }
+
+    assert.deepEqual(entered, ["cls", null, null, "ver"]);
+    mirror.dispose();
+  });
+
+  it("reads no entered line where none is known, or where the cursor had left it before", async () => {
+    const mirror: TerminalMirror = new MirrorRecorder().create();
+    mirror.write("C:\\work>dir");
+    const unknown: string | null = await mirror.enterInputAsync();
+    await mirror.findInputAsync("C:\\work>");
+    mirror.write("\r\nmore");
+    const left: string | null = await mirror.enterInputAsync();
+    mirror.write("\u001b[1;1H");
+    await mirror.findInputAsync("C:\\work>");
+
+    assert.deepEqual([unknown, left], [null, null]);
+    mirror.dispose();
   });
 });

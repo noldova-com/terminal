@@ -4620,6 +4620,7 @@ export declare class TerminalInputParams {
 /**
  * An edge of the shell's line for the person's command at an offset of a terminal's output, where the shell integration's mark ended, so a
  * pane that has drawn the output up to there finds the line's start at its cursor.
+ * Command Prompt sends no marks, so the runtime finds its line on the screen once the person types, and the mark says where it starts.
  *
  * @example
  * ```ts
@@ -4640,10 +4641,16 @@ export declare class TerminalInputMark {
   public readonly edge: TerminalInputEdge;
 
   /**
+   * Where the line starts, seen from the cursor at the offset; null when it starts at the cursor, and for any other edge.
+   */
+  public readonly start: TerminalInputStart | null;
+
+  /**
    * Creates a mark.
    *
    * @param offset The edge's offset: an integer from `0` to {@link Resources.maximumOffset}.
    * @param edge Whether the line starts or ends there.
+   * @param start Where the line starts, seen from the cursor at the offset; null, the default, when it starts at the cursor.
    * @throws {@link ArgumentException} Synchronously, when the offset isn't an integer in its range.
    *
    * @example
@@ -4660,15 +4667,17 @@ export declare class TerminalInputMark {
    * }
    * ```
    */
-  public constructor(offset: number, edge: TerminalInputEdge);
+  public constructor(offset: number, edge: TerminalInputEdge, start?: TerminalInputStart | null);
 
   /**
    * Reads a mark from a reader of its wire form, as a batch does.
    *
-   * @param reader A reader of the wire form: an object with exactly the fields `offset` and `edge`.
+   * @param reader A reader of the wire form: an object with the fields `offset` and `edge`, and for a line that doesn't start at the cursor
+   * `rowsAbove` and `column`.
    * @returns The mark.
    * @throws {@link JsonException} Synchronously, when a field is missing or unknown, `offset` isn't an integer from `0` to
-   * {@link Resources.maximumOffset}, or `edge` isn't one of {@link TerminalInputEdge}'s wire values; the exception's path names the field.
+   * {@link Resources.maximumOffset}, `edge` isn't one of {@link TerminalInputEdge}'s wire values, or `rowsAbove` or `column` isn't an integer
+   * in its range; the exception's path names the field.
    *
    * @example
    * ```ts
@@ -5614,10 +5623,13 @@ export declare class TerminalNames {
 
   /**
    * `"terminal.complete"`, which takes a {@link TerminalCompleteParams} and answers with a {@link TerminalCompletion}: what can follow at the
-   * cursor of a bash, zsh or PowerShell line, read in the shell's last working folder with the environment a shell the terminal starts now
-   * gets. The runtime lists the commands on PATH and the names a bash or zsh prompt reported, or PowerShell's common cmdlets, for a command's first word, git's branches after `git checkout`,
-   * `git switch`, `git merge` or `git rebase`, the nearest `package.json`'s scripts after `npm run` or `npm run-script`, and else the files and
-   * folders of the word's folder. Any other shell gets no choices. A terminal the asking connection doesn't reach is refused as missing.
+   * cursor of a bash, zsh, PowerShell or Command Prompt line, read with the environment a shell the terminal starts now gets. A bash, zsh or
+   * PowerShell line is read in the shell's last working folder; Command Prompt reports none, so its line is read in the folder Windows gives
+   * for it at that moment, and gets an empty list while Windows gives none, as while it runs a program. The runtime lists the commands on
+   * PATH and the names a bash or zsh prompt reported, or PowerShell's common cmdlets, for a command's first word, git's branches after
+   * `git checkout`, `git switch`, `git merge` or `git rebase` in any shell but Command Prompt, the nearest `package.json`'s scripts
+   * after `npm run` or `npm run-script`, and else the files and folders of the word's folder. Any other shell gets no choices. A terminal
+   * the asking connection doesn't reach is refused as missing.
    */
   public static readonly completeMethod: string;
 

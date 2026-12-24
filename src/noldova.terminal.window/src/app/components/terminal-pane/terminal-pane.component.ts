@@ -374,7 +374,7 @@ export class TerminalPaneComponent {
       },
       write: (data, written) => pager.write(data, written),
       addCommand: command => suggestion.remember(command),
-      markInput: edge => {
+      markInput: (edge, start) => {
         if (edge === TerminalInputEdge.RightPrompt) {
           suggestion.markRightPrompt();
           coloring.markRightPrompt();
@@ -384,8 +384,12 @@ export class TerminalPaneComponent {
             coloring.continueInput();
         }
         else if (edge === TerminalInputEdge.Start && pager.isLive) {
-          suggestion.startInput();
-          coloring.startInput();
+          if (Object.isNull(start)) {
+            suggestion.startInput();
+            coloring.startInput();
+          }
+          else
+            this.startInput(suggestion, coloring, start);
         }
         else {
           suggestion.endInput();

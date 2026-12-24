@@ -100,6 +100,10 @@ export class PseudoTerminal {
     return this.hasExited ? null : await this.process.readForegroundProcessAsync();
   }
 
+  public async readCommandPromptFolderAsync(): Promise<string | null> {
+    return this.hasExited ? null : await this.process.readCommandPromptFolderAsync();
+  }
+
   public pause(): void {
     if (!this.hasExited && !this.isEnding)
       this.process.pause();

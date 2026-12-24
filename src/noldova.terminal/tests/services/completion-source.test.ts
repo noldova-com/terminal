@@ -24,6 +24,7 @@ import { CommandTracker } from "../../src/services/command-tracker.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { CodedError } from "../fixtures/coded-error.fixture.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
+import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
 import { ShellFixture } from "../fixtures/shell.fixture.ts";
@@ -62,7 +63,7 @@ class SourceFixture {
   private readonly shells: Map<string, CommandTracker> = new Map<string, CommandTracker>();
 
   public constructor(platform: string = "linux", homeFolder: string = "/home/a") {
-    this.source = new CompletionSource(this.fileSystem, this.runner, platform, homeFolder, this.log);
+    this.source = new CompletionSource(this.fileSystem, this.runner, platform, homeFolder, this.log, new FakeDriveReader());
   }
 
   public async completeAsync(line: string, folder: string = "/work", environment: Readonly<Record<string, string>> = {},
@@ -106,8 +107,7 @@ describe("CompletionSource", () => {
     const fixture: SourceFixture = new SourceFixture();
     fixture.fileSystem.files.set("/work/setup.sh", String.empty);
 
-    for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
-      assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, kind), new Completion(5, []));
+    assert.deepEqual(await fixture.completeAsync("cat s", "/work", {}, TerminalShellKind.Other), new Completion(5, []));
   });
 
   it("lists fish's functions, abbreviations and builtins, and writes a path as fish reads it, a single quote escaped inside single quotes", async () => {
@@ -1159,6 +1159,63 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.choicesAsync("Git.exe checkout ", "/c/work", environment), [new Choice("main", "main", "Branch")]);
       assert.deepEqual(fixture.runner.runs[0]?.args[1], "C:\\work");
       assert.deepEqual(await fixture.choicesAsync("NPM.cmd run ", "C:\\work", environment, TerminalShellKind.PowerShell), [new Choice("build", "build", "Script")]);
+    });
+  });
+
+  describe("in Command Prompt", () => {
+    const COMPUTER: Readonly<Record<string, string>> = { Path: "C:\\bin;\\\\server\\bin;Z:\\bin;\"C:\\more\"", PATHEXT: ".EXE;.CMD" };
+
+    function createWindows(): SourceFixture {
+      const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      for (const file of ["C:\\work\\setup.cmd", "C:\\work\\s&t.txt", "C:\\work\\s 100%.txt", "C:\\bin\\setx.exe", "C:\\more\\setfile.cmd", "C:\\bin\\set.txt"])
+        fixture.fileSystem.files.set(file, String.empty);
+      fixture.fileSystem.folders.add("C:\\work\\s src");
+      return fixture;
+    }
+
+    function choicesAsync(fixture: SourceFixture, line: string, folder: string = "C:\\work"): Promise<readonly Choice[]> {
+      return fixture.choicesAsync(line, folder, COMPUTER, TerminalShellKind.CommandPrompt);
+    }
+
+    it("lists files as Command Prompt reads them, a special name quoted and one with a percent sign left out", async () => {
+      assert.deepEqual(await choicesAsync(createWindows(), "type s"), [new Choice("\"s src\\", "s src\\", "Folder"), new Choice("\"s&t.txt\"", "s&t.txt", "File"), new Choice("setup.cmd", "setup.cmd", "File")]);
+    });
+
+    it("lists its own commands and the programs of PATH's local folders for the first word, opening no share or network drive", async () => {
+      const fixture: SourceFixture = createWindows();
+
+      assert.deepEqual((await choicesAsync(fixture, "set")).map(t => t.label), ["set", "setfile", "setlocal", "setx"]);
+      assert.deepEqual([...fixture.fileSystem.listed].sort(), ["C:\\bin", "C:\\more"]);
+    });
+
+    it("lists npm's scripts, and never runs git for a branch", async () => {
+      const fixture: SourceFixture = createWindows();
+      fixture.fileSystem.files.set("C:\\work\\package.json", "{ \"scripts\": { \"build\": \"tsc\" } }");
+      fixture.fileSystem.files.set("C:\\bin\\git.exe", String.empty);
+      fixture.fileSystem.files.set("C:\\work\\node_modules\\.bin\\tool.cmd", String.empty);
+
+      assert.deepEqual([(await choicesAsync(fixture, "npm run b")).map(t => t.label), (await choicesAsync(fixture, "npx to")).map(t => t.label), await choicesAsync(fixture, "git switch ma"), fixture.runner.runs],
+        [["build"], ["tool"], [], []]);
+    });
+
+    it.each([["type s", "\\\\server\\share"], ["type s", "Z:\\work"], ["type s", "C:\\work\\aux"], ["cd \\\\server\\", "C:\\work"], ["cd \\\\server\\share\\s", "C:\\work"], ["cd //server/", "C:\\work"], ["dir /", "C:\\work"],
+      ["type D:name", "C:\\work"], ["type C:s", "C:\\work"], ["type %TEMP%\\s", "C:\\work"], ["type a.\\s", "C:\\work"], ["type a \\s", "Z:\\work"]])(
+      "leaves Tab to Command Prompt for %s in %s, without a look at the disk", async (line, folder) => {
+        const fixture: SourceFixture = createWindows();
+        fixture.fileSystem.refusesTargets = true;
+
+        assert.deepEqual([await choicesAsync(fixture, line, folder), fixture.fileSystem.listed], [[], []]);
+      });
+
+    it("lists the folder above and a rooted one, and leaves Tab alone in a folder that is a link to a share", async () => {
+      const fixture: SourceFixture = createWindows();
+      fixture.fileSystem.folders.add("C:\\work\\deep");
+      fixture.fileSystem.links.set("C:\\out", true);
+      fixture.fileSystem.linkTargets.set("C:\\out", "\\\\server\\share");
+      fixture.fileSystem.refusesTargets = true;
+
+      assert.deepEqual([(await choicesAsync(fixture, "type ..\\setup", "C:\\work\\deep")).map(t => t.text), (await choicesAsync(fixture, "type C:\\bin\\setx")).map(t => t.text), await choicesAsync(fixture, "type s", "C:\\out")],
+        [["..\\setup.cmd"], ["C:\\bin\\setx.exe"], []]);
     });
   });
 });

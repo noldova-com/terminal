@@ -80,6 +80,10 @@ export class DeferredPtyProcess implements IPtyProcess {
     return this.process?.readForegroundProcessAsync() ?? Promise.resolve(null);
   }
 
+  public readCommandPromptFolderAsync(): Promise<string | null> {
+    return this.process?.readCommandPromptFolderAsync() ?? Promise.resolve(null);
+  }
+
   public async endAsync(): Promise<boolean> {
     this.isEnded = true;
     await this.starting;

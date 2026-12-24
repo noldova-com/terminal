@@ -23,6 +23,7 @@ export class WslShellAdapter implements IShellAdapter {
   public readonly looksUpMissing: boolean = false;
   public readonly takesWindowsNames: boolean = false;
   public readonly followsLinks: boolean = true;
+  public readonly isCommandPrompt: boolean = false;
   private readonly posix: PosixShellAdapter = new PosixShellAdapter(false, null, null, false);
   private readonly launcher: string;
   private readonly distribution: string;

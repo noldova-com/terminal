@@ -24,6 +24,7 @@ import { cdp } from "vitest/browser";
 
 import { TerminalPaneComponent } from "../../../../src/app/components/terminal-pane/terminal-pane.component.ts";
 import { CommandColoring } from "../../../../src/app/services/command-coloring.ts";
+import { CommandSuggestion } from "../../../../src/app/services/command-suggestion.ts";
 import { SessionSizing } from "../../../../src/app/services/session-sizing.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalConnection } from "../../../../src/app/services/terminal-connection.ts";
@@ -1120,6 +1121,21 @@ describe("TerminalPaneComponent", () => {
     host.runtime.context.changeSetting(Resources.commandColorsSetting, false);
 
     expect(enabled.mock.calls.at(-1)).toEqual([false]);
+  });
+
+  it("colors a line and suggests in Command Prompt from where the runtime found the line, and asks about no name", async () => {
+    const started = vi.spyOn(CommandColoring.prototype, "startInputAt");
+    const suggested = vi.spyOn(CommandSuggestion.prototype, "startInputAt");
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.context.settings.set(Resources.commandColorsSetting, true);
+    host.runtime.shellKind = TerminalShellKind.CommandPrompt;
+    await host.attachedAsync();
+
+    host.runtime.output("s1", 0, "C:\\>d");
+    host.runtime.output("s1", 5, "i", [new TerminalInputMark(5, TerminalInputEdge.Start, new TerminalInputStart(0, 4))]);
+
+    await vi.waitFor(() => expect([started.mock.calls, suggested.mock.calls]).toEqual([[[0, 4, null]], [[0, 4, null]]]), { timeout: SpecWait.milliseconds });
+    expect(host.runtime.context.sent(TerminalNames.findCommandsMethod)).toEqual([]);
   });
 
   it("asks the runtime which typed command names its terminal's shell would find nowhere, while command colors are on", async () => {

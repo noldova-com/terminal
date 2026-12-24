@@ -23,6 +23,8 @@ import type { TrackedCommand } from "../models/tracked-command.ts";
 import { TypedLine } from "../models/typed-line.ts";
 import { Resources } from "../resources.ts";
 import { ChangeSignal } from "./change-signal.ts";
+import { CommandPromptLineReporter } from "./command-prompt-line-reporter.ts";
+import { CommandPromptLine } from "./command-prompt-line.ts";
 import { CommandTracker } from "./command-tracker.ts";
 import { FailureText } from "./failure-text.ts";
 import { FlowController } from "./flow-controller.ts";
@@ -44,6 +46,7 @@ export class TerminalSession {
   private readonly batcher: OutputBatcher;
   private readonly flow: FlowController;
   private readonly wakeup: ResizeWakeup | null;
+  private readonly commandPrompt: CommandPromptLine | null;
   private readonly marksInput: boolean;
   private readonly shellKind: TerminalShellKind;
   private terminal: PseudoTerminal;
@@ -51,6 +54,7 @@ export class TerminalSession {
   private size: TerminalSize;
   private exit: TerminalExit | null = null;
   private isClosing: boolean = false;
+  private endsInput: boolean = false;
   private receivedOffset: number = 0;
   private reportedCwd: string | null = null;
   private readonly typedLines: Set<TypedLine> = new Set<TypedLine>();
@@ -115,6 +119,7 @@ export class TerminalSession {
       onStalled: t => this.listener.onDetached(new TerminalPaneReference(this.sessionId, t))
     });
     this.wakeup = !Object.isNull(windowsPty) && shellKind === TerminalShellKind.Bash ? new ResizeWakeup(t => this.terminal.write(t)) : null;
+    this.commandPrompt = marksInput && shellKind === TerminalShellKind.CommandPrompt ? this.followCommandPrompt() : null;
     this.terminal = this.startTerminal(process);
   }
 
@@ -128,6 +133,10 @@ export class TerminalSession {
 
   public readForegroundProcessAsync(): Promise<ForegroundProcess | null> {
     return this.terminal.readForegroundProcessAsync();
+  }
+
+  public readCommandPromptFolderAsync(): Promise<string | null> {
+    return this.terminal.readCommandPromptFolderAsync();
   }
 
   public get title(): string {
@@ -194,7 +203,7 @@ export class TerminalSession {
     return this.receivedOffset;
   }
 
-  public write(data: string, isKey: boolean = true): void {
+  public write(data: string, isKey: boolean = true, isPerson: boolean = false): void {
     if (isKey)
       this.options.cancel();
     this.beforeInput();
@@ -202,6 +211,7 @@ export class TerminalSession {
       this.commands.enterLine();
       this.enteredAt = Date.now();
     }
+    this.commandPrompt?.type(data, isPerson);
     this.terminal.write(data);
   }
 
@@ -337,6 +347,8 @@ export class TerminalSession {
 
   public restart(process: IPtyProcess, nonce: string | null, size: TerminalSize): void {
     this.restartOffsets.push(this.text.endOffset);
+    this.commandPrompt?.stop();
+    this.endsInput = false;
     this.wakeup?.stop();
     this.terminal = this.startTerminal(process);
     if (this.flow.isPaused)
@@ -385,10 +397,11 @@ export class TerminalSession {
   private receive(data: string): void {
     const marks: readonly ShellMark[] = this.scanner?.scan(data, this.receivedOffset) ?? [];
     const outputStart: number = this.batcher.end;
-    this.batcher.append(data, marks.flatMap(t => {
+    this.batcher.append(data, this.endsInput ? [new TerminalInputMark(data.length, TerminalInputEdge.End)] : marks.flatMap(t => {
       const edge: TerminalInputEdge | null = this.readInputEdge(t);
       return Object.isNull(edge) ? [] : [new TerminalInputMark(t.offset - this.receivedOffset, edge)];
     }));
+    this.endsInput = false;
     this.flow.produce(data.length);
     let position: number = 0;
     let mirrored: number = 0;
@@ -422,6 +435,11 @@ export class TerminalSession {
     this.wakeup?.receive(data);
     this.receivedOffset += data.length;
     this.changes.notify();
+  }
+
+  private followCommandPrompt(): CommandPromptLine {
+    return new CommandPromptLine(this.mirror, () => this.readCommandPromptFolderAsync(),
+      new CommandPromptLineReporter(this.sessionId, this.batcher, this.listener, () => this.endsInput = true));
   }
 
   private watchPrinting(data: string): void {

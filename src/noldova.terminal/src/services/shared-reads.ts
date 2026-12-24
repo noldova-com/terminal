@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import { ReadDroppedException } from "../exceptions/read-dropped.exception.ts";
-import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
+import type { ICompletionFileReader } from "../interfaces/i-completion-file-reader.ts";
 import type { IQueuedRead } from "../interfaces/i-queued-read.ts";
 import type { FolderEntry } from "../models/folder-entry.ts";
 import { SharedRead } from "../models/shared-read.ts";
@@ -17,7 +17,7 @@ import { UnlinkedText } from "../models/unlinked-text.ts";
 import { Resources } from "../resources.ts";
 
 export class SharedReads {
-  private readonly reader: IFileSystemReader;
+  private readonly reader: ICompletionFileReader;
   private readonly entries: Map<string, SharedRead<readonly FolderEntry[]>> = new Map<string, SharedRead<readonly FolderEntry[]>>();
   private readonly unfollowedEntries: Map<string, SharedRead<readonly FolderEntry[]>> = new Map<string, SharedRead<readonly FolderEntry[]>>();
   private readonly texts: Map<string, SharedRead<string | null>> = new Map<string, SharedRead<string | null>>();
@@ -28,7 +28,7 @@ export class SharedReads {
   private readonly waiting: Set<IQueuedRead> = new Set<IQueuedRead>();
   private running: number = 0;
 
-  public constructor(reader: IFileSystemReader) {
+  public constructor(reader: ICompletionFileReader) {
     this.reader = reader;
   }
 

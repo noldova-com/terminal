@@ -18,6 +18,7 @@ import { Resources } from "../../src/resources.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { ShellAdapters } from "../../src/services/shell-adapters.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
+import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
 import { RecordedRun } from "../fixtures/recorded-run.fixture.ts";
 import { ShellFixture } from "../fixtures/shell.fixture.ts";
@@ -72,7 +73,7 @@ class CaseFixture {
 
   public constructor(shell: ShellCase) {
     this.shell = shell;
-    this.source = new CompletionSource(this.fileSystem, this.runner, shell.platform, "/home/a", new FakeModuleLog());
+    this.source = new CompletionSource(this.fileSystem, this.runner, shell.platform, "/home/a", new FakeModuleLog(), new FakeDriveReader());
     this.fileSystem.files.set(shell.toLocal("/work/setup.sh"), String.empty);
     this.fileSystem.folders.add(shell.toLocal("/work/src"));
     this.fileSystem.files.set(shell.toLocal("/work/src/main.ts"), String.empty);
@@ -146,8 +147,8 @@ describe("ShellAdapters", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
     assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
-      [TerminalShellKind.CommandPrompt, TerminalShellKind.Other]);
-    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish].sort(), Object.values(TerminalShellKind)
+      [TerminalShellKind.Other]);
+    assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish, TerminalShellKind.CommandPrompt].sort(), Object.values(TerminalShellKind)
       .filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t))))
       .sort());
   });
