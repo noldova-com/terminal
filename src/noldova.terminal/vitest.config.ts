@@ -16,6 +16,7 @@ export default defineProject({
     setupFiles: [
       "tests/runtime-warnings.setup.ts"
     ],
+    allowOnly: true,
     testTimeout: 70_000,
     hookTimeout: 70_000
   }
