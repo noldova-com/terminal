@@ -1,0 +1,60 @@
+name: WSL proof
+
+on:
+  push:
+    branches: [git/275-wsl-proof]
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    name: WSL proof (${{ matrix.runner }}, WSL ${{ matrix.version }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            version: 1
+          - runner: windows-2025
+            version: 2
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Import a distribution
+        shell: pwsh
+        env:
+          WSL_UTF8: 1
+          VERSION: ${{ matrix.version }}
+        run: |
+          wsl.exe --version
+          wsl.exe --status
+          $file = "ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz"
+          $path = Join-Path $env:RUNNER_TEMP $file
+          curl.exe -fsSL -o $path "https://cloud-images.ubuntu.com/wsl/releases/24.04/current/$file"
+          if ((Get-FileHash $path -Algorithm SHA256).Hash -ne "8251e27ffff381a4af5f41dcb94d867de3e0d9774a9241908ab34555d99315ea") { throw "The download's checksum differs." }
+          wsl.exe --import Proof C:\wsl-proof $path --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { throw "The import failed with $LASTEXITCODE." }
+          wsl.exe --list --verbose
+          wsl.exe -d Proof --exec /bin/sh -c "id; uname -a; ls /mnt/c | head -3"
+          if ($LASTEXITCODE -ne 0) { throw "The distribution didn't start: $LASTEXITCODE." }
+
+      - name: Install the packages
+        run: npm ci --ignore-scripts
+
+      - name: Build and install the packages
+        run: npm run build
+
+      - name: Run the proof
+        run: node node_modules/vitest/vitest.mjs run -t "WSLPROOF" src/noldova.terminal/tests/services/wsl-proof.e2e.test.ts
