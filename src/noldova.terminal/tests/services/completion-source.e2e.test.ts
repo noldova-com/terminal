@@ -65,6 +65,7 @@ class StepTrail {
     const ranOut: Promise<never> = new Promise<never>((_, reject) => limit.addEventListener("abort",
       () => reject(new Error(`Waited ${String(milliseconds / 1000)} s for ${step}, after ${this.toString() || "no step"}.`)), { once: true }));
     const value: T = await Promise.race([promise, ranOut]);
+    ((globalThis as Record<string, unknown>)["probeState"] as (label: string) => void)(`completion: ${step}`);
     this.steps.push(`${step} at ${((performance.now() - this.begun) / 1000).toFixed(1)} s`);
     return value;
   }
