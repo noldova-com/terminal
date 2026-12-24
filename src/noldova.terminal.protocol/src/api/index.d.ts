@@ -5618,10 +5618,13 @@ export declare class TerminalNames {
 
   /**
    * `"terminal.complete"`, which takes a {@link TerminalCompleteParams} and answers with a {@link TerminalCompletion}: what can follow at the
-   * cursor of a bash, zsh or PowerShell line, read in the shell's last working folder with the environment a shell the terminal starts now
-   * gets. The runtime lists the commands on PATH and the names a bash or zsh prompt reported, or PowerShell's common cmdlets, for a command's first word, git's branches after `git checkout`,
-   * `git switch`, `git merge` or `git rebase`, the nearest `package.json`'s scripts after `npm run` or `npm run-script`, and else the files and
-   * folders of the word's folder. Any other shell gets no choices. A terminal the asking connection doesn't reach is refused as missing.
+   * cursor of a bash, zsh, PowerShell or Command Prompt line, read with the environment a shell the terminal starts now gets. A bash, zsh or
+   * PowerShell line is read in the shell's last working folder; Command Prompt reports none, so its line is read in the folder Windows gives
+   * for it at that moment, and gets an empty list while Windows gives none, as while it runs a program. The runtime lists the commands on
+   * PATH and the names a bash or zsh prompt reported, or PowerShell's common cmdlets, for a command's first word, git's branches after
+   * `git checkout`, `git switch`, `git merge` or `git rebase` in any shell but Command Prompt, the nearest `package.json`'s scripts
+   * after `npm run` or `npm run-script`, and else the files and folders of the word's folder. Any other shell gets no choices. A terminal
+   * the asking connection doesn't reach is refused as missing.
    */
   public static readonly completeMethod: string;
 

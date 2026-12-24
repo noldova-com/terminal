@@ -19,6 +19,16 @@ import { TerminalSession } from "../../src/services/terminal-session.ts";
 import { FakePtyProcess } from "../fixtures/fake-pty-process.fixture.ts";
 import { SessionRecorder } from "../fixtures/session-recorder.fixture.ts";
 
+class PromptMark {
+  public readonly edge: TerminalInputEdge;
+  public readonly column: number | null;
+
+  public constructor(edge: TerminalInputEdge, column: number | null) {
+    this.edge = edge;
+    this.column = column;
+  }
+}
+
 class PromptFixture {
   public readonly process: FakePtyProcess = new FakePtyProcess();
   public readonly recorder: SessionRecorder = new SessionRecorder();
@@ -31,8 +41,8 @@ class PromptFixture {
     this.process.emitData("C:\\work>");
   }
 
-  public get marks(): readonly (readonly [number, TerminalInputEdge, number | null])[] {
-    return this.recorder.outputs.flatMap(t => t.inputs).map((t: TerminalInputMark) => [t.offset, t.edge, t.start?.column ?? null] as const);
+  public get marks(): readonly PromptMark[] {
+    return this.recorder.outputs.flatMap(t => t.inputs).map((t: TerminalInputMark) => new PromptMark(t.edge, t.start?.column ?? null));
   }
 
   public async typeAsync(text: string): Promise<void> {
@@ -81,7 +91,7 @@ describe("CommandPromptLine", () => {
     await fixture.enterAsync();
 
     assert.deepEqual([reads, fixture.process.folderReads, fixture.recorder.lines], [1, 2, ["dir", "ver"]]);
-    assert.deepEqual(fixture.marks.map(([, edge, column]) => [edge, column]), [["Start", 8], ["End", null], ["Start", 8], ["End", null]]);
+    assert.deepEqual(fixture.marks, [new PromptMark("Start", 8), new PromptMark("End", null), new PromptMark("Start", 8), new PromptMark("End", null)]);
     assert.deepEqual([fixture.recorder.commands, fixture.recorder.starts, fixture.recorder.promptStarts, fixture.recorder.commandEnds, fixture.recorder.cwds,
       fixture.session.cwd, fixture.session.commands.isWaitingAtPrompt], [[], [], [], [], [], null, false]);
     await fixture.endAsync();
@@ -123,7 +133,7 @@ describe("CommandPromptLine", () => {
     fixture.process.emitData("dir\r\nC:\\work>");
     await fixture.settleAsync();
 
-    assert.deepEqual([fixture.recorder.lines, fixture.marks.map(([, edge]) => edge)], [[], ["Start", "End", "Start", "End"]]);
+    assert.deepEqual([fixture.recorder.lines, fixture.marks.map(t => t.edge)], [[], ["Start", "End", "Start", "End"]]);
     await fixture.endAsync();
   });
 

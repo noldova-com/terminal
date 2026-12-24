@@ -23,6 +23,7 @@ import type { TrackedCommand } from "../models/tracked-command.ts";
 import { TypedLine } from "../models/typed-line.ts";
 import { Resources } from "../resources.ts";
 import { ChangeSignal } from "./change-signal.ts";
+import { CommandPromptLineReporter } from "./command-prompt-line-reporter.ts";
 import { CommandPromptLine } from "./command-prompt-line.ts";
 import { CommandTracker } from "./command-tracker.ts";
 import { FailureText } from "./failure-text.ts";
@@ -437,12 +438,8 @@ export class TerminalSession {
   }
 
   private followCommandPrompt(): CommandPromptLine {
-    return new CommandPromptLine(this.mirror, () => this.readCommandPromptFolderAsync(), {
-      onFound: t => this.batcher.append(String.empty, [new TerminalInputMark(0, TerminalInputEdge.Start, t)]),
-      onEnding: () => this.endsInput = true,
-      onEntered: t => this.listener.onLineEntered(t),
-      onFailed: t => this.listener.onFailed(this.sessionId, t)
-    });
+    return new CommandPromptLine(this.mirror, () => this.readCommandPromptFolderAsync(),
+      new CommandPromptLineReporter(this.sessionId, this.batcher, this.listener, () => this.endsInput = true));
   }
 
   private watchPrinting(data: string): void {
