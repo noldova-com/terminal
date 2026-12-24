@@ -1058,4 +1058,49 @@ describe("the runtime part with real shells", () => {
       await fixture.part.deactivateAsync();
     }
   });
+
+  it("WSLPROOF finds missing commands in a real WSL distribution", async context => {
+    context.skip(!IS_WINDOWS, "WSL is Windows only.");
+    const fixture: RuntimeFixture = new RuntimeFixture();
+    await fixture.part.activateAsync(fixture.context);
+    const say = (text: string): void => void process.stderr.write(`PROOF ${text}\n`);
+    try {
+      const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));
+      say(`shells: ${shells.shells.map(t => t.id).join(", ")}`);
+      const shell: string | undefined = shells.shells.find(t => t.id.startsWith("wsl-"))?.id;
+      assert.ok(!Object.isUndefined(shell), "No WSL distribution was listed.");
+      const sessionId: string = TerminalReference.fromJson(await fixture.callAsync("terminal.open", { shellId: shell, folder, size: { cols: 200, rows: 30 }, storedLimit: 104_857_600 })).sessionId;
+      const typeAsync = async (line: string): Promise<void> => {
+        const before: number = fixture.countPromptEnds(sessionId);
+        await fixture.typeAsync(sessionId, `${line}\r`);
+        await fixture.waitForOutputAsync(`the prompt after ${line}`, () => fixture.countPromptEnds(sessionId) > before);
+      };
+      const findAsync = async (what: string, names: readonly string[]): Promise<JsonValue> => {
+        const starting: number = performance.now();
+        const found: JsonValue = await fixture.callAsync("terminal.findCommands", { sessionId, names: [...names] });
+        say(`${what}: asked ${names.join(" ")}; missing ${JSON.stringify(found)}; ${Math.round(performance.now() - starting)} ms`);
+        return found;
+      };
+      await fixture.waitForOutputAsync("the first prompt", () => fixture.countPromptEnds(sessionId) > 0);
+      const found: JsonValue = await findAsync("start", ["ls", "bash", "cd", "gti", "notepad.exe", "nowhere-1"]);
+      await typeAsync("mkdir -p '/tmp/my work/lib' '/tmp/my programs' && cd '/tmp/my work' && printf '#!/bin/sh\\n' > '/tmp/my programs/mytool' && chmod +x '/tmp/my programs/mytool'");
+      await typeAsync("export PATH=\"$PATH:/tmp/my programs\"; myalias() { :; }");
+      const second: JsonValue = await findAsync("own PATH folder and function", ["mytool", "myalias", "lib", "gti"]);
+      await typeAsync("shopt -s autocd");
+      const third: JsonValue = await findAsync("autocd", ["lib", "gti", "ls"]);
+      for (let i: number = 0; i < 5; i++)
+        await findAsync(`again ${i}`, [`gti${i}`, "ls"]);
+      await typeAsync("export PATH=/tmp");
+      const fourth: JsonValue = await findAsync("PATH without sh", ["ls", "gti"]);
+      const root: string = `\\\\wsl.localhost\\${shell.slice(4)}`;
+      for (const part of ["", "\\bin", "\\usr\\bin", "\\mnt\\c\\Windows"])
+        say(`share ${part}: ${await readdir(root + part).then(t => `${t.length} entries`, (error: unknown) => String(error))}`);
+      say(`log: ${JSON.stringify(fixture.logged)}`);
+      assert.deepEqual([found, second, third, fourth], [{ names: ["gti", "nowhere-1"] }, { names: ["lib", "gti"] }, { names: ["gti"] }, { names: [] }]);
+    }
+    finally {
+      say(fixture.describeTerminals());
+      await fixture.part.deactivateAsync();
+    }
+  });
 });
