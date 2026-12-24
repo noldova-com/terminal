@@ -44,7 +44,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input<string>(Resources.panelTitle);
 
-  private readonly dock: Signal<Signal<DockSide | null>> = computed(() => this.context.viewDockOf(Resources.sessionView, this.instance()));
+  private readonly dock: Signal<Signal<DockSide | null>> = computed(() => this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
 
   protected readonly isDockMaximized: Signal<boolean> = computed(() => {
     const side: DockSide | null = this.context.maximizedDock();
@@ -67,13 +67,13 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
         });
       });
     });
-    effect(onCleanup => onCleanup(TerminalRestartTargets.add(Resources.sessionView, this.instance(), this)));
+    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalNames.sessionView, this.instance(), this)));
     effect(onCleanup => onCleanup(TerminalShownTabs.add(this.instance(), this.shown)));
     effect(() => {
       const sessionId: string = this.instance();
       const pane: TerminalPaneComponent | undefined = this.pane();
       if (!Object.isUndefined(pane) && pane.rowHeight() > 0 && this.dock()() === DockSide.Bottom)
-        untracked(() => TerminalDockGrowths.grow(sessionId, rows => this.context.growViewDock(Resources.sessionView,
+        untracked(() => TerminalDockGrowths.grow(sessionId, rows => this.context.growViewDock(TerminalNames.sessionView,
           pane.heightFor(rows) / Number.parseFloat(getComputedStyle(document.documentElement).fontSize), sessionId)));
     });
     inject(DestroyRef).onDestroy(TerminalFocus.add(this));
@@ -98,7 +98,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   }
 
   public hideDock(): void {
-    this.context.hideViewDock(Resources.sessionView, untracked(this.instance));
+    this.context.hideViewDock(TerminalNames.sessionView, untracked(this.instance));
   }
 
   public canRestart(): boolean {

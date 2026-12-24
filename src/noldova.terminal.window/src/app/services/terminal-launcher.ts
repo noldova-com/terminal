@@ -216,7 +216,7 @@ export class TerminalLauncher {
       return LaunchedTab.none;
     void ended.then(() => TerminalShownTabs.forget(sessionId));
     return new LaunchedTab((isFocused, revealDock) => TerminalLauncher.showTabAsync(sessionId, isFocused, revealDock),
-      () => TerminalPart.context?.hideViewDock(Resources.sessionView, sessionId), TerminalShownTabs.of(sessionId));
+      () => TerminalPart.context?.hideViewDock(TerminalNames.sessionView, sessionId), TerminalShownTabs.of(sessionId));
   }
 
   private static async showTabAsync(sessionId: string, isFocused: boolean, revealDock: boolean): Promise<void> {
@@ -288,7 +288,7 @@ export class TerminalLauncher {
 
   private static async closeAsync(client: TerminalRuntimeClient, sessionId: string, hasTab: boolean): Promise<void> {
     if (hasTab)
-      TerminalPart.context?.closeView(Resources.sessionView, sessionId, { keepPlace: false });
+      TerminalPart.context?.closeView(TerminalNames.sessionView, sessionId, { keepPlace: false });
     try {
       await client.closeAsync(sessionId);
     }

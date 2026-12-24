@@ -53,6 +53,7 @@ export class TerminalNames {
   public static readonly commandEndedEvent: string = Resources.commandEndedEvent;
   public static readonly promptStartedEvent: string = Resources.promptStartedEvent;
   public static readonly screenChangedEvent: string = Resources.screenChangedEvent;
+  public static readonly sessionView: string = Resources.sessionView;
   public static readonly methods: readonly string[] = [
     TerminalNames.shellsMethod,
     TerminalNames.openMethod,

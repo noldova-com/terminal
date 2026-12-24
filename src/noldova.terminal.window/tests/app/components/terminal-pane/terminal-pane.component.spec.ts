@@ -786,6 +786,24 @@ describe("TerminalPaneComponent", () => {
     expect(Contrast.of(getComputedStyle(faint ?? host.element).color, "rgb(255, 255, 255)")).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("raises a color just under a contrast of 4.5 with its background, its cell's own included, and draws one just over it as given", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.element.style.backgroundColor = "rgb(255, 255, 255)";
+    host.runtime.snapshot = "\u001b[38;2;119;119;119munder\u001b[0m \u001b[38;2;118;118;118mover\u001b[0m \u001b[38;2;0;0;238;48;2;0;128;0mcell\u001b[0m";
+    host.runtime.offset = host.runtime.snapshot.length;
+
+    await host.startAsync();
+    await vi.waitFor(() => expect(host.text).toContain("cell"), { timeout: SpecWait.milliseconds });
+    const colorOf: (text: string) => string = text =>
+      getComputedStyle([...host.element.querySelectorAll(".xterm-rows span")].find(t => t.textContent === text) ?? host.element).color;
+
+    expect([Contrast.of("rgb(119, 119, 119)", "rgb(255, 255, 255)"), Contrast.of("rgb(118, 118, 118)", "rgb(255, 255, 255)")].map(t => t.toFixed(2)))
+      .toEqual(["4.48", "4.54"]);
+    expect(Contrast.of(colorOf("under"), "rgb(255, 255, 255)")).toBeGreaterThanOrEqual(4.5);
+    expect(colorOf("over")).toBe("rgb(118, 118, 118)");
+    expect(Contrast.of(colorOf("cell"), "rgb(0, 128, 0)")).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("keeps an ended shell's screen read-only with a strip that offers to restart it", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.snapshot = "last words";
