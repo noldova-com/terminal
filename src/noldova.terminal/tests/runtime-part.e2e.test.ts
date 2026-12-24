@@ -939,6 +939,7 @@ describe("the runtime part with real shells", () => {
       const terminal_id: string = String((await callAsync("terminal_open", { shell: shellId })).structured?.["terminal_id"]);
       const sleep: string = shellId === "pwsh" || shellId === "powershell" ? `Start-Sleep -Seconds ${LONG_SLEEP_SECONDS}` : `sleep ${LONG_SLEEP_SECONDS}`;
 
+      ((globalThis as Record<string, unknown>)["probeState"] as (label: string) => void)(`[${shellId}] opened`);
       await callAsync("terminal_write", { terminal_id, keys: `${sleep}\r` });
       const outcomes: unknown[] = [];
       do
@@ -948,7 +949,14 @@ describe("the runtime part with real shells", () => {
         outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
 
       assert.ok(["Ended", "NotRun", "Sent"].includes(String(outcomes.at(-1))), `The interrupts' outcomes: ${outcomes.join(", ")}. ${JSON.stringify(fixture.text(terminal_id).slice(-OUTPUT_TAIL))}`);
-      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after the interrupt`, () => fixture.countPromptEnds(terminal_id) > 1);
+      const probeState = (globalThis as Record<string, unknown>)["probeState"] as (label: string) => void;
+      probeState(`[${shellId}] interrupted: ${outcomes.join(", ")}, prompts ${String(fixture.countPromptEnds(terminal_id))}`);
+      try {
+        await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after the interrupt`, () => fixture.countPromptEnds(terminal_id) > 1);
+      }
+      finally {
+        probeState(`[${shellId}] waited: prompts ${String(fixture.countPromptEnds(terminal_id))}, ${JSON.stringify(fixture.text(terminal_id).slice(-1_500))}`);
+      }
       await fixture.callAsync("terminal.close", { sessionId: terminal_id });
       await fixture.part.deactivateAsync();
     });
