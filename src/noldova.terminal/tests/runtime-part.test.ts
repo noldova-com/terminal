@@ -225,7 +225,8 @@ describe("RuntimePart", () => {
     await part.activateAsync(context);
     const handler: IMethodHandler | undefined = context.methods.get("terminal.restore");
 
-    assert.deepEqual(part.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name"]);
+    assert.deepEqual(part.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
+      "add-terminal-folder-reported"]);
     assert.ok(!Object.isUndefined(handler));
     assert.equal(await handler.handleAsync(new RequestContext(ShellClients.mainProcess, { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600 }, new AbortController().signal, 1, 1)), null);
     assert.deepEqual(context.database.statements, []);

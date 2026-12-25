@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { Resources as ProtocolResources, TerminalInputStart, TerminalSize, type TerminalLine, type TerminalRunOutput } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
+import type { CursorLine } from "../../src/models/cursor-line.ts";
 import { MirrorLine } from "../../src/models/mirror-line.ts";
 import type { MirrorSnapshot } from "../../src/models/mirror-snapshot.ts";
 import { TerminalHistoryPaths } from "../../src/models/terminal-history-paths.ts";
@@ -379,6 +380,24 @@ describe("TerminalMirror", () => {
     assert.deepEqual([continued.lines.map(t => t.text), continued.cutLines], [[String.empty], 2]);
     assert.deepEqual([limited.lines.map(t => t.text), limited.cutLines], [[String.empty], 3]);
     mirror.dispose();
+    await recorder.history.closeAsync();
+  });
+
+  it("reads the cursor's line over the rows it wraps to, what stands before the cursor, and the title, and no line of the alternate screen or once disposed", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(10, 5);
+    mirror.write(`above\r\n\u001b]0;Command Prompt\u0007${"a".repeat(25)}\u001b[1A`);
+    const wrapped: CursorLine | null = await mirror.readCursorLineAsync();
+    mirror.write("\r\n\n\n\nlast>");
+    const last: CursorLine | null = await mirror.readCursorLineAsync();
+    mirror.write("\u001b[?1049h>");
+    const alternate: CursorLine | null = await mirror.readCursorLineAsync();
+    const late: Promise<CursorLine | null> = mirror.readCursorLineAsync();
+    mirror.dispose();
+
+    assert.deepEqual([wrapped?.text.trimEnd(), wrapped?.beforeCursor, wrapped?.title], ["a".repeat(25), "a".repeat(15), "Command Prompt"]);
+    assert.equal(last?.isExactly("last>"), true);
+    assert.deepEqual([alternate?.text, alternate?.beforeCursor, alternate?.title, await late], [String.empty, String.empty, "Command Prompt", null]);
     await recorder.history.closeAsync();
   });
 

@@ -24,6 +24,7 @@ export class FakePtyHandle implements IPseudoTerminalHandle {
   public readonly kills: string[] = [];
   public pauses: number = 0;
   public resumes: number = 0;
+  public onWrite: ((data: string) => void) | null = null;
   public exitsOn: readonly string[] = ["default", "SIGHUP", "SIGKILL"];
 
   public constructor(pid: number = 4_242) {
@@ -51,6 +52,7 @@ export class FakePtyHandle implements IPseudoTerminalHandle {
 
   public write(data: string): void {
     this.writes.push(data);
+    this.onWrite?.(data);
     const answer: string | undefined = this.answers.get(data);
     if (!Object.isUndefined(answer))
       this.emitData(answer);

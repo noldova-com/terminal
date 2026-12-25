@@ -204,6 +204,10 @@ export class Resources {
   public static readonly wordBreaks: string = " \t";
   public static readonly commandBreaks: string = "|;&";
   public static readonly commandPromptEnd: string = ">";
+  public static readonly commandPromptTitleSeparator: string = " - ";
+  public static readonly promptVariable: string = "PROMPT";
+  public static readonly defaultCommandPrompt: RegExp = /^(?:\$P\$G)?$/iu;
+  public static readonly commandPromptExpanded: RegExp = /[%!]/u;
   public static readonly commandPromptEscape: string = "^";
   public static readonly commandPromptVariableMark: string = "%";
   public static readonly commandPromptWordBreaks: string = " \t,;=<>";
@@ -823,6 +827,11 @@ exit 0
   public static readonly regExportArgument: string = "export";
   public static readonly regOverwriteArgument: string = "/y";
   public static readonly regQueryArgument: string = "query";
+  public static readonly registryHives: readonly string[] = ["HKLM", "HKCU"];
+  public static readonly softwareKey: string = "\\Software\\Microsoft";
+  public static readonly commandProcessorKey: string = "\\Command Processor";
+  public static readonly commandProcessorLine: RegExp = /\\Command Processor\s*$/imu;
+  public static readonly autoRunValue: RegExp = /^\s*AutoRun\s+REG_/imu;
   public static readonly environmentExportRetryMilliseconds: number = 250;
   public static readonly environmentKeptMilliseconds: number = 2_000;
   public static readonly machineEnvironmentKey: string = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
@@ -974,6 +983,23 @@ exit 0
 
   public static formatStartFolderMissing(sessionId: string, folder: string, homeFolder: string): string {
     return `Terminal ${sessionId} opened in ${homeFolder}, since the folder ${folder} does not exist.`;
+  }
+
+  public static formatStartFolderNotLocal(sessionId: string, folder: string, homeFolder: string): string {
+    return `Terminal ${sessionId} opened in ${homeFolder}, since the folder ${folder} is no longer on a disk of this computer.`;
+  }
+
+  public static formatStartFolderNotLocalNote(folder: string): string {
+    return `The folder ${folder} is no longer on a disk of this computer, so this terminal opened in the home folder.`;
+  }
+
+  public static formatRestoredShellAndFolderNotLocalNote(shellId: string, folder: string): string {
+    return `The shell ${shellId} is no longer available and the folder ${folder} is no longer on a disk of this computer, ` +
+      "so this terminal started the default shell in the home folder.";
+  }
+
+  public static formatCommandPromptMove(folder: string): string {
+    return ` cd /d "${folder}"${Resources.enterKey}`;
   }
 
   public static formatStartFolderNote(folder: string): string {
@@ -1364,14 +1390,17 @@ exit 0
   public static readonly savedTerminalsAddOpensTabStatement: string = "ALTER TABLE terminals ADD COLUMN opens_tab INTEGER NOT NULL DEFAULT 1";
   public static readonly savedTerminalsAddNameMigration: string = "add-terminal-name";
   public static readonly savedTerminalsAddNameStatement: string = "ALTER TABLE terminals ADD COLUMN name TEXT";
+  public static readonly savedTerminalsAddFolderReportedMigration: string = "add-terminal-folder-reported";
+  public static readonly savedTerminalsAddFolderReportedStatement: string =
+    "ALTER TABLE terminals ADD COLUMN is_folder_reported INTEGER NOT NULL DEFAULT 0";
   public static readonly savedTerminalsListQuery: string =
-    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name FROM terminals ORDER BY position";
+    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported FROM terminals ORDER BY position";
   public static readonly savedTerminalsSaveStatement: string =
-    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, position) " +
-    "VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
+    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, position) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
     "ON CONFLICT (session_id) DO UPDATE SET shell_id = excluded.shell_id, folder = excluded.folder, is_panel_terminal = excluded.is_panel_terminal, " +
-    "owner = excluded.owner, opens_tab = excluded.opens_tab";
-  public static readonly savedTerminalsMoveStatement: string = "UPDATE terminals SET folder = ? WHERE session_id = ?";
+    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported";
+  public static readonly savedTerminalsMoveStatement: string = "UPDATE terminals SET folder = ?, is_folder_reported = ? WHERE session_id = ?";
   public static readonly savedTerminalsRenameStatement: string = "UPDATE terminals SET name = ? WHERE session_id = ?";
   public static readonly savedTerminalsForgetStatement: string = "DELETE FROM terminals WHERE session_id = ?";
   public static readonly savedTerminalsForgetOwnerStatement: string = "DELETE FROM terminals WHERE owner = ?";
@@ -1382,6 +1411,7 @@ exit 0
   public static readonly savedTerminalsOwnerColumn: string = "owner";
   public static readonly savedTerminalsOpensTabColumn: string = "opens_tab";
   public static readonly savedTerminalsNameColumn: string = "name";
+  public static readonly savedTerminalsIsFolderReportedColumn: string = "is_folder_reported";
 
   public static readonly shellIntegrationLoginValue: string = "1";
   public static readonly hexEncoding: BinaryToTextEncoding = "hex";

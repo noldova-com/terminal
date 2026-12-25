@@ -19,7 +19,8 @@ export class SavedTerminals {
     new Migration(Resources.savedTerminalsCreateTerminalsMigration, [Resources.savedTerminalsCreateTerminalsStatement]),
     new Migration(Resources.savedTerminalsAddOwnerMigration, [Resources.savedTerminalsAddOwnerStatement]),
     new Migration(Resources.savedTerminalsAddOpensTabMigration, [Resources.savedTerminalsAddOpensTabStatement]),
-    new Migration(Resources.savedTerminalsAddNameMigration, [Resources.savedTerminalsAddNameStatement])
+    new Migration(Resources.savedTerminalsAddNameMigration, [Resources.savedTerminalsAddNameStatement]),
+    new Migration(Resources.savedTerminalsAddFolderReportedMigration, [Resources.savedTerminalsAddFolderReportedStatement])
   ];
 
   private readonly database: IModuleDatabase;
@@ -37,17 +38,19 @@ export class SavedTerminals {
         String(t[Resources.savedTerminalsFolderColumn]), Number(t[Resources.savedTerminalsIsPanelTerminalColumn]) === 1,
         Object.isNull(t[Resources.savedTerminalsOwnerColumn]) ? null : String(t[Resources.savedTerminalsOwnerColumn]),
         Number(t[Resources.savedTerminalsOpensTabColumn]) === 1,
-        Object.isNull(t[Resources.savedTerminalsNameColumn]) ? null : String(t[Resources.savedTerminalsNameColumn])));
+        Object.isNull(t[Resources.savedTerminalsNameColumn]) ? null : String(t[Resources.savedTerminalsNameColumn]),
+        Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1));
   }
 
   public save(terminal: SavedTerminal): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(terminal.sessionId, t), () => this.database.run(Resources.savedTerminalsSaveStatement,
-      terminal.sessionId, terminal.shellId, terminal.folder, terminal.isPanelTerminal ? 1 : 0, terminal.owner, terminal.opensTab ? 1 : 0));
+      terminal.sessionId, terminal.shellId, terminal.folder, terminal.isPanelTerminal ? 1 : 0, terminal.owner, terminal.opensTab ? 1 : 0,
+      terminal.isFolderReported ? 1 : 0));
   }
 
-  public moveTo(sessionId: string, folder: string): void {
+  public moveTo(sessionId: string, folder: string, isReported: boolean = false): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsMoveStatement,
-      folder, sessionId));
+      folder, isReported ? 1 : 0, sessionId));
   }
 
   public rename(sessionId: string, name: string | null): void {

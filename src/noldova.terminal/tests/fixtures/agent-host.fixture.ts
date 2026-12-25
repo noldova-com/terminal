@@ -17,6 +17,7 @@ import type { IPtySpawner } from "../../src/interfaces/i-pty-spawner.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
 import { Resources } from "../../src/resources.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
+import { CommandPromptFolders } from "../../src/services/command-prompt-folders.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { InheritedEnvironment } from "../../src/services/inherited-environment.ts";
 import { LatestEnvironment } from "../../src/services/latest-environment.ts";
@@ -74,7 +75,8 @@ export class AgentHostFixture {
       new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log, new FakeDriveReader()),
       new CommandDescriber(new FakeCommandRunner(), this.log),
-      this.context);
+      this.context,
+      new CommandPromptFolders(this.fileSystem, new FakeDriveReader(), new FakeCommandRunner(), null));
     AgentHostFixture.created.push(this);
   }
 
