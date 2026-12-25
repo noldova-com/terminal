@@ -41,6 +41,22 @@ class InputHarness {
   }
 }
 
+class MarkCase {
+  public readonly mark: string;
+  public readonly edge: TerminalInputEdge;
+  public readonly start: TerminalInputStart | null;
+  public readonly isLive: boolean;
+  public readonly calls: readonly string[];
+
+  public constructor(mark: string, edge: TerminalInputEdge, isLive: boolean, calls: readonly string[], start: TerminalInputStart | null = null) {
+    this.mark = mark;
+    this.edge = edge;
+    this.start = start;
+    this.isLive = isLive;
+    this.calls = calls;
+  }
+}
+
 describe("PaneInput", () => {
   let harness: InputHarness;
 
@@ -54,15 +70,16 @@ describe("PaneInput", () => {
   });
 
   it.each([
-    [TerminalInputEdge.Start, null, true, ["suggest startInput", "color startInput"]],
-    [TerminalInputEdge.Start, new TerminalInputStart(1, 2, 13), true, ["suggest startInputAt 1 2 13", "color startInputAt 1 2 13"]],
-    [TerminalInputEdge.Start, null, false, ["suggest endInput", "color endInput"]],
-    [TerminalInputEdge.End, null, true, ["suggest endInput", "color endInput"]],
-    [TerminalInputEdge.End, null, false, ["suggest endInput", "color endInput"]],
-    [TerminalInputEdge.RightPrompt, null, true, ["suggest markRightPrompt", "color markRightPrompt"]],
-    [TerminalInputEdge.Continuation, null, true, ["color continueInput"]],
-    [TerminalInputEdge.Continuation, null, false, []]
-  ])("passes the mark %s with the start %o on, the live screen shown: %s", (edge, start, isLive, calls) => {
+    new MarkCase("starts the line at a start mark on the live screen", TerminalInputEdge.Start, true, ["suggest startInput", "color startInput"]),
+    new MarkCase("starts the line where a start mark says", TerminalInputEdge.Start, true, ["suggest startInputAt 1 2 13", "color startInputAt 1 2 13"],
+      new TerminalInputStart(1, 2, 13)),
+    new MarkCase("ends the line at a start mark over stored pages", TerminalInputEdge.Start, false, ["suggest endInput", "color endInput"]),
+    new MarkCase("ends the line at an end mark on the live screen", TerminalInputEdge.End, true, ["suggest endInput", "color endInput"]),
+    new MarkCase("ends the line at an end mark over stored pages", TerminalInputEdge.End, false, ["suggest endInput", "color endInput"]),
+    new MarkCase("passes a right prompt's mark on", TerminalInputEdge.RightPrompt, true, ["suggest markRightPrompt", "color markRightPrompt"]),
+    new MarkCase("goes on with the colors at a continuation mark on the live screen", TerminalInputEdge.Continuation, true, ["color continueInput"]),
+    new MarkCase("does nothing at a continuation mark over stored pages", TerminalInputEdge.Continuation, false, [])
+  ])("$mark", ({ edge, start, isLive, calls }) => {
     harness.input.mark(edge, start, isLive);
 
     expect(harness.calls).toEqual(calls);
