@@ -76,7 +76,7 @@ export class AgentHostFixture {
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log, new FakeDriveReader()),
       new CommandDescriber(new FakeCommandRunner(), this.log),
       this.context,
-      new CommandPromptFolders(this.fileSystem, new FakeDriveReader(), new FakeCommandRunner(), null));
+      new CommandPromptFolders(this.fileSystem, new FakeDriveReader(), new FakeCommandRunner(), undefined));
     AgentHostFixture.created.push(this);
   }
 

@@ -226,7 +226,7 @@ class HostFixture {
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log, this.drives),
       new CommandDescriber(this.runner, this.log),
       this.context,
-      new CommandPromptFolders(this.fileSystem, this.drives, this.runner, environment["SystemRoot"] ?? null));
+      new CommandPromptFolders(this.fileSystem, this.drives, this.runner, environment["SystemRoot"]));
     HostFixture.created.push(this);
   }
 

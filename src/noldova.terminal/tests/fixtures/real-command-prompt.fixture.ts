@@ -44,7 +44,7 @@ export class RealCommandPrompt {
   private readonly session: TerminalSession;
 
   private constructor(pty: IPtyProcess, context: IRuntimePartContext) {
-    this.folders = new CommandPromptFolders(new FileSystemReader(), WindowsDriveReader.create(), new CommandRunner(context), process.env["SystemRoot"] ?? null);
+    this.folders = new CommandPromptFolders(new FileSystemReader(), WindowsDriveReader.create(), new CommandRunner(context), process.env["SystemRoot"]);
     this.session = new TerminalSession("s1", Resources.cmdId, new TerminalSize(200, 30), pty, null, new WindowsPty(26_100), null, ProtocolResources.defaultStoredLimit,
       this.recorder, Resources.maximumAgentTextLength, TerminalShellKind.CommandPrompt, true);
     this.session.followCommandPromptFolder(async t => !Object.isNull(await this.folders.readLocalOrNullAsync(t)));

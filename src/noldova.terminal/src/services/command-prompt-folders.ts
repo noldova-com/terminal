@@ -21,9 +21,9 @@ export class CommandPromptFolders {
   private readonly fileSystem: IFileSystemReader;
   private readonly local: LocalFileReader;
   private readonly runner: ICommandRunner;
-  private readonly systemRoot: string | null;
+  private readonly systemRoot: string | undefined;
 
-  public constructor(fileSystem: IFileSystemReader, drives: IDriveReader, runner: ICommandRunner, systemRoot: string | null) {
+  public constructor(fileSystem: IFileSystemReader, drives: IDriveReader, runner: ICommandRunner, systemRoot: string | undefined) {
     this.fileSystem = fileSystem;
     this.local = new LocalFileReader(fileSystem, drives);
     this.runner = runner;
@@ -43,8 +43,8 @@ export class CommandPromptFolders {
   }
 
   public async hasAutoRunAsync(): Promise<boolean> {
-    const systemRoot: string | null = this.systemRoot;
-    if (Object.isNull(systemRoot))
+    const systemRoot: string | undefined = this.systemRoot;
+    if (Object.isUndefined(systemRoot) || systemRoot.length === 0)
       return true;
     const reg: string = path.win32.join(systemRoot, ...Resources.regPath);
     try {

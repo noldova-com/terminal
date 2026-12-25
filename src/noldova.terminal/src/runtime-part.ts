@@ -106,7 +106,7 @@ export class RuntimePart implements IRuntimePart {
         new CompletionSource(reader, runner, process.platform, homedir(), context.log, drives),
         new CommandDescriber(runner, context.log),
         context,
-        new CommandPromptFolders(reader, drives, runner, process.env[Resources.systemRootVariable] ?? null));
+        new CommandPromptFolders(reader, drives, runner, process.env[Resources.systemRootVariable]));
       for (const name of TerminalNames.methods)
         context.registerMethod(name, { handleAsync: t => host.handleAsync(name, t.payload, RequestClient.fromContext(t)) });
       context.onClientClosed(t => host.closeConnectionAsync(t.connection, t.window));

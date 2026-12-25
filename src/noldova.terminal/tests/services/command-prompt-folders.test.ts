@@ -30,8 +30,8 @@ class FoldersFixture {
   public readonly runner: FakeCommandRunner = new FakeCommandRunner();
   public readonly folders: CommandPromptFolders;
 
-  public constructor(systemRoot: string | null = "C:\\Windows") {
-    this.folders = new CommandPromptFolders(this.files, this.drives, this.runner, systemRoot);
+  public constructor(environment: Readonly<Record<string, string>> = { SystemRoot: "C:\\Windows" }) {
+    this.folders = new CommandPromptFolders(this.files, this.drives, this.runner, environment["SystemRoot"]);
     this.files.folders.add("C:\\work").add("C:\\work\\").add("C:\\");
     this.runner.answersByLastArgument
       .set(MACHINE, `\r\nHKEY_LOCAL_MACHINE\\Software\\Microsoft\\Command Processor\r\n    CompletionChar    REG_DWORD    0x40\r\n    EnableExtensions    REG_DWORD    0x1\r\n`)
@@ -85,10 +85,10 @@ describe("CommandPromptFolders", () => {
     locked.runner.answersByLastArgument.set(PERSON, missing).set(PERSON_PARENT, "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Command Processor\r\n");
     const failing: FoldersFixture = new FoldersFixture();
     failing.runner.answersByLastArgument.clear();
-    const rootless: FoldersFixture = new FoldersFixture(null);
+    const rootless: readonly FoldersFixture[] = [new FoldersFixture({}), new FoldersFixture({ SystemRoot: String.empty })];
 
-    assert.deepEqual(await Promise.all([absent, locked, failing, rootless].map(t => t.folders.hasAutoRunAsync())), [false, true, true, true]);
-    assert.deepEqual(rootless.runner.runs, []);
+    assert.deepEqual(await Promise.all([absent, locked, failing, ...rootless].map(t => t.folders.hasAutoRunAsync())), [false, true, true, true, true]);
+    assert.deepEqual(rootless.flatMap(t => t.runner.runs), []);
   });
 
   it("compares folders without case and a last separator", () => {
