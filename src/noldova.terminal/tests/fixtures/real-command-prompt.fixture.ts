@@ -88,7 +88,11 @@ export class RealCommandPrompt {
       this.session.write(line, true, true);
       await vi.waitFor(() => assert.ok(this.readSince(before).includes(line), `No echo of ${line}: ${this.readSince(before)}`), { timeout: WAIT_MS });
     }
-    await this.follower.typeLineAsync(async () => false, () => true, () => assert.fail("Nothing is typed here."));
+    let read: number;
+    do {
+      read = this.recorder.text.length;
+      await this.follower.typeLineAsync(async () => false, () => true, () => assert.fail("Nothing is typed here."));
+    } while (this.recorder.text.length !== read);
     const from: number = this.recorder.text.length;
     this.session.write("\r", true, true);
     await vi.waitFor(() => assert.ok(this.readSince(from).includes(answer), `No ${answer} after ${line}: ${this.readSince(from)}`), { timeout: WAIT_MS });

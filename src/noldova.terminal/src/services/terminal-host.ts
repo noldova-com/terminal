@@ -1282,8 +1282,10 @@ export class TerminalHost {
     const isEnded = (): boolean => session.hasExited || this.sessions.get(session.sessionId) !== terminal;
     const outcome: TerminalRunOutcome = await prompt.typeLineAsync(
       async () => terminal.shell.args.length === 0 && !await this.promptFolders.hasAutoRunAsync(), isEnded, () => {
+        const line: string = Resources.formatCommandPromptMove(folder);
         terminal.hasPersonInput = true;
-        session.write(Resources.formatCommandPromptMove(folder));
+        terminal.recordInput(false, line, true);
+        session.write(line);
       });
     if (outcome === TerminalRunOutcome.NoShell)
       return new TerminalFolderChanged(null, false);

@@ -421,7 +421,7 @@ const end = await launched.ended;
   Command Prompt marks no prompt, so Terminal moves it only at an empty prompt it recognizes with certainty.
   It rejects with `Busy` in a nested `cmd`, and until the next command once it lost track, such as after a second line was typed while a command ran.
   It also rejects with `Busy` before the first command of a Developer Command Prompt, and of any Command Prompt where an `AutoRun` value is set.
-  It rejects with `Input` until the next Enter after anything was typed, also when that was deleted again.
+  Once anything was typed, also when it was deleted again, it rejects until the next command, with `Input` before an Enter and with `Busy` after it.
   A batch file that sets the window's title and prints a line exactly as the prompt would is taken for the prompt: it reads the one `cd` line as its input, and none of the person's keys.
   Command Prompt's folder must be on a disk of this computer: one on the network is refused, also when a mapped drive, a `subst` drive or a link leads there.
   A folder with a `%`, `!` or `"`, a device name such as `aux`, or a name that ends in a dot or a space is refused too.

@@ -37,6 +37,7 @@ import { RequestClient } from "../../src/models/request-client.ts";
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
 import { Resources } from "../../src/resources.ts";
+import { AgentTerminals } from "../../src/services/agent-terminals.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
 import { CommandPromptFolders } from "../../src/services/command-prompt-folders.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
@@ -52,6 +53,8 @@ import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { TerminalHistoryFolder } from "../../src/services/terminal-history-folder.ts";
 import { TerminalHost } from "../../src/services/terminal-host.ts";
 import { TerminalSession } from "../../src/services/terminal-session.ts";
+import type { IAgentTerminal } from "../../src/tools/interfaces/i-agent-terminal.ts";
+import type { ITerminalPrompt } from "../../src/tools/interfaces/i-terminal-prompt.ts";
 import { CodedError } from "../fixtures/coded-error.fixture.ts";
 import { FakeCommandPrompt } from "../fixtures/fake-command-prompt.fixture.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
@@ -6114,6 +6117,20 @@ describe("TerminalHost", () => {
       const again: TerminalFolderChanged = await fixture.moveAsync(sessionId, "C:\\work\\gone\\..");
 
       assert.deepEqual([moved.cwd, again.cwd, fixture.prompt.moves], ["C:\\OTHER", "C:\\work", [" cd /d \"C:\\OTHER\"\r", " cd /d \"C:\\work\"\r"]]);
+    });
+
+    it("refuses an agent's write as stale when a Command Prompt was moved since the write was asked about", async () => {
+      const fixture: PromptHost = await PromptHost.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const terminal: IAgentTerminal | undefined = new AgentTerminals(fixture.host.host, fixture.host.writer, "/logs", fixture.host.log).find(sessionId);
+      assert.ok(!Object.isUndefined(terminal));
+      const shown: ITerminalPrompt = terminal.readPrompt();
+
+      await fixture.moveAsync(sessionId, "C:\\other");
+
+      assert.throws(() => terminal.write("del notes.txt\r", shown), { name: "StaleTerminalException" });
+      assert.deepEqual([shown.inputCount, terminal.readPrompt().inputCount, terminal.hasPendingLine, fixture.host.process.writes.at(-1)],
+        [0, 1, false, " cd /d \"C:\\other\"\r"]);
     });
 
     it("refuses to move a Command Prompt to a folder that is gone, on the network or relative, and one the shell doesn't enter", async () => {
