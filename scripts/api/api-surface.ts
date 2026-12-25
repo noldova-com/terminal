@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { ApiResources } from "./api.resources.ts";
+import { Resources } from "../resources.ts";
 
 export class ApiSurface {
   private readonly entries: ReadonlyMap<string, string>;
@@ -26,13 +26,13 @@ export class ApiSurface {
     for (const [path, implemented] of this.entries) {
       const declared = declarations.entries.get(path);
       if (Object.isUndefined(declared))
-        differences.push(ApiResources.formatSurfaceMissing(path, implemented));
+        differences.push(Resources.formatSurfaceMissing(path, implemented));
       else if (declared !== implemented)
-        differences.push(ApiResources.formatSurfaceDiffers(path, implemented, declared));
+        differences.push(Resources.formatSurfaceDiffers(path, implemented, declared));
     }
     for (const [path, declared] of declarations.entries)
       if (!this.entries.has(path))
-        differences.push(ApiResources.formatSurfaceUnimplemented(path, declared));
+        differences.push(Resources.formatSurfaceUnimplemented(path, declared));
     return differences.sort();
   }
 }

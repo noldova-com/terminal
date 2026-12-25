@@ -14,7 +14,7 @@ import type { ApiPackage } from "../api/api-package.ts";
 import { ApiProgram } from "../api/api-program.ts";
 import { ApiSurfaceReader } from "../api/api-surface.reader.ts";
 import { ApiException } from "../api/api.exception.ts";
-import { ApiResources } from "../api/api.resources.ts";
+import { Resources } from "../resources.ts";
 
 export class ApiDeclarationCheck {
   private readonly catalog: ApiCatalog;
@@ -26,7 +26,7 @@ export class ApiDeclarationCheck {
   }
 
   public async runAsync(): Promise<readonly string[]> {
-    return await this.catalog.inspectEachAsync(ApiResources.declarationVerdict, t => this.inspectAsync(t));
+    return await this.catalog.inspectEachAsync(Resources.declarationVerdict, t => this.inspectAsync(t));
   }
 
   private static readErrors(api: ApiProgram, file: string): readonly string[] {
@@ -37,7 +37,7 @@ export class ApiDeclarationCheck {
 
   private async inspectAsync(apiPackage: ApiPackage): Promise<readonly string[]> {
     try {
-      return await this.session.useAsync(apiPackage, ApiResources.declarationPurpose, [apiPackage.implementation, apiPackage.declarations], t => {
+      return await this.session.useAsync(apiPackage, Resources.declarationPurpose, [apiPackage.implementation, apiPackage.declarations], t => {
         const errors = ApiDeclarationCheck.readErrors(t, apiPackage.declarations);
         if (errors.length > 0)
           return errors;

@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApiResources } from "./api.resources.ts";
+import { Resources } from "../resources.ts";
 import { ApiException } from "./api.exception.ts";
 
 export class ApiNotModuleException extends ApiException {
   public readonly file: string;
 
   public constructor(file: string) {
-    super(ApiResources.formatNotModule(file));
+    super(Resources.formatNotModule(file));
 
     this.file = file;
   }

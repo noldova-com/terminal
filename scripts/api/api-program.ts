@@ -13,7 +13,6 @@ import ts from "typescript";
 import { Resources } from "../resources.ts";
 import { ApiNotModuleException } from "./api-not-module.exception.ts";
 import { ApiProgramUnreadableException } from "./api-program-unreadable.exception.ts";
-import { ApiResources } from "./api.resources.ts";
 
 export class ApiProgram {
   private readonly printer: ts.Printer = ts.createPrinter({ removeComments: true });
@@ -46,7 +45,7 @@ export class ApiProgram {
   }
 
   public static describe(diagnostic: ts.Diagnostic): string {
-    return ApiResources.formatDiagnostic(diagnostic.code, ts.flattenDiagnosticMessageText(diagnostic.messageText, Resources.lineEnd));
+    return Resources.formatDiagnostic(diagnostic.code, ts.flattenDiagnosticMessageText(diagnostic.messageText, Resources.lineEnd));
   }
 
   public readModule(file: string): readonly [ts.SourceFile, ts.Symbol] {

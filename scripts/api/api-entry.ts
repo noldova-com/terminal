@@ -15,12 +15,11 @@ import { Resources } from "../resources.ts";
 import { ApiEntryNoExportsException } from "./api-entry-no-exports.exception.ts";
 import { ApiEntryNotDeclarationsException } from "./api-entry-not-declarations.exception.ts";
 import { ApiEntryUnreadableException } from "./api-entry-unreadable.exception.ts";
-import { ApiResources } from "./api.resources.ts";
 
 type JsonObject = { readonly [key: string]: unknown };
 
 export class ApiEntry {
-  public static readonly MAIN: ApiEntry = new ApiEntry(ApiResources.mainEntrySubpath, ApiResources.mainEntryName);
+  public static readonly MAIN: ApiEntry = new ApiEntry(Resources.mainEntrySubpath, Resources.mainEntryName);
 
   public readonly subpath: string;
   public readonly name: string;
@@ -59,7 +58,7 @@ export class ApiEntry {
   }
 
   private static parse(file: string, subpath: string, target: unknown): ApiEntry {
-    const name = Object.isString(target) ? ApiResources.entrySourcePattern.exec(target)?.[1] : undefined;
+    const name = Object.isString(target) ? Resources.entrySourcePattern.exec(target)?.[1] : undefined;
     if (Object.isUndefined(name))
       throw new ApiEntryNotDeclarationsException(file, subpath, JSON.stringify(target));
     return new ApiEntry(subpath, name);
