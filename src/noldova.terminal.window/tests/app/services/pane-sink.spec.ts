@@ -22,6 +22,7 @@ import { TerminalConnection } from "../../../src/app/services/terminal-connectio
 import { TerminalPager } from "../../../src/app/services/terminal-pager.ts";
 import { Resources } from "../../../src/resources.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
+import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
 class SinkHarness {
   private readonly terminal: Terminal = new Terminal();
@@ -77,7 +78,7 @@ describe("PaneSink", () => {
 
     await harness.sink.drawAsync(attachment);
     const drawn: readonly string[] = [...harness.calls];
-    await vi.waitFor(() => expect(harness.calls).toHaveLength(3));
+    await vi.waitFor(() => expect(harness.calls).toHaveLength(3), { timeout: SpecWait.milliseconds });
 
     expect([drawn, harness.calls.at(-1)]).toEqual([["draw $ ", `follow ${TerminalShellKind.Bash}`], "start 2"]);
   });
