@@ -5635,10 +5635,11 @@ export declare class TerminalNames {
 
   /**
    * `"terminal.findCommands"`, which takes a {@link TerminalFindCommandsParams} and answers with a {@link TerminalMissingCommands}: which of
-   * the names typed at a bash or zsh prompt the shell would find nowhere, among its builtins, the aliases, functions, builtins and keywords
-   * its last prompt reported, and the commands on its PATH; a name with a folder part, `~` or a leading `.` is a path, never missing. Any other
-   * shell, one that hasn't reported its names, or a lookup that runs past its time, gets no names. A terminal the asking connection
-   * doesn't reach is refused as missing.
+   * the names typed at a prompt the shell would find nowhere. For bash, zsh and fish, in a WSL distribution too, it looks among the
+   * builtins, the aliases, functions, builtins and keywords the last prompt reported, and the commands on the shell's PATH, which a WSL
+   * distribution looks up itself; for PowerShell, a PowerShell of the same kind looks up what the prompt didn't report. A name with a folder
+   * part, `~` or a leading `.` is a path, never missing. Command Prompt and any other shell, one that hasn't reported its names, or a
+   * lookup that fails or runs past its time, gets no names. A terminal the asking connection doesn't reach is refused as missing.
    */
   public static readonly findCommandsMethod: string;
 

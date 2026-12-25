@@ -1123,7 +1123,7 @@ describe("TerminalPaneComponent", () => {
     expect(enabled.mock.calls.at(-1)).toEqual([false]);
   });
 
-  it("colors a line and suggests in Command Prompt from where the runtime found the line", async () => {
+  it("colors a line and suggests in Command Prompt from where the runtime found the line, and asks the runtime about its name", async () => {
     const started = vi.spyOn(CommandColoring.prototype, "startInputAt");
     const suggested = vi.spyOn(CommandSuggestion.prototype, "startInputAt");
     const host: PaneHost<TerminalPaneComponent> = createPane();
@@ -1135,6 +1135,7 @@ describe("TerminalPaneComponent", () => {
     host.runtime.output("s1", 5, "i", [new TerminalInputMark(5, TerminalInputEdge.Start, new TerminalInputStart(0, 4))]);
 
     await vi.waitFor(() => expect([started.mock.calls, suggested.mock.calls]).toEqual([[[0, 4, null]], [[0, 4, null]]]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.findCommandsMethod).length).toBeGreaterThan(0), { timeout: SpecWait.milliseconds });
   });
 
   it("asks the runtime which typed command names its terminal's shell would find nowhere, while command colors are on", async () => {
