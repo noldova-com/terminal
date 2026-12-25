@@ -4274,7 +4274,8 @@ export declare interface ITerminalSessionEvents {
   onPromptStarted?(reference: TerminalReference): void;
 
   /**
-   * The shell reported a new working folder.
+   * The shell reported a new working folder, or Windows told one of a Command Prompt. It is where the shell was a moment ago, so check the
+   * folder itself before acting on it.
    *
    * @param cwd The session and the folder.
    */
@@ -7949,7 +7950,8 @@ export declare class TerminalFolderChanged {
   public readonly cwd: string | null;
 
   /**
-   * Whether the shell reports its folder, so the runtime could move it; `false` for a shell without the integration.
+   * Whether the shell reports its folder, so the runtime could move it; `false` for a shell without the integration, but Command
+   * Prompt, whose folder Windows tells.
    */
   public readonly followsFolders: boolean;
 

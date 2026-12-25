@@ -18,7 +18,8 @@ import { StyleParameter } from "./app/models/style-parameter.ts";
 import type { AnsiColor } from "./app/types/ansi-color.ts";
 
 export class Resources {
-  public static readonly followedShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.Bash, TerminalShellKind.Zsh];
+  public static readonly followedShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.PowerShell, TerminalShellKind.CommandPrompt, TerminalShellKind.Bash,
+    TerminalShellKind.Zsh];
   public static readonly moduleId: string = "terminal";
   public static readonly commandPrefix: string = `${Resources.moduleId}.`;
   public static readonly desktopShellCommands: ReadonlySet<string> = new Set<string>([

@@ -23,6 +23,7 @@ import { TerminalEvents } from "./models/terminal-events.ts";
 import { Resources } from "./resources.ts";
 import { AgentTerminals } from "./services/agent-terminals.ts";
 import { CommandDescriber } from "./services/command-describer.ts";
+import { CommandPromptFolders } from "./services/command-prompt-folders.ts";
 import { CommandRunner } from "./services/command-runner.ts";
 import { CompletionSource } from "./services/completion-source.ts";
 import { ContextPtySpawner } from "./services/context-pty-spawner.ts";
@@ -59,6 +60,7 @@ export class RuntimePart implements IRuntimePart {
     const reader: FileSystemReader = new FileSystemReader();
     const writer: FileSystemWriter = new FileSystemWriter();
     const runner: CommandRunner = new CommandRunner(context);
+    const drives: WindowsDriveReader = WindowsDriveReader.create();
     const access: IFolderAccess | null = FolderAccess.create(process.platform, runner, process.env);
     const signaller: ProcessSignaller = new ProcessSignaller();
     const environment: IEnvironmentSource = ShellEnvironment.create(process.platform, process.env,
@@ -101,9 +103,10 @@ export class RuntimePart implements IRuntimePart {
         context.log,
         events,
         new SavedTerminals(context.database, context.log),
-        new CompletionSource(reader, runner, process.platform, homedir(), context.log, WindowsDriveReader.create()),
+        new CompletionSource(reader, runner, process.platform, homedir(), context.log, drives),
         new CommandDescriber(runner, context.log),
-        context);
+        context,
+        new CommandPromptFolders(reader, drives, runner, process.env[Resources.systemRootVariable]));
       for (const name of TerminalNames.methods)
         context.registerMethod(name, { handleAsync: t => host.handleAsync(name, t.payload, RequestClient.fromContext(t)) });
       context.onClientClosed(t => host.closeConnectionAsync(t.connection, t.window));

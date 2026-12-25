@@ -1550,7 +1550,7 @@ export declare class LaunchedTerminal {
 
   /**
    * The kind of shell the terminal runs, which tells an app whether {@link LaunchedTerminal.changeFolderAsync} can move it: PowerShell, bash
-   * and zsh report their folder, and other kinds don't. `"Other"` when the runtime didn't say.
+   * and zsh report their folder, Windows tells Command Prompt's, and the folder of other kinds isn't known. `"Other"` when the runtime didn't say.
    */
   public readonly shellKind: TerminalShellKind;
 
@@ -1668,13 +1668,25 @@ export declare class LaunchedTerminal {
 
   /**
    * Moves the terminal's shell to a folder, as the person typing its own command would: `Set-Location -LiteralPath` for PowerShell and
-   * `cd --` for bash and zsh, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are.
+   * `cd --` for bash and zsh, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are, and
+   * `cd /d` for Command Prompt.
+   *
+   * @remarks
+   * Command Prompt marks no prompt, so Terminal types there only at an empty prompt it recognizes with certainty: the window's title, which
+   * Command Prompt changes for each line it runs, is the prompt's own again, the cursor's line is the folder and `>` alone, and nobody typed
+   * anything since the last Enter. Otherwise it types nothing and rejects with {@link TerminalRunNotTypedException}: a line that was typed and
+   * deleted, a nested `cmd`, an `AutoRun` value and a Developer Command Prompt before its first line all wait for the next command.
+   * A batch file that sets the window's title and prints a line exactly as the prompt would is taken for the prompt, and reads the `cd` line
+   * as its input. It gets that one line and none of the person's keys.
+   * The folder must be on a disk of this computer: one on the network is refused, also when a mapped drive, a `subst` drive or a link leads
+   * there. It must hold no `%`, `!` or `"`, no device name such as `aux` and no name that ends in a dot or a space.
    *
    * @param folder The folder, as an absolute path on the runtime's system, with no control character.
    * @returns A promise that resolves, once the shell's next prompt reports its folder, with that folder as the shell reports it. It rejects
-   * with {@link TerminalFolderNotFollowedException} for a shell kind other than PowerShell, bash and zsh, or one whose integration didn't
-   * load, typing nothing; with {@link TerminalRunNotTypedException}, typing nothing, when the terminal isn't free: `Busy` while a command runs
-   * or its prompt is still drawing, and `Input` while its prompt line holds typed text; with {@link TerminalFolderRefusedException} when the
+   * with {@link TerminalFolderNotFollowedException} for a shell kind other than PowerShell, Command Prompt, bash and zsh, one whose
+   * integration didn't load, or a Command Prompt with a `PROMPT` of the person's own, typing nothing; with
+   * {@link TerminalRunNotTypedException}, typing nothing, when the terminal isn't free: `Busy` while a command runs or its prompt is still
+   * drawing, and `Input` while its prompt line holds typed text; with {@link TerminalFolderRefusedException} when the
    * folder doesn't exist, typing nothing, the shell's command failed, or the shell's next prompt didn't come within 30 seconds, when the
    * line is already typed and the shell may still enter the folder later, which the listener's `onCwdChanged` reports; with
    * {@link TerminalEndedException} when the terminal ended, before or while it moves; with an `ArgumentException` when the
@@ -1787,8 +1799,8 @@ export declare class TerminalEndedException extends TerminalWindowException {
 
 /**
  * The rejection of {@link LaunchedTerminal.changeFolderAsync} for a terminal whose shell doesn't report its folder, so Terminal can't move
- * it to one and tell when it got there: Command Prompt, fish, WSL and other shells, and a PowerShell, bash or zsh whose integration didn't
- * load. Nothing was typed.
+ * it to one and tell when it got there: fish, WSL and other shells, a PowerShell, bash or zsh whose integration didn't load, and a Command
+ * Prompt with a `PROMPT` of the person's own. Nothing was typed.
  *
  * @example
  * ```ts
@@ -1833,7 +1845,7 @@ export declare class TerminalFolderNotFollowedException extends TerminalWindowEx
    * ```ts
    * import { TerminalFolderNotFollowedException } from "@noldova/terminal/window";
    *
-   * console.log(new TerminalFolderNotFollowedException("session-1", "CommandPrompt").message);
+   * console.log(new TerminalFolderNotFollowedException("session-1", "Wsl").message);
    * ```
    */
   public constructor(sessionId: string, shellKind: TerminalShellKind);
@@ -1876,8 +1888,9 @@ export declare class TerminalWithoutTabException extends TerminalWindowException
 }
 
 /**
- * The rejection of {@link LaunchedTerminal.changeFolderAsync} when the shell didn't move to the folder: the folder doesn't exist, which the
- * runtime finds before it types anything, or the shell's command for it failed, as for a folder it may not enter.
+ * The rejection of {@link LaunchedTerminal.changeFolderAsync} when the shell didn't move to the folder: the folder doesn't exist, or
+ * Command Prompt can't be moved there, such as to a folder on the network, both of which the runtime finds before it types anything, or the
+ * shell's command for it failed, as for a folder it may not enter.
  *
  * @example
  * ```ts

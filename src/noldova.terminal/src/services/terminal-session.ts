@@ -23,6 +23,7 @@ import type { TrackedCommand } from "../models/tracked-command.ts";
 import { TypedLine } from "../models/typed-line.ts";
 import { Resources } from "../resources.ts";
 import { ChangeSignal } from "./change-signal.ts";
+import { CommandPromptFolder } from "./command-prompt-folder.ts";
 import { CommandPromptLineReporter } from "./command-prompt-line-reporter.ts";
 import { CommandPromptLine } from "./command-prompt-line.ts";
 import { CommandTracker } from "./command-tracker.ts";
@@ -49,6 +50,7 @@ export class TerminalSession {
   private readonly commandPrompt: CommandPromptLine | null;
   private readonly marksInput: boolean;
   private readonly shellKind: TerminalShellKind;
+  private promptFolder: CommandPromptFolder | null = null;
   private terminal: PseudoTerminal;
   private scanner: MarkScanner | null;
   private size: TerminalSize;
@@ -107,7 +109,10 @@ export class TerminalSession {
     this.mirror = new TerminalMirror(size, this.history, {
       onReply: t => this.terminal.answer(t),
       onParsed: t => this.flow.acknowledgeMirror(t, this.history.backlog),
-      onTitleChanged: t => this.listener.onTitleChanged(new TerminalTitle(this.sessionId, t)),
+      onTitleChanged: t => {
+        this.promptFolder?.changeTitle(t);
+        this.listener.onTitleChanged(new TerminalTitle(this.sessionId, t));
+      },
       onScreenChanged: t => this.listener.onScreenChanged(new TerminalScreen(this.sessionId, t))
     });
     this.batcher = new OutputBatcher({
@@ -137,6 +142,17 @@ export class TerminalSession {
 
   public readCommandPromptFolderAsync(): Promise<string | null> {
     return this.terminal.readCommandPromptFolderAsync();
+  }
+
+  public get commandPromptFolder(): CommandPromptFolder | null {
+    return this.promptFolder;
+  }
+
+  public followCommandPromptFolder(isLocalAsync: (folder: string) => Promise<boolean>): void {
+    this.promptFolder = new CommandPromptFolder(this.mirror, this.changes, () => this.readCommandPromptFolderAsync(), isLocalAsync, {
+      onMoved: t => this.reportCwd(t),
+      onFailed: t => this.listener.onFailed(this.sessionId, t)
+    });
   }
 
   public get title(): string {
@@ -204,8 +220,10 @@ export class TerminalSession {
   }
 
   public write(data: string, isKey: boolean = true, isPerson: boolean = false): void {
-    if (isKey)
+    if (isKey) {
       this.options.cancel();
+      this.promptFolder?.type(data);
+    }
     this.beforeInput();
     for (let lines = data.replace(Resources.bracketedPastes, String.empty).split(Resources.lineBreaks).length - 1; lines > 0; lines--) {
       this.commands.enterLine();
@@ -363,6 +381,7 @@ export class TerminalSession {
     this.replacePromptLine(null);
     this.typedLines.clear();
     this.reportedCwd = null;
+    this.promptFolder?.restart();
     this.printing = null;
     this.exit = null;
     this.isClosing = false;
@@ -434,6 +453,7 @@ export class TerminalSession {
     this.watchPrinting(data.slice(position));
     this.wakeup?.receive(data);
     this.receivedOffset += data.length;
+    this.promptFolder?.receive();
     this.changes.notify();
   }
 
@@ -500,7 +520,10 @@ export class TerminalSession {
       this.hasPrompted = true;
       this.listener.onPromptStarted(new TerminalReference(this.sessionId));
     }
-    const cwd: string | null = this.commands.cwd;
+    this.reportCwd(this.commands.cwd);
+  }
+
+  private reportCwd(cwd: string | null): void {
     if (Object.isNull(cwd) || cwd === this.reportedCwd || cwd.trim().length === 0 || cwd.length > ProtocolResources.maximumPathLength)
       return;
     this.reportedCwd = cwd;

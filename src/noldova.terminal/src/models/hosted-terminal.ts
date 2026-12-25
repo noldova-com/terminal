@@ -41,6 +41,7 @@ export class HostedTerminal {
   public inputCount: number = 0;
   public keyCount: number = 0;
   public hasPersonInput: boolean = false;
+  public hasMoved: boolean = false;
   public inputReceivedLength: number | null = null;
   public inputTime: number = 0;
   public typedTime: number = 0;

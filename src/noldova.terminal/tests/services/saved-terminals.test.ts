@@ -68,8 +68,20 @@ describe("SavedTerminals", () => {
     for (const statement of later.flatMap(t => t.statements))
       database.run(statement);
 
-    assert.deepEqual(SavedTerminals.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name"]);
+    assert.deepEqual(SavedTerminals.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
+      "add-terminal-folder-reported"]);
     assert.deepEqual(new SavedTerminals(database, new FakeModuleLog()).list(), [new SavedTerminal("s1", "bash", "/work", false, null, true, null)]);
+  });
+
+  it("keeps whether a folder was reported through a later save, and takes it away with a move that chose one", () => {
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    saved.save(new SavedTerminal("s1", "cmd", "C:\\work", false));
+    saved.save(new SavedTerminal("s2", "cmd", "C:\\work", false, null, true, null, true));
+    saved.moveTo("s1", "C:\\other", true);
+    saved.moveTo("s2", "C:\\other");
+    saved.save(new SavedTerminal("s1", "cmd", "C:\\other", false, null, true, null, true));
+
+    assert.deepEqual(saved.list().map(t => [t.sessionId, t.folder, t.isFolderReported]), [["s1", "C:\\other", true], ["s2", "C:\\other", false]]);
   });
 
   it("keeps each terminal's name through a later save, takes it away, and names no terminal it doesn't keep", () => {

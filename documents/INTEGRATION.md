@@ -413,14 +413,22 @@ const end = await launched.ended;
   ```
 - `launched.shellKind` is the kind of shell the terminal runs, and `launched.changeFolderAsync(folder)` moves that shell to a folder.
   PowerShell and zsh move quietly, through a hidden key binding that enters the folder and draws the prompt again, so no command line, history entry or command's output shows; bash, fish, and a PowerShell or zsh whose last prompt reported the binding not in place, get the command typed as the person would: `Set-Location -LiteralPath '…'` for PowerShell and `cd -- '…'` for bash, zsh and fish, with the folder quoted for that shell, so spaces, quotes and any script's letters go as they are.
+  Command Prompt gets `cd /d "…"` typed, and that line stays visible.
   It resolves, once the shell's next prompt reports its folder, with that folder as the shell reports it.
-  Only PowerShell, bash, zsh and fish follow folders, since only their integration reports the folder; for Command Prompt, a WSL distribution, whose shell's folders are the distribution's own, other shells, and a PowerShell, bash, zsh or fish whose integration didn't load, it rejects with `TerminalFolderNotFollowedException`, typing nothing, so an app checks `shellKind` first.
+  PowerShell, bash, zsh and fish follow folders, since their integration reports the folder, and Command Prompt does, since Windows tells its folder; for a WSL distribution, whose shell's folders are the distribution's own, other shells, and a PowerShell, bash, zsh or fish whose integration didn't load, and a Command Prompt with a `PROMPT` of the person's own, it rejects with `TerminalFolderNotFollowedException`, typing nothing, so an app checks `shellKind` first.
   PowerShell on Linux and macOS reads a backslash in a path as a separator, so it can't enter a folder whose name holds one, and the move is refused.
   It moves only a terminal that is free, as a run with `whenBusy: "Refuse"` checks it: while a command runs or the prompt is still drawing it rejects with `TerminalRunNotTypedException` whose `reason` is `Busy`, and while the prompt line holds text the person typed, with `Input`, typing nothing in both cases, so the line never lands in a running program or after a half-typed command.
+  Command Prompt marks no prompt, so Terminal moves it only at an empty prompt it recognizes with certainty.
+  It rejects with `Busy` in a nested `cmd`, and until the next command once it lost track, such as after a second line was typed while a command ran.
+  It also rejects with `Busy` before the first command of a Developer Command Prompt, and of any Command Prompt where an `AutoRun` value is set.
+  Once anything was typed, also when it was deleted again, it rejects until the next command, with `Input` before an Enter and with `Busy` after it.
+  A batch file that sets the window's title and prints a line exactly as the prompt would is taken for the prompt: it reads the one `cd` line as its input, and none of the person's keys.
+  Command Prompt's folder must be on a disk of this computer: one on the network is refused, also when a mapped drive, a `subst` drive or a link leads there.
+  A folder with a `%`, `!` or `"`, a device name such as `aux`, or a name that ends in a dot or a space is refused too.
   It rejects with `TerminalFolderRefusedException` when the folder doesn't exist, typing nothing, when the shell's command failed or, for a quiet move, its prompt came back in the folder it was in, or when the shell's next prompt doesn't come within 30 seconds, as for a folder on a network share that doesn't answer, by when the line is already typed, so the shell may still enter the folder once the share answers, which `onCwdChanged` reports; with `TerminalEndedException` when the terminal ended, before or while it moves; and with an `ArgumentException` for a folder that isn't absolute on the runtime's system or holds a control character.
 
   ```ts
-  if (["PowerShell", "Bash", "Zsh"].includes(launched.shellKind))
+  if (["PowerShell", "CommandPrompt", "Bash", "Zsh"].includes(launched.shellKind))
     await launched.changeFolderAsync(project.folder);
   ```
 - A launch with a tab opens it in front at once and expands a collapsed dock, as Noldova Desktop's `openView` does, and the focus stays where it is.
@@ -458,6 +466,8 @@ await launched.writeAsync("npm test", { enter: true });
   A bash before 4.4, such as macOS's own, has no `PS0` and marks the output start from its `DEBUG` trap, which misses a command line that starts with a subshell, such as `(make)`, so neither event comes for that line.
   Text that the command's later output overwrites with spaces after a carriage return counts as erased, however the output is split into reads, so zsh's mark for a line without an end, which it prints after every command and erases at once, prints nothing either; a line that holds only that mark, `%` or `#`, waits for what follows, so a command whose whole output is `%` without a line end doesn't report it.
 - The command events come from the shell integration, so a shell without it, such as Command Prompt or a WSL distribution without bash or zsh, reports none of them; the screen, folder and exit events come from every shell that reports them.
+  Windows tells Command Prompt's folder, so `onCwdChanged` comes for it too, but not for a folder on the network: the last folder on this computer stands then.
+- A folder is where the shell was a moment ago, so check the folder itself before acting on it.
 - No event tells that a program waits for an answer, such as an `ssh` password prompt or a `y/n` question: a program reading from the terminal looks the same as one that works.
   Over `ssh`, the remote shell marks no commands unless it has Terminal's integration, so only the local `ssh` command's start and its end arrive.
 - Only events after `listen` arrive: nothing is replayed, so a page that attaches again after a reload hears nothing of what happened meanwhile.

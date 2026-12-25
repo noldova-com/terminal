@@ -45,6 +45,8 @@ import { WaitingRun } from "../models/waiting-run.ts";
 import { Resources } from "../resources.ts";
 import type { CommandDescriber } from "./command-describer.ts";
 import { CommandHistory } from "./command-history.ts";
+import type { CommandPromptFolder } from "./command-prompt-folder.ts";
+import { CommandPromptFolders } from "./command-prompt-folders.ts";
 import type { CommandTracker } from "./command-tracker.ts";
 import type { CompletionSource } from "./completion-source.ts";
 import { DeferredPtyProcess } from "./deferred-pty-process.ts";
@@ -75,6 +77,7 @@ export class TerminalHost {
   private readonly completions: CompletionSource;
   private readonly describer: CommandDescriber;
   private readonly context: IRuntimePartContext;
+  private readonly promptFolders: CommandPromptFolders;
   private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
   private readonly foregroundWork: Map<string, string> = new Map<string, string>();
   private readonly foregroundWatches: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
@@ -110,7 +113,8 @@ export class TerminalHost {
     saved: SavedTerminals,
     completions: CompletionSource,
     describer: CommandDescriber,
-    context: IRuntimePartContext) {
+    context: IRuntimePartContext,
+    promptFolders: CommandPromptFolders) {
     this.spawner = spawner;
     this.fileSystem = fileSystem;
     this.integration = integration;
@@ -131,6 +135,7 @@ export class TerminalHost {
     this.completions = completions;
     this.describer = describer;
     this.context = context;
+    this.promptFolders = promptFolders;
   }
 
   public get usesConPty(): boolean {
@@ -376,7 +381,7 @@ export class TerminalHost {
       onTitleChanged: t => publish(this.events.titleChanged, t.toJson()),
       onCwdChanged: t => {
         if (isKept && this.isAbsolute(t.cwd) && terminal.countsFolderReport(t.cwd))
-          this.saved.moveTo(t.sessionId, t.cwd);
+          this.keepFolder(terminal, t.cwd);
         publish(this.events.cwdChanged, t.toJson());
       },
       onCommandEnded: t => {
@@ -411,6 +416,8 @@ export class TerminalHost {
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t)),
       onEndFailed: (id, message) => this.log.write(Resources.formatShellEndFailed(id, message))
     }, Resources.maximumAgentTextLength, shell.kind, Object.isNull(ownerSessionId)), shell, folder, ownerSessionId, isPanelTerminal, owner, client?.connection ?? null, environment);
+    if (this.usesConPty && shell.kind === TerminalShellKind.CommandPrompt)
+      terminal.session.followCommandPromptFolder(async t => !Object.isNull(await this.promptFolders.readLocalOrNullAsync(t)));
     if (!Object.isNull(kept))
       terminal.keepFolderReports(kept.shellId === shell.id, kept.folder === folder);
     terminal.deferredShell = started.deferred;
@@ -917,11 +924,12 @@ export class TerminalHost {
   private async restoreTerminalAsync(saved: SavedTerminal, params: TerminalRestoreParams, client: RequestClient): Promise<void> {
     const hasShell: boolean = !Object.isUndefined(await this.locator.findAsync(saved.shellId));
     const fallback: string | null = !Object.isNull(params.shellId) && !Object.isUndefined(await this.locator.findAsync(params.shellId)) ? params.shellId : null;
-    const hasFolder: boolean = this.isAbsolute(saved.folder) && await this.fileSystem.isFolderAsync(saved.folder);
+    const place: string | null = saved.isFolderReported ? await this.promptFolders.readLocalOrNullAsync(saved.folder) : saved.folder;
+    const hasFolder: boolean = !Object.isNull(place) && this.isAbsolute(place) && await this.fileSystem.isFolderAsync(place);
     this.ensureRunning();
     const note: string | null = hasShell
-      ? hasFolder ? null : Resources.formatStartFolderNote(saved.folder)
-      : hasFolder ? Resources.formatRestoredShellNote(saved.shellId) : Resources.formatRestoredShellAndFolderNote(saved.shellId, saved.folder);
+      ? hasFolder ? null : TerminalHost.toFolderNote(saved.folder, !Object.isNull(place))
+      : hasFolder ? Resources.formatRestoredShellNote(saved.shellId) : TerminalHost.toShellAndFolderNote(saved, !Object.isNull(place));
     const terminal: HostedTerminal = await this.openTerminalAsync(hasShell ? saved.shellId : fallback, hasFolder ? saved.folder : this.homeFolder,
       params.size, null, params.storedLimit, note, saved.isPanelTerminal, saved.owner, client, saved.sessionId, null, false, saved.opensTab, saved);
     const name: string | null = saved.name;
@@ -929,7 +937,28 @@ export class TerminalHost {
     if (!hasShell)
       this.log.write(Resources.formatRestoredShellMissing(saved.sessionId, saved.shellId));
     if (!hasFolder)
-      this.log.write(Resources.formatStartFolderMissing(saved.sessionId, saved.folder, this.homeFolder));
+      this.log.write(Object.isNull(place)
+        ? Resources.formatStartFolderNotLocal(saved.sessionId, saved.folder, this.homeFolder)
+        : Resources.formatStartFolderMissing(saved.sessionId, saved.folder, this.homeFolder));
+  }
+
+  private static toFolderNote(folder: string, isLocal: boolean): string {
+    return isLocal ? Resources.formatStartFolderNote(folder) : Resources.formatStartFolderNotLocalNote(folder);
+  }
+
+  private static toShellAndFolderNote(saved: SavedTerminal, isLocal: boolean): string {
+    return isLocal
+      ? Resources.formatRestoredShellAndFolderNote(saved.shellId, saved.folder)
+      : Resources.formatRestoredShellAndFolderNotLocalNote(saved.shellId, saved.folder);
+  }
+
+  private keepFolder(terminal: HostedTerminal, cwd: string): void {
+    const isReported: boolean = terminal.shell.kind === TerminalShellKind.CommandPrompt;
+    const isStartFolder: boolean = isReported && !terminal.hasMoved && CommandPromptFolders.isSame(cwd, terminal.folder);
+    if (isStartFolder)
+      return;
+    terminal.hasMoved = true;
+    this.saved.moveTo(terminal.session.sessionId, cwd, isReported);
   }
 
   private toVariableKey(name: string): string {
@@ -976,7 +1005,7 @@ export class TerminalHost {
   }
 
   private currentFolderOf(terminal: HostedTerminal): string | null {
-    const cwd: string | null = terminal.session.cwd;
+    const cwd: string | null = terminal.shell.kind === TerminalShellKind.CommandPrompt ? null : terminal.session.cwd;
     if (Object.isNull(cwd))
       return terminal.folder;
     const local: string | null = this.completions.toLocalFolder(cwd, terminal.shell, this.readCompletionEnvironment(terminal));
@@ -1203,11 +1232,12 @@ export class TerminalHost {
   private async changeFolderAsync(params: TerminalChangeFolderParams, client: RequestClient): Promise<TerminalFolderChanged> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
     const session: TerminalSession = terminal.session;
+    if (!Object.isNull(session.commandPromptFolder))
+      return this.moveCommandPromptAsync(params.folder, terminal, session.commandPromptFolder);
     const line: string | null = FolderChangeLine.format(terminal.shell.kind, params.folder);
     if (Object.isNull(line) || !session.hasIntegration)
       return new TerminalFolderChanged(null, false);
-    if (!this.isAbsolute(params.folder))
-      throw new ArgumentException(ProtocolResources.formatNotAbsolutePath(ProtocolResources.valueSubject), Resources.folderParameter);
+    this.requireAbsolute(params.folder);
     if (!await this.fileSystem.isFolderAsync(params.folder))
       return new TerminalFolderChanged(null, true);
     if (!Object.isNull(terminal.pendingCommand) || !Object.isNull(session.commands.runningCommand))
@@ -1237,6 +1267,43 @@ export class TerminalHost {
       : session.cwd !== before ||
         session.cwd === params.folder;
     return new TerminalFolderChanged(isMoved() && isChanged ? session.cwd : null, true);
+  }
+
+  private async moveCommandPromptAsync(asked: string, terminal: HostedTerminal, prompt: CommandPromptFolder): Promise<TerminalFolderChanged> {
+    const session: TerminalSession = terminal.session;
+    this.requireAbsolute(asked);
+    if (!Resources.defaultCommandPrompt.test(this.readPromptVariable(terminal)))
+      return new TerminalFolderChanged(null, false);
+    const folder: string | null = await this.promptFolders.findOrNullAsync(asked);
+    if (Object.isNull(folder))
+      return new TerminalFolderChanged(null, true);
+    if (!Object.isNull(terminal.pendingCommand))
+      return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
+    const isEnded = (): boolean => session.hasExited || this.sessions.get(session.sessionId) !== terminal;
+    const outcome: TerminalRunOutcome = await prompt.typeLineAsync(
+      async () => terminal.shell.args.length === 0 && !await this.promptFolders.hasAutoRunAsync(), isEnded, () => {
+        const line: string = Resources.formatCommandPromptMove(folder);
+        terminal.hasPersonInput = true;
+        terminal.recordInput(false, line, true);
+        session.write(line);
+      });
+    if (outcome === TerminalRunOutcome.NoShell)
+      return new TerminalFolderChanged(null, false);
+    if (outcome === TerminalRunOutcome.Busy || outcome === TerminalRunOutcome.Input)
+      return new TerminalFolderChanged(null, true, outcome);
+    const reached: string | null = outcome === TerminalRunOutcome.Typed ? await prompt.waitForFolderAsync(isEnded) : null;
+    if (outcome === TerminalRunOutcome.Ended || isEnded())
+      throw new SessionNotFoundException(session.sessionId);
+    return new TerminalFolderChanged(!Object.isNull(reached) && CommandPromptFolders.isSame(reached, folder) ? reached : null, true);
+  }
+
+  private readPromptVariable(terminal: HostedTerminal): string {
+    return Object.entries(this.readCompletionEnvironment(terminal)).find(([t]) => t.toUpperCase() === Resources.promptVariable)?.[1] ?? String.empty;
+  }
+
+  private requireAbsolute(folder: string): void {
+    if (!this.isAbsolute(folder))
+      throw new ArgumentException(ProtocolResources.formatNotAbsolutePath(ProtocolResources.valueSubject), Resources.folderParameter);
   }
 
   private static readMoveRefusal(terminal: HostedTerminal): TerminalRunOutcome | null {

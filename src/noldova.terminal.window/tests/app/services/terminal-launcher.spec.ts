@@ -323,20 +323,22 @@ describe("TerminalLauncher", () => {
       { sessionId: "zsh-1", folder: "/tmp/a'b" }]);
   });
 
-  it("moves a PowerShell's shell to a folder, and refuses up front for a shell whose folder Terminal can't follow, sending nothing", async () => {
+  it("moves a PowerShell's and a Command Prompt's shell to a folder, and refuses up front for a shell whose folder Terminal can't follow, sending nothing", async () => {
     app.shells.push(new TerminalShell("powershell", "Windows PowerShell", TerminalShellKind.PowerShell, false),
       new TerminalShell("cmd", "Command Prompt", TerminalShellKind.CommandPrompt, false), new TerminalShell("fish", "fish", TerminalShellKind.Fish, false),
       new TerminalShell("ubuntu", "Ubuntu", TerminalShellKind.Wsl, false));
     const shells: readonly (readonly [string, string])[] = [["ps-1", "powershell"], ["cmd-1", "cmd"], ["fish-1", "fish"], ["wsl-1", "ubuntu"], ["other-1", "nu"]];
     for (const [sessionId, shellId] of shells)
       app.addSession(sessionId, shellId, "C:\\work", null, false, false, null, false);
-    const [powerShell, ...unfollowed] = await Promise.all(["ps-1", "cmd-1", "fish-1", "wsl-1", "other-1"].map(t => TerminalLauncher.attachAsync(app.context, t)));
+    const [powerShell, commandPrompt, ...unfollowed] = await Promise.all(["ps-1", "cmd-1", "fish-1", "wsl-1", "other-1"].map(t => TerminalLauncher.attachAsync(app.context, t)));
 
     expect(await powerShell?.changeFolderAsync("C:\\it's ‘here’")).toBe("C:\\it's ‘here’");
+    expect(await commandPrompt?.changeFolderAsync("C:\\work")).toBe("C:\\work");
     for (const terminal of unfollowed)
       await expect(terminal.changeFolderAsync("C:\\work")).rejects.toThrow(new TerminalFolderNotFollowedException(terminal.sessionId, terminal.shellKind));
-    expect(unfollowed.map(t => t.shellKind)).toEqual(["CommandPrompt", "Fish", "Wsl", "Other"]);
-    expect(app.context.sent(TerminalNames.changeFolderMethod)).toEqual([{ sessionId: "ps-1", folder: "C:\\it's ‘here’" }]);
+    expect(unfollowed.map(t => t.shellKind)).toEqual(["Fish", "Wsl", "Other"]);
+    expect(app.context.sent(TerminalNames.changeFolderMethod)).toEqual([{ sessionId: "ps-1", folder: "C:\\it's ‘here’" },
+      { sessionId: "cmd-1", folder: "C:\\work" }]);
   });
 
   it("refuses a folder the shell didn't move to, a shell the runtime says reports no folder, a terminal that isn't free, an ended terminal, and a relative folder, and passes on any other failure", async () => {

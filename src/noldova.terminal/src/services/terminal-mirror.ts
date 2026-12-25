@@ -13,6 +13,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import type { IBuffer, IBufferCell, IBufferLine, IDisposable, IMarker, Terminal as XtermTerminal } from "@xterm/headless";
 
 import type { ITerminalMirrorListener } from "../interfaces/i-terminal-mirror-listener.ts";
+import { CursorLine } from "../models/cursor-line.ts";
 import { MirrorLine } from "../models/mirror-line.ts";
 import { MirrorSnapshot } from "../models/mirror-snapshot.ts";
 import { Resources } from "../resources.ts";
@@ -115,6 +116,10 @@ export class TerminalMirror {
     }));
   }
 
+  public readCursorLineAsync(): Promise<CursorLine | null> {
+    return new Promise<CursorLine | null>(resolve => this.terminal.write(String.empty, () => resolve(this.isDisposed ? null : this.readCursorLine())));
+  }
+
   public enterInputAsync(): Promise<string | null> {
     return new Promise<string | null>(resolve => this.terminal.write(String.empty, () => {
       const start: IMarker | undefined = this.inputStart;
@@ -186,6 +191,27 @@ export class TerminalMirror {
           return this.startInputAt(row, column + cell.getWidth());
       }
     return null;
+  }
+
+  private readCursorLine(): CursorLine {
+    const buffer: IBuffer = this.terminal.buffer.active;
+    if (buffer.type !== Resources.normalBufferType)
+      return new CursorLine(String.empty, String.empty, this.currentTitle);
+    const cursor: number = buffer.baseY + buffer.cursorY;
+    let first: number = cursor;
+    while (first > 0 && buffer.getLine(first)?.isWrapped === true)
+      first--;
+    let before: string = String.empty;
+    let text: string = String.empty;
+    let row: number = first;
+    let line: IBufferLine | undefined = buffer.getLine(row);
+    while (!Object.isUndefined(line) && (row <= cursor || line.isWrapped)) {
+      if (row <= cursor)
+        before += line.translateToString(false, 0, row === cursor ? buffer.cursorX : undefined);
+      text += line.translateToString(false);
+      line = buffer.getLine(++row);
+    }
+    return new CursorLine(text, before, this.currentTitle);
   }
 
   private startInputAt(row: number, column: number): TerminalInputStart {

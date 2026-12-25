@@ -37,7 +37,9 @@ import { RequestClient } from "../../src/models/request-client.ts";
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
 import { Resources } from "../../src/resources.ts";
+import { AgentTerminals } from "../../src/services/agent-terminals.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
+import { CommandPromptFolders } from "../../src/services/command-prompt-folders.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { FileSystemWriter } from "../../src/services/file-system-writer.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
@@ -51,7 +53,10 @@ import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { TerminalHistoryFolder } from "../../src/services/terminal-history-folder.ts";
 import { TerminalHost } from "../../src/services/terminal-host.ts";
 import { TerminalSession } from "../../src/services/terminal-session.ts";
+import type { IAgentTerminal } from "../../src/tools/interfaces/i-agent-terminal.ts";
+import type { ITerminalPrompt } from "../../src/tools/interfaces/i-terminal-prompt.ts";
 import { CodedError } from "../fixtures/coded-error.fixture.ts";
+import { FakeCommandPrompt } from "../fixtures/fake-command-prompt.fixture.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
@@ -190,6 +195,7 @@ class HostFixture {
   public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
+  public readonly drives: FakeDriveReader = new FakeDriveReader();
   public readonly host: TerminalHost;
   private isEnded: boolean = false;
 
@@ -217,9 +223,10 @@ class HostFixture {
         this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
         this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
-      new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log, new FakeDriveReader()),
+      new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log, this.drives),
       new CommandDescriber(this.runner, this.log),
-      this.context);
+      this.context,
+      new CommandPromptFolders(this.fileSystem, this.drives, this.runner, environment["SystemRoot"]));
     HostFixture.created.push(this);
   }
 
@@ -338,6 +345,47 @@ function holdAttach(): PromiseWithResolvers<void> {
 
 function flowDetached(spy: MockInstance<FlowController["detach"]>): readonly string[] {
   return spy.mock.calls.filter((_t, index) => spy.mock.results[index]?.value === true).map(t => t[0]);
+}
+
+class PromptHost {
+  public static readonly machineKey: string = "HKLM\\Software\\Microsoft\\Command Processor";
+  public readonly host: HostFixture;
+  private shown: FakeCommandPrompt | null = null;
+
+  private constructor(host: HostFixture) {
+    this.host = host;
+    for (const folder of ["C:\\work", "C:\\other", "C:\\OTHER"])
+      host.fileSystem.folders.add(folder);
+    for (const key of [PromptHost.machineKey, "HKCU\\Software\\Microsoft\\Command Processor"])
+      host.runner.answersByLastArgument.set(key, "\r\n    CompletionChar    REG_DWORD    0x9\r\n");
+  }
+
+  public static async createAsync(): Promise<PromptHost> {
+    return new PromptHost(await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" }));
+  }
+
+  public get prompt(): FakeCommandPrompt {
+    assert.ok(!Object.isNull(this.shown));
+    return this.shown;
+  }
+
+  public async openAsync(isStarted: boolean = true, owner: string | null = null): Promise<string> {
+    const sessionId: string = await this.host.openAsync({ ...(Object.isNull(owner) ? {} : { owner }), shellId: "cmd", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+    this.shown = new FakeCommandPrompt(this.host.process, "C:\\work");
+    if (isStarted) {
+      this.shown.start();
+      await vi.waitFor(() => assert.equal(this.host.cwdChanged.published.length, 1));
+    }
+    return sessionId;
+  }
+
+  public async typeAsync(sessionId: string, data: string): Promise<void> {
+    await this.host.host.handleAsync("terminal.input", { sessionId, data }, APP);
+  }
+
+  public async moveAsync(sessionId: string, folder: string): Promise<TerminalFolderChanged> {
+    return TerminalFolderChanged.fromJson(await this.host.host.handleAsync("terminal.changeFolder", { sessionId, folder }, APP));
+  }
 }
 
 class HostSteps {
@@ -3691,7 +3739,7 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
-    it("gives Command Prompt's folder to a completion only, and its entered line to the terminals of its shell, as no command", async () => {
+    it("gives a completion Command Prompt's folder of that moment, and its entered line to the terminals of its shell, as no command", async () => {
       const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
       for (const folder of ["C:\\work", "C:\\other"])
         fixture.fileSystem.folders.add(folder);
@@ -3711,13 +3759,24 @@ describe("TerminalHost", () => {
       await vi.waitFor(() => assert.deepEqual(fixture.commandAdded.published, [{ sessionId, command: "dir" }]));
 
       assert.deepEqual([unknown, moved], [[], ["moved.txt"]]);
-      assert.deepEqual([fixture.cwdChanged.published, fixture.commandStarted.published, fixture.outputStarted.published, fixture.promptStarted.published,
-        (await fixture.listAsync()).map(t => t.folder)], [[], [], [], [], ["C:\\work"]]);
+      assert.deepEqual([fixture.commandStarted.published, fixture.outputStarted.published, fixture.promptStarted.published, (await fixture.listAsync()).map(t => t.folder)],
+        [[], [], [], ["C:\\work"]]);
       await fixture.endAllAsync();
     });
 
-    it("answers that a shell without the integration follows no folders, typing nothing", async () => {
-      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+    it("answers that a shell of another kind can't be moved, typing nothing", async () => {
+      const fixture: HostFixture = new HostFixture("linux", "6.8.0", { SHELL: "/bin/sh" });
+      fixture.fileSystem.files.set("/bin/sh", String.empty);
+      await fixture.host.handleAsync("terminal.sessions", null, APP);
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, shellId: null }, APP));
+
+      assert.deepEqual([launched.shellKind, (await changeAsync(fixture, launched.sessionId, "/work")).toJson()], ["Other", { cwd: null, followsFolders: false, notTyped: null }]);
+      assert.deepEqual(fixture.process.writes, []);
+      await fixture.endAllAsync();
+    });
+
+    it("answers that a Command Prompt with a prompt of the person's own can't be moved, typing nothing", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Prompt: "$T$G" });
       fixture.fileSystem.folders.add("C:\\work");
       const launched: TerminalLaunched = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch", { ...launch, shellId: "cmd", folder: "C:\\work" }, APP));
 
@@ -4726,6 +4785,21 @@ describe("TerminalHost", () => {
       assert.deepEqual([(await tabbed).outcome, (await typed).outcome], ["Tab", "Typed"]);
       assert.deepEqual([first.writes, second.writes], [[], ["dir\recho done\r"]]);
       await fixture.endAllAsync();
+    });
+
+    it("looks for an owner's Command Prompt in the folder it started in, whatever folder it reported since", async () => {
+      const fixture: PromptHost = await PromptHost.createAsync();
+      const sessionId: string = await fixture.openAsync(true, OWNER);
+      await fixture.typeAsync(sessionId, "cd C:\\other\r");
+      await vi.waitFor(() => assert.equal(fixture.host.cwdChanged.published.length, 2));
+      fixture.host.fileSystem.resolved.length = 0;
+
+      const { result, process } = await startNewAsync(fixture.host, { folder: "C:\\work", shellKinds: ["CommandPrompt"], shellId: "cmd", command: "dir" });
+      process.emitData("C:\\work>");
+
+      assert.equal((await result).outcome, "Typed");
+      assert.deepEqual(fixture.host.fileSystem.resolved.filter(t => t === "C:\\other"), []);
+      await fixture.host.endAllAsync();
     });
 
     const passedOver: readonly RequestCase<FakePtyProcess>[] = [
@@ -6019,6 +6093,126 @@ describe("TerminalHost", () => {
 
       assert.deepEqual(fixture.spawner.calls.map(t => t.replace(/^.* in /u, String.empty)).sort(), ["/home/a at 80x24", "C:\\work at 80x24"]);
       assert.deepEqual(fixture.log.messages, ["Terminal s2 opened in /home/a, since the folder /work does not exist."]);
+    });
+
+    it("tells windows and the saved terminal a Command Prompt's new folder, an agent's question none, and a start folder as chosen", async () => {
+      const fixture: PromptHost = await PromptHost.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const atStart: readonly SavedTerminal[] = fixture.host.saved.list();
+
+      await fixture.typeAsync(sessionId, "cd C:\\other\r");
+      await vi.waitFor(() => assert.equal(fixture.host.cwdChanged.published.length, 2));
+      const attached: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+
+      assert.deepEqual(fixture.host.cwdChanged.published, [{ sessionId, cwd: "C:\\work" }, { sessionId, cwd: "C:\\other" }]);
+      assert.deepEqual([atStart, fixture.host.saved.list(), attached.cwd],
+        [[new SavedTerminal(sessionId, "cmd", "C:\\work", false)], [new SavedTerminal(sessionId, "cmd", "C:\\other", false, null, true, null, true)], "C:\\other"]);
+    });
+
+    it("moves a Command Prompt to the asked folder, and answers with the folder as Windows gives it", async () => {
+      const fixture: PromptHost = await PromptHost.createAsync();
+      const sessionId: string = await fixture.openAsync();
+
+      const moved: TerminalFolderChanged = await fixture.moveAsync(sessionId, "C:/OTHER/");
+      const again: TerminalFolderChanged = await fixture.moveAsync(sessionId, "C:\\work\\gone\\..");
+
+      assert.deepEqual([moved.cwd, again.cwd, fixture.prompt.moves], ["C:\\OTHER", "C:\\work", [" cd /d \"C:\\OTHER\"\r", " cd /d \"C:\\work\"\r"]]);
+    });
+
+    it("refuses an agent's write as stale when a Command Prompt was moved since the write was asked about", async () => {
+      const fixture: PromptHost = await PromptHost.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      const terminal: IAgentTerminal | undefined = new AgentTerminals(fixture.host.host, fixture.host.writer, "/logs", fixture.host.log).find(sessionId);
+      assert.ok(!Object.isUndefined(terminal));
+      const shown: ITerminalPrompt = terminal.readPrompt();
+
+      await fixture.moveAsync(sessionId, "C:\\other");
+
+      assert.throws(() => terminal.write("del notes.txt\r", shown), { name: "StaleTerminalException" });
+      assert.deepEqual([shown.inputCount, terminal.readPrompt().inputCount, terminal.hasPendingLine, fixture.host.process.writes.at(-1)],
+        [0, 1, false, " cd /d \"C:\\other\"\r"]);
+    });
+
+    it("refuses to move a Command Prompt to a folder that is gone, on the network or relative, and one the shell doesn't enter", async () => {
+      const fixture: PromptHost = await PromptHost.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      fixture.host.drives.targets.set("Z:", "\\Device\\LanmanRedirector\\;Z:0000\\server\\share");
+      const refused: readonly TerminalFolderChanged[] = await Promise.all(["C:\\gone", "Z:\\share", "\\\\server\\share"].map(t => fixture.moveAsync(sessionId, t)));
+      await assert.rejects(fixture.moveAsync(sessionId, "/work"), { name: "ArgumentException" });
+      const before: readonly string[] = [...fixture.prompt.moves];
+      fixture.prompt.locked.add("C:\\other");
+
+      const locked: TerminalFolderChanged = await fixture.moveAsync(sessionId, "C:\\other");
+
+      const none: JsonValue = { cwd: null, followsFolders: true, notTyped: null };
+      assert.deepEqual([refused.map(t => t.toJson()), before, locked.toJson(), fixture.prompt.moves.length], [[none, none, none], [], none, 1]);
+    });
+
+    it("types nothing into a Command Prompt that isn't at an empty prompt it knows, and says why", async () => {
+      const typed: PromptHost = await PromptHost.createAsync();
+      const typedId: string = await typed.openAsync();
+      await typed.typeAsync(typedId, "d");
+      const started: PromptHost = await PromptHost.createAsync();
+      started.host.runner.answersByLastArgument.set(PromptHost.machineKey, "\r\n    AutoRun    REG_SZ    C:\\start.cmd\r\n");
+      const startedId: string = await started.openAsync();
+      const own: PromptHost = await PromptHost.createAsync();
+      const ownId: string = await own.openAsync();
+      own.prompt.programs.set("prompt $$", t => {
+        t.text = "$";
+        t.finish();
+      });
+      await own.typeAsync(ownId, "prompt $$\r");
+      await vi.waitFor(async () => assert.deepEqual((await own.moveAsync(ownId, "C:\\other")).toJson(), { cwd: null, followsFolders: false, notTyped: null }));
+
+      assert.deepEqual([(await typed.moveAsync(typedId, "C:\\other")).toJson(), (await started.moveAsync(startedId, "C:\\other")).toJson()],
+        [{ cwd: null, followsFolders: true, notTyped: "Input" }, { cwd: null, followsFolders: true, notTyped: "Busy" }]);
+      assert.deepEqual([typed, started, own].map(t => t.prompt.moves), [[], [], []]);
+    });
+
+    it("says a Command Prompt is gone when it ends before the move's line or after it, and is busy while a launch's command waits", async () => {
+      const early: PromptHost = await PromptHost.createAsync();
+      const earlyId: string = await early.openAsync(false);
+      const waiting: Promise<TerminalFolderChanged> = early.moveAsync(earlyId, "C:\\other");
+      await vi.waitFor(() => assert.equal(early.host.runner.runs.length, 2));
+      early.host.process.exit(0);
+      await assert.rejects(waiting, { name: "SessionNotFoundException" });
+      const late: PromptHost = await PromptHost.createAsync();
+      const lateId: string = await late.openAsync();
+      late.prompt.programs.set(" cd /d \"C:\\other\"", () => late.host.process.exit(0));
+      await assert.rejects(late.moveAsync(lateId, "C:\\other"), { name: "SessionNotFoundException" });
+      const launching: PromptHost = await PromptHost.createAsync();
+      const launched: TerminalLaunched = TerminalLaunched.fromJson(await launching.host.host.handleAsync("terminal.launch",
+        { ...open, environment: {}, notice: null, command: "dir", opensTab: false }, APP));
+
+      assert.deepEqual((await launching.moveAsync(launched.sessionId ?? String.empty, "C:\\other")).toJson(), { cwd: null, followsFolders: true, notTyped: "Busy" });
+    });
+
+    it("opens a Command Prompt again on the network folder it was opened in, and one whose reported folder is no longer local at home, without asking the network", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", environment);
+      for (const folder of ["Z:\\share", "C:\\work", "/home/a"])
+        fixture.fileSystem.folders.add(folder);
+      fixture.drives.targets.set("Z:", "\\Device\\LanmanRedirector\\;Z:0000\\server\\share").set("Y:", "\\Device\\LanmanRedirector\\;Y:0000\\server\\share");
+      const isFolderAsync = vi.spyOn(fixture.fileSystem, "isFolderAsync");
+      const kept: readonly SavedTerminal[] = [new SavedTerminal("s1", "cmd", "Z:\\share", false), new SavedTerminal("s2", "cmd", "Y:\\share", false, null, true, null, true),
+        new SavedTerminal("s3", "cmd", "C:\\work", false, null, true, null, true), new SavedTerminal("s4", "gone", "Y:\\share", false, null, true, null, true),
+        new SavedTerminal("s5", "cmd", "C:\\gone", false, null, true, null, true)];
+      for (const terminal of kept)
+        fixture.saved.save(terminal);
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual(new Map((await fixture.listAsync()).map(t => [t.sessionId, t.folder])),
+        new Map([["s1", "Z:\\share"], ["s2", "/home/a"], ["s3", "C:\\work"], ["s4", "/home/a"], ["s5", "/home/a"]]));
+      assert.ok(!isFolderAsync.mock.calls.some(([t]) => t.startsWith("Y:")));
+      assert.deepEqual(fixture.saved.list(), kept);
+      assert.deepEqual(fixture.log.messages.filter(t => t.startsWith("Terminal ")).sort(), [
+        "Terminal s2 opened in /home/a, since the folder Y:\\share is no longer on a disk of this computer.",
+        "Terminal s4 opened in /home/a, since the folder Y:\\share is no longer on a disk of this computer.",
+        "Terminal s4 started the default shell, since the shell gone is no longer available.",
+        "Terminal s5 opened in /home/a, since the folder C:\\gone does not exist."
+      ]);
+      assert.deepEqual(fixture.spawner.calls.filter(t => t.includes("no longer")).length + fixture.spawner.environments
+        .filter(t => Object.values(t).some(u => u.includes("is no longer on a disk of this computer, so this terminal"))).length, 2);
     });
 
     it("opens an installed shell without waiting for the WSL distributions, and a distribution once they are read", async () => {
