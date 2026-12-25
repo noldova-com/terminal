@@ -1447,7 +1447,7 @@ function defineRealShellTests(covered: readonly string[]): void {
     });
 
   for (const shellId of plainShells)
-    it(`[${shellId}] starts ${shellId} without integration`, async context => {
+    it(`[${shellId}] starts ${shellId} without integration, and reports the folder it started in`, async context => {
       context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
       const sessionId: string = await fixture.openAsync(shellId, workFolder);
 
@@ -1455,7 +1455,8 @@ function defineRealShellTests(covered: readonly string[]): void {
 
       await fixture.waitForAsync(sessionId, t => t.split("plain-shell").length > 2, "The shell did not echo.");
       assert.equal(fixture.text(sessionId).includes("\u001b]6973;"), false);
-      assert.deepEqual(fixture.cwds(sessionId), []);
+      await fixture.waitForAsync(sessionId, () => fixture.cwds(sessionId).length > 0, "No working folder was reported.");
+      await fixture.assertCwdAsync(sessionId);
       await fixture.callAsync("terminal.close", { sessionId });
     });
 
