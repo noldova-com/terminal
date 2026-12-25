@@ -152,9 +152,9 @@ export class TerminalRuntimeClient {
       if (!Object.isNull(title))
         this.launchTitles.set(sessionId, title);
       const launchTitle: string | null = this.launchTitles.get(sessionId) ?? null;
-      if (!isAsked && !TerminalRestartTargets.has(Resources.sessionView, sessionId))
+      if (!isAsked && !TerminalRestartTargets.has(TerminalNames.sessionView, sessionId))
         TerminalFocus.openUnasked(sessionId);
-      this.context.openView(Resources.sessionView, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle,
+      this.context.openView(TerminalNames.sessionView, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle,
         { icon: this.iconOf(label), ...(Object.isNull(tabGroup) ? {} : { tabGroup }), ...(revealDock ? {} : { revealDock }) });
       if (Object.isNull(labels) && Object.isNull(launchTitle))
         this.unnamed.add(sessionId);
@@ -187,7 +187,7 @@ export class TerminalRuntimeClient {
     this.retitles.set(name.sessionId, retitle);
     const title: string | undefined = name.name ?? this.launchTitles.get(name.sessionId);
     if (!Object.isUndefined(title)) {
-      this.context.updateView(Resources.sessionView, name.sessionId, { title });
+      this.context.updateView(TerminalNames.sessionView, name.sessionId, { title });
       return;
     }
     let label: TerminalTabLabel | undefined;
@@ -200,7 +200,7 @@ export class TerminalRuntimeClient {
     }
     if (this.retitles.get(name.sessionId) !== retitle)
       return;
-    this.context.updateView(Resources.sessionView, name.sessionId, {
+    this.context.updateView(TerminalNames.sessionView, name.sessionId, {
       title: label?.name ?? this.launchTitles.get(name.sessionId) ?? label?.shellName ?? Resources.panelTitle,
       icon: this.iconOf(label)
     });
@@ -271,7 +271,7 @@ export class TerminalRuntimeClient {
       const label: TerminalTabLabel | undefined = labels.get(sessionId);
       const title: string | null | undefined = label?.name ?? label?.shellName;
       if (!Object.isUndefined(title) && !Object.isNull(title))
-        this.context.updateView(Resources.sessionView, sessionId, { title, icon: this.iconOf(label) });
+        this.context.updateView(TerminalNames.sessionView, sessionId, { title, icon: this.iconOf(label) });
     }
     this.unnamed.clear();
   }

@@ -1317,6 +1317,11 @@ export declare class Resources {
   public static readonly screenChangedEvent: string;
 
   /**
+   * The name of the `terminal.session` view.
+   */
+  public static readonly sessionView: string;
+
+  /**
    * The name of a message's `commands` field.
    */
   public static readonly commandsField: string;
@@ -5737,6 +5742,12 @@ export declare class TerminalNames {
    * switches to the alternate screen, as full-screen programs such as `vim`, `less` and `top` do, or back to the normal one.
    */
   public static readonly screenChangedEvent: string;
+
+  /**
+   * `"terminal.session"`, the view whose tab shows one terminal; the view's instance is the terminal's session ID.
+   * An app passes both to Noldova Desktop, such as to `viewDockOf`, to find the dock that holds a terminal.
+   */
+  public static readonly sessionView: string;
 
   /**
    * Every method's name, in the order above.

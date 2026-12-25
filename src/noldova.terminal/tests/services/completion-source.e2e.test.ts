@@ -24,6 +24,7 @@ import { CommandTracker } from "../../src/services/command-tracker.ts";
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { FakeDriveReader } from "../fixtures/fake-drive-reader.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
+import { PowerShellProcesses } from "../fixtures/power-shell-processes.fixture.ts";
 import { SpawnedPrograms } from "../fixtures/spawned-programs.fixture.ts";
 
 class InstalledPowerShell {
@@ -63,11 +64,20 @@ class StepTrail {
 
   public async withinAsync<T>(promise: Promise<T>, milliseconds: number, step: string): Promise<T> {
     const limit: AbortSignal = AbortSignal.timeout(milliseconds);
-    const ranOut: Promise<never> = new Promise<never>((_, reject) => limit.addEventListener("abort",
-      () => reject(new Error(`Waited ${String(milliseconds / 1000)} s for ${step}, after ${this.toString() || "no step"}.`)), { once: true }));
-    const value: T = await Promise.race([promise, ranOut]);
-    this.steps.push(`${step} at ${((performance.now() - this.begun) / 1000).toFixed(1)} s`);
-    return value;
+    let stop: () => void = (): void => undefined;
+    const ranOut: Promise<never> = new Promise<never>((_, reject) => {
+      const miss = (): void => reject(new Error(`Waited ${String(milliseconds / 1000)} s for ${step}, after ${this.toString() || "no step"}. ${PowerShellProcesses.describe()}`));
+      limit.addEventListener("abort", miss, { once: true });
+      stop = (): void => limit.removeEventListener("abort", miss);
+    });
+    try {
+      const value: T = await Promise.race([promise, ranOut]);
+      this.steps.push(`${step} at ${((performance.now() - this.begun) / 1000).toFixed(1)} s`);
+      return value;
+    }
+    finally {
+      stop();
+    }
   }
 
   public toString(): string {

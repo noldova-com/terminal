@@ -179,6 +179,7 @@ export class Resources {
   public static readonly commandEndedEvent: string = "terminal.commandEnded";
   public static readonly promptStartedEvent: string = "terminal.promptStarted";
   public static readonly screenChangedEvent: string = "terminal.screenChanged";
+  public static readonly sessionView: string = "terminal.session";
   public static readonly inputsField: string = "inputs";
   public static readonly maximumLinesField: string = "maximumLines";
   public static readonly cutLinesField: string = "cutLines";

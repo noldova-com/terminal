@@ -38,7 +38,6 @@ export class Resources {
     "desktop.openSettings",
     "desktop.showShortcuts"
   ]);
-  public static readonly sessionView: string = "terminal.session";
   public static readonly panelView: string = "terminal.panel";
   public static readonly newCommand: string = "terminal.new";
   public static readonly panelTitle: string = "Terminal";

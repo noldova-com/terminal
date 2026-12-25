@@ -985,7 +985,7 @@ describe("TerminalHost", () => {
     }
   });
 
-  it("reads no foreground program on Windows, where a shell without integration reports no work", async () => {
+  it("reports the program Command Prompt runs on Windows as work from its first second, named by the shell whatever the title, and ends it when the program ends", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
@@ -993,13 +993,17 @@ describe("TerminalHost", () => {
       const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
       const opening: Promise<string> = fixture.openAsync({ shellId: "cmd", folder: "C:\\work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
       const process: FakePtyProcess = await spawning;
-      const reads: MockInstance = vi.spyOn(process, "readForegroundProcessAsync");
-      process.foregroundProcessGroup = 5_000;
-
-      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds + Resources.foregroundWorkPollMilliseconds * 5);
+      const read: MockInstance<() => Promise<ForegroundProcess | null>> = vi.spyOn(process, "readForegroundProcessAsync").mockResolvedValue(
+        new ForegroundProcess(5_000, "C:\\node\\node.exe", "\"C:\\node\\node.exe\" server.js", "C:\\Windows\\System32\\cmd.exe", "cmd.exe"));
+      await vi.advanceTimersByTimeAsync(0);
+      process.emitData("\u001b]0;C:\\Windows\\System32\\cmd.exe - node server.js\u0007");
       await opening;
 
-      assert.deepEqual([reads.mock.calls.length, fixture.work.descriptions], [0, []]);
+      const running: readonly string[] = await fixture.stepForegroundAsync();
+      read.mockResolvedValue(null);
+      const atPrompt: readonly string[] = await fixture.stepForegroundAsync();
+
+      assert.deepEqual([running, atPrompt], [["\"C:\\node\\node.exe\" server.js is running in Command Prompt."], []]);
       await fixture.endAllAsync();
     }
     finally {

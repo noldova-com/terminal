@@ -27,6 +27,7 @@ import { ShellEnvironment } from "../src/services/shell-environment.ts";
 import { XtermHeadlessLoader } from "../src/services/xterm-headless-loader.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { type FakeEventChannel, FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
+import { PowerShellProcesses } from "./fixtures/power-shell-processes.fixture.ts";
 import { PrivateFolder } from "./fixtures/private-folder.fixture.ts";
 import { ProcessState } from "./fixtures/process-state.fixture.ts";
 import { SupervisedTerminals } from "./fixtures/supervised-terminals.fixture.ts";
@@ -153,7 +154,12 @@ class RuntimeFixture {
   }
 
   public async waitForOutputAsync(description: string, condition: () => boolean): Promise<void> {
-    await this.channel("terminal.output").waitUntilAsync(description, condition);
+    try {
+      await this.channel("terminal.output").waitUntilAsync(description, condition);
+    }
+    catch (error: unknown) {
+      throw new Error(`${error instanceof Error ? error.message : String(error)}\n${this.describeTerminals()}\n${PowerShellProcesses.describe()}`, { cause: error });
+    }
   }
 
   public async waitForPromptAfterAsync(sessionId: string, output: string): Promise<void> {
@@ -389,6 +395,23 @@ describe("the runtime part with real shells", () => {
       vi.unstubAllEnvs();
       await rm(parent, { force: true, recursive: true });
     }
+  });
+
+  it("reports a program Command Prompt runs as work named by the shell, until the prompt is back", async context => {
+    context.skip(!IS_WINDOWS, "Command Prompt is Windows only.");
+    const fixture: RuntimeFixture = new RuntimeFixture();
+    await fixture.part.activateAsync(fixture.context);
+    const { sessionId }: TerminalReference = TerminalReference.fromJson(await fixture.callAsync("terminal.open",
+      { shellId: "cmd", folder, size: { cols: 400, rows: 30 }, storedLimit: 104_857_600 }));
+    await fixture.waitForTextAsync(sessionId, `${folder}>`);
+
+    await fixture.typeAsync(sessionId, `"${process.execPath}" -e "setInterval(() => {}, 1000)"\r`);
+    await vi.waitFor(() => assert.equal(fixture.context.work.descriptions.length, 1), { timeout: WAIT_MS, interval: POLL_MS });
+    const running: string | undefined = fixture.context.work.descriptions[0];
+    await fixture.typeAsync(sessionId, "\u0003");
+    await vi.waitFor(() => assert.deepEqual(fixture.context.work.descriptions, []), { timeout: WAIT_MS, interval: POLL_MS });
+
+    assert.match(running ?? String.empty, /node\.exe"? +-e "setInterval\(\(\) => \{\}, 1000\)" is running in Command Prompt\.$/u);
   });
 
   it("opens the default shell in the person's home folder when the pane names neither", async () => {
@@ -931,7 +954,7 @@ describe("the runtime part with real shells", () => {
         outcomes.push((await callAsync("terminal_interrupt", { terminal_id })).structured?.["outcome"]);
 
       assert.ok(["Ended", "NotRun", "Sent"].includes(String(outcomes.at(-1))), `The interrupts' outcomes: ${outcomes.join(", ")}. ${JSON.stringify(fixture.text(terminal_id).slice(-OUTPUT_TAIL))}`);
-      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after the interrupt`, () => fixture.countPromptEnds(terminal_id) > 1);
+      await fixture.waitForOutputAsync(`Terminal ${terminal_id}'s prompt after interrupts that answered ${outcomes.join(", ")}`, () => fixture.countPromptEnds(terminal_id) > 1);
       await fixture.callAsync("terminal.close", { sessionId: terminal_id });
       await fixture.part.deactivateAsync();
     });

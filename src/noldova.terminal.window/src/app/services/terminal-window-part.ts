@@ -55,7 +55,7 @@ export class TerminalWindowPart implements IWindowPart {
     };
     context.registerView(new ViewContribution(Resources.panelView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
       () => TerminalWindowPart.loadPanelAsync(), ContentPadding.None));
-    context.registerView(new ViewContribution(Resources.sessionView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
+    context.registerView(new ViewContribution(TerminalNames.sessionView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
       () => TerminalWindowPart.loadSessionAsync(), ContentPadding.None, { hasInstances: true, tabRowPlace: Resources.tabRowPlace, isRenamable: true }));
     context.registerCommand(new CommandContribution(Resources.newCommand, Resources.newTitle, Resources.newIcon, Resources.newKey, async commandArguments => {
       const parsed: TerminalNewArguments = TerminalNewArguments.fromJson(commandArguments);
@@ -84,11 +84,11 @@ export class TerminalWindowPart implements IWindowPart {
     context.provideMenuGroup(Resources.shellListGroup, () => shells.listRows());
     context.provideSettingOptions(Resources.defaultShellSetting, () => shells.listOptions());
     void shells.loadAsync();
-    context.onViewClosed(Resources.sessionView,
+    context.onViewClosed(TerminalNames.sessionView,
       t => void client.closeAsync(t).catch((error: unknown) => context.log(Resources.formatCloseFailed(error))));
     context.onEvent(TerminalNames.closedEvent, t => {
       try {
-        context.closeView(Resources.sessionView, TerminalReference.fromJson(t).sessionId, { keepPlace: false });
+        context.closeView(TerminalNames.sessionView, TerminalReference.fromJson(t).sessionId, { keepPlace: false });
       }
       catch (error) {
         context.log(Resources.formatClosedFailed(error));
@@ -98,7 +98,7 @@ export class TerminalWindowPart implements IWindowPart {
       t => void TerminalWindowPart.openOwnedAsync(client, t).catch((error: unknown) => context.log(Resources.formatOwnedOpenFailed(error))));
     context.onEvent(TerminalNames.runOpenedEvent, t => TerminalRunNotices.notice(TerminalReference.fromJson(t).sessionId));
     context.onEvent(TerminalNames.runEndedEvent, t => TerminalRunEnds.end(TerminalRunEnded.fromJson(t)));
-    context.onTabRenamed(Resources.sessionView,
+    context.onTabRenamed(TerminalNames.sessionView,
       (sessionId, title) => void client.renameAsync(sessionId, title).catch((error: unknown) => context.log(Resources.formatRenameFailed(error))));
     context.onEvent(TerminalNames.renamedEvent,
       t => void client.retitleAsync(TerminalName.fromJson(t)).catch((error: unknown) => context.log(Resources.formatRetitleFailed(error))));
