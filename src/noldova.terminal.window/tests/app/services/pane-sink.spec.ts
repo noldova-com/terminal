@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { output, type OutputEmitterRef } from "@angular/core";
+import { Directive, output, type OutputEmitterRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { EndedBy, TerminalAttachment, TerminalExit, TerminalInputEdge, TerminalInputStart, TerminalLineRange, TerminalShellKind,
@@ -24,6 +24,7 @@ import { Resources } from "../../../src/resources.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
+@Directive()
 class SinkOutputs {
   public readonly titles: OutputEmitterRef<string> = output<string>();
   public readonly folders: OutputEmitterRef<string> = output<string>();
