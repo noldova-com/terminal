@@ -38,19 +38,15 @@ import {
   TerminalCompleteParams,
   TerminalCompletion,
   TerminalFindCommandsParams,
-  TerminalInputEdge,
   TerminalMissingCommands,
   TerminalNames,
-  TerminalSize,
-  type TerminalInputStart
+  TerminalSize
 } from "@noldova/terminal.protocol";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, LinkOpenEvent, type LinkGesture } from "@noldova/ui.components.angular";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type IBuffer } from "@xterm/xterm";
 
 import { Resources } from "../../../resources.ts";
-import type { ISizedPane } from "../../interfaces/i-sized-pane.ts";
-import type { ITerminalSink } from "../../interfaces/i-terminal-sink.ts";
 import { EndedPane } from "../../models/ended-pane.ts";
 import type { TerminalAppearance } from "../../models/terminal-appearance.ts";
 import { CommandColoring } from "../../services/command-coloring.ts";
@@ -59,10 +55,13 @@ import { CompletionList } from "../../services/completion-list.ts";
 import { KeyRouter } from "../../services/key-router.ts";
 import { LinkPolicy } from "../../services/link-policy.ts";
 import { PaneFitter } from "../../services/pane-fitter.ts";
+import { PaneInput } from "../../services/pane-input.ts";
 import { PaneScrollbar } from "../../services/pane-scrollbar.ts";
+import { PaneSink } from "../../services/pane-sink.ts";
 import { PasteFilter } from "../../services/paste-filter.ts";
 import { RendererSwitch } from "../../services/renderer-switch.ts";
 import { SessionSizing } from "../../services/session-sizing.ts";
+import { SizedPane } from "../../services/sized-pane.ts";
 import { TerminalConnection } from "../../services/terminal-connection.ts";
 import { TerminalFocus } from "../../services/terminal-focus.ts";
 import { TerminalPager } from "../../services/terminal-pager.ts";
@@ -212,12 +211,7 @@ export class TerminalPaneComponent {
     const scrollbar: PaneScrollbar = new PaneScrollbar(terminal, this.scrollbar().nativeElement);
 
     let sessionId: string = untracked(this.sessionId);
-    const sized: ISizedPane = {
-      isShown: () => untracked(this.shown),
-      hasFocus: () => this.host.contains(document.activeElement),
-      follow: size => this.follow(terminal, size),
-      lead: () => fitter.request()
-    };
+    const sized: SizedPane = new SizedPane(this.host, terminal, this.shown, () => fitter);
     const fitter: PaneFitter = new PaneFitter(terminal, fit, size => {
       SessionSizing.resized(sessionId, sized, size);
       this.resize(pager.connection, size);
@@ -225,7 +219,8 @@ export class TerminalPaneComponent {
     const drawnScreens: NodeListOf<Element> = this.host.querySelectorAll(Resources.xtermScreenSelector);
     terminal.onRender(() => this.measure(terminal, drawnScreens));
     terminal.onWriteParsed(() => this.measure(terminal, drawnScreens));
-    let pager: TerminalPager = this.connect(terminal, fitter, sessionId, suggestion, coloring, completions);
+    const paneInput: PaneInput = new PaneInput(suggestion, coloring);
+    let pager: TerminalPager = this.connect(terminal, fitter, sessionId, paneInput, coloring, completions);
     let leave: () => void = SessionSizing.join(sessionId, sized);
     const claim = (): void => SessionSizing.claim(sessionId, sized);
     this.host.addEventListener(Resources.focusInEvent, claim);
@@ -300,7 +295,7 @@ export class TerminalPaneComponent {
       untracked(() => {
         pager.connection.close();
         leave();
-        pager = this.connect(terminal, fitter, next, suggestion, coloring, completions);
+        pager = this.connect(terminal, fitter, next, paneInput, coloring, completions);
         leave = SessionSizing.join(next, sized);
       });
     }, { injector: this.injector });
@@ -355,54 +350,15 @@ export class TerminalPaneComponent {
     }
   }
 
-  private connect(terminal: Terminal, fitter: PaneFitter, sessionId: string, suggestion: CommandSuggestion, coloring: CommandColoring,
+  private connect(terminal: Terminal, fitter: PaneFitter, sessionId: string, paneInput: PaneInput, coloring: CommandColoring,
     completions: CompletionList): TerminalPager {
-    suggestion.endInput();
-    coloring.endInput();
+    paneInput.end();
     coloring.setFinder(async names => TerminalMissingCommands.fromJson(
       await this.context.requestAsync(TerminalNames.findCommandsMethod, new TerminalFindCommandsParams(sessionId, names).toJson())).names);
     completions.setCompleter(async (line, cursor, asksShell) => TerminalCompletion.fromJson(
       await this.context.requestAsync(TerminalNames.completeMethod, new TerminalCompleteParams(sessionId, line, cursor, asksShell).toJson())));
-    const sink: ITerminalSink = {
-      drawAsync: async attachment => {
-        await pager.drawAsync(attachment);
-        suggestion.setShell(attachment.shellKind);
-        suggestion.setCommands(attachment.commands);
-        coloring.resumeFinder();
-        coloring.setShell(attachment.shellKind);
-        terminal.write(String.empty, () => this.startInput(suggestion, coloring, attachment.input));
-      },
-      write: (data, written) => pager.write(data, written),
-      addCommand: command => suggestion.remember(command),
-      markInput: (edge, start) => {
-        if (edge === TerminalInputEdge.RightPrompt) {
-          suggestion.markRightPrompt();
-          coloring.markRightPrompt();
-        }
-        else if (edge === TerminalInputEdge.Continuation) {
-          if (pager.isLive)
-            coloring.continueInput();
-        }
-        else if (edge === TerminalInputEdge.Start && pager.isLive) {
-          if (Object.isNull(start)) {
-            suggestion.startInput();
-            coloring.startInput();
-          }
-          else
-            this.startInput(suggestion, coloring, start);
-        }
-        else {
-          suggestion.endInput();
-          coloring.endInput();
-        }
-      },
-      follow: stored => pager.follow(stored),
-      showTitle: title => this.titleChanged.emit(title.slice(0, Resources.maximumTitleLength)),
-      showCwd: cwd => this.cwdChanged.emit(cwd),
-      showExit: exit => this.end(terminal, Resources.formatExit(exit.exitCode)),
-      showRunning: () => this.run(terminal, connection),
-      showLost: () => this.end(terminal, Resources.closed)
-    };
+    const sink: PaneSink = new PaneSink(terminal, paneInput, () => pager, this.titleChanged, this.cwdChanged, t => this.end(terminal, t),
+      () => this.run(terminal, connection));
     const connection: TerminalConnection = new TerminalConnection(this.context, sessionId, crypto.randomUUID(), sink);
     const pager: TerminalPager = new TerminalPager(terminal, connection, size => this.reset(terminal, fitter, size),
       this.context.log.bind(this.context), Resources.storedPages);
@@ -451,10 +407,6 @@ export class TerminalPaneComponent {
     }
   }
 
-  private follow(terminal: Terminal, size: TerminalSize): void {
-    terminal.resize(size.columns, size.rows);
-  }
-
   private resize(connection: TerminalConnection, size: TerminalSize): void {
     if (Object.isNull(this.ended()))
       connection.resize(size);
@@ -476,17 +428,6 @@ export class TerminalPaneComponent {
 
   private readAppearance(): TerminalAppearance {
     return TerminalThemeReader.read(this.host, this.fontSize);
-  }
-
-  private startInput(suggestion: CommandSuggestion, coloring: CommandColoring, input: TerminalInputStart | null): void {
-    if (Object.isNull(input)) {
-      suggestion.endInput();
-      coloring.endInput();
-    }
-    else {
-      suggestion.startInputAt(input.rowsAbove, input.column, input.rightPrompt);
-      coloring.startInputAt(input.rowsAbove, input.column, input.rightPrompt);
-    }
   }
 
   private chooseSuggesting(value: JsonValue): void {
