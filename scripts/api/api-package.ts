@@ -12,7 +12,6 @@ import type { IModulePackage } from "../interfaces/i-module-package.ts";
 import { Resources } from "../resources.ts";
 import { ApiEntry } from "./api-entry.ts";
 import { ApiVisibility } from "./api-visibility.ts";
-import { ApiResources } from "./api.resources.ts";
 
 export class ApiPackage {
   public readonly directory: string;
@@ -27,8 +26,8 @@ export class ApiPackage {
   private constructor(directory: string, entry: ApiEntry, id: string, specifier: string, project: string, implementation: string, declarations: string,
     visibility: ApiVisibility) {
     this.directory = directory;
-    this.title = entry.isMain ? directory : ApiResources.formatEntryTitle(directory, entry.subpath);
-    this.id = entry.isMain ? id : ApiResources.formatEntryId(id, entry.name);
+    this.title = entry.isMain ? directory : Resources.formatEntryTitle(directory, entry.subpath);
+    this.id = entry.isMain ? id : Resources.formatEntryId(id, entry.name);
     this.specifier = specifier;
     this.project = project;
     this.implementation = implementation;
@@ -39,7 +38,7 @@ export class ApiPackage {
   public static forPackage(root: string, modulePackage: IModulePackage, entry: ApiEntry = ApiEntry.MAIN): ApiPackage {
     const directory = modulePackage.folder;
     const api = path.join(root, ...directory.split(Resources.posixSeparator), Resources.sourceFolder, Resources.apiFolder);
-    const projectFolder = ApiResources.entryProjects.get(ApiResources.formatEntryProject(directory, entry.name)) ?? directory;
+    const projectFolder = Resources.entryProjects.get(Resources.formatEntryProject(directory, entry.name)) ?? directory;
     return new ApiPackage(directory, entry, path.posix.basename(directory), path.posix.join(modulePackage.name, entry.subpath),
       path.join(root, ...projectFolder.split(Resources.posixSeparator), Resources.projectFile), path.join(api, `${entry.name}${Resources.sourceExtension}`),
       path.join(api, `${entry.name}${Resources.declarationExtension}`), ApiVisibility.PUBLIC_AND_PROTECTED);

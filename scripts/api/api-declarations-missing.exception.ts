@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApiResources } from "./api.resources.ts";
+import { Resources } from "../resources.ts";
 import { ApiException } from "./api.exception.ts";
 
 export class ApiDeclarationsMissingException extends ApiException {
   public readonly declarations: string;
 
   public constructor(declarations: string) {
-    super(ApiResources.formatNoDeclarations(declarations));
+    super(Resources.formatNoDeclarations(declarations));
 
     this.declarations = declarations;
   }

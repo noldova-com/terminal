@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApiResources } from "./api.resources.ts";
+import { Resources } from "../resources.ts";
 import { ApiException } from "./api.exception.ts";
 
 export class ApiEntryNotDeclarationsException extends ApiException {
@@ -15,7 +15,7 @@ export class ApiEntryNotDeclarationsException extends ApiException {
   public readonly target: string;
 
   public constructor(file: string, subpath: string, target: string) {
-    super(ApiResources.formatEntryNotDeclarations(file, subpath, target));
+    super(Resources.formatEntryNotDeclarations(file, subpath, target));
 
     this.file = file;
     this.subpath = subpath;

@@ -9,10 +9,10 @@
 import "@noldova/context.core";
 
 import { ScriptException } from "../exceptions/script.exception.ts";
+import { Resources } from "../resources.ts";
 import { PackageLayout } from "../services/package-layout.ts";
 import { ApiEntry } from "./api-entry.ts";
 import { ApiPackage } from "./api-package.ts";
-import { ApiResources } from "./api.resources.ts";
 
 export class ApiCatalog {
   private readonly root: string;
@@ -38,8 +38,8 @@ export class ApiCatalog {
     for (const apiPackage of apiPackages) {
       const problems = await inspectAsync(apiPackage, apiPackages);
       if (problems.length === 0)
-        console.log(ApiResources.formatCatalogVerdict(apiPackage.title, verdict));
-      found.push(...problems.map(t => ApiResources.formatCatalogProblem(apiPackage.title, t)));
+        console.log(Resources.formatCatalogVerdict(apiPackage.title, verdict));
+      found.push(...problems.map(t => Resources.formatCatalogProblem(apiPackage.title, t)));
     }
     return found;
   }

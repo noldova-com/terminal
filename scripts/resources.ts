@@ -341,6 +341,53 @@ export class Resources {
   public static readonly lookTestArguments: readonly string[] = ["run", "window:test-look"];
   public static readonly noCoverageOption: string = "--coverage=false";
   public static readonly includeOption: string = "--include";
+  public static readonly buildFolder: string = "_build";
+  public static readonly declarationPurpose: string = "api-declarations";
+  public static readonly declarationVerdict: string = "matches its declarations";
+  public static readonly exampleVerdict: string = "its examples compile";
+  public static readonly listSeparator: string = ", ";
+  public static readonly space: string = " ";
+  public static readonly mainEntrySubpath: string = ".";
+  public static readonly mainEntryName: string = "index";
+  public static readonly entrySourcePattern: RegExp = /^\.\/src\/api\/([a-z][a-z0-9-]*)\.ts$/;
+  public static readonly entryProjects: ReadonlyMap<string, string> = new Map([[`${Resources.moduleFolder}/window`, Resources.windowFolder]]);
+  public static readonly generatedPrefix: string = "ɵ";
+  public static readonly prototypeMember: string = "prototype";
+  public static readonly constructorMember: string = "__constructor";
+  public static readonly exampleTag: string = "example";
+  public static readonly exampleTypes: string = "node";
+  public static readonly exampleFenceStart: RegExp = /^```(?:ts|typescript)\s*$/;
+  public static readonly exampleFenceEnd: RegExp = /^```\s*$/;
+  public static readonly exampleUnfenced: string = "This @example has no ```ts code fence, so the example check can't compile it.";
+  public static readonly docLinePrefix: RegExp = /^\s*\*(?: |$)/;
+  public static readonly lineBreakPattern: RegExp = /\r?\n/;
+  public static readonly classKind: string = "class";
+  public static readonly interfaceKind: string = "interface";
+  public static readonly typeKind: string = "type";
+  public static readonly functionKind: string = "function";
+  public static readonly variableKind: string = "variable";
+  public static readonly propertyKind: string = "property";
+  public static readonly methodKind: string = "method";
+  public static readonly getKind: string = "get";
+  public static readonly setKind: string = "set";
+  public static readonly enumKind: string = "enum";
+  public static readonly constEnumKind: string = "const enum";
+  public static readonly memberKind: string = "member";
+  public static readonly namespaceKind: string = "namespace";
+  public static readonly optionalKind: string = "optional";
+  public static readonly protectedModifier: string = "protected";
+  public static readonly staticModifier: string = "static";
+  public static readonly abstractModifier: string = "abstract";
+  public static readonly readonlyModifier: string = "readonly";
+  public static readonly accessorModifier: string = "accessor";
+  public static readonly hiddenMembers: ReadonlySet<string> = new Set([Resources.prototypeMember, Resources.constructorMember]);
+  public static readonly constructorPath: string = "constructor";
+  public static readonly implicitConstructor: string = "()";
+  public static readonly newPrefix: string = "new ";
+  public static readonly abstractNewPrefix: string = "abstract new ";
+  public static readonly protectedPrefix: string = "protected ";
+  public static readonly restPrefix: string = "...";
+  public static readonly optionalMark: string = "?";
 
   public static formatAngularCompileFailed(sources: string, exitCode: number | null, output: string): string {
     return `Compiling ${sources} with the Angular compiler failed with exit code ${exitCode}:\n${output}`;
@@ -455,6 +502,18 @@ export class Resources {
     return `${archive} could not be read as a gzipped archive.`;
   }
 
+  public static formatBases(names: readonly string[]): string {
+    return `extends ${names.join(Resources.listSeparator)}`;
+  }
+
+  public static formatCatalogProblem(title: string, problem: string): string {
+    return `${title}: ${problem}`;
+  }
+
+  public static formatCatalogVerdict(title: string, verdict: string): string {
+    return `${title}: ${verdict}`;
+  }
+
   public static formatCdkCopiesFound(folder: string, count: number): string {
     return `${folder}/ holds ${count} copies of ${Resources.cdkPackage}, so the UI kit's overlays and focus handling and the app's would run from different ones:\n`;
   }
@@ -483,6 +542,10 @@ export class Resources {
     return `${folder} doesn't exist; the module's TypeScript build writes it.`;
   }
 
+  public static formatConstructorPath(path: string): string {
+    return Resources.formatExportPath(path, Resources.constructorPath);
+  }
+
   public static formatCoreBuildOutsideRange(name: string, pin: string, desktopCore: string): string {
     return `The module builds against ${name} ${pin}, outside module.json's ${Resources.desktopCoreField} ${desktopCore}.`;
   }
@@ -498,6 +561,50 @@ export class Resources {
 
   public static formatDesktopCoreRangesDiffer(ranges: readonly string[]): string {
     return `The archives' module.json files name different ${Resources.desktopCoreField} ranges, ${ranges.join(" and ")}; the repository's modules build against one.`;
+  }
+
+  public static formatDiagnostic(code: number, message: string): string {
+    return `TS${code}: ${message}`;
+  }
+
+  public static formatEntryId(id: string, entryName: string): string {
+    return `${id}-${entryName}`;
+  }
+
+  public static formatEntryNoExports(file: string): string {
+    return `${file} exports no entries, so its API cannot be checked.`;
+  }
+
+  public static formatEntryNotDeclarations(file: string, subpath: string, target: string): string {
+    return `${file} exports ${subpath} as ${target}, which is not a src/api/<entry>.ts file beside its src/api/<entry>.d.ts, so it cannot be checked.`;
+  }
+
+  public static formatEntryProject(directory: string, entryName: string): string {
+    return `${directory}/${entryName}`;
+  }
+
+  public static formatEntryTitle(directory: string, subpath: string): string {
+    return `${directory} (${subpath})`;
+  }
+
+  public static formatEntryUnreadable(file: string): string {
+    return `${file} could not be read as JSON, so the entries whose declarations are checked are unknown.`;
+  }
+
+  public static formatEnumDetail(value: string | number | undefined): string {
+    return `= ${JSON.stringify(value)}`;
+  }
+
+  public static formatExampleFile(declarations: string, line: number): string {
+    return `${declarations.slice(0, -Resources.declarationExtension.length)}.example-${line}${Resources.sourceExtension}`;
+  }
+
+  public static formatExampleProblem(file: string, line: number, message: string): string {
+    return `${file}:${line}: ${message}`;
+  }
+
+  public static formatExportPath(path: string, name: string): string {
+    return `${path}.${name}`;
   }
 
   public static formatExportSourceInvalid(file: string, subpath: string): string {
@@ -536,6 +643,10 @@ export class Resources {
     return `${Resources.formatFieldContext(context, key)} must be text.`;
   }
 
+  public static formatImplicitConstructor(prefix: string): string {
+    return `${prefix}${Resources.implicitConstructor}`;
+  }
+
   public static formatJsonObjectRequired(file: string): string {
     return `${file} must be a JSON object.`;
   }
@@ -550,6 +661,18 @@ export class Resources {
 
   public static formatManifestOwnPinInvalid(description: string, name: string, field: string): string {
     return `${description} must name ${name} at ${Resources.ownPin} in ${field}, which packing sets to the module's version.`;
+  }
+
+  public static formatMemberPath(path: string, name: string): string {
+    return `${path}#${name}`;
+  }
+
+  public static formatNoDeclarations(declarations: string): string {
+    return `no declarations at ${declarations}`;
+  }
+
+  public static formatNotModule(file: string): string {
+    return `${file} is not an ES module of the project.`;
   }
 
   public static formatPartNoldovaPinned(folder: string, name: string, field: string): string {
@@ -648,6 +771,10 @@ export class Resources {
     return `The window part imports ${name}, which ${file} doesn't pin.`;
   }
 
+  public static formatPrivateConstructor(prefix: string): string {
+    return `private ${prefix}${Resources.implicitConstructor}`;
+  }
+
   public static formatProcessNotStarted(command: string): string {
     return `"${command}" could not start.`;
   }
@@ -658,6 +785,14 @@ export class Resources {
 
   public static formatProcessTimedOut(command: string, timeout: number): string {
     return `"${command}" did not finish within ${timeout} ms.`;
+  }
+
+  public static formatProgramUnreadable(projectFile: string, problems: readonly string[]): string {
+    return `TypeScript could not read ${projectFile}:${Resources.lineEnd}${problems.join(Resources.lineEnd)}`;
+  }
+
+  public static formatProjectJson(project: unknown): string {
+    return `${JSON.stringify(project, null, Resources.jsonIndent)}${Resources.lineEnd}`;
   }
 
   public static formatRange(lowest: string, refused: string): string {
@@ -674,6 +809,26 @@ export class Resources {
 
   public static formatRootDependencyPinned(name: string): string {
     return `${name} is pinned in the root manifest's dependencies; the package that runs with it pins it, and the root pins only its tools.`;
+  }
+
+  public static formatSignature(visibility: string, prefix: string, typeParameters: string, parameters: readonly string[], returned: string): string {
+    return `${visibility}${prefix}${typeParameters}(${parameters.join(Resources.listSeparator)}): ${returned}`;
+  }
+
+  public static formatSignaturePath(path: string, index: number): string {
+    return `${path}(${index})`;
+  }
+
+  public static formatSurfaceDiffers(path: string, implemented: string, declared: string): string {
+    return `${path}: the implementation has ${implemented}; the declarations have ${declared}`;
+  }
+
+  public static formatSurfaceMissing(path: string, implemented: string): string {
+    return `${path}: missing from the declarations; the implementation has ${implemented}`;
+  }
+
+  public static formatSurfaceUnimplemented(path: string, declared: string): string {
+    return `${path}: declared but not implemented; the declarations have ${declared}`;
   }
 
   public static formatTakesNoOtherOption(option: string): string {
@@ -729,6 +884,22 @@ export class Resources {
 
   public static formatSlowComponentTest(file: string, title: string, duration: number): string {
     return `  slow: ${file} "${title}" took ${Math.round(duration)} ms; README.md, Component tests over 1 second, gives its spec's cause.`;
+  }
+
+  public static formatTypeAliasDetail(parameters: string, type: string): string {
+    return `${parameters} = ${type}`;
+  }
+
+  public static formatTypeParameterConstraint(type: string): string {
+    return ` extends ${type}`;
+  }
+
+  public static formatTypeParameterDefault(type: string): string {
+    return ` = ${type}`;
+  }
+
+  public static formatTypeParameters(descriptions: readonly string[]): string {
+    return `<${descriptions.join(Resources.listSeparator)}>`;
   }
 
   public static formatUnitFileTiming(file: string, time: number, isAccepted: boolean): string {
@@ -797,6 +968,10 @@ export class Resources {
 
   public static formatToolPrefix(id: string): string {
     return `${id.replaceAll(Resources.moduleIdSeparator, Resources.toolNameSeparator)}${Resources.toolNameSeparator}`;
+  }
+
+  public static formatValueDetail(type: string): string {
+    return `: ${type}`;
   }
 
   public static formatVersionMissing(file: string): string {

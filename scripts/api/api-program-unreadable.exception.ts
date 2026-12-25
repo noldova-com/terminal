@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ApiResources } from "./api.resources.ts";
+import { Resources } from "../resources.ts";
 import { ApiException } from "./api.exception.ts";
 
 export class ApiProgramUnreadableException extends ApiException {
@@ -14,7 +14,7 @@ export class ApiProgramUnreadableException extends ApiException {
   public readonly problems: readonly string[];
 
   public constructor(projectFile: string, problems: readonly string[]) {
-    super(ApiResources.formatProgramUnreadable(projectFile, problems));
+    super(Resources.formatProgramUnreadable(projectFile, problems));
 
     this.projectFile = projectFile;
     this.problems = problems;

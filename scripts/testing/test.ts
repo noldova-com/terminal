@@ -14,7 +14,6 @@ import Config from "./config.ts";
 import SuiteScript from "./suite-script.ts";
 
 export class Test extends SuiteScript {
-  private static readonly BLANK_LINE: string = Resources.empty;
   private static readonly COVERAGE_INCOMPLETE: string = "Production coverage is incomplete.";
   private static readonly COVERAGE_VARIABLE: string = "NODE_V8_COVERAGE";
   private static readonly ENABLED_VALUE: string = "1";
@@ -54,7 +53,7 @@ export class Test extends SuiteScript {
         await this.executeTypeScriptCompilerAsync([Test.TYPESCRIPT_PROJECT_OPTION, project.tsconfigPath]);
       });
 
-    await this.writeLogAsync(Test.BLANK_LINE);
+    await this.writeLogAsync(Resources.empty);
 
     const environment: Record<string, string> = {};
     environment[Test.FILTERS_VARIABLE] = JSON.stringify(filters);
@@ -106,7 +105,7 @@ export class Test extends SuiteScript {
       return;
     }
 
-    await this.writeLogAsync(Test.BLANK_LINE);
+    await this.writeLogAsync(Resources.empty);
     for (const line of new testing.CoverageReportWriter().formatLines(coverage, flags.has(Test.SKIP_COVERAGE_DETAILS_OPTION)))
       await this.writeLogAsync(line);
 
@@ -122,7 +121,7 @@ export class Test extends SuiteScript {
 
     const testing = await import("@noldova/context.testing");
     const records = testing.TestTimeRecord.parseAll(await this.readFileAsync(Test.RESULTS_FILE_PATH));
-    await this.writeLogAsync(Test.BLANK_LINE);
+    await this.writeLogAsync(Resources.empty);
     for (const line of testing.TestTimeRecord.formatSlowest(records, Test.SLOWEST_TEST_COUNT))
       await this.writeLogAsync(line);
   }

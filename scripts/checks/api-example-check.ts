@@ -21,7 +21,6 @@ import type { ApiPackage } from "../api/api-package.ts";
 import { ApiProgram } from "../api/api-program.ts";
 import { ApiValue } from "../api/api-value.ts";
 import { ApiException } from "../api/api.exception.ts";
-import { ApiResources } from "../api/api.resources.ts";
 import { Resources } from "../resources.ts";
 
 export class ApiExampleCheck {
@@ -34,7 +33,7 @@ export class ApiExampleCheck {
   }
 
   public async runAsync(): Promise<readonly string[]> {
-    return await this.catalog.inspectEachAsync(ApiResources.exampleVerdict, (apiPackage, apiPackages) => Promise.resolve(this.inspect(apiPackage, apiPackages)));
+    return await this.catalog.inspectEachAsync(Resources.exampleVerdict, (apiPackage, apiPackages) => Promise.resolve(this.inspect(apiPackage, apiPackages)));
   }
 
   private static toPosix(file: string): string {
@@ -49,20 +48,20 @@ export class ApiExampleCheck {
       ts.forEachChild(node, visit);
     };
     ts.forEachChild(source, visit);
-    return [...docs].flatMap(t => t.tags ?? []).filter(t => t.tagName.text === ApiResources.exampleTag);
+    return [...docs].flatMap(t => t.tags ?? []).filter(t => t.tagName.text === Resources.exampleTag);
   }
 
   private static readTagLines(source: ts.SourceFile, tag: ts.JSDocTag): readonly string[] {
     return source.text
       .slice(tag.getStart(source), tag.end)
-      .split(ApiResources.lineBreakPattern)
-      .map(t => t.replace(ApiResources.docLinePrefix, Resources.empty));
+      .split(Resources.lineBreakPattern)
+      .map(t => t.replace(Resources.docLinePrefix, Resources.empty));
   }
 
   private static findUnfenced(source: ts.SourceFile, tags: readonly ts.JSDocTag[], shown: string): readonly string[] {
     return tags
-      .filter(t => !ApiExampleCheck.readTagLines(source, t).some(u => ApiResources.exampleFenceStart.test(u.trim())))
-      .map(t => ApiResources.formatExampleProblem(shown, source.getLineAndCharacterOfPosition(t.getStart(source)).line + 1, ApiResources.exampleUnfenced));
+      .filter(t => !ApiExampleCheck.readTagLines(source, t).some(u => Resources.exampleFenceStart.test(u.trim())))
+      .map(t => Resources.formatExampleProblem(shown, source.getLineAndCharacterOfPosition(t.getStart(source)).line + 1, Resources.exampleUnfenced));
   }
 
   private static readExamples(source: ts.SourceFile, tags: readonly ts.JSDocTag[]): readonly ApiExample[] {
@@ -72,10 +71,10 @@ export class ApiExampleCheck {
       const lines = ApiExampleCheck.readTagLines(source, tag);
       let opened: number | null = null;
       for (const [index, line] of lines.entries()) {
-        if (Object.isNull(opened) && ApiResources.exampleFenceStart.test(line.trim()))
+        if (Object.isNull(opened) && Resources.exampleFenceStart.test(line.trim()))
           opened = index + 1;
-        else if (!Object.isNull(opened) && ApiResources.exampleFenceEnd.test(line.trim())) {
-          examples.push(new ApiExample(ApiResources.formatExampleFile(ApiExampleCheck.toPosix(source.fileName), first + opened), first + opened,
+        else if (!Object.isNull(opened) && Resources.exampleFenceEnd.test(line.trim())) {
+          examples.push(new ApiExample(Resources.formatExampleFile(ApiExampleCheck.toPosix(source.fileName), first + opened), first + opened,
             lines.slice(opened, index).join(Resources.lineEnd)));
           opened = null;
         }
@@ -107,7 +106,7 @@ export class ApiExampleCheck {
       noEmit: true,
       noUnusedLocals: false,
       noUnusedParameters: false,
-      types: [...(ApiProgram.readProject(apiPackage.project).options.types ?? []), ApiResources.exampleTypes],
+      types: [...(ApiProgram.readProject(apiPackage.project).options.types ?? []), Resources.exampleTypes],
       rootDir: this.root,
       moduleDetection: ts.ModuleDetectionKind.Force,
       paths: Object.fromEntries(apiPackages.map(t => [t.specifier, [ApiExampleCheck.toPosix(t.declarations)]]))
@@ -133,7 +132,7 @@ export class ApiExampleCheck {
       for (const diagnostic of [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)])
         if (diagnostic.category === ts.DiagnosticCategory.Error) {
           const line = Object.isUndefined(diagnostic.start) ? 0 : source.getLineAndCharacterOfPosition(diagnostic.start).line;
-          problems.push(ApiResources.formatExampleProblem(shown, example.line + line, ApiProgram.describe(diagnostic)));
+          problems.push(Resources.formatExampleProblem(shown, example.line + line, ApiProgram.describe(diagnostic)));
         }
     }
     return problems;
