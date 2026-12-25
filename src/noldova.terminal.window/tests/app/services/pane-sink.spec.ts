@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { output } from "@angular/core";
+import { output, type OutputEmitterRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
 import { EndedBy, TerminalAttachment, TerminalExit, TerminalInputEdge, TerminalInputStart, TerminalLineRange, TerminalShellKind,
@@ -24,6 +24,11 @@ import { Resources } from "../../../src/resources.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
+class SinkOutputs {
+  public readonly titles: OutputEmitterRef<string> = output<string>();
+  public readonly folders: OutputEmitterRef<string> = output<string>();
+}
+
 class SinkHarness {
   private readonly terminal: Terminal = new Terminal();
   private readonly suggestion: CommandSuggestion = new CommandSuggestion(this.terminal);
@@ -35,11 +40,11 @@ class SinkHarness {
   public readonly sink: PaneSink;
 
   public constructor() {
-    const titles = TestBed.runInInjectionContext(() => output<string>());
-    const folders = TestBed.runInInjectionContext(() => output<string>());
-    titles.subscribe(t => this.calls.push(`title ${t}`));
-    folders.subscribe(t => this.calls.push(`folder ${t}`));
-    this.sink = new PaneSink(this.terminal, this.input, () => this.pager, titles, folders, t => this.calls.push(`end ${t}`), () => this.calls.push("run"));
+    const outputs: SinkOutputs = TestBed.runInInjectionContext(() => new SinkOutputs());
+    outputs.titles.subscribe(t => this.calls.push(`title ${t}`));
+    outputs.folders.subscribe(t => this.calls.push(`folder ${t}`));
+    this.sink = new PaneSink(this.terminal, this.input, () => this.pager, outputs.titles, outputs.folders, t => this.calls.push(`end ${t}`),
+      () => this.calls.push("run"));
     this.pager = new TerminalPager(this.terminal, new TerminalConnection(new FakeRuntime().context, "s1", "p1", this.sink), () => undefined, () => undefined, 1);
   }
 
