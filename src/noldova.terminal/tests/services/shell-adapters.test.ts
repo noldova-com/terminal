@@ -168,6 +168,13 @@ describe("ShellAdapters", () => {
       [Resources.powerShellOptionsKeys, Resources.zshOptionsKeys, Resources.fishOptionsKeys, null]);
   });
 
+  it("asks only a WSL distribution itself which names are missing", () => {
+    const adapters: ShellAdapters = new ShellAdapters(false);
+
+    assert.deepEqual(Object.values(TerminalShellKind).filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t))?.toMissingCall(["gti"], "/bin", null) ?? null)),
+      [TerminalShellKind.Wsl]);
+  });
+
   it("moves PowerShell and zsh to a folder with their own keys, and bash with none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 

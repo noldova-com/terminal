@@ -29,7 +29,6 @@ export class CommandColoring {
   private isPowerShell: boolean = false;
   private isZsh: boolean = false;
   private isCommandPrompt: boolean = false;
-  private asksNames: boolean = false;
   private colors: CommandColors = new CommandColors();
   private start: IMarker | null = null;
   private startColumn: number = 0;
@@ -67,7 +66,6 @@ export class CommandColoring {
     this.isZsh = kind === TerminalShellKind.Zsh;
     this.isCommandPrompt = kind === TerminalShellKind.CommandPrompt;
     this.isDrawnByShell = kind === TerminalShellKind.Fish;
-    this.asksNames = kind === TerminalShellKind.Bash || kind === TerminalShellKind.Zsh || kind === TerminalShellKind.PowerShell;
     this.update();
   }
 
@@ -169,7 +167,7 @@ export class CommandColoring {
     const unasked: Set<string> = new Set<string>();
     for (const token of this.isCommandPrompt ? CommandPromptTokens.read(text) : CommandLineTokens.read(text, this.isPowerShell, this.isZsh)) {
       const name: string = text.slice(token.start, token.end);
-      const isAsked: boolean = token.kind === CommandTokenKind.Command && this.asksNames && Resources.askedCommandPattern.test(name);
+      const isAsked: boolean = token.kind === CommandTokenKind.Command && Resources.askedCommandPattern.test(name);
       if (isAsked && !this.missing.has(name))
         unasked.add(name);
       kinds.fill(isAsked && this.missing.get(name) === true ? CommandTokenKind.NotFound : token.kind, token.start, token.end);

@@ -26,4 +26,5 @@ export interface IShellAdapter {
   toLocalPath(value: string, temporaryFolder: string | null): string | null;
   readSearchFolders(value: string): readonly string[];
   toProgramCall(file: string, args: readonly string[]): ProgramCall;
+  toMissingCall(names: readonly string[], searchPath: string, folder: string | null): ProgramCall | null;
 }
