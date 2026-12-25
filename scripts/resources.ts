@@ -258,7 +258,7 @@ export class Resources {
   public static readonly nodeTypesPackage: string = "@types/node";
   public static readonly installedArchivePrefix: string = "noldova-terminal";
   public static readonly installedPeers: readonly string[] = ["@noldova/desktop.runtime", "@noldova/desktop.protocol", "@noldova/context.core",
-    "@noldova/context.exceptions", "@noldova/context.json", "@noldova/context.text", "@noldova/context.collections"];
+    "@noldova/context.exceptions", "@noldova/context.json", "@noldova/context.processes", "@noldova/context.text", "@noldova/context.collections"];
   public static readonly installedWorkPrefix: string = "noldova-terminal-fixture-";
   public static readonly installedAppFolder: string = "fixture-app";
   public static readonly installedPeersFolder: string = "fixture-peers";
