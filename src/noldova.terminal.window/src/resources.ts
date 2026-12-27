@@ -170,7 +170,10 @@ export class Resources {
   public static readonly maximumLinkLength: number = 2_048;
   public static readonly linkScanLength: number = 2 * Resources.maximumLinkLength;
   public static readonly emptyCellText: string = " ";
-  public static readonly plainLinkPattern: RegExp = /\b(?:https?:\/\/|mailto:)[^\s"'<>`]+[^\s"'<>`.,;:!?)\]}]/g;
+  public static readonly plainLinkPattern: RegExp = /\b(?:https?:\/\/|mailto:)[^\s"'<>`]*[^\s"'<>`.,;:!?)\]}][.,;:!?)\]}]*/g;
+  public static readonly linkOpeners: string = "([{";
+  public static readonly linkClosers: string = ")]}";
+  public static readonly linkPunctuation: string = ".,;:!?";
   public static readonly colorTokenPrefix: string = "--nol-terminal-ansi-";
   public static readonly darkScheme: string = "dark";
   public static readonly lightCursorAccent: string = "#ffffff";

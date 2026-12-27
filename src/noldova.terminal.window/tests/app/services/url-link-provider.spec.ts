@@ -56,6 +56,27 @@ describe("UrlLinkProvider", () => {
     ]);
   });
 
+  it.each(["https://example.org/page_(one)", "http://[::1]", "http://[::]", "https://example.org/a(b(c))", "https://example.org/{a[b]}"])(
+    "keeps the last balanced cell of %s and excludes surrounding punctuation", async url => {
+      const harness: LinkHarness = createHarness();
+      const next: string = "https://example.org/next";
+      const line: string = `(${url}). ${next}`;
+      await harness.writeAsync(line);
+
+      expect(harness.linksOf(1)?.map(t => [t.text, t.range.start.x, t.range.end.x])).toEqual([
+        [url, 2, url.length + 1],
+        [next, line.indexOf(next) + 1, line.length]
+      ]);
+    });
+
+  it("keeps a balanced closing mark alone on the next row and leaves the extra one outside", async () => {
+    const harness: LinkHarness = createHarness();
+    const url: string = "https://example.org/page_(one)";
+    await harness.writeAsync(`${" ".repeat(harness.terminal.cols + 1 - url.length)}${url})`);
+
+    expect(harness.linksOf(2)?.map(t => [t.text, t.range.end.x, t.range.end.y])).toEqual([[url, 1, 2]]);
+  });
+
   it("hands activation and hovering to the pane", async () => {
     const harness: LinkHarness = createHarness();
     await harness.writeAsync("https://noldova.com");

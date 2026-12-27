@@ -705,30 +705,31 @@ describe("TerminalPaneComponent", () => {
     narrow.destroy();
   });
 
-  it("shows a web link's target on hover and opens it on the open click only, as a Ctrl+click, never on a middle or right button with Ctrl", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane();
-    host.runtime.context.inAppBrowser = IN_APP_BROWSER;
-    host.runtime.snapshot = "https://noldova.com/docs";
-    await host.startAsync();
-    await vi.waitFor(() => expect(host.text).toContain("noldova"), { timeout: SpecWait.milliseconds });
-    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+  it.each(["https://noldova.com/docs", "https://example.org/page_(one)", "http://[::1]"])(
+    "shows %s on hover and opens it only on a modified left click", async url => {
+      const host: PaneHost<TerminalPaneComponent> = createPane();
+      host.runtime.context.inAppBrowser = IN_APP_BROWSER;
+      host.runtime.snapshot = url;
+      await host.startAsync();
+      await vi.waitFor(() => expect(host.text).toContain(url), { timeout: SpecWait.milliseconds });
+      await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
 
-    host.pointAt("mousemove", 3, 1);
-    await vi.waitFor(() => expect(host.element.getAttribute("title")).toBe("https://noldova.com/docs"), { timeout: SpecWait.milliseconds });
-    host.pointAt("mousedown", 3, 1, { button: 0 });
-    host.pointAt("mouseup", 3, 1, { button: 0 });
-    host.pointAt("mousedown", 3, 1, { button: 1, ...OPEN });
-    host.pointAt("mouseup", 3, 1, { button: 1, ...OPEN });
-    host.pointAt("mousedown", 3, 1, { button: 2, ...OPEN });
-    host.pointAt("mouseup", 3, 1, { button: 2, ...OPEN });
-    host.pointAt("mousedown", 3, 1, { button: 0, ...OPEN });
-    host.pointAt("mouseup", 3, 1, { button: 0, ...OPEN });
-    await vi.waitFor(() => expect(host.runtime.context.links).toEqual(["https://noldova.com/docs"]), { timeout: SpecWait.milliseconds });
-    expect([host.runtime.context.linkGestures, host.runtime.context.linkPlaces]).toEqual([[LinkGesture.Modified], [LinkPlace.System]]);
-    host.pointAt("mousemove", 60, 10);
+      host.pointAt("mousemove", 3, 1);
+      await vi.waitFor(() => expect(host.element.getAttribute("title")).toBe(url), { timeout: SpecWait.milliseconds });
+      host.pointAt("mousedown", 3, 1, { button: 0 });
+      host.pointAt("mouseup", 3, 1, { button: 0 });
+      host.pointAt("mousedown", 3, 1, { button: 1, ...OPEN });
+      host.pointAt("mouseup", 3, 1, { button: 1, ...OPEN });
+      host.pointAt("mousedown", 3, 1, { button: 2, ...OPEN });
+      host.pointAt("mouseup", 3, 1, { button: 2, ...OPEN });
+      host.pointAt("mousedown", 3, 1, { button: 0, ...OPEN });
+      host.pointAt("mouseup", 3, 1, { button: 0, ...OPEN });
+      await vi.waitFor(() => expect(host.runtime.context.links).toEqual([url]), { timeout: SpecWait.milliseconds });
+      expect([host.runtime.context.linkGestures, host.runtime.context.linkPlaces]).toEqual([[LinkGesture.Modified], [LinkPlace.System]]);
+      host.pointAt("mousemove", 60, 10);
 
-    await vi.waitFor(() => expect(host.element.getAttribute("title")).toBeNull(), { timeout: SpecWait.milliseconds });
-  });
+      await vi.waitFor(() => expect(host.element.getAttribute("title")).toBeNull(), { timeout: SpecWait.milliseconds });
+    });
 
   it("opens a clicked link in the app's browser when the person chose it, even where the window's Links settings send a Ctrl+click to the system", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
