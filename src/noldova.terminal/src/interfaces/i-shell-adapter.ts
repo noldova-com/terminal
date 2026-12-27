@@ -19,7 +19,7 @@ export interface IShellAdapter {
   readonly followsLinks: boolean;
   readonly isCommandPrompt: boolean;
   readWords(line: string): ShellLine;
-  writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean): string;
+  writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean, isCommand: boolean): string;
   escapesWildcards(words: readonly string[]): boolean;
   expandsHome(startsQuoted: boolean): boolean;
   listBuiltins(shellNames: ReadonlySet<string> | null, shellBuiltins: ReadonlySet<string> | null): readonly string[];

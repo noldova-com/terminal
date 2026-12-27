@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { ApplicationRef, createComponent, type ComponentRef, type EnvironmentInjector } from "@angular/core";
 import { Resources as ProtocolResources, type TerminalCompletion, type TerminalCompletionItem } from "@noldova/terminal.protocol";
 import { CompletionChoice, CompletionListComponent } from "@noldova/ui.components.angular";
-import type { IBuffer, IDisposable, Terminal } from "@xterm/xterm";
+import type { IBuffer, IBufferCell, IBufferLine, IDisposable, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
 import type { CommandSuggestion } from "./command-suggestion.ts";
@@ -32,6 +32,9 @@ export class CompletionList {
   private isRefreshing: boolean = false;
   private isMatching: boolean = true;
   private askedLine: string = String.empty;
+  private replyLine: string = String.empty;
+  private needsShell: boolean = false;
+  private pressed: readonly TerminalCompletionItem[] | null = null;
   private prefix: string = String.empty;
   private items: readonly TerminalCompletionItem[] = [];
   private shown: readonly TerminalCompletionItem[] = [];
@@ -48,6 +51,13 @@ export class CompletionList {
     this.injector = injector;
     terminal.textarea?.addEventListener(Resources.blurEvent, this.closeListener);
     this.subscriptions = [
+      terminal.onData(input => {
+        if (this.items.length > 0 && Resources.completionBlank.test(input)) {
+          const line: string | null = this.suggestion.readLine();
+          if (!Object.isNull(line) && this.suggestion.hasWordBreak(line.slice(this.prefix.length)))
+            this.close();
+        }
+      }),
       terminal.onWriteParsed(() => this.narrow()),
       terminal.onCursorMove(() => this.narrow()),
       terminal.onResize(this.closeListener),
@@ -73,18 +83,13 @@ export class CompletionList {
     const isPlain: boolean = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
     const isDown: boolean = event.type === Resources.keyDownEvent;
     const isTab: boolean = isPlain && event.key === Resources.completeKey;
-    if (isDown && this.isAsking && !isTab && !Resources.modifierKeys.includes(event.key))
+    if (isPlain && (this.isAsking || !this.isMatching) && Resources.completionInsertKeys.includes(event.key)) {
+      event.preventDefault();
+      return true;
+    }
+    if (isDown && this.isAsking && !Resources.modifierKeys.includes(event.key))
       this.close();
     if (!Object.isNull(this.list)) {
-      if (isPlain && !this.isMatching && Resources.completionInsertKeys.includes(event.key)) {
-        if (event.key === Resources.completeKey) {
-          event.preventDefault();
-          return true;
-        }
-        if (isDown)
-          this.close();
-        return false;
-      }
       if (isPlain &&
         (Resources.completionMoveKeys.includes(event.key) ||
           Resources.completionInsertKeys.includes(event.key) ||
@@ -104,7 +109,7 @@ export class CompletionList {
     if (Object.isNull(line) || line.length > ProtocolResources.maximumSuggestionLength)
       return false;
     event.preventDefault();
-    if (isDown && !this.isAsking)
+    if (isDown)
       void this.askAsync(this.completer, line);
     return true;
   }
@@ -116,6 +121,8 @@ export class CompletionList {
     this.isMatching = true;
     this.items = [];
     this.shown = [];
+    this.active = 0;
+    this.pressed = null;
     for (const name of [Resources.activeDescendantAttribute, Resources.controlsAttribute, Resources.expandedAttribute, Resources.autocompleteAttribute])
       this.terminal.textarea?.removeAttribute(name);
     const element: HTMLElement | undefined = this.list?.location.nativeElement;
@@ -145,7 +152,7 @@ export class CompletionList {
     this.isAsking = false;
     if (completion?.isShellTab === true || this.suggestion.readLine() !== line)
       return;
-    if (Object.isNull(completion) || completion.items.length === 0) {
+    if (Object.isNull(completion) || completion.items.length === 0 || this.suggestion.needsNativeTab(line.slice(completion.replaceFrom))) {
       this.terminal.input(Resources.tabInput);
       return;
     }
@@ -175,9 +182,11 @@ export class CompletionList {
 
   private show(line: string, completion: TerminalCompletion): void {
     this.askedLine = line;
+    this.replyLine = line;
     this.prefix = line.slice(0, completion.replaceFrom);
     this.items = completion.items;
-    this.active = 0;
+    this.needsShell = Resources.completionSyntax.test(line.slice(completion.replaceFrom)) ||
+      this.items.some(t => Resources.completionSyntax.test(t.text));
     this.narrow();
   }
 
@@ -197,9 +206,11 @@ export class CompletionList {
 
   private insert(item: TerminalCompletionItem): void {
     const line: string | null = this.suggestion.readLine();
-    if (Object.isNull(line))
+    if (Object.isNull(line) || !this.matches(item, line))
       return;
     const word: string = line.slice(this.prefix.length);
+    if (this.suggestion.needsNativeTab(word))
+      return;
     const text: string = item.text.startsWith(word)
       ? item.text.slice(word.length)
       : Resources.eraseInput.repeat([...word].length) + item.text;
@@ -216,11 +227,15 @@ export class CompletionList {
       this.close();
       return;
     }
-    if (!line.startsWith(this.askedLine) && !Object.isNull(this.completer))
+    const word: string = line.slice(this.prefix.length);
+    if (this.suggestion.needsNativeTab(word) || this.suggestion.hasWordBreak(word)) {
+      this.close();
+      return;
+    }
+    if (line !== this.askedLine && (!line.startsWith(this.askedLine) || this.needsShell && CompletionList.isComplex(word)) && !Object.isNull(this.completer))
       void this.refreshAsync(this.completer, line);
-    const word: string = line.slice(this.prefix.length).toLocaleLowerCase();
     const current: TerminalCompletionItem | undefined = this.shown[this.active];
-    const shown: readonly TerminalCompletionItem[] = this.items.filter(t => t.text.toLocaleLowerCase().startsWith(word));
+    const shown: readonly TerminalCompletionItem[] = this.items.filter(t => this.matches(t, line));
     this.isMatching = shown.length > 0;
     if (shown.length === 0) {
       if (!this.isRefreshing)
@@ -228,8 +243,25 @@ export class CompletionList {
       return;
     }
     this.shown = shown;
-    this.active = Object.isUndefined(current) ? 0 : Math.max(shown.indexOf(current), 0);
+    this.active = Object.isUndefined(current) ? 0 : Math.max(shown.findIndex(t => t.text === current.text), 0);
     this.render(line.length - this.prefix.length);
+  }
+
+  private static isComplex(word: string): boolean {
+    return Resources.completionComplexWord.test(word.replace(Resources.completionOpening, String.empty));
+  }
+
+  private matches(item: TerminalCompletionItem, line: string): boolean {
+    const word: string = line.slice(this.prefix.length);
+    if (this.needsShell) {
+      if (line === this.replyLine)
+        return true;
+      if (CompletionList.isComplex(word))
+        return false;
+      return item.text.replace(Resources.completionOpening, String.empty).toLocaleLowerCase()
+        .startsWith(word.replace(Resources.completionOpening, String.empty).toLocaleLowerCase());
+    }
+    return line.startsWith(this.prefix) && item.text.toLocaleLowerCase().startsWith(word.toLocaleLowerCase());
   }
 
   private render(wordLength: number | null = null): void {
@@ -254,6 +286,10 @@ export class CompletionList {
     list.setInput(Resources.completionListInputs.label, Resources.completionsLabel);
     list.setInput(Resources.completionListInputs.isCode, true);
     list.instance.chosen.subscribe(t => this.choose(t));
+    const element: HTMLElement = list.location.nativeElement;
+    element.addEventListener(Resources.completionPressEvent, () => {
+      this.pressed = this.shown;
+    }, true);
     this.injector.get(ApplicationRef).attachView(list.hostView);
     this.container.append(list.location.nativeElement);
     this.list = list;
@@ -261,22 +297,36 @@ export class CompletionList {
   }
 
   private choose(choice: CompletionChoice): void {
+    const pressed: readonly TerminalCompletionItem[] | null = this.pressed;
+    this.pressed = null;
     const index: number = this.choices.indexOf(choice);
-    for (const item of this.shown.slice(index, index + 1))
-      this.insert(item);
+    for (const item of this.shown.slice(index, index + 1)) {
+      if (this.isMatching && (Object.isNull(pressed) || pressed[index] === item))
+        this.insert(item);
+    }
   }
 
   private place(list: ComponentRef<CompletionListComponent>, wordLength: number): void {
     const element: HTMLElement = list.location.nativeElement;
     const buffer: IBuffer = this.terminal.buffer.active;
     const screen: Element | null = this.container.querySelector(Resources.xtermScreenSelector);
-    if (Object.isNull(screen))
+    const line: IBufferLine | undefined = buffer.getLine(buffer.baseY + buffer.cursorY);
+    if (Object.isNull(screen) || Object.isUndefined(line))
       return;
     const box: DOMRect = this.container.getBoundingClientRect();
     const cells: DOMRect = screen.getBoundingClientRect();
     const cellWidth: number = cells.width / this.terminal.cols;
     const cellHeight: number = cells.height / this.terminal.rows;
-    const left: number = cells.left - box.left + Math.max(buffer.cursorX - wordLength, 0) * cellWidth;
+    const cell: IBufferCell = buffer.getNullCell();
+    let column: number = buffer.cursorX;
+    let remaining: number = wordLength;
+    while (column > 0 && remaining > 0) {
+      column--;
+      line.getCell(column, cell);
+      if (cell.getWidth() > 0)
+        remaining -= Math.max(cell.getChars().length, 1);
+    }
+    const left: number = cells.left - box.left + column * cellWidth;
     const above: number = cells.top - box.top + buffer.cursorY * cellHeight;
     const below: number = above + cellHeight;
     const roomBelow: number = box.height - below;

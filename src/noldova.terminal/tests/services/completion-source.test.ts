@@ -139,6 +139,21 @@ describe("CompletionSource", () => {
   });
 
   describe("for a command's first word", () => {
+    it("invokes quoted PowerShell commands once and leaves arguments and explicit calls alone", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.folders.add("/work/My App");
+      fixture.fileSystem.files.set("/work/My App/run.ps1", String.empty);
+      fixture.fileSystem.files.set("/usr/bin/My Tool", String.empty);
+      const choices = (line: string): Promise<readonly Choice[]> =>
+        fixture.choicesAsync(line, "/work", { PATH: "/usr/bin" }, TerminalShellKind.PowerShell);
+
+      assert.deepEqual(await choices("./My"), [new Choice("& './My App/", "My App/", "Folder")]);
+      assert.deepEqual(await choices("./My` App/r"), [new Choice("& './My App/run.ps1'", "run.ps1", "File")]);
+      assert.deepEqual(await choices("My"), [new Choice("& 'My Tool'", "My Tool", "Command")]);
+      for (const line of ["& ./My", "cd ./My", "& './My"])
+        assert.deepEqual(await choices(line), [new Choice("'./My App/", "My App/", "Folder")], line);
+    });
+
     it("lists the names the shell reported and each file of the PATH's absolute folders once, sorted, but not their folders", async () => {
       const fixture: SourceFixture = new SourceFixture();
       fixture.fileSystem.files.set("/usr/bin/git", String.empty);

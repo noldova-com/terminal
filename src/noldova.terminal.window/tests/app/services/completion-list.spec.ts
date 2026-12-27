@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind } from "@noldova/terminal.protocol";
+import { TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind, TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -68,7 +68,7 @@ describe("CompletionList", () => {
   const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(`.${Resources.completionClass}`)];
   const active = (): string | undefined => rows().find(t => t.ariaSelected === "true")?.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? undefined;
 
-  async function openAsync(rowCount: number = 5, isOpened: boolean = true): Promise<void> {
+  async function openAsync(rowCount: number = 5, isOpened: boolean = true, line: string = "ls --a"): Promise<void> {
     terminal = new Terminal({ cols: 40, rows: rowCount, fontSize: 16, fontFamily: "monospace", allowProposedApi: true });
     if (isOpened)
       terminal.open(host);
@@ -82,7 +82,7 @@ describe("CompletionList", () => {
     });
     await writeAsync("$ ");
     suggestion.startInput();
-    await writeAsync("ls --a");
+    await writeAsync(line);
   }
 
   async function listAsync(): Promise<HTMLElement> {
@@ -203,6 +203,220 @@ describe("CompletionList", () => {
     list.take(key("Enter"));
 
     expect(inputs).toEqual(["\u007f\u007f\u007f--All"]);
+  });
+
+  it.each([
+    ["\"My Documents\\", "My Documents\\"],
+    ["'My Documents\\", "My Documents\\"],
+    ["'My`[1`]\\", "My[1]\\"]
+  ])("keeps the quoted insertion %s beside a plain folder and inserts it intact", async (text, label) => {
+    await openAsync(5, true, "cd My");
+    answerAsync = async () => new TerminalCompletion(3, [
+      new TerminalCompletionItem(text, label, TerminalCompletionKind.Folder),
+      new TerminalCompletionItem("Myths\\", "Myths\\", TerminalCompletionKind.Folder)
+    ]);
+    await listAsync();
+    expect(ListLabels.of(host)).toEqual([label, "Myths\\"]);
+    list.take(key("Tab"));
+    expect(inputs).toEqual([Resources.eraseInput.repeat(2) + text]);
+  });
+
+  it("narrows nested PowerShell paths past a wildcard and inserts the original spelling", async () => {
+    const text: string = "'work\\My`[1`]\\";
+    await openAsync(5, true, "cd work\\My");
+    const path: TerminalCompletionItem = new TerminalCompletionItem(text, "My[1]\\", TerminalCompletionKind.Folder);
+    answerAsync = async line => new TerminalCompletion(3, line.endsWith("[1") ? [path] :
+      [path, new TerminalCompletionItem("work\\Myths\\", "Myths\\", TerminalCompletionKind.Folder)]);
+    await listAsync();
+    expect(ListLabels.of(host)).toEqual(["My[1]\\", "Myths\\"]);
+    await writeAsync("[1");
+    await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["My[1]\\"]), { timeout: SpecWait.milliseconds });
+    expect(asked.map(t => t.line)).toEqual(["cd work\\My", "cd work\\My[1"]);
+    rows()[0]?.click();
+    expect(inputs).toEqual([Resources.eraseInput.repeat(9) + text]);
+  });
+
+  it.each(["カタカナ語", "e\u0301te\u0301"])("aligns the list with the first cell of %s", async word => {
+    await openAsync(5, true, "cd " + word);
+    answerAsync = async () => new TerminalCompletion(3, [word + "1", word + "2"].map(t =>
+      new TerminalCompletionItem(t, t, TerminalCompletionKind.Folder)));
+    const element: HTMLElement = await listAsync();
+    const screen: DOMRect = host.querySelector(Resources.xtermScreenSelector)?.getBoundingClientRect() ?? new DOMRect();
+    expect(element.getBoundingClientRect().left).toBeCloseTo(screen.left + 5 * screen.width / terminal.cols, 1);
+  });
+
+  it("ignores a click on a stale choice while the next word waits for its reply", async () => {
+    const releases: (() => void)[] = [];
+    await openAsync();
+    await listAsync();
+    answerAsync = () => new Promise<TerminalCompletion>(resolve =>
+      releases.push(() => resolve(new TerminalCompletion(3, [new TerminalCompletionItem("--block-size", "--block-size", TerminalCompletionKind.Option)]))));
+    await writeAsync("\b\u001b[Kb");
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    rows()[0]?.click();
+    releases.shift()?.();
+    expect(inputs).toEqual([]);
+    await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["--block-size"]), { timeout: SpecWait.milliseconds });
+    rows()[0]?.click();
+    expect(inputs).toEqual(["lock-size"]);
+  });
+
+  it.each([
+    [TerminalShellKind.Bash, "cd ", "😀", "'😀 Photos/", 1],
+    [TerminalShellKind.PowerShell, "cd ", "\"My Documents\"\\su", "'My Documents\\sub\\", 17],
+    [TerminalShellKind.CommandPrompt, "cd ", "\"My Documents\"\\su", "\"My Documents\\sub\\", 17],
+    [TerminalShellKind.Bash, "cd ", "\"My Documents\"/su", "My\\ Documents/sub/", 17],
+    [TerminalShellKind.PowerShell, "cd ", "My` D", "'My Documents\\", 5],
+    [TerminalShellKind.PowerShell, "cd ", "'My[", "'My`[1`]\\", 4],
+    [TerminalShellKind.PowerShell, "cd ", "it's", "'it''s here\\", 4],
+    [TerminalShellKind.PowerShell, "cd ", "Bob’s", "'Bob’’s Files\\", 5],
+    [TerminalShellKind.PowerShell, "", ".\\My", "& '.\\My App\\", 4]
+  ] as const)("replaces the word in %s %s%s with %s", async (shell, prefix, word, text, count) => {
+    await openAsync(5, true, prefix + word);
+    suggestion.setShell(shell);
+    answerAsync = async () => new TerminalCompletion(prefix.length, [new TerminalCompletionItem(text, text, TerminalCompletionKind.Folder)]);
+    await listAsync();
+    list.take(key("Tab"));
+    expect(inputs).toEqual([Resources.eraseInput.repeat(count) + text]);
+  });
+
+  it("gives PowerShell a single Tab for a word with an emoji without erasing any part of it", async () => {
+    await openAsync(5, true, "cd 😀");
+    suggestion.setShell(TerminalShellKind.PowerShell);
+    answerAsync = async () => new TerminalCompletion(3, [new TerminalCompletionItem("'😀 Photos\\", "😀 Photos\\", TerminalCompletionKind.Folder)]);
+    list.take(key("Tab"));
+    await vi.waitFor(() => expect(inputs).toEqual(["\t"]), { timeout: SpecWait.milliseconds });
+    expect([inputs, listElement()]).toEqual([["\t"], null]);
+  });
+
+  it("never erases an emoji added in PowerShell while the list is open, even before its echo", async () => {
+    await openAsync(5, true, "cd M");
+    suggestion.setShell(TerminalShellKind.PowerShell);
+    answerAsync = async () => new TerminalCompletion(3, [new TerminalCompletionItem("'M😀 Photos\\", "M😀 Photos\\", TerminalCompletionKind.Folder)]);
+    await listAsync();
+    terminal.input("😀");
+    rows()[0]?.click();
+    expect(inputs).toEqual(["😀"]);
+    await writeAsync("😀");
+    await vi.waitFor(() => expect(listElement()).toBeNull(), { timeout: SpecWait.milliseconds });
+    expect(inputs).toEqual(["😀"]);
+  });
+
+  it.each(["'", "\""])("narrows folders quoted with %s locally and keeps the selected one", async quote => {
+    await openAsync(5, true, "cd M");
+    answerAsync = async () => new TerminalCompletion(3, ["Map", "My Art", "My Docs"].map(t =>
+      new TerminalCompletionItem(quote + t + "\\", t, TerminalCompletionKind.Folder)));
+    await listAsync();
+    list.take(key("ArrowDown"));
+    list.take(key("ArrowDown"));
+    await writeAsync("y");
+    await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["My Art", "My Docs"]), { timeout: SpecWait.milliseconds });
+    expect([active(), asked.length]).toEqual(["My Docs", 1]);
+    list.take(key("Enter"));
+    expect(inputs).toEqual([Resources.eraseInput.repeat(2) + quote + "My Docs\\"]);
+  });
+
+  it.each([false, true])("keeps a selected quoted folder while narrowing, with Enter during the wait %s", async pressesEnter => {
+    const releases: (() => void)[] = [];
+    await openAsync(5, true, "cd \"M");
+    const folders = (names: string[]): TerminalCompletion => new TerminalCompletion(3, names.map(t =>
+      new TerminalCompletionItem("'" + t + "\\", t, TerminalCompletionKind.Folder)));
+    answerAsync = async () => folders(["Map", "My Art", "My Docs"]);
+    await listAsync();
+    list.take(key("ArrowDown"));
+    list.take(key("ArrowDown"));
+    expect(active()).toBe("My Docs");
+    answerAsync = () => new Promise<TerminalCompletion>(resolve => releases.push(() => resolve(folders(["My Art", "My Docs"]))));
+    await writeAsync("y\"");
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    if (pressesEnter) {
+      const enter: KeyboardEvent = key("Enter");
+      expect([list.take(enter), enter.defaultPrevented, inputs]).toEqual([true, true, []]);
+    }
+    releases.shift()?.();
+    await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["My Art", "My Docs"]), { timeout: SpecWait.milliseconds });
+    expect(active()).toBe("My Docs");
+  });
+
+  it.each([
+    [TerminalShellKind.PowerShell, "Map", "'Map 2'"],
+    [TerminalShellKind.PowerShell, "“My File”", "'My File 2'"],
+    [TerminalShellKind.PowerShell, "My` File", "'My File 2'"],
+    [TerminalShellKind.Bash, "\"My File\"", "My\\ File\\ 2"],
+    [TerminalShellKind.Zsh, "My\\ File", "My\\ File\\ 2"],
+    [TerminalShellKind.CommandPrompt, "\"My File\"", "\"My File 2\""]
+  ] as const)("closes on a space after %s word %s and leaves Enter to the shell", async (shell, word, text) => {
+    await openAsync(5, true, "cat " + word);
+    suggestion.setShell(shell);
+    answerAsync = async line => new TerminalCompletion(line.endsWith(" ") ? line.length : 4,
+      [new TerminalCompletionItem(text, text, TerminalCompletionKind.File)]);
+    await listAsync();
+    await writeAsync(" ");
+    expect([Object.isNull(listElement()), asked.length, list.take(key("Enter")), inputs]).toEqual([true, 1, false, []]);
+  });
+
+  it.each([
+    [TerminalShellKind.PowerShell, "'My", "'My File'"],
+    [TerminalShellKind.PowerShell, "“My", "'My File'"],
+    [TerminalShellKind.PowerShell, "My`", "'My File'"],
+    [TerminalShellKind.Bash, "My\\", "My\\ File"],
+    [TerminalShellKind.CommandPrompt, "\"My", "\"My File\""],
+    [TerminalShellKind.CommandPrompt, "My^", "\"My File\""]
+  ] as const)("keeps a quoted or escaped space in %s word %s", async (shell, word, text) => {
+    await openAsync(5, true, "cat " + word);
+    suggestion.setShell(shell);
+    answerAsync = async () => new TerminalCompletion(4, [new TerminalCompletionItem(text, "My File", TerminalCompletionKind.File)]);
+    await listAsync();
+    terminal.input(" ");
+    expect(ListLabels.of(host)).toEqual(["My File"]);
+    await writeAsync(" ");
+    expect(ListLabels.of(host)).toEqual(["My File"]);
+  });
+
+  it("leaves Enter to the shell even before the space ending a word echoes", async () => {
+    await openAsync(5, true, "cat Map");
+    suggestion.setShell(TerminalShellKind.PowerShell);
+    answerAsync = async () => new TerminalCompletion(4, [new TerminalCompletionItem("'Map 2'", "Map 2", TerminalCompletionKind.File)]);
+    await listAsync();
+    terminal.input(" ");
+    expect([list.take(key("Enter")), inputs]).toEqual([false, [" "]]);
+  });
+
+  it("ignores a click and Tab when a new character still waits for its echo", async () => {
+    await openAsync();
+    await listAsync();
+    terminal.input("b");
+    rows()[0]?.click();
+    list.take(key("Tab"));
+    expect(inputs).toEqual(["b"]);
+  });
+
+  it("waits for the shell to narrow an apostrophe and keeps the doubled quote on insertion", async () => {
+    await openAsync(5, true, "cd it");
+    const text: string = "'it''s here\\";
+    const path: TerminalCompletionItem = new TerminalCompletionItem(text, "it's here\\", TerminalCompletionKind.Folder);
+    answerAsync = async () => new TerminalCompletion(3, [path, new TerminalCompletionItem("item", "item", TerminalCompletionKind.File)]);
+    await listAsync();
+    const releases: (() => void)[] = [];
+    answerAsync = () => new Promise<TerminalCompletion>(resolve => releases.push(() => resolve(new TerminalCompletion(3, [path]))));
+    await writeAsync("'s");
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    rows()[0]?.click();
+    expect(inputs).toEqual([]);
+    releases.shift()?.();
+    await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["it's here\\"]), { timeout: SpecWait.milliseconds });
+    rows()[0]?.click();
+    expect(inputs).toEqual([Resources.eraseInput.repeat(4) + text]);
+  });
+
+  it("ignores the release of a row that changed under the pointer", async () => {
+    await openAsync();
+    await listAsync();
+    rows()[0]?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await writeAsync("n");
+    await vi.waitFor(() => expect(active()).toBe("--and"), { timeout: SpecWait.milliseconds });
+    rows()[0]?.click();
+    expect(inputs).toEqual([]);
   });
 
   it("inserts the choice clicked, and keeps the focus where it is", async () => {
@@ -379,7 +593,7 @@ describe("CompletionList", () => {
     await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["--block-size"]), { timeout: SpecWait.milliseconds });
   });
 
-  it("closes the list and leaves Enter to the shell while the reply for its line waits and none of its choices starts with the word", async () => {
+  it("takes Enter without executing the line while none of the waiting choices fits", async () => {
     const releases: (() => void)[] = [];
     await openAsync();
     await listAsync();
@@ -389,8 +603,8 @@ describe("CompletionList", () => {
     const enter: KeyboardEvent = key("Enter");
     const released: KeyboardEvent = key("Enter", {}, "keyup");
 
-    expect([list.take(released), released.defaultPrevented, Object.isNull(listElement())]).toEqual([false, false, false]);
-    expect([list.take(enter), enter.defaultPrevented, listElement()]).toEqual([false, false, null]);
+    expect([list.take(released), released.defaultPrevented, Object.isNull(listElement())]).toEqual([true, true, false]);
+    expect([list.take(enter), enter.defaultPrevented, Object.isNull(listElement())]).toEqual([true, true, false]);
     releases.shift()?.();
     await writeAsync(String.empty);
 
