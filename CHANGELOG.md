@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.30
+
+- Terminal checks for missing commands in each shell that reports command names. In WSL it checks inside the current distribution (#522).
+- Command Prompt on Windows reports its working folder and lets an app change it (#527).
+- Tab completion handles quoted paths and keeps the selected entry as the list narrows. A late reply can no longer make Enter run an unfinished command. The list lines up with the typed word even after wide or combining characters (#564).
+- Links printed in the terminal keep matching closing brackets and parentheses, including the last bracket of an IPv6 address, even across a line break (#565).
+- A pane that stalls while drawing resumes showing output. If you were reading older lines, it keeps your place (#567).
+- Terminal now needs Noldova Desktop 0.0.89 or later (#519, #526, #537, #542, #548, #552, #561). The minimum versions of the Context packages and the UI kit rise to 0.0.24 (#524, #532, #537) and 0.0.133 (#533, #544, #546, #550, #554) respectively.
+
 ## 0.0.29
 
 - Command Prompt on Windows shows the rest of an earlier command in grey, colors the command being typed and offers the Tab list, as the other shells do. It works with the default prompt; a `PROMPT` of the person's own stays as it is and gets no suggestions. Shares and network drives are never opened for a suggestion (#498).
