@@ -113,7 +113,7 @@ describe("TerminalPager", () => {
     runtime.snapshot = screenRows.join("\r\n");
     terminal = new Terminal({ cols: 80, rows: 24, scrollback: Resources.scrollback });
     const connection: TerminalConnection = new TerminalConnection(runtime.context, "s1", "p1", {
-      drawAsync: t => pager.drawAsync(t),
+      drawAsync: (t, isRecovering) => pager.drawAsync(t, isRecovering),
       write: (data, written) => pager.write(data, written),
       markInput: () => undefined,
       addCommand: () => undefined,
@@ -282,6 +282,48 @@ describe("TerminalPager", () => {
     expect(runtime.context.sent(TerminalNames.inputMethod)).toEqual([{ sessionId: "s1", data: "ls\r" }]);
     expect(terminal.buffer.active.viewportY).toBe(terminal.buffer.active.baseY);
     expect(terminal.buffer.active.baseY).toBeGreaterThan(0);
+  });
+
+  it.each([true, false])("shows a fresh screen when a stalled draw ends at the bottom, first draw %s", async first => {
+    const draw = pager.drawAsync.bind(pager);
+    vi.spyOn(pager, "drawAsync").mockImplementation(async (attachment, isRecovering) => {
+      await draw(attachment, isRecovering);
+      if (runtime.attachCount === (first ? 1 : 2)) {
+        terminal.scrollToLine(terminal.buffer.active.baseY);
+        runtime.snapshot = "fresh screen";
+        runtime.detach("s1", "p1");
+      }
+    });
+    await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+    if (!first)
+      terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toEqual(["fresh screen"]), drawn);
+    expect(pager.isLive).toBe(true);
+  });
+
+  it.each([1300, 1400])("keeps the top stored line after a stall loading history with %i lines at recovery", async count => {
+    await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+    await PagerSteps.scrollToTopAsync(terminal, 530);
+    runtime.holdLines();
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(pageRequests().at(-1)).toEqual(new PageRequest(300, 500)), drawn);
+    runtime.detach("s1", "p1");
+    PagerSteps.store(runtime, count);
+    runtime.releaseLines();
+    await vi.waitFor(() => expect(runtime.context.sent(TerminalNames.visibilityMethod)).toHaveLength(3), drawn);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect(runtime.attachCount).toBe(4);
+    expect(PagerBuffer.lines(terminal)[terminal.buffer.active.viewportY]).toBe("stored 800");
+    expect(pageRequests()).toHaveLength(2);
+    runtime.output("s1", 0, "later");
+    await vi.waitFor(() => expect(runtime.context.sent(TerminalNames.ackMethod).at(-1)).toMatchObject({ offset: 5 }), drawn);
+    expect(PagerBuffer.lines(terminal)[terminal.buffer.active.viewportY]).toBe("stored 800");
+    runtime.offset = 5;
+    runtime.snapshot = "fresh screen";
+    terminal.scrollToLine(terminal.buffer.active.baseY);
+    await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toContain("fresh screen"), drawn);
+    expect(pager.isLive).toBe(true);
   });
 
   it("writes output that arrives while a page loads once, below the new screen", async () => {

@@ -44,10 +44,10 @@ export class TerminalPager {
     this.window = new StoredLinesWindow(pages, new TerminalLineRange(0, 0));
   }
 
-  public drawAsync(attachment: TerminalAttachment): Promise<void> {
+  public drawAsync(attachment: TerminalAttachment, isRecovering: boolean): Promise<void> {
     const drawPagesAsync: ((attachment: TerminalAttachment) => Promise<void>) | null = this.drawPagesAsync;
     this.drawPagesAsync = null;
-    const drawing: Promise<void> = this.drawing.then(() => this.drawNowAsync(drawPagesAsync, attachment));
+    const drawing: Promise<void> = this.drawing.then(() => this.drawNowAsync(drawPagesAsync, attachment, isRecovering));
     this.drawing = drawing.catch(() => undefined);
     return drawing;
   }
@@ -110,7 +110,13 @@ export class TerminalPager {
       void this.extendAsync(() => this.extendDownAsync());
   }
 
-  private async drawNowAsync(drawPagesAsync: ((attachment: TerminalAttachment) => Promise<void>) | null, attachment: TerminalAttachment): Promise<void> {
+  private async drawNowAsync(drawPagesAsync: ((attachment: TerminalAttachment) => Promise<void>) | null, attachment: TerminalAttachment,
+    isRecovering: boolean): Promise<void> {
+    if (isRecovering && this.window.pages.length > 0 && this.terminal.buffer.active.viewportY < this.terminal.buffer.active.baseY) {
+      this.window.follow(attachment.stored);
+      this.isAttached = false;
+      return;
+    }
     if (!Object.isNull(drawPagesAsync)) {
       try {
         await drawPagesAsync(attachment);

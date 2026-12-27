@@ -36,8 +36,8 @@ export class PaneSink implements ITerminalSink {
     this.run = run;
   }
 
-  public async drawAsync(attachment: TerminalAttachment): Promise<void> {
-    await this.pager().drawAsync(attachment);
+  public async drawAsync(attachment: TerminalAttachment, isRecovering: boolean): Promise<void> {
+    await this.pager().drawAsync(attachment, isRecovering);
     this.input.follow(attachment);
     this.terminal.write(String.empty, () => this.input.startAt(attachment.input));
   }

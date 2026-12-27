@@ -29,6 +29,8 @@ export class TerminalConnection {
   private isRunningHeld: boolean = false;
   private expected: number = 0;
   private attempt: number = 0;
+  private stalledAttempt: number | null = null;
+  private drawingAttempt: number | null = null;
   private refreshing: number | null = null;
   private isAttached: boolean = false;
   private isVisible: boolean = false;
@@ -119,6 +121,7 @@ export class TerminalConnection {
   }
 
   private async attachAsync(): Promise<void> {
+    const isRecovering: boolean = this.stalledAttempt === this.attempt;
     const attempt: number = ++this.attempt;
     this.isAttached = false;
     const buffered: TerminalOutput[] = [];
@@ -143,7 +146,8 @@ export class TerminalConnection {
     }
 
     try {
-      await this.sink.drawAsync(attachment);
+      this.drawingAttempt = attempt;
+      await this.sink.drawAsync(attachment, isRecovering);
     }
     catch (error) {
       this.context.log(Resources.formatDrawFailed(error));
@@ -157,6 +161,11 @@ export class TerminalConnection {
 
     this.buffered = null;
     this.addedCommands = null;
+    if (this.stalledAttempt === attempt) {
+      if (this.isVisible)
+        await this.attachAsync();
+      return;
+    }
     for (const command of addedCommands)
       this.sink.addCommand(command);
     this.sink.showTitle(attachment.title);
@@ -195,7 +204,7 @@ export class TerminalConnection {
   }
 
   private accept(output: TerminalOutput): void {
-    if (output.sessionId !== this.sessionId)
+    if (output.sessionId !== this.sessionId || this.stalledAttempt === this.attempt)
       return;
     if (!Object.isNull(this.buffered)) {
       this.buffered.push(output);
@@ -265,11 +274,14 @@ export class TerminalConnection {
   }
 
   private detach(pane: TerminalPaneReference): void {
-    if (pane.sessionId !== this.sessionId || pane.paneId !== this.paneId || !this.isAttached)
+    if (pane.sessionId !== this.sessionId || pane.paneId !== this.paneId)
       return;
-    this.isAttached = false;
-    if (this.isVisible)
-      void this.attachAsync();
+    if (!Object.isNull(this.buffered) && this.drawingAttempt === this.attempt) {
+      this.stalledAttempt = this.attempt;
+      this.buffered.length = 0;
+    }
+    else if (this.isAttached)
+      this.reattach();
   }
 
   private detachClosed(attempt: number): void {
