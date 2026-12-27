@@ -30,6 +30,7 @@ export class TerminalConnection {
   private expected: number = 0;
   private attempt: number = 0;
   private stalledAttempt: number | null = null;
+  private drawingAttempt: number | null = null;
   private refreshing: number | null = null;
   private isAttached: boolean = false;
   private isVisible: boolean = false;
@@ -120,6 +121,7 @@ export class TerminalConnection {
   }
 
   private async attachAsync(): Promise<void> {
+    const isRecovering: boolean = this.stalledAttempt === this.attempt;
     const attempt: number = ++this.attempt;
     this.isAttached = false;
     const buffered: TerminalOutput[] = [];
@@ -144,7 +146,8 @@ export class TerminalConnection {
     }
 
     try {
-      await this.sink.drawAsync(attachment);
+      this.drawingAttempt = attempt;
+      await this.sink.drawAsync(attachment, isRecovering);
     }
     catch (error) {
       this.context.log(Resources.formatDrawFailed(error));
@@ -273,7 +276,7 @@ export class TerminalConnection {
   private detach(pane: TerminalPaneReference): void {
     if (pane.sessionId !== this.sessionId || pane.paneId !== this.paneId)
       return;
-    if (!Object.isNull(this.buffered)) {
+    if (!Object.isNull(this.buffered) && this.drawingAttempt === this.attempt) {
       this.stalledAttempt = this.attempt;
       this.buffered.length = 0;
     }

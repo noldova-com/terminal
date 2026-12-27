@@ -510,6 +510,19 @@ describe("TerminalConnection", () => {
     expect([beforeDraw, harness.sent(TerminalNames.detachMethod)]).toEqual([[], [{ sessionId: "s1", paneId: "p1" }]]);
   });
 
+  it("ignores a detach from the old screen while the next attach waits for its answer", async () => {
+    const harness: ConnectionHarness = createHarness();
+    await harness.openAsync();
+    harness.runtime.holdAttaches();
+    const refreshing: Promise<void> = harness.connection.refreshAsync();
+    harness.runtime.detach("s1", "p1");
+    harness.runtime.releaseAttaches();
+    await refreshing;
+
+    expect(harness.runtime.attachCount).toBe(2);
+    expect(harness.sink.events.filter(t => t.startsWith("reset "))).toHaveLength(2);
+  });
+
   it.each([true, false])("takes a fresh screen after a stall during a draw, first attach %s", async first => {
     const harness: ConnectionHarness = createHarness();
     if (!first)

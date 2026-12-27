@@ -82,7 +82,8 @@ describe("PaneSink", () => {
       harness.calls.push(`start ${t?.column}`);
     });
 
-    await harness.sink.drawAsync(attachment);
+    await harness.sink.drawAsync(attachment, true);
+    expect(harness.pager.drawAsync).toHaveBeenCalledWith(attachment, true);
     const drawn: readonly string[] = [...harness.calls];
     await vi.waitFor(() => expect(harness.calls).toHaveLength(3), { timeout: SpecWait.milliseconds });
 
