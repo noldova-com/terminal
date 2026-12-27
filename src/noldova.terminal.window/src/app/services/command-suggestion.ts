@@ -27,6 +27,7 @@ export class CommandSuggestion {
   private isEnabled: boolean = true;
   private isDrawnByShell: boolean = false;
   private isPowerShell: boolean = false;
+  private protectedText: RegExp = Resources.posixProtectedText;
   private isHeld: boolean = false;
   private expected: string | null = null;
   private isQuiet: boolean = false;
@@ -54,7 +55,13 @@ export class CommandSuggestion {
   public setShell(kind: TerminalShellKind): void {
     this.isDrawnByShell = kind === TerminalShellKind.Fish;
     this.isPowerShell = kind === TerminalShellKind.PowerShell;
+    this.protectedText = this.isPowerShell ? Resources.powerShellProtectedText :
+      kind === TerminalShellKind.CommandPrompt ? Resources.commandPromptProtectedText : Resources.posixProtectedText;
     this.update();
+  }
+
+  public hasWordBreak(word: string): boolean {
+    return Resources.completionBlank.test(word.replace(this.protectedText, String.empty));
   }
 
   public needsNativeTab(word: string): boolean {

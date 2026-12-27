@@ -51,6 +51,13 @@ export class CompletionList {
     this.injector = injector;
     terminal.textarea?.addEventListener(Resources.blurEvent, this.closeListener);
     this.subscriptions = [
+      terminal.onData(input => {
+        if (this.items.length > 0 && Resources.completionBlank.test(input)) {
+          const line: string | null = this.suggestion.readLine();
+          if (!Object.isNull(line) && this.suggestion.hasWordBreak(line.slice(this.prefix.length)))
+            this.close();
+        }
+      }),
       terminal.onWriteParsed(() => this.narrow()),
       terminal.onCursorMove(() => this.narrow()),
       terminal.onResize(this.closeListener),
@@ -221,7 +228,7 @@ export class CompletionList {
       return;
     }
     const word: string = line.slice(this.prefix.length);
-    if (this.suggestion.needsNativeTab(word)) {
+    if (this.suggestion.needsNativeTab(word) || this.suggestion.hasWordBreak(word)) {
       this.close();
       return;
     }

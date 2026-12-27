@@ -270,10 +270,14 @@ export class Resources {
   public static readonly powerShellOperators: string = "|&;(){}<>";
   public static readonly posixEscape: string = "\\";
   public static readonly powerShellEscape: string = "`";
-  public static readonly completionSyntax: RegExp = /['"\s`\\\u2018-\u201e]/u;
+  public static readonly completionSyntax: RegExp = /['"\s`\\^\u2018-\u201e]/u;
   public static readonly supplementaryCharacter: RegExp = /[\u{10000}-\u{10ffff}]/u;
   public static readonly completionOpening: RegExp = /^(?:& )?['"]/u;
-  public static readonly completionComplexWord: RegExp = /['"`\u2018-\u201e[\]*?]|\\\s/u;
+  public static readonly completionComplexWord: RegExp = /['"`\u2018-\u201e[\]*?]|[\\^]\s/u;
+  public static readonly completionBlank: RegExp = /[ \t]/u;
+  public static readonly posixProtectedText: RegExp = /\\.|'[^']*'?|"(?:\\.|[^"\\])*"?/gu;
+  public static readonly powerShellProtectedText: RegExp = /`.|['\u2018-\u201b][^'\u2018-\u201b]*['\u2018-\u201b]?|["\u201c-\u201e](?:`.|[^`"\u201c-\u201e])*["\u201c-\u201e]?/gu;
+  public static readonly commandPromptProtectedText: RegExp = /\^.|"[^"]*"?/gu;
   public static readonly completionPressEvent: string = "mousedown";
   public static readonly singleQuote: string = "'";
   public static readonly doubleQuote: string = "\"";

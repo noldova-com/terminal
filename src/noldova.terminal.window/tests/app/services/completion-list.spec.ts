@@ -338,6 +338,50 @@ describe("CompletionList", () => {
     expect(active()).toBe("My Docs");
   });
 
+  it.each([
+    [TerminalShellKind.PowerShell, "Map", "'Map 2'"],
+    [TerminalShellKind.PowerShell, "“My File”", "'My File 2'"],
+    [TerminalShellKind.PowerShell, "My` File", "'My File 2'"],
+    [TerminalShellKind.Bash, "\"My File\"", "My\\ File\\ 2"],
+    [TerminalShellKind.Zsh, "My\\ File", "My\\ File\\ 2"],
+    [TerminalShellKind.CommandPrompt, "\"My File\"", "\"My File 2\""]
+  ] as const)("closes on a space after %s word %s and leaves Enter to the shell", async (shell, word, text) => {
+    await openAsync(5, true, "cat " + word);
+    suggestion.setShell(shell);
+    answerAsync = async line => new TerminalCompletion(line.endsWith(" ") ? line.length : 4,
+      [new TerminalCompletionItem(text, text, TerminalCompletionKind.File)]);
+    await listAsync();
+    await writeAsync(" ");
+    expect([Object.isNull(listElement()), asked.length, list.take(key("Enter")), inputs]).toEqual([true, 1, false, []]);
+  });
+
+  it.each([
+    [TerminalShellKind.PowerShell, "'My", "'My File'"],
+    [TerminalShellKind.PowerShell, "“My", "'My File'"],
+    [TerminalShellKind.PowerShell, "My`", "'My File'"],
+    [TerminalShellKind.Bash, "My\\", "My\\ File"],
+    [TerminalShellKind.CommandPrompt, "\"My", "\"My File\""],
+    [TerminalShellKind.CommandPrompt, "My^", "\"My File\""]
+  ] as const)("keeps a quoted or escaped space in %s word %s", async (shell, word, text) => {
+    await openAsync(5, true, "cat " + word);
+    suggestion.setShell(shell);
+    answerAsync = async () => new TerminalCompletion(4, [new TerminalCompletionItem(text, "My File", TerminalCompletionKind.File)]);
+    await listAsync();
+    terminal.input(" ");
+    expect(ListLabels.of(host)).toEqual(["My File"]);
+    await writeAsync(" ");
+    expect(ListLabels.of(host)).toEqual(["My File"]);
+  });
+
+  it("leaves Enter to the shell even before the space ending a word echoes", async () => {
+    await openAsync(5, true, "cat Map");
+    suggestion.setShell(TerminalShellKind.PowerShell);
+    answerAsync = async () => new TerminalCompletion(4, [new TerminalCompletionItem("'Map 2'", "Map 2", TerminalCompletionKind.File)]);
+    await listAsync();
+    terminal.input(" ");
+    expect([list.take(key("Enter")), inputs]).toEqual([false, [" "]]);
+  });
+
   it("ignores a click and Tab when a new character still waits for its echo", async () => {
     await openAsync();
     await listAsync();
