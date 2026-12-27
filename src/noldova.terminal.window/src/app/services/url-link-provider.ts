@@ -35,20 +35,42 @@ export class UrlLinkProvider implements ILinkProvider {
     const links: ILink[] = [];
     let match: IteratorResult<RegExpExecArray> = matches.next();
     let start: IBufferCellPosition = { x: 1, y: bufferLineNumber };
+    let url: string = String.empty;
+    let lastOffset: number | null = null;
     let offset: number = 0;
     for (const { start: cellStart, end: cellEnd } of UrlLinkProvider.cells(buffer, first)) {
       if (match.done === true)
         break;
-      if (offset === match.value.index)
+      if (offset === match.value.index) {
         start = cellStart;
-      if (offset === match.value.index + match.value[0].length - 1) {
+        url = UrlLinkProvider.trimEnd(match.value[0]);
+        lastOffset = offset + url.length - 1;
+      }
+      if (offset === lastOffset) {
         if (start.y <= bufferLineNumber && cellEnd.y >= bufferLineNumber)
-          links.push(this.toLink(match.value[0], start, cellEnd));
+          links.push(this.toLink(url, start, cellEnd));
         match = matches.next();
       }
       offset++;
     }
     callback(links.length > 0 ? links : undefined);
+  }
+
+  private static trimEnd(text: string): string {
+    const expected: string[] = [];
+    let end: number = 0;
+    for (let index: number = 0; index < text.length; index++) {
+      const character: string = text.charAt(index);
+      const opening: number = Resources.linkOpeners.indexOf(character);
+      if (opening >= 0)
+        expected.push(Resources.linkClosers.charAt(opening));
+      else if (character === expected.at(-1))
+        expected.pop();
+      else if (Resources.linkClosers.includes(character) || Resources.linkPunctuation.includes(character))
+        continue;
+      end = index + 1;
+    }
+    return text.slice(0, end);
   }
 
   private static *cells(buffer: IBuffer, first: number): Generator<LinkCell> {
