@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { ApplicationRef, createComponent, type ComponentRef, type EnvironmentInjector } from "@angular/core";
 import { Resources as ProtocolResources, type TerminalCompletion, type TerminalCompletionItem } from "@noldova/terminal.protocol";
 import { CompletionChoice, CompletionListComponent } from "@noldova/ui.components.angular";
-import type { IBuffer, IDisposable, Terminal } from "@xterm/xterm";
+import type { IBuffer, IBufferCell, IBufferLine, IDisposable, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
 import type { CommandSuggestion } from "./command-suggestion.ts";
@@ -220,7 +220,7 @@ export class CompletionList {
       void this.refreshAsync(this.completer, line);
     const word: string = line.slice(this.prefix.length).toLocaleLowerCase();
     const current: TerminalCompletionItem | undefined = this.shown[this.active];
-    const shown: readonly TerminalCompletionItem[] = this.items.filter(t => t.text.toLocaleLowerCase().startsWith(word));
+    const shown: readonly TerminalCompletionItem[] = this.items.filter(t => CompletionList.matches(t.text.toLocaleLowerCase(), word));
     this.isMatching = shown.length > 0;
     if (shown.length === 0) {
       if (!this.isRefreshing)
@@ -230,6 +230,15 @@ export class CompletionList {
     this.shown = shown;
     this.active = Object.isUndefined(current) ? 0 : Math.max(shown.indexOf(current), 0);
     this.render(line.length - this.prefix.length);
+  }
+
+  private static matches(text: string, word: string): boolean {
+    if (text.startsWith(word))
+      return true;
+    if (text.startsWith(Resources.doubleQuote))
+      return text.slice(1).startsWith(word);
+    return text.startsWith(Resources.singleQuote) &&
+      text.slice(1).replace(Resources.completionEscapes, Resources.completionUnescaped).startsWith(word);
   }
 
   private render(wordLength: number | null = null): void {
@@ -261,6 +270,8 @@ export class CompletionList {
   }
 
   private choose(choice: CompletionChoice): void {
+    if (!this.isMatching)
+      return;
     const index: number = this.choices.indexOf(choice);
     for (const item of this.shown.slice(index, index + 1))
       this.insert(item);
@@ -270,13 +281,23 @@ export class CompletionList {
     const element: HTMLElement = list.location.nativeElement;
     const buffer: IBuffer = this.terminal.buffer.active;
     const screen: Element | null = this.container.querySelector(Resources.xtermScreenSelector);
-    if (Object.isNull(screen))
+    const line: IBufferLine | undefined = buffer.getLine(buffer.baseY + buffer.cursorY);
+    if (Object.isNull(screen) || Object.isUndefined(line))
       return;
     const box: DOMRect = this.container.getBoundingClientRect();
     const cells: DOMRect = screen.getBoundingClientRect();
     const cellWidth: number = cells.width / this.terminal.cols;
     const cellHeight: number = cells.height / this.terminal.rows;
-    const left: number = cells.left - box.left + Math.max(buffer.cursorX - wordLength, 0) * cellWidth;
+    const cell: IBufferCell = buffer.getNullCell();
+    let column: number = buffer.cursorX;
+    let remaining: number = wordLength;
+    while (column > 0 && remaining > 0) {
+      column--;
+      line.getCell(column, cell);
+      if (cell.getWidth() > 0)
+        remaining -= Math.max(cell.getChars().length, 1);
+    }
+    const left: number = cells.left - box.left + column * cellWidth;
     const above: number = cells.top - box.top + buffer.cursorY * cellHeight;
     const below: number = above + cellHeight;
     const roomBelow: number = box.height - below;
