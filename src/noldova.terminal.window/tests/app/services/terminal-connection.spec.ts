@@ -510,6 +510,59 @@ describe("TerminalConnection", () => {
     expect([beforeDraw, harness.sent(TerminalNames.detachMethod)]).toEqual([[], [{ sessionId: "s1", paneId: "p1" }]]);
   });
 
+  it.each([true, false])("takes a fresh screen after a stall during a draw, first attach %s", async first => {
+    const harness: ConnectionHarness = createHarness();
+    if (!first)
+      await harness.openAsync();
+    let finish: () => void = () => undefined;
+    harness.sink.drawn = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    const drawing: Promise<void> = first ? harness.openAsync() : harness.connection.refreshAsync();
+    await vi.waitFor(() => expect(harness.sink.events.at(-1)).toBe("reset 80x24 none"), { timeout: SpecWait.milliseconds });
+    const count: number = harness.runtime.attachCount;
+    harness.runtime.output("s1", 0, "old");
+    harness.runtime.detach("s1", "p1");
+    harness.runtime.output("s1", 3, "missed");
+    harness.runtime.snapshot = "new";
+    harness.runtime.offset = 9;
+    harness.runtime.detach("s1", "p1");
+    expect(harness.runtime.attachCount).toBe(count);
+    finish();
+    await drawing;
+
+    expect(harness.runtime.attachCount).toBe(count + 1);
+    expect(harness.sink.events).toContain("write new");
+    expect(harness.sink.events).not.toContain("write old");
+    expect(harness.sink.events).not.toContain("write missed");
+    expect(harness.sent(TerminalNames.visibilityMethod)).toHaveLength(count);
+    harness.runtime.output("s1", 9, "more");
+    harness.sink.callbacks.shift()?.();
+    await vi.waitFor(() => expect(harness.sent(TerminalNames.ackMethod)).toEqual([{ sessionId: "s1", paneId: "p1", offset: 13 }]),
+      { timeout: SpecWait.milliseconds });
+  });
+
+  it("waits for a pane hidden during a stalled draw to show before it attaches again", async () => {
+    const harness: ConnectionHarness = createHarness();
+    let finish: () => void = () => undefined;
+    harness.sink.drawn = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    const drawing: Promise<void> = harness.openAsync();
+    await vi.waitFor(() => expect(harness.sink.events.at(-1)).toBe("reset 80x24 none"), { timeout: SpecWait.milliseconds });
+    harness.runtime.detach("s1", "p1");
+    harness.connection.setVisible(false);
+    finish();
+    await drawing;
+
+    expect(harness.runtime.attachCount).toBe(1);
+    expect(harness.sent(TerminalNames.visibilityMethod)).toEqual([]);
+    harness.runtime.output("s1", 0, "missed");
+    harness.connection.setVisible(true);
+    await vi.waitFor(() => expect(harness.runtime.attachCount).toBe(2), { timeout: SpecWait.milliseconds });
+    expect(harness.sink.events).not.toContain("write missed");
+  });
+
   it("attaches again at once when the runtime detaches a shown pane", async () => {
     const harness: ConnectionHarness = createHarness();
     await harness.openAsync();
