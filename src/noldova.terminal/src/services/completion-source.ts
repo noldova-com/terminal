@@ -267,11 +267,13 @@ export class CompletionSource {
     const candidates: readonly CompletionCandidate[] = (await this.listAsync(reads, shell, builtins, shellLine, folder, environment, expandsHome))
       .filter(t => (ignoresCase ? t.value.toLowerCase() : t.value).startsWith(prefix) &&
         !(shell.isCommandPrompt && t.value.includes(Resources.commandPromptVariableMark)));
+    const isCommand: boolean = shellLine.words.length === 0 && !shellLine.startsQuoted &&
+      !Resources.explicitInvocation.test(line.slice(0, shellLine.start));
     const items: TerminalCompletionItem[] = [...new Map(candidates.map(t => [t.value, t])).values()]
       .sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, Resources.sortLocale))
       .flatMap(t => {
         const text: string = shell.writeWord(t.value, shellLine.quote, t.closesQuote,
-          escapesWildcards && (t.kind === TerminalCompletionKind.File || t.kind === TerminalCompletionKind.Folder), keepsHome);
+          escapesWildcards && (t.kind === TerminalCompletionKind.File || t.kind === TerminalCompletionKind.Folder), keepsHome, isCommand);
         return text.length <= ProtocolResources.maximumPathLength && !ProtocolResources.controlCharacters.test(text)
           ? [new TerminalCompletionItem(text, t.label, t.kind, t.description)]
           : [];

@@ -241,8 +241,11 @@ export class Resources {
   public static readonly fishSpecial: RegExp = /[\s"'\\$|&;<>()*?{}#]/gu;
   public static readonly fishSingleQuotedSpecial: RegExp = /['\\]/gu;
   public static readonly fishDoubleQuotedSpecial: RegExp = /["\\$]/gu;
-  public static readonly powerShellSpecial: RegExp = /[\s'"`$|&;(){}@,<>#]/u;
-  public static readonly powerShellQuotedSpecial: RegExp = /["`$]/gu;
+  public static readonly powerShellInvocation: string = "& ";
+  public static readonly explicitInvocation: RegExp = /(?:^|[^&])&\s*$/u;
+  public static readonly powerShellSpecial: RegExp = /[\s'"\u2018-\u201e`$|&;(){}@,<>#]/u;
+  public static readonly powerShellQuotedSpecial: RegExp = /["\u201c-\u201e`$]/gu;
+  public static readonly powerShellDoubleQuotes: RegExp = /["\u201c-\u201e]/gu;
   public static readonly powerShellWildcards: RegExp = /[[\]*?`]/gu;
   public static readonly powerShellEscapedWildcards: RegExp = /`([[\]*?`])/gu;
   public static readonly powerShellPathParameter: string = "path";
@@ -2472,7 +2475,7 @@ end
 
   public static readonly shellWordsPowerShellEscapeReplacement: string = "`$&";
   public static readonly shellWordsPosixEscapeReplacement: string = "\\$&";
-  public static readonly shellWordsPowerShellQuotedSingleQuote: string = "''";
+  public static readonly shellWordsPowerShellQuotedSingleQuote: string = "$&$&";
   public static readonly shellWordsPosixQuotedSingleQuote: string = "'\\''";
 
   public static readonly systemRequirementsWindowsBuild: RegExp = /^\d+\.\d+\.(\d+)$/u;

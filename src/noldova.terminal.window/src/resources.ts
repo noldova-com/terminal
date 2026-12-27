@@ -270,8 +270,8 @@ export class Resources {
   public static readonly powerShellOperators: string = "|&;(){}<>";
   public static readonly posixEscape: string = "\\";
   public static readonly powerShellEscape: string = "`";
-  public static readonly completionEscapes: RegExp = /`([[\]*?`])|'(')/gu;
-  public static readonly completionUnescaped: string = "$1$2";
+  public static readonly completionSyntax: RegExp = /['"\s`\\\u2018-\u201e]/u;
+  public static readonly completionPressEvent: string = "mousedown";
   public static readonly singleQuote: string = "'";
   public static readonly doubleQuote: string = "\"";
   public static readonly commentStart: string = "#";

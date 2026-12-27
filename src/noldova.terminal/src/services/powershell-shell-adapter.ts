@@ -42,8 +42,9 @@ export class PowerShellShellAdapter implements IShellAdapter {
     return ShellWords.read(line, true);
   }
 
-  public writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean): string {
-    return ShellWords.write(value, quote, true, closesQuote, escapesWildcards, keepsHome);
+  public writeWord(value: string, quote: string | null, closesQuote: boolean, escapesWildcards: boolean, keepsHome: boolean, isCommand: boolean = false): string {
+    const text: string = ShellWords.write(value, quote, true, closesQuote, escapesWildcards, keepsHome);
+    return isCommand && text.startsWith(Resources.singleQuote) ? Resources.powerShellInvocation + text : text;
   }
 
   public escapesWildcards(words: readonly string[]): boolean {

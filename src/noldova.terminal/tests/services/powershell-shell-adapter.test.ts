@@ -16,6 +16,22 @@ import { PowerShellBinding } from "../../src/services/powershell-binding.ts";
 import { PowerShellShellAdapter } from "../../src/services/powershell-shell-adapter.ts";
 
 describe("PowerShellShellAdapter", () => {
+  it("round trips apostrophes and typographic quotes inside PowerShell paths", () => {
+    const adapter: PowerShellShellAdapter = new PowerShellShellAdapter(true);
+    for (const mark of ["'", "‘", "’", "‚", "‛"]) {
+      const name: string = `Bob${mark}s`;
+      const text: string = adapter.writeWord(name, null, true, false, false);
+      assert.equal(text, `'Bob${mark}${mark}s'`);
+      assert.equal(adapter.readWords(text).value, name);
+    }
+    for (const mark of ["\"", "“", "”", "„"]) {
+      const name: string = `Bob${mark}s`;
+      const text: string = adapter.writeWord(name, "\"", true, false, false);
+      assert.equal(text, `"Bob\`${mark}s"`);
+      assert.equal(adapter.readWords(text).value, name);
+    }
+  });
+
   it("reads and writes words with PowerShell's quotes, always expands the home folder, and escapes wildcards where a cmdlet binds them", () => {
     const adapter: PowerShellShellAdapter = new PowerShellShellAdapter(false);
 

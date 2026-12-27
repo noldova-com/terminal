@@ -22,10 +22,13 @@ export class ShellWords {
     let startsQuoted: boolean = false;
     for (let index: number = 0; index < text.length; index++) {
       const character: string = text.charAt(index);
+      const mark: string = isPowerShell
+        ? character.replace(Resources.powerShellSingleQuotes, Resources.singleQuote).replace(Resources.powerShellDoubleQuotes, Resources.doubleQuote)
+        : character;
       if (quote === Resources.singleQuote) {
-        if (character !== Resources.singleQuote)
+        if (mark !== Resources.singleQuote)
           value += character;
-        else if (isPowerShell && text.charAt(index + 1) === Resources.singleQuote) {
+        else if (isPowerShell && text.charAt(index + 1) === character) {
           value += character;
           index++;
         }
@@ -36,7 +39,7 @@ export class ShellWords {
       if (!isInWord && !Resources.wordBreaks.includes(character) && !Resources.commandBreaks.includes(character)) {
         isInWord = true;
         start = index;
-        startsQuoted = character === escape || character === Resources.singleQuote || character === Resources.doubleQuote;
+        startsQuoted = character === escape || mark === Resources.singleQuote || mark === Resources.doubleQuote;
       }
       if (character === escape && index + 1 < text.length) {
         const next: string = text.charAt(index + 1);
@@ -48,13 +51,13 @@ export class ShellWords {
           value += character;
       }
       else if (quote === Resources.doubleQuote) {
-        if (character === Resources.doubleQuote)
+        if (mark === Resources.doubleQuote)
           quote = null;
         else
           value += character;
       }
-      else if (character === Resources.singleQuote || character === Resources.doubleQuote)
-        quote = character;
+      else if (mark === Resources.singleQuote || mark === Resources.doubleQuote)
+        quote = mark;
       else if (Resources.wordBreaks.includes(character)) {
         if (isInWord)
           words.push(value);
@@ -80,7 +83,8 @@ export class ShellWords {
       return isPowerShell ? literal : `${!keepsHome && value.startsWith(Resources.homeWord) ? Resources.posixEscape : String.empty}${value.replace(Resources.posixSpecial,
         Resources.shellWordsPosixEscapeReplacement)}`;
     const body: string = quoted === Resources.singleQuote
-      ? literal.replaceAll(Resources.singleQuote, isPowerShell ? Resources.shellWordsPowerShellQuotedSingleQuote : Resources.shellWordsPosixQuotedSingleQuote)
+      ? isPowerShell ? literal.replace(Resources.powerShellSingleQuotes, Resources.shellWordsPowerShellQuotedSingleQuote)
+        : literal.replaceAll(Resources.singleQuote, Resources.shellWordsPosixQuotedSingleQuote)
       : literal.replace(isPowerShell ? Resources.powerShellQuotedSpecial : Resources.posixQuotedSpecial,
         isPowerShell ? Resources.shellWordsPowerShellEscapeReplacement : Resources.shellWordsPosixEscapeReplacement);
     return `${quoted}${body}${closesQuote ? quoted : String.empty}`;
