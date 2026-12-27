@@ -26,6 +26,7 @@ export class CommandSuggestion {
   private shownAt: string = String.empty;
   private isEnabled: boolean = true;
   private isDrawnByShell: boolean = false;
+  private isPowerShell: boolean = false;
   private isHeld: boolean = false;
   private expected: string | null = null;
   private isQuiet: boolean = false;
@@ -52,7 +53,12 @@ export class CommandSuggestion {
 
   public setShell(kind: TerminalShellKind): void {
     this.isDrawnByShell = kind === TerminalShellKind.Fish;
+    this.isPowerShell = kind === TerminalShellKind.PowerShell;
     this.update();
+  }
+
+  public needsNativeTab(word: string): boolean {
+    return this.isPowerShell && Resources.supplementaryCharacter.test(word);
   }
 
   public setCommands(commands: readonly string[]): void {
