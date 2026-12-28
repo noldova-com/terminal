@@ -14,7 +14,7 @@ import { TestBed } from "@angular/core/testing";
 import { JsonException } from "@noldova/context.json";
 import { DockSide } from "@noldova/desktop.window";
 import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalSessions, TerminalVisibilityParams } from "@noldova/terminal.protocol";
-import { describe, expect, it, vi, type MockInstance } from "vitest";
+import { describe, expect, it, onTestFinished, vi, type MockInstance } from "vitest";
 
 import { TerminalSessionComponent } from "../../../../src/app/components/terminal-session/terminal-session.component.ts";
 import { RendererSwitch } from "../../../../src/app/services/renderer-switch.ts";
@@ -180,6 +180,7 @@ describe("TerminalSessionComponent", () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     await host.attachedAsync();
     const show: MockInstance<RendererSwitch["show"]> = vi.spyOn(RendererSwitch.prototype, "show");
+    onTestFinished(() => show.mockRestore());
     host.fixture.destroy();
     const sent: number = host.runtime.context.sent(TerminalNames.visibilityMethod).length;
 

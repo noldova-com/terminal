@@ -76,9 +76,15 @@ class RendererHarness {
     this.compose("compositionupdate", text);
   }
 
+  /** Hides the renderer first, as the pane does, so its context doesn't count among the page's for the next test. */
   public dispose(): void {
-    this.terminal.dispose();
-    this.host.remove();
+    try {
+      this.renderer.hide();
+    }
+    finally {
+      this.terminal.dispose();
+      this.host.remove();
+    }
   }
 }
 
@@ -127,9 +133,9 @@ describe("RendererSwitch", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     harness.renderer.hide();
-    await vi.advanceTimersByTimeAsync(5_000);
 
     expect(contexts.map(t => t.isContextLost())).toEqual([true]);
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(harness.logs).toEqual([]);
   });
 
@@ -269,9 +275,11 @@ describe("RendererSwitch", () => {
     harness.renderer.show();
     harness.terminal.focus();
     harness.terminal.options.disableStdin = isStdinDisabled;
+    const contexts: readonly WebGL2RenderingContext[] = harness.contexts;
 
     expect(() => harness.renderer.hide()).toThrow("Not disposed");
 
+    expect(contexts.map(t => t.isContextLost())).toEqual([true]);
     expect(harness.terminal.options.disableStdin).toBe(isStdinDisabled);
     expect(harness.terminal.element?.classList.contains("focus")).toBe(true);
   });
