@@ -19,7 +19,7 @@ import { ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, PermissionDecision, RequestContext, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
 import { RuntimeTerminalOwners, TerminalAttachment, TerminalCommandEnded, TerminalExited, TerminalLaunched, TerminalOutput, TerminalReference, TerminalRunEnded, TerminalRunOutput, TerminalRunResult, TerminalSessions, TerminalShells, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import type { IBuffer, Terminal as XtermTerminal } from "@xterm/headless";
-import { afterAll, afterEach, beforeAll, describe, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
 import { InheritedEnvironment } from "../src/services/inherited-environment.ts";
@@ -340,12 +340,17 @@ describe("the runtime part with real shells", () => {
     terminals = await SupervisedTerminals.createAsync();
   });
 
+  beforeEach(() => {
+    vi.stubEnv("ZDOTDIR", folder);
+  });
+
   afterEach(async () => {
     for (const fixture of fixtures.splice(0)) {
       await fixture.part.deactivateAsync();
       await fixture.context.endAsync();
     }
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   afterAll(async () => {
