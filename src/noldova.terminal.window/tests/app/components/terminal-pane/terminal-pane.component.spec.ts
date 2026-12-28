@@ -1542,6 +1542,47 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(columns()).toBeLessThan(before), { timeout: SpecWait.milliseconds });
   });
 
+  it("clears its background at once while the window is see-through, keeps its text solid, and is as before once the window is solid again", async () => {
+    document.body.style.backgroundColor = "white";
+    onTestFinished(() => void document.body.style.removeProperty("background-color"));
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.snapshot = "$ ls";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("$ ls"), { timeout: SpecWait.milliseconds });
+    const drawn = (): readonly string[] => [".xterm-rows", ".xterm-scrollable-element"].map((t, index) => {
+      const style: CSSStyleDeclaration = getComputedStyle(host.element.querySelector(t) ?? host.element);
+      return index === 0 ? style.color : style.backgroundColor;
+    });
+    const [text, background] = drawn();
+
+    host.runtime.context.translucent.set(true);
+    await vi.waitFor(() => expect(drawn()).toEqual([text, expect.stringMatching(/, 0\)$/u)]), { timeout: SpecWait.milliseconds });
+    host.runtime.context.translucent.set(false);
+    await vi.waitFor(() => expect(drawn()).toEqual([text, background]), { timeout: SpecWait.milliseconds });
+
+    expect([text, background]).toEqual([expect.stringMatching(/^rgb\(/u), expect.stringMatching(/^rgb\(/u)]);
+  });
+
+  it("raises a pale color to the same one in a see-through window as in a solid one, also where the view surface is fully clear", async () => {
+    const box: HTMLElement = document.createElement("div");
+    box.style.cssText = "background-color: white; color: black; --nol-terminal-background: #ffffff; --nol-view-surface: color-mix(in srgb, #ffffff 0%, transparent)";
+    document.body.append(box);
+    onTestFinished(() => box.remove());
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    box.append(host.element);
+    host.runtime.snapshot = "\u001b[38;2;200;200;200mpale\u001b[0m";
+    host.runtime.offset = host.runtime.snapshot.length;
+    await host.startAsync();
+    await vi.waitFor(() => expect(Contrast.of(CellColor.of(host.element, "pale"), "rgb(255, 255, 255)")).toBeGreaterThanOrEqual(4.5), { timeout: SpecWait.milliseconds });
+    const solid: string = CellColor.of(host.element, "pale");
+
+    host.runtime.context.translucent.set(true);
+    await vi.waitFor(() => expect(getComputedStyle(host.element.querySelector(".xterm-scrollable-element") ?? host.element).backgroundColor).toBe("rgba(255, 255, 255, 0)"),
+      { timeout: SpecWait.milliseconds });
+
+    expect(CellColor.of(host.element, "pale")).toBe(solid);
+  });
+
   it("draws on its host's background, and takes another host's when it moves there", async () => {
     const hosts: HTMLElement[] = [["rgb(255, 255, 255)", "rgb(0, 0, 0)"], ["rgb(0, 0, 0)", "rgb(255, 255, 255)"]].map(([background, text]) => {
       const element: HTMLElement = document.createElement("div");

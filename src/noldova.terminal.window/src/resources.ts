@@ -125,9 +125,13 @@ export class Resources {
   public static readonly selectionForegroundToken: string = "--nol-terminal-selection-foreground";
   public static readonly selectedToken: string = "--nol-selected";
   public static readonly backgroundToken: string = "--nol-terminal-background";
+  public static readonly viewSurfaceToken: string = "--nol-view-surface";
   public static readonly scrollbarSizeToken: string = "--nol-scrollbar-size";
   public static readonly hiddenColor: string = "#00000000";
   public static readonly unpaintedPattern: RegExp = /^rgba\((?:[^,]+,){3}\s*0\)$|\/\s*0\)$/;
+  public static readonly inverseFlag: number = 0x4000000;
+  public static readonly colorModeMask: number = 0x3000000;
+  public static readonly rectangleAlphaIndex: number = 7;
   public static readonly defaultFontSize: number = 12;
   public static readonly lineHeight: number = 1.3;
   public static readonly minimumContrastRatio: number = 4.5;
@@ -181,6 +185,8 @@ export class Resources {
   public static readonly darkPaletteQuery: string = "(prefers-color-scheme: dark)";
   public static readonly darkInactiveSelectionOpacity: number = 0.7;
   public static readonly lightInactiveSelectionOpacity: number = 0.65;
+  public static readonly mixedColorPattern: RegExp = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/u;
+  public static readonly fullColorChannel: number = 255;
   public static readonly computedColorPattern: RegExp = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/u;
   public static readonly themeObservedAttributes: readonly string[] = ["style", "class"];
   public static readonly pasteEvent: "paste" = "paste";

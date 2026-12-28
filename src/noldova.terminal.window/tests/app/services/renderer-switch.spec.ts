@@ -10,10 +10,28 @@ import "@noldova/context.core";
 
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
+import { ClearCells } from "../../../src/app/services/clear-cells.ts";
 import { RendererSwitch } from "../../../src/app/services/renderer-switch.ts";
 import { Resources } from "../../../src/resources.ts";
+import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
+
+class Picture {
+  public readonly width: number;
+  public readonly height: number;
+  public readonly pixels: Uint8Array;
+
+  public constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+    this.pixels = new Uint8Array(width * height * 4);
+  }
+
+  public alphaAt(left: number, top: number): number {
+    return this.pixels[((this.height - top) * this.width + left) * 4 + 3] ?? 0;
+  }
+}
 
 class RendererHarness {
   public readonly host: HTMLElement = document.createElement("div");
@@ -48,8 +66,51 @@ class RendererHarness {
       canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
+  public async restoreContextAsync(): Promise<void> {
+    const extension: WEBGL_lose_context | null | undefined = [...this.host.querySelectorAll("canvas")]
+      .map(t => t.getContext("webgl2")?.getExtension("WEBGL_lose_context")).find(t => !Object.isNull(t ?? null));
+    if (Object.isNull(extension ?? null))
+      throw new Error("The terminal drew no canvas to lose.");
+    let isRestored: boolean = false;
+    this.host.addEventListener("webglcontextrestored", () => isRestored = true, { capture: true, once: true });
+    const lost: Promise<void> = this.contextLostAsync();
+    extension?.loseContext();
+    await lost;
+    // The browser gives a context back only once the event of its loss has ended.
+    await vi.waitFor(() => {
+      if (!isRestored)
+        extension?.restoreContext();
+      expect(isRestored).toBe(true);
+    }, { timeout: SpecWait.milliseconds });
+  }
+
   public writeAsync(data: string): Promise<void> {
     return new Promise<void>(resolve => this.terminal.write(data, resolve));
+  }
+
+  /** The picture the terminal draws next, before the browser clears its canvas. */
+  public readPictureAsync(): Promise<Picture> {
+    return new Promise(resolve => {
+      const drawn: { dispose(): void } = this.terminal.onRender(() => {
+        drawn.dispose();
+        const gl: WebGL2RenderingContext | null | undefined = [...this.host.querySelectorAll("canvas")]
+          .map(t => t.getContext("webgl2")).find(t => !Object.isNull(t));
+        if (Object.isUndefined(gl) || Object.isNull(gl))
+          throw new Error("The terminal drew no canvas.");
+        const picture: Picture = new Picture(gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.readPixels(0, 0, picture.width, picture.height, gl.RGBA, gl.UNSIGNED_BYTE, picture.pixels);
+        resolve(picture);
+      });
+      this.terminal.refresh(0, this.terminal.rows - 1);
+    });
+  }
+
+  /** How solid the picture is in the middle of the given columns, row by row. */
+  public async readAlphasAsync(rows: number, columns: readonly number[]): Promise<readonly (readonly number[])[]> {
+    const picture: Picture = await this.readPictureAsync();
+    const width: number = picture.width / this.terminal.cols;
+    const height: number = picture.height / this.terminal.rows;
+    return Array.from({ length: rows }, (_, row) => columns.map(t => picture.alphaAt(Math.floor((t + 0.5) * width), Math.floor((row + 0.4) * height))));
   }
 
   public showFocused(): void {
@@ -231,6 +292,66 @@ describe("RendererSwitch", () => {
 
     expect(sent).toEqual(["に"]);
     expect(harness.renderer.isWebgl).toBe(false);
+  });
+
+  it.each([[0, false], [0.5, false], [1, false], [0, true]])(
+    "paints cells only where a program gave them a background, whatever else they have (background alpha: %s, after its context came back: %s)",
+    async (alpha, isRestored) => {
+      const harness: RendererHarness = createHarness();
+      harness.terminal.options.allowTransparency = true;
+      harness.terminal.options.theme = { background: `rgba(31, 31, 31, ${alpha})`, foreground: "#cccccc" };
+      harness.open();
+      harness.renderer.show();
+      if (isRestored)
+        await harness.restoreContextAsync();
+      const attributes: readonly string[] = ["", "2", "3", "4:3", "53", "2;3;4", "44", "2;44", "7", "2;7"];
+
+      await harness.writeAsync(attributes.map(t => `\x1b[${t}m  \u2588\u2588 \x1b[0m`).join("\r\n"));
+
+      const alphas: readonly (readonly number[])[] = await harness.readAlphasAsync(attributes.length, [1, 3]);
+      const plain: number = alphas[0]?.[0] ?? -1;
+      expect(Math.abs(plain - 255 * alpha)).toBeLessThanOrEqual(1);
+      expect(alphas.map(t => t[0])).toEqual([plain, plain, plain, plain, plain, plain, 255, 255, 255, 255]);
+      // A half-clear letter leaves a solid background solid.
+      expect(alphas.slice(6).map(t => t[1])).toEqual([255, 255, 255, 255]);
+      expect([harness.renderer.isWebgl, harness.logs]).toEqual([true, []]);
+    });
+
+  it.each([["dark", "#1f1f1f", "#cccccc"], ["light", "#ffffff", "#3b3b3b"]])("draws a solid %s terminal as the addon does on its own, to the pixel", async (_, background, foreground) => {
+    const apply: MockInstance<typeof ClearCells.apply> = vi.spyOn(ClearCells, "apply");
+    const pictures: Picture[] = [];
+    for (const isAlone of [true, false]) {
+      if (isAlone)
+        apply.mockImplementationOnce(() => undefined);
+      const harness: RendererHarness = createHarness();
+      harness.terminal.options.theme = { background, foreground };
+      harness.open();
+      harness.renderer.show();
+      await harness.writeAsync(["", "1", "2", "3", "4:3", "9", "53", "2;3;4", "31", "44", "2;44", "7", "2;7", "38;2;200;200;200", "48;2;9;99;199"]
+        .map(t => `\x1b[${t}mText \u2592\u2588\u251c \u00e9\x1b[0m`).join("\r\n"));
+      pictures.push(await harness.readPictureAsync());
+    }
+
+    const [alone, cleared] = pictures;
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(new Set(alone?.pixels).size).toBeGreaterThan(8);
+    expect([cleared?.width, cleared?.height, cleared?.pixels.findIndex((t, index) => t !== alone?.pixels[index])]).toEqual([alone?.width, alone?.height, -1]);
+  });
+
+  it("keeps the DOM renderer and says why when the addon lacks the parts a see-through terminal needs", () => {
+    const activate: WebglAddon["activate"] = WebglAddon.prototype.activate;
+    vi.spyOn(WebglAddon.prototype, "activate").mockImplementationOnce(function (this: WebglAddon, terminal: Terminal): void {
+      activate.call(this, terminal);
+      Reflect.set(this, "_renderer", {});
+    });
+    const harness: RendererHarness = createHarness();
+    harness.open();
+
+    harness.renderer.show();
+
+    expect([harness.renderer.isWebgl, harness.canvasCount]).toEqual([false, 0]);
+    expect(harness.logs).toHaveLength(1);
+    expect(harness.logs[0]).toMatch(/^The terminal draws with the DOM renderer, since WebGL failed: /u);
   });
 
   it("keeps the DOM renderer and says why when WebGL can't load", () => {

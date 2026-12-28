@@ -119,6 +119,38 @@ describe("TerminalThemeReader", () => {
     expect(Object.hasOwn(appearance.theme, "selectionInactiveBackground")).toBe(false);
   });
 
+  it("keeps its own background clear in a see-through window, in every color form, and opaque otherwise", () => {
+    const solid: HTMLElement = ThemeHarness.create({ "background-color": "rgb(16, 32, 48)" });
+    const mixed: readonly HTMLElement[] = ["color(srgb 0.2 0.4 0.6 / 0.5)", "color(srgb 0.2 0.4 0.6)", "color(srgb 0.00000006 0.4 0.6)"]
+      .map(t => ThemeHarness.create({ "background-color": t }));
+
+    expect([TerminalThemeReader.read(solid, 13), ...[solid, ...mixed].map(t => TerminalThemeReader.read(t, 13, true))].map(t => t.theme.background))
+      .toEqual(["rgb(16, 32, 48)", "rgba(16, 32, 48, 0)", "rgba(51, 102, 153, 0)", "rgba(51, 102, 153, 0)", "rgba(0, 102, 153, 0)"]);
+  });
+
+  it("draws on the view surface token while the window is translucent, where nothing behind the pane is painted, and on the nearest painted background without it", () => {
+    const host: HTMLElement = ThemeHarness.create({ "background-color": "rgb(255, 255, 255)" });
+    const pane: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "rgb(10, 20, 30)" }, ThemeHarness.create({}, host));
+    const bare: HTMLElement = ThemeHarness.create({}, ThemeHarness.create({}, host));
+
+    expect([TerminalThemeReader.readBackground(pane, true), TerminalThemeReader.readBackground(pane), TerminalThemeReader.readBackground(bare, true),
+      TerminalThemeReader.read(pane, 13, true).theme.background]).toEqual(["rgb(10, 20, 30)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgba(10, 20, 30, 0)"]);
+  });
+
+  it("keeps the terminal's color as the one its text stands on when the view surface is fully clear and has lost its own", () => {
+    const pane: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "color-mix(in srgb, #ffffff 0%, transparent)", "--nol-terminal-background": "#ffffff" });
+
+    expect(TerminalThemeReader.read(pane, 13, true).theme.background).toBe("rgba(255, 255, 255, 0)");
+  });
+
+  it("reads the same colors in a window that isn't see-through whether or not the kit names a view surface", () => {
+    const colors: Record<string, string> = { "background-color": "rgb(16, 32, 48)", "color": "rgb(200, 210, 220)", "--nol-terminal-background": "#ffffff" };
+    const [plain, named] = [colors, { ...colors, "--nol-view-surface": "color-mix(in srgb, #ff0000 50%, transparent)" }].map(t => TerminalThemeReader.read(ThemeHarness.create(t), 13));
+
+    expect(named).toEqual(plain);
+    expect(named?.theme).toMatchObject({ background: "rgb(16, 32, 48)", foreground: "rgb(200, 210, 220)" });
+  });
+
   it("draws on the nearest background painted behind the pane, past those that paint nothing in either color form", () => {
     const host: HTMLElement = ThemeHarness.create({ "background-color": "#102030" });
     const clear: HTMLElement = ThemeHarness.create({ "background-color": "rgba(1, 2, 3, 0)" }, ThemeHarness.create({ "background-color": "color(srgb 1 0 0 / 0)" }, host));
