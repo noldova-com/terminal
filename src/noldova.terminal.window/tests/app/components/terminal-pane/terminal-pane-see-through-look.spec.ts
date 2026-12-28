@@ -34,7 +34,8 @@ const ROWS: readonly string[] = [
 describe("TerminalPaneComponent in a see-through window", () => {
   it("shows the app's background behind every cell without one of its own while the window is see-through, and its first picture again once it is solid", async () => {
     const box: HTMLElement = document.createElement("div");
-    box.style.cssText = `inline-size: 8rem; background-color: ${SOLID}; color: rgb(204, 204, 204); --nol-view-surface: rgb(31 31 31 / 0.5)`;
+    // The pane reads painted colors, not images, so a solid terminal covers this image and only a clear one shows it.
+    box.style.cssText = `inline-size: 8rem; background: linear-gradient(${BEHIND}, ${BEHIND}) ${SOLID}; color: rgb(204, 204, 204); --nol-view-surface: rgb(31 31 31 / 0.5)`;
     document.body.append(box);
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     onTestFinished(() => {
@@ -63,11 +64,8 @@ describe("TerminalPaneComponent in a see-through window", () => {
     await DrawnWait.untilAsync("The solid terminal", readAsync, expected(SOLID));
     const solid: readonly string[] = pixels;
 
-    // The pane reads painted colors, not images, so only a clear terminal shows this one.
-    box.style.backgroundImage = `linear-gradient(${BEHIND}, ${BEHIND})`;
     host.runtime.context.translucent.set(true);
     await DrawnWait.untilAsync("The see-through terminal", readAsync, expected(BEHIND));
-    box.style.backgroundImage = "none";
     host.runtime.context.translucent.set(false);
     await DrawnWait.untilAsync("The terminal once it is solid again", readAsync, expected(SOLID));
 
