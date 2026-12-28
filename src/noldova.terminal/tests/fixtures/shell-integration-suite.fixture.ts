@@ -21,7 +21,7 @@ import { RequestContext, type IMethodHandler, type ProcessRequest } from "@noldo
 import { FakeModuleLog, FakeModuleSettings } from "@noldova/desktop.runtime/testing";
 import type { JsonValue } from "@noldova/context.json";
 import { TerminalAttachment, TerminalCommandAdded, TerminalCompletion, TerminalCwd, type TerminalExit, TerminalExited, TerminalFolderChanged, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalShellKind, TerminalShells } from "@noldova/terminal.protocol";
-import { afterAll, beforeAll, describe, it, vi, type TestContext } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi, type TestContext } from "vitest";
 
 import { RuntimePart } from "../../src/api/index.ts";
 import { Shell } from "../../src/models/shell.ts";
@@ -81,6 +81,9 @@ const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_pr
   "function fish_right_prompt; echo -n \"[rt-$status]\"; end\n";
 const DATA_FOLDERS: string = "/usr/share";
 const ZSH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nprecmd_functions=()\npreexec_functions=()\n";
+const SYSTEM_ZSHRC: string = "HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history\n";
+const ARROW_UP: string = "\u001b[A";
+const END_OF_INPUT: string = "\u0004";
 const NONCE_SEARCH: string = "& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command { " +
   `foreach ($folder in Get-ChildItem -LiteralPath '${tmpdir().replaceAll("'", "''")}' -Directory -Filter 'noldova-terminal-*') { ` +
   "\"[searched-$($folder.Name)]\"; foreach ($file in Get-ChildItem -LiteralPath $folder.FullName -File -Filter 'nonce-*') { " +
@@ -117,6 +120,20 @@ class WrittenProfile {
   public constructor(profile: string, content: string) {
     this.profile = profile;
     this.content = content;
+  }
+}
+
+class ZshHistoryCase {
+  public readonly description: string;
+  public readonly expected: string;
+  public readonly files: ReadonlyMap<string, string>;
+  public readonly folder: string | null;
+
+  public constructor(description: string, expected: string, files: readonly (readonly [string, string])[] = [], folder: string | null = null) {
+    this.description = description;
+    this.expected = expected;
+    this.files = new Map<string, string>(files);
+    this.folder = folder;
   }
 }
 
@@ -380,6 +397,8 @@ export function defineShellIntegrationTests(covered: readonly string[]): void {
   });
 
   describe("shell integration with real shells", () => defineRealShellTests(covered));
+  if (covered.includes("zsh"))
+    describe("zsh's history file", defineZshHistoryTests);
   if (covered.includes(process.platform === "win32" ? "powershell" : "bash"))
     describe("a shell's nonce file", defineNonceFileTests);
   if (covered.includes("pwsh"))
@@ -1484,6 +1503,131 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, t => t.includes(`${word}-two`) && t.includes(`${word}-three`), "The two pasted lines did not both run.");
       assert.deepEqual([first, second], [isMarked, isMarked], "Git Bash's pastes went unbracketed, or Command Prompt's bracketed.");
       await fixture.callAsync("terminal.close", { sessionId });
+    });
+}
+
+function defineZshHistoryTests(): void {
+  const zsh: string = process.platform === "win32" ? String.empty : spawnSync("/bin/sh", ["-c", "command -v zsh"], { encoding: "utf8" }).stdout.trim();
+  let folder: string = String.empty;
+  let home: string = String.empty;
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), "noldova-terminal-history-"));
+    home = join(folder, "home");
+    await mkdir(join(home, "own"), { recursive: true });
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(folder, { force: true, recursive: true });
+  });
+
+  async function findHistoryFileAsync(args: readonly string[], environment: Readonly<Record<string, string>>, systemZshrc: string): Promise<string> {
+    const integration: ShellIntegration = new ShellIntegration(new FileSystemWriter(), folder, new FakeModuleLog(), null, new FakeModuleSettings(), process.platform);
+    try {
+      const launch: ShellLaunch = await integration.prepareAsync(new Shell("zsh", "zsh", TerminalShellKind.Zsh, zsh, args, false), TEST_NONCE, environment);
+      await writeFile(join(launch.environment["ZDOTDIR"] ?? String.empty, ".zshrc"), systemZshrc + Resources.shellIntegrationZshInteractive, "utf8");
+      const result: SpawnSyncReturns<string> = spawnSync(zsh, [...launch.args, "-i", "-c", "print -r -- \"[history-${HISTFILE-unset}]\""], {
+        encoding: "utf8",
+        input: String.empty,
+        timeout: WAIT_MS,
+        env: { PATH: process.env["PATH"] ?? String.empty, HOME: home, TERM: "xterm-256color", skip_global_compinit: "1", ...environment, ...launch.environment }
+      });
+      return /\[history-([^\]]*)\]/u.exec(result.stdout)?.[1] ?? assert.fail(`zsh named no history file: ${JSON.stringify([result.stdout, result.stderr])}`);
+    }
+    finally {
+      await integration.disposeAsync();
+    }
+  }
+
+  const cases: readonly ZshHistoryCase[] = [
+    new ZshHistoryCase("the home folder without a ZDOTDIR", ".zsh_history"),
+    new ZshHistoryCase("the ZDOTDIR the shell starts with", "own/.zsh_history", [], "own"),
+    new ZshHistoryCase("the ZDOTDIR the person's .zshenv sets", "own/.zsh_history", [[".zshenv", "ZDOTDIR=$HOME/own\n"]]),
+    new ZshHistoryCase("the home folder when the person's .zshenv unsets ZDOTDIR", ".zsh_history", [["own/.zshenv", "unset ZDOTDIR\n"]], "own"),
+    new ZshHistoryCase("the file the person's .zshrc sets", "own/history", [[".zshrc", "HISTFILE=$HOME/own/history\n"]]),
+    new ZshHistoryCase("the file the person's .zshrc makes from the system's", ".zsh_history.own", [[".zshrc", "HISTFILE=$HISTFILE.own\n"]])
+  ];
+  for (const { description, expected, files, folder: zdotdir } of cases)
+    for (const args of [["-l"], []])
+      it(`[zsh] is in ${description}, in a ${args.length > 0 ? "login" : "non-login"} shell`, async context => {
+        context.skip(zsh === String.empty, "zsh is not installed.");
+        for (const [name, content] of files)
+          await writeFile(join(home, name), content, "utf8");
+
+        const file: string = await findHistoryFileAsync(args, Object.isNull(zdotdir) ? {} : { ZDOTDIR: join(home, zdotdir) },
+          process.platform === "darwin" ? String.empty : SYSTEM_ZSHRC);
+
+        assert.equal(file, join(home, expected));
+      });
+
+  it("stays unset, or as the environment sets it, where no system-wide zshrc names one", async context => {
+    context.skip(zsh === String.empty || process.platform === "darwin", "macOS's own zshrc always names a history file.");
+    const own: string = join(home, "own", "history");
+
+    const files: readonly string[] = [await findHistoryFileAsync(["-l"], {}, String.empty), await findHistoryFileAsync(["-l"], { HISTFILE: own }, String.empty)];
+
+    assert.deepEqual(files, ["unset", own]);
+  });
+
+  for (const { shown, zshrc, file } of [
+    { shown: "macOS's own history file", zshrc: String.empty, file: ".zsh_history" },
+    { shown: "[zsh] a history file of the person's own", zshrc: "HISTFILE=$HOME/own/history\nHISTSIZE=100\nSAVEHIST=100\n", file: "own/history" }
+  ])
+    it(`${shown} gives the arrow key the commands of two terminals open at once, after one exits and the app closes the other and opens again`, async context => {
+      context.skip(zsh === String.empty, "zsh is not installed.");
+      context.skip(zshrc === String.empty && process.platform !== "darwin", "Only macOS's own zshrc names a history file.");
+      await writeFile(join(home, ".zshrc"), zshrc, "utf8");
+      vi.stubEnv("HOME", home);
+      vi.stubEnv("ZDOTDIR", undefined);
+      vi.stubEnv("HISTFILE", undefined);
+      vi.stubEnv("skip_global_compinit", "1");
+      const toCommand = (name: string): string => `echo noldova-${name}; echo "[folder-$__noldova_zdotdir]"`;
+      const openAsync = async (fixture: RuntimeFixture): Promise<string> => {
+        const sessionId: string = await fixture.openAsync("zsh", home);
+        await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+        return sessionId;
+      };
+      const first: RuntimeFixture = new RuntimeFixture();
+      try {
+        await first.part.activateAsync(first.context);
+        const [exited, closed]: readonly [string, string] = [await openAsync(first), await openAsync(first)];
+        for (const [sessionId, name] of [[exited, "exited"], [closed, "closed"]] as const) {
+          await first.typeAsync(sessionId, `${toCommand(name)}\r`);
+          await first.waitForAsync(sessionId, () => /C.*D.*B$/u.test(first.kinds(sessionId)), "No prompt followed the command.");
+        }
+        const integrationFolder: string = /\[folder-(\/[^\]]+)\]/u.exec(first.text(exited))?.[1] ?? assert.fail("The shell named no integration folder.");
+
+        await first.typeAsync(exited, END_OF_INPUT);
+        await vi.waitFor(() => assert.ok(!Object.isNull(first.exitOf(exited)), "The shell did not exit."), { timeout: WAIT_MS, interval: TEXT_POLL_MS });
+        const left: readonly string[] = await readdir(integrationFolder);
+
+        assert.ok(left.includes(".zshrc") && !left.some(t => t.includes("history")), `The integration's folder holds ${left.join(", ")}.`);
+      }
+      finally {
+        await first.part.deactivateAsync();
+        await first.context.endAsync();
+      }
+      const history: string = await readFile(join(home, file), "utf8");
+      assert.deepEqual([toCommand("exited"), toCommand("closed")].filter(t => !history.includes(t)), [], `The history file holds ${JSON.stringify(history)}.`);
+
+      const second: RuntimeFixture = new RuntimeFixture();
+      try {
+        await second.part.activateAsync(second.context);
+        const recalled: string[] = [];
+        for (const presses of [1, 2]) {
+          const sessionId: string = await openAsync(second);
+          await second.typeAsync(sessionId, `${ARROW_UP.repeat(presses)}\r`);
+          await second.waitForAsync(sessionId, () => second.commandsAdded(sessionId).length > 0, "The arrow key brought back no command.");
+          recalled.push(...second.commandsAdded(sessionId));
+        }
+
+        assert.deepEqual(recalled, [toCommand("closed"), toCommand("exited")]);
+      }
+      finally {
+        await second.part.deactivateAsync();
+        await second.context.endAsync();
+      }
     });
 }
 

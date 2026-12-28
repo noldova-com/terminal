@@ -1956,6 +1956,8 @@ __noldova_user_zdotdir="$ZDOTDIR"
 ZDOTDIR="$__noldova_zdotdir"
 `;
   public static readonly shellIntegrationZshInteractive: string = `ZDOTDIR="$__noldova_user_zdotdir"
+# A system-wide zshrc, as macOS's, names the history file after ZDOTDIR, which was this folder: it goes back to the person's own.
+if [[ "\${HISTFILE-}" == "$__noldova_zdotdir"/* ]]; then HISTFILE="\${ZDOTDIR:-$HOME}\${HISTFILE#"$__noldova_zdotdir"}"; fi
 if [[ -r "$ZDOTDIR/.zshrc" ]]; then builtin source "$ZDOTDIR/.zshrc"; fi
 __noldova_user_zdotdir="$ZDOTDIR"
 if [[ -o login ]]; then
