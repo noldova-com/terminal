@@ -82,6 +82,7 @@ const FISH_STARTUP: string = "set -gx NOLDOVA_TEST_STARTUP ran\nfunction fish_pr
 const DATA_FOLDERS: string = "/usr/share";
 const ZSH_STARTUP: string = "export NOLDOVA_TEST_STARTUP=ran\nset -a\nprecmd_functions=()\npreexec_functions=()\n";
 const SYSTEM_ZSHRC: string = "HISTFILE=${ZDOTDIR:-$HOME}/.zsh_history\n";
+const HISTORY_FILE: string = "${HISTFILE-unset}";
 const ARROW_UP: string = "\u001b[A";
 const END_OF_INPUT: string = "\u0004";
 const NONCE_SEARCH: string = "& (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command { " +
@@ -1522,20 +1523,24 @@ function defineZshHistoryTests(): void {
     await rm(folder, { force: true, recursive: true });
   });
 
-  async function findHistoryFileAsync(args: readonly string[], environment: Readonly<Record<string, string>>, systemZshrc: string): Promise<string> {
+  function print(args: readonly string[], environment: Readonly<Record<string, string>>, text: string): string {
+    const result: SpawnSyncReturns<string> = spawnSync(zsh, [...args, "-i", "-c", `print -r -- "[shown-${text}]"`], {
+      encoding: "utf8",
+      input: String.empty,
+      timeout: WAIT_MS,
+      env: { PATH: process.env["PATH"] ?? String.empty, HOME: home, TERM: "xterm-256color", skip_global_compinit: "1", ...environment }
+    });
+    return /\[shown-([^\]]*)\]/u.exec(result.stdout)?.[1] ?? assert.fail(`zsh printed no text: ${JSON.stringify([result.stdout, result.stderr])}`);
+  }
+
+  async function printIntegratedAsync(args: readonly string[], environment: Readonly<Record<string, string>>, systemZshrc: string, text: string): Promise<string> {
     const integration: ShellIntegration = new ShellIntegration(new FileSystemWriter(), folder, new FakeModuleLog(), null, new FakeModuleSettings(), process.platform);
     try {
       const launch: ShellLaunch = await integration.prepareAsync(new Shell("zsh", "zsh", TerminalShellKind.Zsh, zsh, args, false), TEST_NONCE, environment);
       const scripts: string = launch.environment["ZDOTDIR"] ?? String.empty;
       assert.equal(dirname(scripts), folder, "The integration wrote no scripts in the test's folder.");
       await writeFile(join(scripts, ".zshrc"), systemZshrc + Resources.shellIntegrationZshInteractive, "utf8");
-      const result: SpawnSyncReturns<string> = spawnSync(zsh, [...launch.args, "-i", "-c", "print -r -- \"[history-${HISTFILE-unset}]\""], {
-        encoding: "utf8",
-        input: String.empty,
-        timeout: WAIT_MS,
-        env: { PATH: process.env["PATH"] ?? String.empty, HOME: home, TERM: "xterm-256color", skip_global_compinit: "1", ...environment, ...launch.environment }
-      });
-      return /\[history-([^\]]*)\]/u.exec(result.stdout)?.[1] ?? assert.fail(`zsh named no history file: ${JSON.stringify([result.stdout, result.stderr])}`);
+      return print([...launch.args], { ...environment, ...launch.environment }, text);
     }
     finally {
       await integration.disposeAsync();
@@ -1557,31 +1562,43 @@ function defineZshHistoryTests(): void {
         for (const [name, content] of files)
           await writeFile(join(home, name), content, "utf8");
 
-        const file: string = await findHistoryFileAsync(args, Object.isNull(zdotdir) ? {} : { ZDOTDIR: join(home, zdotdir) },
-          process.platform === "darwin" ? String.empty : SYSTEM_ZSHRC);
+        const file: string = await printIntegratedAsync(args, Object.isNull(zdotdir) ? {} : { ZDOTDIR: join(home, zdotdir) },
+          process.platform === "darwin" ? String.empty : SYSTEM_ZSHRC, HISTORY_FILE);
 
         assert.equal(file, join(home, expected));
       });
 
-  it("[zsh] is in the file the home folder's startup files set when the person's .zshenv unsets ZDOTDIR", async context => {
-    context.skip(zsh === String.empty, "zsh is not installed.");
-    await writeFile(join(home, "own", ".zshenv"), "unset ZDOTDIR\n", "utf8");
-    await writeFile(join(home, ".zprofile"), "NOLDOVA_TEST_PROFILE=-profile\n", "utf8");
-    await writeFile(join(home, ".zshrc"), "HISTFILE=$HOME/own/history$NOLDOVA_TEST_PROFILE\n", "utf8");
-    await writeFile(join(home, ".zlogin"), "HISTFILE=$HISTFILE-login\n", "utf8");
-    const files: string[] = [];
-
+  for (const { description, zdotdir, file, line } of [
+    { description: "no ZDOTDIR", zdotdir: null, file: ".zshenv", line: String.empty },
+    { description: "one from the environment", zdotdir: "own", file: ".zshenv", line: String.empty },
+    { description: "one .zshenv sets", zdotdir: null, file: ".zshenv", line: "ZDOTDIR=$HOME/own\n" },
+    { description: "one .zshenv exports", zdotdir: null, file: ".zshenv", line: "export ZDOTDIR=$HOME/own\n" },
+    { description: "one .zshenv unsets", zdotdir: "own", file: "own/.zshenv", line: "unset ZDOTDIR\n" },
+    { description: "one .zprofile unsets", zdotdir: "own", file: "own/.zprofile", line: "unset ZDOTDIR\n" },
+    { description: "one .zshrc unsets", zdotdir: "own", file: "own/.zshrc", line: "unset ZDOTDIR\n" }
+  ])
     for (const args of [["-l"], []])
-      files.push(await findHistoryFileAsync(args, { ZDOTDIR: join(home, "own") }, process.platform === "darwin" ? String.empty : SYSTEM_ZSHRC));
+      it(`[zsh] is the one zsh uses without the integration, whose startup files see the same ZDOTDIR, with ${description}, in a ${args.length > 0 ? "login" : "non-login"} shell`,
+        async context => {
+          context.skip(zsh === String.empty, "zsh is not installed.");
+          for (const place of [String.empty, "own/"])
+            for (const name of [".zshenv", ".zprofile", ".zshrc", ".zlogin"])
+              await writeFile(join(home, place, name), `SEEN+=" ${place}${name}=\${ZDOTDIR-unset}"\n` +
+                (name === ".zshrc" ? "HISTFILE=${ZDOTDIR:-$HOME/chosen}/history\n" : String.empty) + (`${place}${name}` === file ? line : String.empty), "utf8");
+          const environment: Readonly<Record<string, string>> = Object.isNull(zdotdir) ? {} : { ZDOTDIR: join(home, zdotdir) };
+          const text: string = `$SEEN end=\${ZDOTDIR-unset} exported=$(printenv ZDOTDIR) history=${HISTORY_FILE}`;
 
-    assert.deepEqual(files, ["history-profile-login", "history"].map(t => join(home, "own", t)));
-  });
+          const integrated: string = await printIntegratedAsync(args, environment, String.empty, text);
+
+          assert.equal(integrated, print(args, environment, text));
+        });
 
   it("stays unset, or as the environment sets it, where no system-wide zshrc names one", async context => {
     context.skip(zsh === String.empty || process.platform === "darwin", "macOS's own zshrc always names a history file.");
     const own: string = join(home, "own", "history");
 
-    const files: readonly string[] = [await findHistoryFileAsync(["-l"], {}, String.empty), await findHistoryFileAsync(["-l"], { HISTFILE: own }, String.empty)];
+    const files: readonly string[] = [await printIntegratedAsync(["-l"], {}, String.empty, HISTORY_FILE),
+      await printIntegratedAsync(["-l"], { HISTFILE: own }, String.empty, HISTORY_FILE)];
 
     assert.deepEqual(files, ["unset", own]);
   });

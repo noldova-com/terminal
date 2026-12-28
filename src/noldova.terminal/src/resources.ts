@@ -1943,30 +1943,24 @@ if [[ -n "\${NOLDOVA_TERMINAL_NOTE-}" ]]; then
   builtin unset NOLDOVA_TERMINAL_NOTE
 fi
 __noldova_zdotdir="$ZDOTDIR"
-__noldova_had_zdotdir="\${NOLDOVA_TERMINAL_ZDOTDIR+1}"
-ZDOTDIR="\${NOLDOVA_TERMINAL_ZDOTDIR:-$HOME}"
+# The person's files see ZDOTDIR as they would without this folder, set, exported or unset, and zsh reads them from the home folder when it's unset.
+if [[ -n "\${NOLDOVA_TERMINAL_ZDOTDIR+1}" ]]; then ZDOTDIR="$NOLDOVA_TERMINAL_ZDOTDIR"; else builtin unset ZDOTDIR; fi
 builtin unset NOLDOVA_TERMINAL_ZDOTDIR
-if [[ -r "$ZDOTDIR/.zshenv" ]]; then builtin source "$ZDOTDIR/.zshenv"; fi
-__noldova_user_zdotdir="\${ZDOTDIR-$HOME}"
+if [[ -r "\${ZDOTDIR-$HOME}/.zshenv" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zshenv"; fi
+if [[ -n "\${ZDOTDIR+1}" ]]; then __noldova_user_zdotdir="$ZDOTDIR"; else builtin unset __noldova_user_zdotdir; fi
 ZDOTDIR="$__noldova_zdotdir"
 `;
-  public static readonly shellIntegrationZshProfile: string = `ZDOTDIR="$__noldova_user_zdotdir"
-if [[ -r "$ZDOTDIR/.zprofile" ]]; then builtin source "$ZDOTDIR/.zprofile"; fi
-__noldova_user_zdotdir="\${ZDOTDIR-$HOME}"
+  public static readonly shellIntegrationZshProfile: string = `if [[ -n "\${__noldova_user_zdotdir+1}" ]]; then ZDOTDIR="$__noldova_user_zdotdir"; else builtin unset ZDOTDIR; fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zprofile" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zprofile"; fi
+if [[ -n "\${ZDOTDIR+1}" ]]; then __noldova_user_zdotdir="$ZDOTDIR"; else builtin unset __noldova_user_zdotdir; fi
 ZDOTDIR="$__noldova_zdotdir"
 `;
-  public static readonly shellIntegrationZshInteractive: string = `ZDOTDIR="$__noldova_user_zdotdir"
+  public static readonly shellIntegrationZshInteractive: string = `if [[ -n "\${__noldova_user_zdotdir+1}" ]]; then ZDOTDIR="$__noldova_user_zdotdir"; else builtin unset ZDOTDIR; fi
 # A system-wide zshrc, as macOS's, names the history file after ZDOTDIR, which was this folder: it goes back to the person's own.
 if [[ "\${HISTFILE-}" == "$__noldova_zdotdir"/* ]]; then HISTFILE="\${ZDOTDIR:-$HOME}\${HISTFILE#"$__noldova_zdotdir"}"; fi
-if [[ -r "$ZDOTDIR/.zshrc" ]]; then builtin source "$ZDOTDIR/.zshrc"; fi
-__noldova_user_zdotdir="\${ZDOTDIR-$HOME}"
-if [[ -o login ]]; then
-  ZDOTDIR="$__noldova_zdotdir"
-elif [[ -n "$__noldova_had_zdotdir" || "$__noldova_user_zdotdir" != "$HOME" ]]; then
-  builtin export ZDOTDIR="$__noldova_user_zdotdir"
-else
-  builtin unset ZDOTDIR
-fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zshrc" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zshrc"; fi
+if [[ -n "\${ZDOTDIR+1}" ]]; then __noldova_user_zdotdir="$ZDOTDIR"; else builtin unset __noldova_user_zdotdir; fi
+if [[ -o login ]]; then ZDOTDIR="$__noldova_zdotdir"; fi
 
 if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
   # Nothing that holds the nonce is exported, even where the person's startup files leave allexport on.
@@ -2236,13 +2230,8 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
   preexec_functions+=(__noldova_preexec)
 fi
 `;
-  public static readonly shellIntegrationZshLogin: string = `ZDOTDIR="$__noldova_user_zdotdir"
-if [[ -r "$ZDOTDIR/.zlogin" ]]; then builtin source "$ZDOTDIR/.zlogin"; fi
-if [[ -n "$__noldova_had_zdotdir" || "$ZDOTDIR" != "$HOME" ]]; then
-  builtin export ZDOTDIR
-else
-  builtin unset ZDOTDIR
-fi
+  public static readonly shellIntegrationZshLogin: string = `if [[ -n "\${__noldova_user_zdotdir+1}" ]]; then ZDOTDIR="$__noldova_user_zdotdir"; else builtin unset ZDOTDIR; fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zlogin" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zlogin"; fi
 `;
   public static readonly shellIntegrationFishScript: string = `# The terminal module's shell integration for fish, which fish reads from vendor_conf.d in the folder the runtime put first in XDG_DATA_DIRS,
 # before the person's config.fish. It never changes the person's files.
