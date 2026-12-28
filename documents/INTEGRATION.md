@@ -259,6 +259,7 @@ embedded.dispose();
 ```
 
 - It is Terminal's own pane for the session, with its keys, links, look and snapshot, so the person types into the shell there as in a terminal tab; the session stays open when the app disposes of its element.
+- While Noldova Desktop makes the window see-through, the terminal's own background is clear, so the app's page paints the one behind it. The text's colors are chosen for the kit's `--nol-view-surface`.
 - Its shell gets the element's width in columns and the rows the app asks for, from 1 to 1,000; other rows throw an `EmbeddedRowsRefusedException`.
   The element is only as tall as the rows drawn so far, from the screen's top to the cursor's row, up to those rows, and its terminal scrolls once they fill; `rows` gives how many it shows.
   `setMaximumRows(rows)` changes them, such as when the app's page changes height; fewer rows than are drawn shrink the element, and its terminal scrolls inside.

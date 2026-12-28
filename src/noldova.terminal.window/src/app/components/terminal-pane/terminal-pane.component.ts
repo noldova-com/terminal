@@ -137,6 +137,10 @@ export class TerminalPaneComponent {
     this.followSetting(destroyRef, Resources.commandColorsSetting, t => this.chooseColoring(t), t => Resources.formatCommandColorsUnread(t));
     this.followSetting(destroyRef, Resources.windowCommandsSetting, t => this.chooseWindowCommands(t), t => Resources.formatWindowCommandsUnread(t));
     this.followSetting(destroyRef, Resources.completionListSetting, t => this.chooseCompleting(t), t => Resources.formatCompletionListUnread(t));
+    effect(() => {
+      this.context.isWindowTranslucent();
+      untracked(() => this.restyleTerminal?.());
+    });
   }
 
   public get size(): TerminalSize | null {
@@ -175,6 +179,7 @@ export class TerminalPaneComponent {
       fontFamily: appearance.fontFamily,
       fontSize: appearance.fontSize,
       theme: appearance.theme,
+      allowTransparency: this.isTranslucent,
       overviewRuler: { width: appearance.scrollbarSize },
       lineHeight: Resources.lineHeight,
       minimumContrastRatio: Resources.minimumContrastRatio,
@@ -420,7 +425,8 @@ export class TerminalPaneComponent {
     if (this.isLookStale)
       return;
     const appearance: TerminalAppearance = this.readAppearance();
-    this.background = TerminalThemeReader.readBackground(this.host);
+    this.background = TerminalThemeReader.readBackground(this.host, this.isTranslucent);
+    terminal.options.allowTransparency = this.isTranslucent;
     terminal.options.theme = appearance.theme;
     terminal.options.fontFamily = appearance.fontFamily;
     terminal.options.fontSize = appearance.fontSize;
@@ -430,7 +436,11 @@ export class TerminalPaneComponent {
   }
 
   private readAppearance(): TerminalAppearance {
-    return TerminalThemeReader.read(this.host, this.fontSize);
+    return TerminalThemeReader.read(this.host, this.fontSize, this.isTranslucent);
+  }
+
+  private get isTranslucent(): boolean {
+    return untracked(() => this.context.isWindowTranslucent());
   }
 
   private chooseSuggesting(value: JsonValue): void {
@@ -458,7 +468,7 @@ export class TerminalPaneComponent {
   }
 
   private refit(terminal: Terminal, fitter: PaneFitter): void {
-    if (this.isLookStale || (this.host.isConnected && TerminalThemeReader.readBackground(this.host) !== this.background))
+    if (this.isLookStale || (this.host.isConnected && TerminalThemeReader.readBackground(this.host, this.isTranslucent) !== this.background))
       this.restyle(terminal, fitter);
     else
       fitter.request();

@@ -15,7 +15,7 @@ import { TerminalAppearance } from "../models/terminal-appearance.ts";
 import type { AnsiKey } from "../types/ansi-key.ts";
 
 export class TerminalThemeReader {
-  public static read(element: HTMLElement, fontSize: number): TerminalAppearance {
+  public static read(element: HTMLElement, fontSize: number, isTranslucent: boolean = false): TerminalAppearance {
     const style: CSSStyleDeclaration = getComputedStyle(element);
     const isDark: boolean = style.colorScheme === Resources.darkScheme;
     const forced: boolean = matchMedia(Resources.forcedColorsQuery).matches;
@@ -25,7 +25,9 @@ export class TerminalThemeReader {
       if (value.length > 0)
         colors[color.key] = TerminalThemeReader.system(element, forced, value);
     }
-    const background: string = TerminalThemeReader.readBackground(element);
+    const background: string = TerminalThemeReader.readBackground(element, isTranslucent);
+    // In a see-through window the terminal's host paints the one background there is, so the terminal's own is clear and only tells xterm the color its text stands on.
+    const shown: string = isTranslucent && !forced ? TerminalThemeReader.clear(element, background) : background;
     const foreground: string = style.color;
     const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, String.empty);
     const selected: string = TerminalThemeReader.readToken(style, Resources.selectionToken, TerminalThemeReader.readToken(style, Resources.selectedToken,
@@ -33,7 +35,7 @@ export class TerminalThemeReader {
     const selection: string | null = selected.length > 0 ? TerminalThemeReader.system(element, forced, selected) : null;
     return new TerminalAppearance(
       {
-        background,
+        background: shown,
         foreground,
         cursor: TerminalThemeReader.system(element, forced,
           TerminalThemeReader.readToken(style, Resources.cursorToken, TerminalThemeReader.readToken(style, Resources.accentToken, foreground))),
@@ -68,8 +70,15 @@ export class TerminalThemeReader {
     return new CommandColors(colors);
   }
 
-  public static readBackground(element: HTMLElement): string {
+  public static readBackground(element: HTMLElement, isTranslucent: boolean = false): string {
     const style: CSSStyleDeclaration = getComputedStyle(element);
+    const surface: string = isTranslucent ? TerminalThemeReader.readToken(style, Resources.viewSurfaceToken, String.empty) : String.empty;
+    if (surface.length > 0) {
+      const painted: string = TerminalThemeReader.compute(element, surface);
+      // At opacity 0 the surface has lost its color and would count as black, but the text's colors still depend on it.
+      const named: string = TerminalThemeReader.readToken(style, Resources.backgroundToken, String.empty);
+      return Resources.unpaintedPattern.test(painted) && named.length > 0 ? TerminalThemeReader.clear(element, named) : painted;
+    }
     for (let current: HTMLElement | null = element; !Object.isNull(current); current = current.parentElement) {
       const background: string = getComputedStyle(current).backgroundColor;
       if (!Resources.unpaintedPattern.test(background))
@@ -101,6 +110,14 @@ export class TerminalThemeReader {
     const size: number = parseFloat(getComputedStyle(probe).inlineSize);
     probe.remove();
     return size;
+  }
+
+  // The browser gives any color, such as a hex token or a mix, back in one form here.
+  private static clear(element: HTMLElement, color: string): string {
+    const computed: string = TerminalThemeReader.compute(element, Resources.formatSrgb(color));
+    const [red, green, blue] = [...computed.matchAll(Resources.colorChannelPattern)]
+      .map(([t]) => String(Math.round(Math.min(Math.max(Number(t), 0), 1) * Resources.fullColorChannel)));
+    return Resources.formatRgba(red, green, blue, 0);
   }
 
   private static fade(computed: string, share: number): string {

@@ -69,6 +69,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
   public readonly releasedDocks: string[] = [];
   public readonly dock: WritableSignal<DockSide | null> = signal<DockSide | null>(null);
   public readonly maximized: WritableSignal<DockSide | null> = signal<DockSide | null>(null);
+  public readonly translucent: WritableSignal<boolean> = signal<boolean>(false);
   public readonly updates: UpdatedView[] = [];
   public readonly logs: string[] = [];
   public readonly links: string[] = [];
@@ -160,6 +161,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
     this.answer("refreshSettingOptions", setting => void this.refreshedSettings.push(setting));
     this.answer("log", message => void this.logs.push(message));
     this.answer("findWindowCommand", () => null);
+    this.answer("isWindowTranslucent", this.translucent);
     this.answer("readSetting", name => this.settings.get(name));
     this.answer("readSettingAsync", async name => {
       await Promise.resolve();

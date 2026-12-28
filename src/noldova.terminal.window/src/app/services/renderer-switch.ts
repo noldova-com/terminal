@@ -12,6 +12,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import type { Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
+import { ClearCells } from "./clear-cells.ts";
 
 export class RendererSwitch {
   private readonly terminal: Terminal;
@@ -36,6 +37,7 @@ export class RendererSwitch {
       addon.onContextLoss(() => this.lose());
       this.terminal.loadAddon(addon);
       this.webgl = addon;
+      ClearCells.apply(addon, () => this.terminal.options.allowTransparency === true);
     }
     catch (error) {
       this.fallBack(Resources.formatWebglFailed(error));
