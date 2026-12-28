@@ -26,6 +26,7 @@ import {
   untracked,
   viewChild,
   ViewEncapsulation,
+  type EffectRef,
   type InputSignal,
   type OutputEmitterRef,
   type Signal,
@@ -308,7 +309,8 @@ export class TerminalPaneComponent {
       this.fixedRows();
       untracked(() => fitter.request());
     }, { injector: this.injector });
-    effect(() => {
+    // A hidden page gets no change detection, so an effect of this component would learn that the pane is hidden only once it shows again.
+    const showing: EffectRef = effect(() => {
       const isShown: boolean = this.shown();
       untracked(() => {
         SessionSizing.update(sessionId);
@@ -322,7 +324,8 @@ export class TerminalPaneComponent {
           renderer.hide();
         pager.connection.setVisible(isShown);
       });
-    }, { injector: this.injector });
+    }, { injector: this.environmentInjector });
+    this.cleanups.unshift(() => showing.destroy());
     if (untracked(this.shown) && (this.isFocusWanted || isAsked && (document.activeElement === focused || document.activeElement === document.body)))
       this.takeFocus(terminal);
   }
