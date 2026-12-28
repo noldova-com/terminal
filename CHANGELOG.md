@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.32
+
+- A terminal's background is clear in a window that Noldova Desktop makes see-through, so the app's background shows evenly behind it, and the text stays solid. In such a window the app's page paints the background behind a terminal it embeds. A window that isn't see-through looks as before (#590).
+- With more than 16 terminals open, those you don't see no longer make others slow to draw. A hidden terminal gives its WebGL context back at once, and one that lost its context draws with WebGL again the next time it is shown (#592).
+- A hidden terminal reports that it isn't visible as soon as it hides, so it no longer slows down a program that prints a lot (#592).
+- The packages need Noldova Desktop 0.0.95 or later (#588).
+
 ## 0.0.31
 
 - On macOS, zsh keeps its history after the app closes, and starts with the history your other terminals have. It was lost at each close before, unless your `.zshrc` set `HISTFILE`. The file is where zsh itself keeps it: `.zsh_history` in your `ZDOTDIR`, or in your home folder (#582).
