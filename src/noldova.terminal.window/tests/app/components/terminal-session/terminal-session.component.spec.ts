@@ -9,14 +9,15 @@
 import "@noldova/context.core";
 
 import { FocusTrapFactory, type FocusTrap } from "@angular/cdk/a11y";
-import { ErrorHandler } from "@angular/core";
+import { ChangeDetectorRef, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { JsonException } from "@noldova/context.json";
 import { DockSide } from "@noldova/desktop.window";
-import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalSessions } from "@noldova/terminal.protocol";
-import { describe, expect, it, vi } from "vitest";
+import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalSessions, TerminalVisibilityParams } from "@noldova/terminal.protocol";
+import { describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { TerminalSessionComponent } from "../../../../src/app/components/terminal-session/terminal-session.component.ts";
+import { RendererSwitch } from "../../../../src/app/services/renderer-switch.ts";
 import { TerminalDockGrowths } from "../../../../src/app/services/terminal-dock-growths.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalShownTabs } from "../../../../src/app/services/terminal-shown-tabs.ts";
@@ -156,6 +157,38 @@ describe("TerminalSessionComponent", () => {
     seen.push(shown());
 
     expect([seen, whileHidden]).toEqual([[true, false, true, false], field]);
+  });
+
+  it("gives its terminal's WebGL renderer up and reports it as not visible once its page hides, which gets no change detection until it shows again", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    await host.attachedAsync();
+    const canvasOf = (): Element | null => host.element.querySelector(".xterm-screen canvas");
+    await vi.waitFor(() => expect(canvasOf()).not.toBeNull(), SOON);
+    const reports = (): readonly boolean[] => host.runtime.context.sent(TerminalNames.visibilityMethod).map(t => TerminalVisibilityParams.fromJson(t).isVisible);
+    const page: ChangeDetectorRef = host.fixture.componentRef.injector.get(ChangeDetectorRef);
+
+    host.shown.set(false);
+    page.detach();
+    await vi.waitFor(() => expect([canvasOf(), reports().at(-1)]).toEqual([null, false]), SOON);
+    host.shown.set(true);
+    page.reattach();
+
+    await vi.waitFor(() => expect([canvasOf() instanceof HTMLCanvasElement, reports().at(-1)]).toEqual([true, true]), SOON);
+  });
+
+  it("follows its page's shows and hides no more once it is closed", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    await host.attachedAsync();
+    const show: MockInstance<RendererSwitch["show"]> = vi.spyOn(RendererSwitch.prototype, "show");
+    host.fixture.destroy();
+    const sent: number = host.runtime.context.sent(TerminalNames.visibilityMethod).length;
+
+    for (const isShown of [false, true]) {
+      host.shown.set(isShown);
+      TestBed.tick();
+    }
+
+    expect([show.mock.calls.length, host.runtime.context.sent(TerminalNames.visibilityMethod).length]).toEqual([0, sent]);
   });
 
   it("grows no dock for a terminal no launch asked rows for", async () => {

@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RendererSwitch } from "../../../src/app/services/renderer-switch.ts";
 import { Resources } from "../../../src/resources.ts";
+import { SpecWait } from "../../../tests/fixtures/spec-wait.fixture.ts";
 
 class RendererHarness {
   public readonly host: HTMLElement = document.createElement("div");
@@ -43,9 +44,13 @@ class RendererHarness {
     return new Promise<void>(resolve => this.host.addEventListener("webglcontextlost", () => resolve(), { capture: true, once: true }));
   }
 
+  public get contexts(): readonly WebGL2RenderingContext[] {
+    return [...this.host.querySelectorAll("canvas")].map(t => t.getContext("webgl2")).filter(t => !Object.isNull(t));
+  }
+
   public loseContext(): void {
-    for (const canvas of this.host.querySelectorAll("canvas"))
-      canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+    for (const context of this.contexts)
+      context.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
   public writeAsync(data: string): Promise<void> {
@@ -110,6 +115,63 @@ describe("RendererSwitch", () => {
     expect([harness.renderer.isWebgl, shownCanvases > 0, harness.canvasCount]).toEqual([false, true, 0]);
     harness.renderer.show();
     expect(harness.renderer.isWebgl).toBe(true);
+  });
+
+  it.each([false, true])("lets go of its WebGL context at once when it hides, without a word (focused: %s)", async isFocused => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    if (isFocused)
+      harness.terminal.focus();
+    const contexts: readonly WebGL2RenderingContext[] = harness.contexts;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    harness.renderer.hide();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(contexts.map(t => t.isContextLost())).toEqual([true]);
+    expect(harness.logs).toEqual([]);
+  });
+
+  it("draws with WebGL again after more shows and hides than a window has contexts", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    const contexts: WebGL2RenderingContext[] = [];
+
+    for (let i: number = 0; i < 20; i++) {
+      harness.renderer.hide();
+      harness.renderer.show();
+      contexts.push(...harness.contexts);
+    }
+
+    expect(contexts.map(t => t.isContextLost())).toEqual([...Array.from({ length: 19 }, () => true), false]);
+  });
+
+  it("leaves no canvas in a terminal that opens only after it was shown and hidden", () => {
+    const harness: RendererHarness = createHarness();
+
+    harness.renderer.show();
+    harness.renderer.hide();
+    harness.open();
+
+    expect([harness.renderer.isWebgl, harness.canvasCount]).toEqual([false, 0]);
+  });
+
+  it("keeps its new WebGL renderer when the one before lost its context just before it hid", async () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    const lost: Promise<void> = harness.contextLostAsync();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    harness.loseContext();
+    await lost;
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0), { timeout: SpecWait.milliseconds });
+
+    harness.renderer.hide();
+    harness.renderer.show();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect([harness.renderer.isWebgl, harness.logs]).toEqual([true, []]);
   });
 
   it("leaves no blink timer once hidden with the focus, which it keeps", () => {
@@ -250,7 +312,7 @@ describe("RendererSwitch", () => {
     expect(harness.logs[0]).toMatch(/^The terminal draws with the DOM renderer, since WebGL failed: /u);
   });
 
-  it("falls back to the DOM renderer for good when the WebGL context is lost", async () => {
+  it("falls back to the DOM renderer when the WebGL context is lost, and draws with WebGL again when it is shown again", async () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     harness.renderer.show();
@@ -262,7 +324,9 @@ describe("RendererSwitch", () => {
     await vi.runOnlyPendingTimersAsync();
 
     expect(harness.logs).toEqual([Resources.contextLost]);
-    harness.renderer.show();
     expect([harness.renderer.isWebgl, harness.canvasCount]).toEqual([false, 0]);
+    harness.renderer.hide();
+    harness.renderer.show();
+    expect([harness.renderer.isWebgl, harness.canvasCount > 0]).toEqual([true, true]);
   });
 });
