@@ -11,10 +11,11 @@ import "@noldova/context.core";
 import { TerminalNames, TerminalResizeParams, type TerminalSize } from "@noldova/terminal.protocol";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { TerminalPaneComponent } from "../../../../src/app/components/terminal-pane/terminal-pane.component.ts";
+import type { TerminalSessionComponent } from "../../../../src/app/components/terminal-session/terminal-session.component.ts";
 import { DrawnWait } from "../../../../tests/fixtures/drawn-wait.fixture.ts";
-import { PaneHost } from "../../../../tests/fixtures/pane-host.fixture.ts";
+import type { PaneHost } from "../../../../tests/fixtures/pane-host.fixture.ts";
 import { ScreenShot } from "../../../../tests/fixtures/screen-shot.fixture.ts";
+import { SessionHost } from "../../../../tests/fixtures/session-host.fixture.ts";
 
 const SHOT_PATH: string = "../../../../../../_build/window/screenshots/terminal-pane-see-through.png";
 const SOLID: string = "rgb(31, 31, 31)";
@@ -33,7 +34,7 @@ describe("TerminalPaneComponent in a see-through window", () => {
     const box: HTMLElement = document.createElement("div");
     box.style.cssText = `inline-size: 40rem; background-color: ${SOLID}; color: rgb(204, 204, 204); --nol-view-surface: rgb(31 31 31 / 0.5)`;
     document.body.append(box);
-    const host: PaneHost<TerminalPaneComponent> = new PaneHost(TerminalPaneComponent, true, { sessionId: "s1" });
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     onTestFinished(() => {
       host.fixture.destroy();
       box.remove();
@@ -61,10 +62,11 @@ describe("TerminalPaneComponent in a see-through window", () => {
     await DrawnWait.untilAsync("The solid terminal", readAsync, expected(SOLID));
     const solid: readonly string[] = readAll(await shootAsync());
 
-    box.style.backgroundColor = BEHIND;
+    // The pane reads painted colors, not images, so only a clear terminal shows this one.
+    box.style.backgroundImage = `linear-gradient(${BEHIND}, ${BEHIND})`;
     host.runtime.context.translucent.set(true);
     await DrawnWait.untilAsync("The see-through terminal", readAsync, expected(BEHIND));
-    box.style.backgroundColor = SOLID;
+    box.style.backgroundImage = "none";
     host.runtime.context.translucent.set(false);
     await DrawnWait.untilAsync("The terminal once it is solid again", readAsync, expected(SOLID));
     const again: readonly string[] = readAll(await shootAsync());
