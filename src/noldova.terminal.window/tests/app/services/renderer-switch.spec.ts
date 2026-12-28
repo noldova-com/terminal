@@ -17,6 +17,9 @@ import { RendererSwitch } from "../../../src/app/services/renderer-switch.ts";
 import { Resources } from "../../../src/resources.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 
+const LINK_START: string = "\x1b]8;;https://example.com\x07";
+const LINK_END: string = "\x1b]8;;\x07";
+
 class Picture {
   public readonly width: number;
   public readonly height: number;
@@ -305,37 +308,53 @@ describe("RendererSwitch", () => {
       if (isRestored)
         await harness.restoreContextAsync();
       const attributes: readonly string[] = ["", "2", "3", "4:3", "53", "2;3;4", "44", "2;44", "7", "2;7"];
+      const rows: readonly string[] = [`${LINK_START}  \u2588\u2588 ${LINK_END}`, ...attributes.map(t => `\x1b[${t}m  \u2588\u2588 \x1b[0m`)];
 
-      await harness.writeAsync(attributes.map(t => `\x1b[${t}m  \u2588\u2588 \x1b[0m`).join("\r\n"));
+      await harness.writeAsync(rows.join("\r\n"));
 
-      const alphas: readonly (readonly number[])[] = await harness.readAlphasAsync(attributes.length, [1, 3]);
-      const plain: number = alphas[0]?.[0] ?? -1;
+      const alphas: readonly (readonly number[])[] = await harness.readAlphasAsync(rows.length, [1, 3]);
+      const plain: number = alphas[1]?.[0] ?? -1;
       expect(Math.abs(plain - 255 * alpha)).toBeLessThanOrEqual(1);
-      expect(alphas.map(t => t[0])).toEqual([plain, plain, plain, plain, plain, plain, 255, 255, 255, 255]);
+      expect(alphas.map(t => t[0])).toEqual([plain, plain, plain, plain, plain, plain, plain, 255, 255, 255, 255]);
       // A half-clear letter leaves a solid background solid.
-      expect(alphas.slice(6).map(t => t[1])).toEqual([255, 255, 255, 255]);
+      expect(alphas.slice(7).map(t => t[1])).toEqual([255, 255, 255, 255]);
       expect([harness.renderer.isWebgl, harness.logs]).toEqual([true, []]);
     });
 
-  it.each([["dark", "#1f1f1f", "#cccccc"], ["light", "#ffffff", "#3b3b3b"]])("draws a solid %s terminal as the addon does on its own, to the pixel", async (_, background, foreground) => {
+  it.each([
+    ["dark", "#1f1f1f", "#cccccc", "from the start"],
+    ["light", "#ffffff", "#3b3b3b", "from the start"],
+    ["half-clear", "rgba(31, 31, 31, 0.5)", "#cccccc", "from the start"],
+    ["half-clear", "rgba(31, 31, 31, 0.5)", "#cccccc", "after it was see-through"],
+    ["half-clear", "rgba(31, 31, 31, 0.5)", "#cccccc", "after its context came back"]
+  ])("draws as the addon does on its own, to the pixel, in a window that isn't see-through (%s background, %s and %s, %s)", async (_, background, foreground, moment) => {
     const apply: MockInstance<typeof ClearCells.apply> = vi.spyOn(ClearCells, "apply");
     const pictures: Picture[] = [];
     for (const isAlone of [true, false]) {
       if (isAlone)
         apply.mockImplementationOnce(() => undefined);
       const harness: RendererHarness = createHarness();
-      harness.terminal.options.theme = { background, foreground };
+      const isCleared: boolean = !isAlone && moment === "after it was see-through";
+      harness.terminal.options.allowTransparency = isCleared;
+      harness.terminal.options.theme = { background: isCleared ? "rgba(31, 31, 31, 0)" : background, foreground };
       harness.open();
       harness.renderer.show();
-      await harness.writeAsync(["", "1", "2", "3", "4:3", "9", "53", "2;3;4", "31", "44", "2;44", "7", "2;7", "38;2;200;200;200", "48;2;9;99;199"]
-        .map(t => `\x1b[${t}mText \u2592\u2588\u251c \u00e9\x1b[0m`).join("\r\n"));
+      await harness.writeAsync([`${LINK_START}Link \u2588${LINK_END}`, ...["", "1", "2", "3", "4:3", "9", "53", "2;3;4", "31", "44", "2;44", "7", "2;7", "38;2;200;200;200", "48;2;9;99;199"]
+        .map(t => `\x1b[${t}mText \u2592\u2588\u251c \u00e9\x1b[0m`)].join("\r\n"));
+      if (isCleared) {
+        await harness.readPictureAsync();
+        harness.terminal.options.allowTransparency = false;
+        harness.terminal.options.theme = { background, foreground };
+      }
+      if (!isAlone && moment === "after its context came back")
+        await harness.restoreContextAsync();
       pictures.push(await harness.readPictureAsync());
     }
 
-    const [alone, cleared] = pictures;
+    const [alone, own] = pictures;
     expect(apply).toHaveBeenCalledTimes(2);
     expect(new Set(alone?.pixels).size).toBeGreaterThan(8);
-    expect([cleared?.width, cleared?.height, cleared?.pixels.findIndex((t, index) => t !== alone?.pixels[index])]).toEqual([alone?.width, alone?.height, -1]);
+    expect([own?.width, own?.height, own?.pixels.findIndex((t, index) => t !== alone?.pixels[index])]).toEqual([alone?.width, alone?.height, -1]);
   });
 
   it("keeps the DOM renderer and says why when the addon lacks the parts a see-through terminal needs", () => {

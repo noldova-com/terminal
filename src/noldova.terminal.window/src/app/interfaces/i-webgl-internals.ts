@@ -16,5 +16,6 @@ export interface IWebglInternals {
 }
 
 export interface IWebglBackgrounds {
+  renderBackgrounds(): void;
   _updateRectangle(vertices: { readonly attributes: Float32Array }, offset: number, foreground: number, background: number, start: number, end: number, row: number): void;
 }

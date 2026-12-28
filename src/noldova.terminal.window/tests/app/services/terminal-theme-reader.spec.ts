@@ -121,11 +121,12 @@ describe("TerminalThemeReader", () => {
 
   it("keeps its own background clear in a see-through window, in every color form, and opaque otherwise", () => {
     const solid: HTMLElement = ThemeHarness.create({ "background-color": "rgb(16, 32, 48)" });
-    const mixed: readonly HTMLElement[] = ["color(srgb 0.2 0.4 0.6 / 0.5)", "color(srgb 0.2 0.4 0.6)", "color(srgb 0.00000006 0.4 0.6)"]
+    const mixed: readonly HTMLElement[] = ["color(srgb 0.2 0.4 0.6 / 0.5)", "color(srgb 0.2 0.4 0.6)", "color(srgb 0.00000006 0.4 0.6)", "color(srgb -0.1 0.4 1.2)", "hsl(210 50% 40%)", "oklch(1 0 0)"]
       .map(t => ThemeHarness.create({ "background-color": t }));
 
     expect([TerminalThemeReader.read(solid, 13), ...[solid, ...mixed].map(t => TerminalThemeReader.read(t, 13, true))].map(t => t.theme.background))
-      .toEqual(["rgb(16, 32, 48)", "rgba(16, 32, 48, 0)", "rgba(51, 102, 153, 0)", "rgba(51, 102, 153, 0)", "rgba(0, 102, 153, 0)"]);
+      .toEqual(["rgb(16, 32, 48)", "rgba(16, 32, 48, 0)", "rgba(51, 102, 153, 0)", "rgba(51, 102, 153, 0)", "rgba(0, 102, 153, 0)", "rgba(0, 102, 255, 0)",
+        "rgba(51, 102, 153, 0)", "rgba(255, 255, 255, 0)"]);
   });
 
   it("draws on the view surface token while the window is translucent, where nothing behind the pane is painted, and on the nearest painted background without it", () => {
@@ -141,6 +142,12 @@ describe("TerminalThemeReader", () => {
     const pane: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "color-mix(in srgb, #ffffff 0%, transparent)", "--nol-terminal-background": "#ffffff" });
 
     expect(TerminalThemeReader.read(pane, 13, true).theme.background).toBe("rgba(255, 255, 255, 0)");
+  });
+
+  it("draws on the terminal's own color where nothing behind the pane is painted, clear in a see-through window and as the token names it otherwise", () => {
+    const pane: HTMLElement = ThemeHarness.create({ "--nol-terminal-background": "#1f1f1f" });
+
+    expect([false, true].map(t => TerminalThemeReader.read(pane, 13, t).theme.background)).toEqual(["#1f1f1f", "rgba(31, 31, 31, 0)"]);
   });
 
   it("reads the same colors in a window that isn't see-through whether or not the kit names a view surface", () => {

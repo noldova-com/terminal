@@ -185,7 +185,7 @@ export class Resources {
   public static readonly darkPaletteQuery: string = "(prefers-color-scheme: dark)";
   public static readonly darkInactiveSelectionOpacity: number = 0.7;
   public static readonly lightInactiveSelectionOpacity: number = 0.65;
-  public static readonly mixedColorPattern: RegExp = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/u;
+  public static readonly colorChannelPattern: RegExp = /(?<= )-?[\d.]+(?:e-?\d+)?/gu;
   public static readonly fullColorChannel: number = 255;
   public static readonly computedColorPattern: RegExp = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/u;
   public static readonly themeObservedAttributes: readonly string[] = ["style", "class"];
@@ -627,6 +627,10 @@ export class Resources {
 
   public static formatSizeVariable(token: string): string {
     return `var(${token}, 0px)`;
+  }
+
+  public static formatSrgb(color: string): string {
+    return `rgb(from ${color} r g b)`;
   }
 
   public static formatRgba(red: string | undefined, green: string | undefined, blue: string | undefined, alpha: number): string {

@@ -37,7 +37,7 @@ export class RendererSwitch {
       addon.onContextLoss(() => this.fallBack(Resources.contextLost));
       this.terminal.loadAddon(addon);
       this.webgl = addon;
-      ClearCells.apply(addon);
+      ClearCells.apply(addon, () => this.terminal.options.allowTransparency === true);
     }
     catch (error) {
       this.fallBack(Resources.formatWebglFailed(error));

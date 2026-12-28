@@ -27,7 +27,7 @@ export class TerminalThemeReader {
     }
     const background: string = TerminalThemeReader.readBackground(element, isTranslucent);
     // In a see-through window the terminal's host paints the one background there is, so the terminal's own is clear and only tells xterm the color its text stands on.
-    const shown: string = isTranslucent && !forced ? TerminalThemeReader.fade(background, 0) : background;
+    const shown: string = isTranslucent && !forced ? TerminalThemeReader.clear(element, background) : background;
     const foreground: string = style.color;
     const selectedText: string = TerminalThemeReader.readToken(style, Resources.selectionForegroundToken, String.empty);
     const selected: string = TerminalThemeReader.readToken(style, Resources.selectionToken, TerminalThemeReader.readToken(style, Resources.selectedToken,
@@ -77,7 +77,7 @@ export class TerminalThemeReader {
       const painted: string = TerminalThemeReader.compute(element, surface);
       // At opacity 0 the surface has lost its color and would count as black, but the text's colors still depend on it.
       const named: string = TerminalThemeReader.readToken(style, Resources.backgroundToken, String.empty);
-      return Resources.unpaintedPattern.test(painted) && named.length > 0 ? TerminalThemeReader.fade(TerminalThemeReader.compute(element, named), 0) : painted;
+      return Resources.unpaintedPattern.test(painted) && named.length > 0 ? TerminalThemeReader.clear(element, named) : painted;
     }
     for (let current: HTMLElement | null = element; !Object.isNull(current); current = current.parentElement) {
       const background: string = getComputedStyle(current).backgroundColor;
@@ -112,12 +112,15 @@ export class TerminalThemeReader {
     return size;
   }
 
+  // The browser gives any color, such as a hex token or a mix, back in one form here.
+  private static clear(element: HTMLElement, color: string): string {
+    const computed: string = TerminalThemeReader.compute(element, Resources.formatSrgb(color));
+    const [red, green, blue] = [...computed.matchAll(Resources.colorChannelPattern)]
+      .map(([t]) => String(Math.round(Math.min(Math.max(Number(t), 0), 1) * Resources.fullColorChannel)));
+    return Resources.formatRgba(red, green, blue, 0);
+  }
+
   private static fade(computed: string, share: number): string {
-    const mixed: RegExpExecArray | null = Resources.mixedColorPattern.exec(computed);
-    if (!Object.isNull(mixed)) {
-      const [red, green, blue] = mixed.slice(1, 4).map(t => String(Math.round(Number(t) * Resources.fullColorChannel)));
-      return Resources.formatRgba(red, green, blue, Number(mixed[4] ?? Resources.opaqueAlpha) * share);
-    }
     const match: RegExpExecArray | null = Resources.computedColorPattern.exec(computed);
     return Object.isNull(match) ? computed : Resources.formatRgba(match[1], match[2], match[3], Number(match[4] ?? Resources.opaqueAlpha) * share);
   }
