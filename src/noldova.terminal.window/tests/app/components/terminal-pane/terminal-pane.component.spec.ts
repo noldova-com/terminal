@@ -1583,6 +1583,30 @@ describe("TerminalPaneComponent", () => {
     expect(CellColor.of(host.element, "pale")).toBe(solid);
   });
 
+  it.each([
+    ["dark", "light", "#f8f8f8", "rgb(31, 31, 31)", "200;200;200", "rgb(200, 200, 200)"],
+    ["light", "dark", "#181818", "rgb(255, 255, 255)", "60;60;60", "rgb(60, 60, 60)"]
+  ])("keeps a readable color as the program sends it in a solid %s box in a see-through %s panel", async (_box, _panel, panel, box, sent, expected) => {
+    const group: HTMLElement = document.createElement("div");
+    group.style.cssText = `background-color: var(--nol-view-surface); --nol-view-surface: color-mix(in srgb, ${panel} 60%, transparent)`;
+    const boxed: HTMLElement = document.createElement("div");
+    boxed.style.backgroundColor = box;
+    group.append(boxed);
+    document.body.append(group);
+    onTestFinished(() => group.remove());
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.context.translucent.set(true);
+    boxed.append(host.element);
+    host.runtime.snapshot = `\u001b[38;2;${sent}mtext\u001b[0m`;
+    host.runtime.offset = host.runtime.snapshot.length;
+
+    await host.startAsync();
+    await vi.waitFor(() => expect(CellColor.of(host.element, "text")).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+
+    expect(getComputedStyle(host.element.querySelector(".xterm-scrollable-element") ?? host.element).backgroundColor).toBe(box.replace("rgb(", "rgba(").replace(")", ", 0)"));
+    expect(CellColor.of(host.element, "text")).toBe(expected);
+  });
+
   it("draws on its host's background, and takes another host's when it moves there", async () => {
     const hosts: HTMLElement[] = [["rgb(255, 255, 255)", "rgb(0, 0, 0)"], ["rgb(0, 0, 0)", "rgb(255, 255, 255)"]].map(([background, text]) => {
       const element: HTMLElement = document.createElement("div");
