@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.31
+
+- On macOS, zsh keeps its history after the app closes, and starts with the history your other terminals have. It was lost at each close before, unless your `.zshrc` set `HISTFILE`. The file is where zsh itself keeps it: `.zsh_history` in your `ZDOTDIR`, or in your home folder (#582).
+- Your zsh startup files see `ZDOTDIR` as in any other terminal: set, exported or unset. Before, it was set to your home folder when you had none, and one that your files only set was exported too. After a file unset it, the later ones weren't read (#582).
+- Terminal now needs Noldova Desktop 0.0.94 or later (#573, #579). The UI kit's minimum version rises to 0.0.138 (#563, #577).
+
 ## 0.0.30
 
 - Terminal checks for missing commands in each shell that reports command names. In WSL it checks inside the current distribution (#522).
