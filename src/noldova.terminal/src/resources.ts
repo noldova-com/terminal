@@ -1947,19 +1947,19 @@ __noldova_had_zdotdir="\${NOLDOVA_TERMINAL_ZDOTDIR+1}"
 ZDOTDIR="\${NOLDOVA_TERMINAL_ZDOTDIR:-$HOME}"
 builtin unset NOLDOVA_TERMINAL_ZDOTDIR
 if [[ -r "$ZDOTDIR/.zshenv" ]]; then builtin source "$ZDOTDIR/.zshenv"; fi
-__noldova_user_zdotdir="$ZDOTDIR"
+__noldova_user_zdotdir="\${ZDOTDIR-$HOME}"
 ZDOTDIR="$__noldova_zdotdir"
 `;
   public static readonly shellIntegrationZshProfile: string = `ZDOTDIR="$__noldova_user_zdotdir"
 if [[ -r "$ZDOTDIR/.zprofile" ]]; then builtin source "$ZDOTDIR/.zprofile"; fi
-__noldova_user_zdotdir="$ZDOTDIR"
+__noldova_user_zdotdir="\${ZDOTDIR-$HOME}"
 ZDOTDIR="$__noldova_zdotdir"
 `;
   public static readonly shellIntegrationZshInteractive: string = `ZDOTDIR="$__noldova_user_zdotdir"
 # A system-wide zshrc, as macOS's, names the history file after ZDOTDIR, which was this folder: it goes back to the person's own.
 if [[ "\${HISTFILE-}" == "$__noldova_zdotdir"/* ]]; then HISTFILE="\${ZDOTDIR:-$HOME}\${HISTFILE#"$__noldova_zdotdir"}"; fi
 if [[ -r "$ZDOTDIR/.zshrc" ]]; then builtin source "$ZDOTDIR/.zshrc"; fi
-__noldova_user_zdotdir="$ZDOTDIR"
+__noldova_user_zdotdir="\${ZDOTDIR-$HOME}"
 if [[ -o login ]]; then
   ZDOTDIR="$__noldova_zdotdir"
 elif [[ -n "$__noldova_had_zdotdir" || "$__noldova_user_zdotdir" != "$HOME" ]]; then

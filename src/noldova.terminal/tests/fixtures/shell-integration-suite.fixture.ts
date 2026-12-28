@@ -1526,7 +1526,9 @@ function defineZshHistoryTests(): void {
     const integration: ShellIntegration = new ShellIntegration(new FileSystemWriter(), folder, new FakeModuleLog(), null, new FakeModuleSettings(), process.platform);
     try {
       const launch: ShellLaunch = await integration.prepareAsync(new Shell("zsh", "zsh", TerminalShellKind.Zsh, zsh, args, false), TEST_NONCE, environment);
-      await writeFile(join(launch.environment["ZDOTDIR"] ?? String.empty, ".zshrc"), systemZshrc + Resources.shellIntegrationZshInteractive, "utf8");
+      const scripts: string = launch.environment["ZDOTDIR"] ?? String.empty;
+      assert.equal(dirname(scripts), folder, "The integration wrote no scripts in the test's folder.");
+      await writeFile(join(scripts, ".zshrc"), systemZshrc + Resources.shellIntegrationZshInteractive, "utf8");
       const result: SpawnSyncReturns<string> = spawnSync(zsh, [...launch.args, "-i", "-c", "print -r -- \"[history-${HISTFILE-unset}]\""], {
         encoding: "utf8",
         input: String.empty,
@@ -1560,6 +1562,20 @@ function defineZshHistoryTests(): void {
 
         assert.equal(file, join(home, expected));
       });
+
+  it("[zsh] is in the file the home folder's startup files set when the person's .zshenv unsets ZDOTDIR", async context => {
+    context.skip(zsh === String.empty, "zsh is not installed.");
+    await writeFile(join(home, "own", ".zshenv"), "unset ZDOTDIR\n", "utf8");
+    await writeFile(join(home, ".zprofile"), "NOLDOVA_TEST_PROFILE=-profile\n", "utf8");
+    await writeFile(join(home, ".zshrc"), "HISTFILE=$HOME/own/history$NOLDOVA_TEST_PROFILE\n", "utf8");
+    await writeFile(join(home, ".zlogin"), "HISTFILE=$HISTFILE-login\n", "utf8");
+    const files: string[] = [];
+
+    for (const args of [["-l"], []])
+      files.push(await findHistoryFileAsync(args, { ZDOTDIR: join(home, "own") }, process.platform === "darwin" ? String.empty : SYSTEM_ZSHRC));
+
+    assert.deepEqual(files, ["history-profile-login", "history"].map(t => join(home, "own", t)));
+  });
 
   it("stays unset, or as the environment sets it, where no system-wide zshrc names one", async context => {
     context.skip(zsh === String.empty || process.platform === "darwin", "macOS's own zshrc always names a history file.");
