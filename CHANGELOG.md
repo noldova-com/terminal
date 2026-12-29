@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.33
+
+- In a window that Noldova Desktop makes see-through, a terminal inside a solid box of its own takes its text colors from that box, not from the panel around it. A dark box in a light panel had text that was hard to read (#596).
+- An element with `display: contents` around a terminal no longer counts as its background, since it paints none (#596).
+- The packages need the UI kit, `@noldova/ui.components.angular`, 0.0.140 or later (#586).
+
 ## 0.0.32
 
 - A terminal's background is clear in a window that Noldova Desktop makes see-through, so the app's background shows evenly behind it, and the text stays solid. In such a window the app's page paints the background behind a terminal it embeds. A window that isn't see-through looks as before (#590).
