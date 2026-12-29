@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { CommandColors } from "../../../src/app/models/command-colors.ts";
 import type { TerminalAppearance } from "../../../src/app/models/terminal-appearance.ts";
@@ -136,6 +136,59 @@ describe("TerminalThemeReader", () => {
 
     expect([TerminalThemeReader.readBackground(pane, true), TerminalThemeReader.readBackground(pane), TerminalThemeReader.readBackground(bare, true),
       TerminalThemeReader.read(pane, 13, true).theme.background]).toEqual(["rgb(10, 20, 30)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgba(10, 20, 30, 0)"]);
+  });
+
+  it.each([
+    ["a dark box in a light panel", "#f8f8f8", "rgb(31, 31, 31)", "rgb(31, 31, 31)"],
+    ["a light box in a dark panel", "#181818", "rgb(255, 255, 255)", "rgb(255, 255, 255)"],
+    ["a box whose color has another form", "#f8f8f8", "color(srgb 0.2 0.4 0.6)", "color(srgb 0.2 0.4 0.6)"],
+    ["a box that lets the panel through", "#f8f8f8", "rgba(31, 31, 31, 0.5)", "color(srgb 0.972549 0.972549 0.972549 / 0.6)"],
+    ["a box that lets the panel through, in another form", "#f8f8f8", "color(srgb 0.2 0.4 0.6 / 0.5)", "color(srgb 0.972549 0.972549 0.972549 / 0.6)"],
+    ["a box that paints nothing", "#f8f8f8", "transparent", "color(srgb 0.972549 0.972549 0.972549 / 0.6)"]
+  ])("takes a solid background nearer than the see-through panel, else the panel's: %s", (_, panel, box, expected) => {
+    const surface: string = `color-mix(in srgb, ${panel} 60%, transparent)`;
+    const group: HTMLElement = ThemeHarness.create({ "--nol-view-surface": surface, "background-color": surface }, ThemeHarness.create({ "background-color": "rgb(255, 0, 0)" }));
+    const pane: HTMLElement = ThemeHarness.create({}, ThemeHarness.create({}, ThemeHarness.create({ "background-color": box }, group)));
+
+    expect(TerminalThemeReader.readBackground(pane, true)).toBe(expected);
+  });
+
+  it.each<[string, readonly Readonly<Record<string, string>>[], string]>([
+    ["the inner of two solid boxes", [{ "background-color": "rgb(255, 255, 255)" }, { "background-color": "rgb(31, 31, 31)" }], "rgb(31, 31, 31)"],
+    ["the outer box when the inner one lets it through", [{ "background-color": "rgb(31, 31, 31)" }, { "background-color": "rgba(255, 255, 255, 0.5)" }], "rgb(31, 31, 31)"],
+    ["the panel behind a wrapper without a box", [{ "background-color": "rgb(31, 31, 31)", display: "contents" }], "color(srgb 0.972549 0.972549 0.972549 / 0.6)"],
+    ["the solid box behind a wrapper without a box", [{ "background-color": "rgb(255, 255, 255)" }, { "background-color": "rgb(31, 31, 31)", display: "contents" }], "rgb(255, 255, 255)"]
+  ])("takes the nearest solid background that is painted in a see-through panel: %s", (_, boxes, expected) => {
+    const surface: string = "color-mix(in srgb, #f8f8f8 60%, transparent)";
+    const group: HTMLElement = ThemeHarness.create({ "--nol-view-surface": surface, "background-color": surface });
+    const inner: HTMLElement = boxes.reduce<HTMLElement>((parent, box) => ThemeHarness.create(box, parent), group);
+
+    expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, inner), true)).toBe(expected);
+  });
+
+  it("passes over a wrapper without a box in a solid window", () => {
+    const box: HTMLElement = ThemeHarness.create({ "background-color": "rgb(255, 255, 255)" });
+    const wrapper: HTMLElement = ThemeHarness.create({ "background-color": "rgb(31, 31, 31)", display: "contents" }, box);
+
+    expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, wrapper))).toBe("rgb(255, 255, 255)");
+  });
+
+  it("takes a solid background nearer than a panel whose view surface is fully clear", () => {
+    const group: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "color-mix(in srgb, #ffffff 0%, transparent)", "--nol-terminal-background": "#ffffff" });
+    const pane: HTMLElement = ThemeHarness.create({}, ThemeHarness.create({ "background-color": "rgb(31, 31, 31)" }, group));
+
+    expect(TerminalThemeReader.read(pane, 13, true).theme.background).toBe("rgba(31, 31, 31, 0)");
+  });
+
+  it("takes a solid background up to the page's root when the root names the view surface", () => {
+    const root: HTMLElement = document.documentElement;
+    root.style.setProperty("--nol-view-surface", "rgb(10 20 30 / 0.5)");
+    onTestFinished(() => {
+      root.style.removeProperty("--nol-view-surface");
+    });
+    const boxed: HTMLElement = ThemeHarness.create({}, ThemeHarness.create({ "background-color": "rgb(31, 31, 31)" }));
+
+    expect([boxed, ThemeHarness.create({})].map(t => TerminalThemeReader.readBackground(t, true))).toEqual(["rgb(31, 31, 31)", "rgba(10, 20, 30, 0.5)"]);
   });
 
   it("keeps the terminal's color as the one its text stands on when the view surface is fully clear and has lost its own", () => {

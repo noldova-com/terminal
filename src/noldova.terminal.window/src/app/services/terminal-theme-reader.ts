@@ -74,17 +74,32 @@ export class TerminalThemeReader {
     const style: CSSStyleDeclaration = getComputedStyle(element);
     const surface: string = isTranslucent ? TerminalThemeReader.readToken(style, Resources.viewSurfaceToken, String.empty) : String.empty;
     if (surface.length > 0) {
+      const nearer: string | null = TerminalThemeReader.readNearerSolid(element, surface);
+      if (!Object.isNull(nearer))
+        return nearer;
       const painted: string = TerminalThemeReader.compute(element, surface);
       // At opacity 0 the surface has lost its color and would count as black, but the text's colors still depend on it.
       const named: string = TerminalThemeReader.readToken(style, Resources.backgroundToken, String.empty);
       return Resources.unpaintedPattern.test(painted) && named.length > 0 ? TerminalThemeReader.clear(element, named) : painted;
     }
     for (let current: HTMLElement | null = element; !Object.isNull(current); current = current.parentElement) {
-      const background: string = getComputedStyle(current).backgroundColor;
-      if (!Resources.unpaintedPattern.test(background))
+      const { backgroundColor: background, display }: CSSStyleDeclaration = getComputedStyle(current);
+      if (display !== Resources.unboxedDisplay && !Resources.unpaintedPattern.test(background))
         return background;
     }
     return TerminalThemeReader.readToken(style, Resources.backgroundToken, style.backgroundColor);
+  }
+
+  // The surface names the color of the panel around the terminal, so a solid background inside that panel is the one the text stands on.
+  private static readNearerSolid(element: HTMLElement, surface: string): string | null {
+    for (let current: HTMLElement | null = element; !Object.isNull(current); current = current.parentElement) {
+      const style: CSSStyleDeclaration = getComputedStyle(current);
+      if (TerminalThemeReader.readToken(style, Resources.viewSurfaceToken, String.empty) !== surface)
+        return null;
+      if (style.display !== Resources.unboxedDisplay && !Resources.seeThroughPattern.test(style.backgroundColor))
+        return style.backgroundColor;
+    }
+    return null;
   }
 
   private static system(element: HTMLElement, forced: boolean, value: string): string {

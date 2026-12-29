@@ -129,6 +129,8 @@ export class Resources {
   public static readonly scrollbarSizeToken: string = "--nol-scrollbar-size";
   public static readonly hiddenColor: string = "#00000000";
   public static readonly unpaintedPattern: RegExp = /^rgba\((?:[^,]+,){3}\s*0\)$|\/\s*0\)$/;
+  public static readonly seeThroughPattern: RegExp = /^rgba\(|\//;
+  public static readonly unboxedDisplay: string = "contents";
   public static readonly inverseFlag: number = 0x4000000;
   public static readonly colorModeMask: number = 0x3000000;
   public static readonly rectangleAlphaIndex: number = 7;
