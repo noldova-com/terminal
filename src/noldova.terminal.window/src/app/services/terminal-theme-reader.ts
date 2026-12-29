@@ -83,8 +83,8 @@ export class TerminalThemeReader {
       return Resources.unpaintedPattern.test(painted) && named.length > 0 ? TerminalThemeReader.clear(element, named) : painted;
     }
     for (let current: HTMLElement | null = element; !Object.isNull(current); current = current.parentElement) {
-      const background: string = getComputedStyle(current).backgroundColor;
-      if (!Resources.unpaintedPattern.test(background))
+      const { backgroundColor: background, display }: CSSStyleDeclaration = getComputedStyle(current);
+      if (display !== Resources.unboxedDisplay && !Resources.unpaintedPattern.test(background))
         return background;
     }
     return TerminalThemeReader.readToken(style, Resources.backgroundToken, style.backgroundColor);
@@ -96,7 +96,7 @@ export class TerminalThemeReader {
       const style: CSSStyleDeclaration = getComputedStyle(current);
       if (TerminalThemeReader.readToken(style, Resources.viewSurfaceToken, String.empty) !== surface)
         return null;
-      if (!Resources.seeThroughPattern.test(style.backgroundColor))
+      if (style.display !== Resources.unboxedDisplay && !Resources.seeThroughPattern.test(style.backgroundColor))
         return style.backgroundColor;
     }
     return null;

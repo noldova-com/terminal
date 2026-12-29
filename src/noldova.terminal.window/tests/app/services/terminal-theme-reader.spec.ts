@@ -153,6 +153,26 @@ describe("TerminalThemeReader", () => {
     expect(TerminalThemeReader.readBackground(pane, true)).toBe(expected);
   });
 
+  it.each<[string, readonly Readonly<Record<string, string>>[], string]>([
+    ["the inner of two solid boxes", [{ "background-color": "rgb(255, 255, 255)" }, { "background-color": "rgb(31, 31, 31)" }], "rgb(31, 31, 31)"],
+    ["the outer box when the inner one lets it through", [{ "background-color": "rgb(31, 31, 31)" }, { "background-color": "rgba(255, 255, 255, 0.5)" }], "rgb(31, 31, 31)"],
+    ["the panel behind a wrapper without a box", [{ "background-color": "rgb(31, 31, 31)", display: "contents" }], "color(srgb 0.972549 0.972549 0.972549 / 0.6)"],
+    ["the solid box behind a wrapper without a box", [{ "background-color": "rgb(255, 255, 255)" }, { "background-color": "rgb(31, 31, 31)", display: "contents" }], "rgb(255, 255, 255)"]
+  ])("takes the nearest solid background that is painted in a see-through panel: %s", (_, boxes, expected) => {
+    const surface: string = "color-mix(in srgb, #f8f8f8 60%, transparent)";
+    const group: HTMLElement = ThemeHarness.create({ "--nol-view-surface": surface, "background-color": surface });
+    const inner: HTMLElement = boxes.reduce<HTMLElement>((parent, box) => ThemeHarness.create(box, parent), group);
+
+    expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, inner), true)).toBe(expected);
+  });
+
+  it("passes over a wrapper without a box in a solid window", () => {
+    const box: HTMLElement = ThemeHarness.create({ "background-color": "rgb(255, 255, 255)" });
+    const wrapper: HTMLElement = ThemeHarness.create({ "background-color": "rgb(31, 31, 31)", display: "contents" }, box);
+
+    expect(TerminalThemeReader.readBackground(ThemeHarness.create({}, wrapper))).toBe("rgb(255, 255, 255)");
+  });
+
   it("takes a solid background nearer than a panel whose view surface is fully clear", () => {
     const group: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "color-mix(in srgb, #ffffff 0%, transparent)", "--nol-terminal-background": "#ffffff" });
     const pane: HTMLElement = ThemeHarness.create({}, ThemeHarness.create({ "background-color": "rgb(31, 31, 31)" }, group));
