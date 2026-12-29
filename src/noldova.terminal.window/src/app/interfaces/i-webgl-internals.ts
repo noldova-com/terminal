@@ -6,13 +6,30 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/** What @xterm/addon-webgl keeps to itself and a see-through terminal needs: how it paints the cells' backgrounds and mixes the letters in. */
+/**
+ * What @xterm/addon-webgl keeps to itself: how it paints the cells' backgrounds and mixes the letters in, which a see-through terminal needs,
+ * and where in a cell it draws a letter, which text over the canvas needs.
+ */
 export interface IWebglInternals {
   readonly _renderer: {
+    readonly dimensions: IWebglDimensions;
+    readonly _canvas: HTMLCanvasElement;
     readonly _gl: WebGL2RenderingContext;
     readonly _rectangleRenderer: { readonly value: IWebglBackgrounds };
     _initializeWebGLState(): unknown;
   };
+}
+
+/** The sizes the addon draws by, in the screen's pixels, and the height the page gives a row, in its own. */
+export interface IWebglDimensions {
+  readonly device: { readonly char: IWebglCharacterBox; readonly cell: { readonly height: number }; readonly canvas: { readonly height: number } };
+  readonly css: { readonly cell: { readonly height: number } };
+}
+
+/** A letter's box in its cell, in the screen's pixels. */
+export interface IWebglCharacterBox {
+  readonly top: number;
+  readonly height: number;
 }
 
 export interface IWebglBackgrounds {

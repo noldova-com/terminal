@@ -332,6 +332,7 @@ export class Resources {
   };
   public static readonly windowSpecPrefix: string = `${Resources.windowFolder}/`;
   public static readonly lookSpecSuffix: string = "-look.spec.ts";
+  public static readonly scalesSpecSuffix: string = "-scales.spec.ts";
   public static readonly angularCompilerEntry: readonly string[] = [Resources.modulesFolder, "@angular", "compiler-cli", "bundles", "src", "bin", "ngc.js"];
   public static readonly angularCliEntry: readonly string[] = [Resources.modulesFolder, "@angular", "cli", "bin", "ng.js"];
   public static readonly playwrightEntry: readonly string[] = [Resources.modulesFolder, "playwright", "cli.js"];
@@ -339,6 +340,7 @@ export class Resources {
   public static readonly browserInstallArguments: readonly string[] = ["install", "--only-shell", "chromium"];
   public static readonly unitTestArguments: readonly string[] = ["test"];
   public static readonly lookTestArguments: readonly string[] = ["run", "window:test-look"];
+  public static readonly scalesTestArguments: readonly string[] = ["run", "window:test-scales"];
   public static readonly noCoverageOption: string = "--coverage=false";
   public static readonly includeOption: string = "--include";
   public static readonly buildFolder: string = "_build";

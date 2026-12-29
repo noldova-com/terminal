@@ -45,7 +45,7 @@ class Test {
     if (filters.length === 0)
       return Test.runStages([
         [Test.root, [...Resources.testChecks, [Resources.protocolTests, ...options], timedTests, [Resources.testTimeCheck, Resources.testTimesReport]]],
-        [Test.window, [...Test.prepareSteps(), Test.unitStep([]), Test.lookStep([])]],
+        [Test.window, [...Test.prepareSteps(), Test.unitStep([]), Test.lookStep([]), Test.scalesStep([])]],
         [Test.root, [[Resources.installedPackageTest]]]
       ]);
     const rootSteps: (readonly string[])[] = [
@@ -72,14 +72,21 @@ class Test {
     return [Test.angularCli, ...Resources.lookTestArguments, ...options];
   }
 
+  private static scalesStep(options: readonly string[]): readonly string[] {
+    return [Test.angularCli, ...Resources.scalesTestArguments, ...options];
+  }
+
   private static windowSteps(specs: readonly string[]): (readonly string[])[] {
     const looks: readonly string[] = specs.filter(t => t.endsWith(Resources.lookSpecSuffix));
-    const units: readonly string[] = specs.filter(t => !t.endsWith(Resources.lookSpecSuffix));
+    const scales: readonly string[] = specs.filter(t => t.endsWith(Resources.scalesSpecSuffix));
+    const units: readonly string[] = specs.filter(t => !looks.includes(t) && !scales.includes(t));
     const steps: (readonly string[])[] = Test.prepareSteps();
     if (units.length > 0)
       steps.push(Test.unitStep([Resources.noCoverageOption, ...units.flatMap(t => [Resources.includeOption, t])]));
     if (looks.length > 0)
       steps.push(Test.lookStep(looks.flatMap(t => [Resources.includeOption, t])));
+    if (scales.length > 0)
+      steps.push(Test.scalesStep(scales.flatMap(t => [Resources.includeOption, t])));
     return steps;
   }
 
