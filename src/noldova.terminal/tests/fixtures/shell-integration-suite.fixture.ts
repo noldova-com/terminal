@@ -34,6 +34,7 @@ import { FolderAccess } from "../../src/services/folder-access.ts";
 import { ShellIntegration } from "../../src/services/shell-integration.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { FakeRuntimePartContext } from "./fake-runtime-part-context.fixture.ts";
+import { OwnFolder } from "./own-folder.fixture.ts";
 import { PrivateFolder } from "./private-folder.fixture.ts";
 import { SupervisedTerminals } from "./supervised-terminals.fixture.ts";
 
@@ -144,6 +145,15 @@ class RuntimeFixture {
 
   public constructor() {
     this.context.answer("startPseudoTerminalAsync", t => terminals.startAsync(t));
+  }
+
+  public async endAsync(): Promise<void> {
+    try {
+      await this.part.deactivateAsync();
+    }
+    finally {
+      await this.context.endAsync();
+    }
   }
 
   public text(sessionId: string): string {
@@ -1694,12 +1704,11 @@ function defineStoreInstallTests(): void {
     context.skip(process.platform !== "win32", "The Microsoft Store and its app execution aliases exist only on Windows.");
     context.skip(!await new FileSystemReader().isProgramAsync(storePowerShell), "This Windows has no Store install of PowerShell 7.");
     const fixture: RuntimeFixture = new RuntimeFixture();
-    const folder: string = await mkdtemp(join(tmpdir(), "noldova-terminal-store-"));
-    const workFolder: string = join(folder, WORK_FOLDER);
-    await mkdir(workFolder);
-    vi.stubEnv("ProgramFiles", folder);
-    vi.stubEnv("PATH", join(process.env["SystemRoot"] ?? String.empty, "System32"));
-    try {
+    await OwnFolder.useAsync("noldova-terminal-store-", async folder => {
+      const workFolder: string = join(folder, WORK_FOLDER);
+      await mkdir(workFolder);
+      vi.stubEnv("ProgramFiles", folder);
+      vi.stubEnv("PATH", join(process.env["SystemRoot"] ?? String.empty, "System32"));
       await fixture.part.activateAsync(fixture.context);
       const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));
       assert.equal(shells.shells.find(t => t.isDefault)?.id, "pwsh");
@@ -1712,13 +1721,7 @@ function defineStoreInstallTests(): void {
       SuiteSteps.assertMarks(fixture.marks(sessionId), "1");
       await fixture.waitForAsync(sessionId, t => /\[version-7\] \[home-[^\]]*WindowsApps/u.test(t), "PowerShell 7 from the Store did not answer.");
       await fixture.callAsync("terminal.close", { sessionId });
-    }
-    finally {
-      await fixture.part.deactivateAsync();
-      await fixture.context.endAsync();
-      vi.unstubAllEnvs();
-      await rm(folder, { force: true, recursive: true });
-    }
+    }, () => fixture.endAsync());
   });
 }
 
@@ -1727,12 +1730,11 @@ function defineRestrictedPolicyTests(shellIds: readonly string[]): void {
     it(`refuses ${shellId}'s profile and still marks its prompts`, async context => {
       context.skip(process.platform !== "win32", "Execution policies apply only to PowerShell on Windows.");
       const fixture: RuntimeFixture = new RuntimeFixture();
-      const folder: string = await mkdtemp(join(tmpdir(), "noldova-terminal-policy-"));
-      const workFolder: string = join(folder, WORK_FOLDER);
-      await mkdir(workFolder);
-      vi.stubEnv("PSExecutionPolicyPreference", "Restricted");
-      vi.stubEnv(PROFILE_RUN_VARIABLE, PROFILE_RUN);
-      try {
+      await OwnFolder.useAsync("noldova-terminal-policy-", async folder => {
+        const workFolder: string = join(folder, WORK_FOLDER);
+        await mkdir(workFolder);
+        vi.stubEnv("PSExecutionPolicyPreference", "Restricted");
+        vi.stubEnv(PROFILE_RUN_VARIABLE, PROFILE_RUN);
         await fixture.part.activateAsync(fixture.context);
         context.skip(!(await fixture.shellIdsAsync()).includes(shellId), `${shellId} is not installed.`);
         await SuiteSteps.withProfilesAsync(context, shellId, [POLICY_PROFILE], async () => {
@@ -1746,13 +1748,7 @@ function defineRestrictedPolicyTests(shellIds: readonly string[]): void {
           await fixture.waitForAsync(sessionId, t => t.includes("[runs-]"), "The profile ran under the Restricted policy.");
           await fixture.callAsync("terminal.close", { sessionId });
         });
-      }
-      finally {
-        await fixture.part.deactivateAsync();
-        await fixture.context.endAsync();
-        vi.unstubAllEnvs();
-        await rm(folder, { force: true, recursive: true });
-      }
+      }, () => fixture.endAsync());
     });
 }
 
