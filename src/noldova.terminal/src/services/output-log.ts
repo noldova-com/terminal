@@ -34,7 +34,7 @@ export class OutputLog {
     return this.startOffset + this.text.length;
   }
 
-  /** Once a prompt for a secret is seen, this holds until its line ends, whatever the program draws there for what is typed. A full-screen program ends no lines, so its screen is read apart. */
+  /** Once a prompt for a secret is seen, this holds until its line ends, whatever the program draws there for what is typed. */
   public get isAwaitingSecret(): boolean {
     return this.secret.isAsking || this.screenSecret.isAsking;
   }

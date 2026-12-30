@@ -101,7 +101,7 @@ export class EscapeStripper {
       this.parameters += character;
   }
 
-  // Parameters too long to keep never turn the alternate screen on, but may turn it off, since the normal one is read more strictly.
+  // Parameters too long to keep never turn the alternate screen on, but may turn it off.
   private switchScreen(final: string): void {
     const isTooLong: boolean = this.parameters.length > Resources.maximumScreenSwitchLength;
     const isSwitch: boolean = Resources.screenSwitchPattern.test(this.parameters);

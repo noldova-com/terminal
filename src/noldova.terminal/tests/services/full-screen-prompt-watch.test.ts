@@ -36,12 +36,12 @@ class Screens {
 }
 
 describe("FullScreenPromptWatch", () => {
-  it("takes output that stops right at a prompt for one on the alternate screen, in every language", () => {
+  it("recognizes a prompt on the alternate screen in every language", () => {
     assert.deepEqual(Screens.without([...LINUX_PAM_PROMPTS, ...LINUX_PAM_PROMPTS.map(t => t.normalize("NFD")), "Enter token? ", "SSH key passphrase:",
       "Password for the wallet:", "\u001b[2J\u001b[5;3HPassword: \u001b[0m", "Save the password (y/n): "].map(t => `${ENTER}list\r\n${t}`), true), []);
   });
 
-  it("lets go of a prompt on the alternate screen once something else is drawn there", () => {
+  it("follows what is drawn on the alternate screen", () => {
     assert.deepEqual(Screens.ask(ENTER, "Pass", "word", ": ", "\u001b[24;1H", "-- INSERT --", "\u001b[1;1HPassword: ", "\r\n", "code", "r:", "Password:", "x"),
       [false, false, false, true, true, false, true, false, false, false, true, false]);
     assert.deepEqual(Screens.without(["token = 1", "Name: ", "the password", "Delete this token? [y/N]", "Delete this token (y/n)? ", "decoder: "].map(t => ENTER + t), false), []);
@@ -59,12 +59,12 @@ describe("FullScreenPromptWatch", () => {
     assert.deepEqual(Screens.ask("Delete this token? ", ENTER, "a\n", LEAVE, "[y/N] "), [true, true, true, true, false]);
   });
 
-  it("reads strictly again from the first character after the alternate screen, whatever was asked there", () => {
+  it("starts afresh from the first character after the alternate screen", () => {
     assert.deepEqual(Screens.ask(ENTER, "Password: ", `${LEAVE}Password: x`, "\r\n", `${ENTER}Password: ${LEAVE}`, ": ", "PIN: ", "***"),
       [false, true, true, false, false, false, true, true]);
   });
 
-  it("reads strictly once the program is over, also when it left the alternate screen on", () => {
+  it("starts afresh once the program is over, also when it left the alternate screen on", () => {
     const log: OutputLog = new OutputLog();
     const seen: boolean[] = [];
 
@@ -89,7 +89,6 @@ describe("FullScreenPromptWatch", () => {
     const isAlternate: boolean = terminal.buffer.active.type !== Resources.normalBufferType;
     terminal.dispose();
 
-    // On the normal screen a prompt holds whatever follows, on the alternate one it doesn't.
     assert.equal(Screens.ask(data, "\u0007Password: x").at(-1), !isAlternate);
   });
 
