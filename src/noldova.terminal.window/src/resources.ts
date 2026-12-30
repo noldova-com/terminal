@@ -156,6 +156,8 @@ export class Resources {
   public static readonly storedPages: number = Resources.storedLinesCap / Resources.storedPageLines;
   public static readonly storedPageNotAdjacent: string = "A page of stored lines joins the lines already loaded.";
   public static readonly noteAttributes: string = "\u001b[2;3m";
+  /** What ends ESC c, which resets the terminal. */
+  public static readonly resetSequenceEnd: string = "c";
   public static readonly resetAttributes: string = "\u001b[0m";
   public static readonly lineBreak: string = "\r\n";
   public static readonly sgrReset: number = 0;

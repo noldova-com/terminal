@@ -353,6 +353,60 @@ describe("CommandColoring", () => {
     await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCCC.SSSSSSSSSSS.OO"), { timeout: DrawnWait.milliseconds });
   });
 
+  it("keeps a command's colors in a pane so narrow that its right prompt wraps, and colors nothing of the right prompt", async () => {
+    open(40);
+    await promptAsync();
+    await writeAsync("\u001b[30G");
+    coloring.markRightPrompt();
+    await writeAsync("ls -x \u001b[3Gls -a");
+    coloring.endInput();
+    await writeAsync("\r\n");
+
+    terminal.resize(25, 5);
+
+    await vi.waitFor(() => expect([0, 1].map(t => DrawnRow.of(host, terminal, t))).toEqual(["..CC.OO", "........."]), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("reads all of a line whose text wraps, after the right prompt it had made room", async () => {
+    open(20);
+    await promptAsync();
+    await writeAsync("\u001b[15G");
+    coloring.markRightPrompt();
+    await writeAsync("12:30\u001b[3G\u001b[Kecho aaaaaaaaaaaaaaa | wc");
+
+    await vi.waitFor(() => expect([0, 1].map(t => DrawnRow.of(host, terminal, t))).toEqual(["..CCCC..............", "...X.CC"]), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("keeps the colors of a command whose wide character no longer wraps, and of one whose prompt does", async () => {
+    open(20);
+    await promptAsync();
+    await writeAsync("echo 'aaaaaaaaaaa日本語'");
+    coloring.endInput();
+    await writeAsync("\r\n");
+    await promptAsync("a longer one $ ");
+    await writeAsync("wc -l");
+    coloring.endInput();
+    await writeAsync("\r\n");
+
+    terminal.resize(40, 5);
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCCC.SSSSSSSSSSSSSSSSSSS"), { timeout: DrawnWait.milliseconds });
+    terminal.resize(12, 5);
+
+    await vi.waitFor(() => expect([3, 4].map(t => DrawnRow.of(host, terminal, t))).toEqual(["...CC.OO", ""]), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("forgets every command once a program resets the terminal, so that a later line on the same row gets no colors", async () => {
+    open(40);
+    await promptAsync();
+    await writeAsync("ls -a");
+    coloring.endInput();
+
+    await writeAsync("\u001bc$ ls -a");
+    coloring.setColors(new CommandColors(COLORS));
+
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("......."), { timeout: DrawnWait.milliseconds });
+  });
+
   it("colors nothing in fish, which colors its own line, and colors the line again once the terminal runs another shell", async () => {
     open(40);
     await promptAsync();

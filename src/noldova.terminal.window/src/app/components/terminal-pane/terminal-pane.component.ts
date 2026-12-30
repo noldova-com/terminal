@@ -372,7 +372,7 @@ export class TerminalPaneComponent {
       () => this.run(terminal, connection), () => fitter.hold());
     const connection: TerminalConnection = new TerminalConnection(this.context, sessionId, crypto.randomUUID(), sink);
     const pager: TerminalPager = new TerminalPager(terminal, connection, size => this.reset(terminal, fitter, size),
-      this.context.log.bind(this.context), Resources.storedPages);
+      this.context.log.bind(this.context), Resources.storedPages, coloring);
     this.ended.set(null);
     connection.openAsync().catch(this.report);
     connection.setVisible(untracked(this.shown));

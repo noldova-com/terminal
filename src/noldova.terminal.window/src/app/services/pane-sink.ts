@@ -42,16 +42,16 @@ export class PaneSink implements ITerminalSink {
     const release: () => void = this.hold();
     try {
       await this.pager().drawAsync(attachment, isRecovering);
+      this.input.follow(attachment);
+      this.terminal.write(String.empty, () => {
+        this.input.startAt(attachment.input);
+        release();
+      });
     }
     catch (error) {
       release();
       throw error;
     }
-    this.input.follow(attachment);
-    this.terminal.write(String.empty, () => {
-      this.input.startAt(attachment.input);
-      release();
-    });
   }
 
   public write(data: string, written: () => void): void {

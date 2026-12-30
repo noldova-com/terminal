@@ -17,6 +17,7 @@ import { CommandColorRun } from "../models/command-color-run.ts";
 import { CommandColorSpan } from "../models/command-color-span.ts";
 import { CommandColors } from "../models/command-colors.ts";
 import { TypedCommand } from "../models/typed-command.ts";
+import { TypedPart } from "../models/typed-part.ts";
 import { BufferRows } from "./buffer-rows.ts";
 import { CommandLineTokens } from "./command-line-tokens.ts";
 import { CommandPromptTokens } from "./command-prompt-tokens.ts";
@@ -52,7 +53,12 @@ export class CommandColoring {
     this.log = log;
     this.subscriptions = [
       terminal.onWriteParsed(() => this.update()),
-      terminal.onResize(() => this.colorEntered())
+      terminal.onResize(() => this.colorEntered()),
+      // A program that resets the terminal leaves no row of before.
+      terminal.parser.registerEscHandler({ final: Resources.resetSequenceEnd }, () => {
+        this.clear();
+        return false;
+      })
     ];
   }
 
@@ -104,7 +110,7 @@ export class CommandColoring {
     if (!Object.isUndefined(marker)) {
       // A prompt drawn again on the same row takes the place of the one before.
       this.drop(t => t.marker.line >= marker.line);
-      this.input = new TypedCommand(marker, [{ line: 0, column }], rightPrompt);
+      this.input = new TypedCommand(marker, [new TypedPart(0, column)], rightPrompt, this.terminal.cols);
     }
     this.update();
   }
@@ -128,7 +134,7 @@ export class CommandColoring {
       line += buffer.getLine(row)?.isWrapped === true ? 0 : 1;
     if (input.parts.some(t => t.line >= line))
       return;
-    input.parts.push({ line, column: buffer.cursorX });
+    input.parts.push(new TypedPart(line, buffer.cursorX));
     this.update();
   }
 
@@ -142,6 +148,11 @@ export class CommandColoring {
   public dispose(): void {
     for (const subscription of this.subscriptions)
       subscription.dispose();
+    this.clear();
+  }
+
+  /** Forgets every command, such as once the terminal is reset, whose rows are all new. */
+  public clear(): void {
     this.input?.dispose();
     this.input = null;
     this.drop(() => true);
@@ -169,8 +180,17 @@ export class CommandColoring {
       for (const command of this.entered)
         this.color(command, command.text === this.readText(command));
     }
-    if (!Object.isNull(this.input))
+    if (!Object.isNull(this.input)) {
+      this.dropRightPrompt(this.input);
       this.color(this.input, true);
+    }
+  }
+
+  /** A shell takes its right prompt away once the text needs its place, as text that wraps does. In another width the prompt wraps by itself. */
+  private dropRightPrompt(input: TypedCommand): void {
+    if (this.isNormal && !input.marker.isDisposed && input.columns === this.terminal.cols &&
+      BufferRows.lineAt(this.terminal.buffer.active, input.marker.line + 1)?.isWrapped === true)
+      input.rightPrompt = null;
   }
 
   private enter(command: TypedCommand): void {
@@ -261,22 +281,51 @@ export class CommandColoring {
         while (BufferRows.lineAt(buffer, start)?.isWrapped === true);
       if (index > 0)
         visit(start, column, 0, false, Resources.commandLineBreak);
-      for (let row: number = start; ; row++) {
-        const cells: IBufferLine | undefined = BufferRows.lineAt(buffer, row);
-        if (Object.isUndefined(cells) || row > start && !cells.isWrapped)
-          break;
-        const first: number = row === start ? column : 0;
-        const limit: number = Math.min(cells.length, row === command.marker.line ? command.rightPrompt ?? this.terminal.cols : this.terminal.cols);
-        const end: number = BufferRows.lineAt(buffer, row + 1)?.isWrapped === true ? limit : this.findTextEnd(cells, first, limit);
-        for (let x: number = first; x < end; x++) {
-          const cell: IBufferCell | undefined = cells.getCell(x);
+      const end: number = this.findTextEnd(buffer, start, column, index === 0 ? command.rightPrompt : null);
+      let place: number = 0;
+      for (const [offset, length] of this.rowLengths(buffer, start).entries()) {
+        for (let x: number = Math.max(0, column - place); x < length && place + x < end; x++) {
+          const cell: IBufferCell | undefined = buffer.getLine(start + offset)?.getCell(x);
           if (!Object.isUndefined(cell) && cell.getWidth() > 0) {
             const characters: string = cell.getChars();
-            visit(row, x, cell.getWidth(), cell.isFgDefault(), characters.length > 0 ? characters : Resources.emptyCellText);
+            visit(start + offset, x, cell.getWidth(), cell.isFgDefault(), characters.length > 0 ? characters : Resources.emptyCellText);
           }
         }
+        place += length;
       }
     }
+  }
+
+  /** How many cells each row of a line holds, without the one left empty where a wide character moved to the next row. */
+  private rowLengths(buffer: IBuffer, start: number): readonly number[] {
+    const lengths: number[] = [];
+    let cells: IBufferLine | undefined = BufferRows.lineAt(buffer, start);
+    while (!Object.isUndefined(cells)) {
+      const below: IBufferLine | undefined = BufferRows.lineAt(buffer, start + lengths.length + 1);
+      const next: IBufferLine | undefined = below?.isWrapped === true ? below : undefined;
+      const length: number = Math.min(cells.length, this.terminal.cols);
+      const last: IBufferCell | undefined = cells.getCell(length - 1);
+      const isMoved: boolean = next?.getCell(0)?.getWidth() === Resources.wideCharacterCells && last?.getWidth() === 1 && last.getChars() === String.empty;
+      lengths.push(isMoved ? length - 1 : length);
+      cells = next;
+    }
+    return lengths;
+  }
+
+  /** Where a line's text ends, counted from its first cell: after the last cell that isn't blank, and before the right prompt. */
+  private findTextEnd(buffer: IBuffer, start: number, first: number, limit: number | null): number {
+    const lengths: readonly number[] = this.rowLengths(buffer, start);
+    let place: number = lengths.reduce((sum, t) => sum + t, 0);
+    for (const [offset, length] of [...lengths.entries()].reverse()) {
+      place -= length;
+      const cells: IBufferLine | undefined = buffer.getLine(start + offset);
+      for (let x: number = Math.min(length, (limit ?? Infinity) - place) - 1; x >= 0 && place + x >= first; x--) {
+        const cell: IBufferCell | undefined = cells?.getCell(x);
+        if (!Object.isUndefined(cell) && cell.getChars().trim() !== String.empty)
+          return place + x + cell.getWidth();
+      }
+    }
+    return first;
   }
 
   private ask(names: readonly string[], missing: Map<string, boolean>): void {
@@ -302,15 +351,6 @@ export class CommandColoring {
         this.isAsking = false;
         this.update();
       });
-  }
-
-  private findTextEnd(line: IBufferLine, first: number, limit: number): number {
-    for (let x: number = limit - 1; x >= first; x--) {
-      const cell: IBufferCell | undefined = line.getCell(x);
-      if (!Object.isUndefined(cell) && cell.getChars().trim() !== String.empty)
-        return x + cell.getWidth();
-    }
-    return first;
   }
 
   private paint(run: CommandColorRun): void {
