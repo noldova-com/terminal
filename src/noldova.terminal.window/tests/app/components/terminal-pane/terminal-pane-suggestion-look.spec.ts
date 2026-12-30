@@ -85,7 +85,9 @@ describe("TerminalPaneComponent's suggestion of an earlier command", () => {
     for (const [index, cell] of cells.entries()) {
       expect(rem(cell.left - screen.left)).toBeCloseTo(rem((8 + index) * cellWidth), 2);
       expect(rem(cell.width)).toBeCloseTo(rem(cellWidth), 2);
-      expect(rem(cell.top - box.top)).toBeCloseTo(0, 2);
+      expect(rem(cell.top - (cells[0]?.top ?? Number.NaN))).toBeCloseTo(0, 2);
+      expect(cell.top).toBeGreaterThan(box.top);
+      expect(cell.bottom).toBeLessThan(box.bottom);
     }
     expect(getComputedStyle(element).color).toBe(rgbOf(getComputedStyle(paneOf(shown)).getPropertyValue("--nol-terminal-ansi-bright-black").trim()));
   });

@@ -109,6 +109,22 @@ nol-terminal-pane .nol-terminal-suggestion > span {
   text-align: center;
 }
 
+/* Text over the canvas stands on the line the canvas's letters stand on: the box before it reaches from its cell's top down to that line.
+ * xterm writes a line height of its own on both elements. */
+nol-terminal-pane .nol-terminal-canvas-letters :is(.nol-terminal-suggestion, .composition-view) {
+  line-height: 0 !important;
+}
+
+nol-terminal-pane .nol-terminal-canvas-letters :is(.nol-terminal-suggestion, .composition-view)::before {
+  content: "";
+  display: inline-block;
+  block-size: var(--terminal-pane-letter-baseline);
+}
+
+nol-terminal-pane .nol-terminal-canvas-letters .nol-terminal-suggestion > span {
+  vertical-align: baseline;
+}
+
 nol-terminal-pane .nol-completion-list {
   position: absolute;
   z-index: calc(var(--terminal-pane-xterm-top-layer) + 2);

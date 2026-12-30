@@ -136,6 +136,12 @@ export class Resources {
   public static readonly rectangleAlphaIndex: number = 7;
   public static readonly defaultFontSize: number = 12;
   public static readonly lineHeight: number = 1.3;
+  public static readonly canvasLettersClass: string = "nol-terminal-canvas-letters";
+  public static readonly letterBaselineProperty: string = "--terminal-pane-letter-baseline";
+  public static readonly canvasContext = "2d";
+  public static readonly canvasTextBaseline = "ideographic";
+  public static readonly devicePixelBox = "device-pixel-content-box";
+  public static readonly measuredLetter: string = "W";
   public static readonly minimumContrastRatio: number = 4.5;
   public static readonly scrollback: number = 10_000;
   public static readonly storedPageLines: number = 500;
@@ -387,6 +393,10 @@ export class Resources {
   public static readonly probePosition: string = "absolute";
   public static readonly probeVisibility: string = "hidden";
   public static readonly opaqueAlpha: number = 1;
+
+  public static formatCanvasFont(weight: string | number | undefined, size: number, family: string | undefined): string {
+    return `${weight} ${size}px ${family}`;
+  }
 
   public static formatEmbeddedHeight(rowsHeight: number, insetRem: number): string {
     return `calc(${rowsHeight}px + ${insetRem}rem)`;

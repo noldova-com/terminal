@@ -22,6 +22,9 @@ export class Resources {
   public static readonly angularCompileTimeout: number = 300_000;
   public static readonly keptConnectionsPluginName: string = "noldova:kept-connections";
   public static readonly keptConnectionsMilliseconds: number = 600_000;
+  public static readonly screenScalesPluginName: string = "noldova:screen-scales";
+  public static readonly screenScales: readonly number[] = [1.25, 1.5, 2];
+  public static readonly testBrowser = "chromium";
 
   public static formatAngularCompileFailed(sources: string, exitCode: number | null, output: string): string {
     return `Compiling ${sources} with the Angular compiler failed with exit code ${exitCode}:
@@ -42,5 +45,13 @@ ${output}`;
 
   public static formatAngularEntriesMissing(entries: string): string {
     return `${entries} has no entry files to compile.`;
+  }
+
+  public static formatScaledBrowser(scale: number): string {
+    return `${Resources.testBrowser} at ${scale}x`;
+  }
+
+  public static formatScreenScale(scale: number): string {
+    return `--force-device-scale-factor=${scale}`;
   }
 }

@@ -29,7 +29,8 @@
               "tests/**/*.spec.ts"
             ],
             "exclude": [
-              "tests/**/*-look.spec.ts"
+              "tests/**/*-look.spec.ts",
+              "tests/**/*-scales.spec.ts"
             ],
             "providersFile": "tests/test-providers.ts",
             "watch": false,
@@ -67,6 +68,25 @@
             "watch": false,
             "include": [
               "tests/**/*-look.spec.ts"
+            ],
+            "coverage": false
+          }
+        },
+        "test-scales": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "buildTarget": "window:build:look",
+            "tsConfig": "tsconfig.spec.json",
+            "runner": "vitest",
+            "runnerConfig": "vitest.scales.config.ts",
+            "browsers": [
+              "chromiumHeadless"
+            ],
+            "browserViewport": "1280x800",
+            "providersFile": "tests/test-providers.ts",
+            "watch": false,
+            "include": [
+              "tests/**/*-scales.spec.ts"
             ],
             "coverage": false
           }
