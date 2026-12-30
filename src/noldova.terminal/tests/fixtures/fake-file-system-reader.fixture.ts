@@ -24,6 +24,7 @@ export class FakeFileSystemReader implements IFileSystemReader {
   public refusesAll: boolean = false;
   public readonly realPaths: Map<string, string> = new Map<string, string>();
   public readonly realPathFailures: Map<string, Error> = new Map<string, Error>();
+  public rights: number = 0o700;
   public hold: Promise<void> | null = null;
   public readonly held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   public readonly stalled: Map<string, Promise<void>> = new Map<string, Promise<void>>();
@@ -31,6 +32,10 @@ export class FakeFileSystemReader implements IFileSystemReader {
   public readonly unreadable: Set<string> = new Set<string>();
   public readonly listed: string[] = [];
   public readonly resolved: string[] = [];
+
+  public async readRightsAsync(): Promise<number> {
+    return this.rights;
+  }
 
   public async isFileAsync(path: string): Promise<boolean> {
     return this.files.has(path);

@@ -385,6 +385,7 @@ The runtime keeps the person's terminals that the app's connection opens, but an
 - A Command Prompt opened on a network folder opens there again, since the person or the app chose it. A folder read from a Command Prompt later is checked first, as [Command Prompt's folder](#command-prompts-folder) says, and only then asked whether it exists: one that is no longer on a disk of this computer opens the home folder, and the terminal's first line and the log say so. That goes by the row, so it holds for another shell that stands in too.
 - A terminal whose shell can't start again is written to the log and its row removed; the others still open. Rows that can't be read are written to the log and open nothing, and a row that can't be written is written to the log while its terminal opens and runs.
 - The earlier output isn't kept: a restored terminal starts with a new shell and empty stored lines.
+- The module's folder, with its database, is private to the person who runs the app: the runtime takes other users' rights away at each start on macOS and Linux, and on Windows the person's own profile folder gives them none. It uses Noldova Desktop's own rule for a private folder. When the system refuses the change, the disk doesn't keep it, or on macOS the disk ignores who owns a file, the terminal starts all the same and the log says so. An app that keeps its data outside the profile on Windows sets the rights itself.
 
 ### Terminals an app launches
 

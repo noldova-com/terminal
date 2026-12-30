@@ -18,4 +18,7 @@ export interface IFileSystemReader extends ICompletionFileReader {
   readFolderNamesAsync(path: string): Promise<readonly string[]>;
 
   readLinkOrNullAsync(path: string): Promise<string | null>;
+
+  /** The rights of a file or folder, such as `0o700`. */
+  readRightsAsync(path: string): Promise<number>;
 }

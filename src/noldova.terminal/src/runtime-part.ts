@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { homedir, release, tmpdir } from "node:os";
 
-import { type IRuntimePart, type IRuntimePartContext, type Migration, WindowsDriveReader } from "@noldova/desktop.runtime";
+import { FolderProtectorFactory, type IRuntimePart, type IRuntimePartContext, type Migration, SystemCommand, WindowsDriveReader } from "@noldova/desktop.runtime";
 import { TerminalNames } from "@noldova/terminal.protocol";
 
 import { UnsupportedSystemException } from "./exceptions/unsupported-system.exception.ts";
@@ -33,6 +33,7 @@ import { FolderAccess } from "./services/folder-access.ts";
 import { LatestEnvironment } from "./services/latest-environment.ts";
 import { LineProcessStarter } from "./services/line-process-starter.ts";
 import { MacEnvironment } from "./services/mac-environment.ts";
+import { PrivateFolder } from "./services/private-folder.ts";
 import { ProcessSignaller } from "./services/process-signaller.ts";
 import { SavedTerminals } from "./services/saved-terminals.ts";
 import { ShellEnvironment } from "./services/shell-environment.ts";
@@ -62,6 +63,8 @@ export class RuntimePart implements IRuntimePart {
     const runner: CommandRunner = new CommandRunner(context);
     const drives: WindowsDriveReader = WindowsDriveReader.create();
     const access: IFolderAccess | null = FolderAccess.create(process.platform, runner, process.env);
+    await PrivateFolder.closeToOthersAsync(context.moduleFolder, FolderProtectorFactory.create(process.platform, new SystemCommand(), process.env), access, reader,
+      process.platform, context.log);
     const signaller: ProcessSignaller = new ProcessSignaller();
     const environment: IEnvironmentSource = ShellEnvironment.create(process.platform, process.env,
       new EnvironmentTools(new LineProcessStarter(context), runner, reader, writer, access, tmpdir(), signaller, process.pid), context.log,
