@@ -102,6 +102,45 @@ unregister();
 - The runtime refuses a folder that is absolute only on another platform, such as `C:\work` on Linux or `/work` on Windows.
 - A folder that no longer exists opens the terminal in the home folder: the module's log says so, and the terminal's first line says so in dim italics, above the shell's first prompt.
 
+### Terminals as documents
+
+An app whose window is its terminals, such as Noldova Terminal, shows them as documents with `TerminalStart`, in its window app's entry before the window starts:
+
+```ts
+import { TerminalStart } from "@noldova/terminal/window";
+
+TerminalStart.openAsDocuments();
+```
+
+- Every terminal tab then opens in the document area, as the document `terminal.document`, rather than in the bottom dock; the tab keeps its title, glyph, tab row, rename and Restart.
+- The window registers the document in place of the bottom view `terminal.session`, so a dock terminal tab that a saved layout still holds never shows.
+- Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
+- A window that reopens no terminal opens one, as New Terminal does: the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
+- The function `openAsDocuments` returns takes the request back; an app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
+
+### Features an app names
+
+Some features show only in an app that asks for them, so an app that takes a new version gets no new view, command, setting, file or download by itself. The window app's entry names them before the window starts:
+
+```ts
+import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+
+TerminalStart.offer(TerminalFeature.Find, TerminalFeature.Undo);
+```
+
+What a feature keeps or does in the background follows its settings, which are off in the module. An app turns them on in its root `package.json`'s `desktop.settingDefaults`:
+
+| Feature | Settings |
+|---|---|
+| `Undo` | `terminal.undoChanges` |
+| `Notices` | `terminal.commandNotices` |
+| Old output after a restart | `terminal.keepOutput` |
+| Shells that run on through a restart | `terminal.keepShells` |
+| Stronger text on macOS | `terminal.textStrength`, with `Strong` |
+
+`TerminalFeature` lists the rest; they need no setting.
+`LocalAi` adds a settings page from which the person can download a model of about 3 GB; nothing is downloaded before they ask ([ARCHITECTURE.md](ARCHITECTURE.md#local-ai)).
+
 ## Terminals tied to the app's own things
 
 An app can tie a terminal to something of its own, such as a chat, with an owner: a string of 1 to 256 characters it chooses, starting with its module's id, such as `example.chat/42`.
