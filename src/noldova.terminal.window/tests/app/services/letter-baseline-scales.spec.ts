@@ -100,11 +100,12 @@ describe("LetterBaseline on the screen", () => {
     return [1, 2].map(t => letterAt((PROMPT.length + t) * cell).shiftTo(letterAt(box.left - area.left + t * box.width / TYPED.length)));
   };
 
-  const settledAsync = async (element: HTMLElement, over: HTMLElement): Promise<readonly number[]> => {
+  // The terminal can draw the text over it anew in between, as another element.
+  const settledAsync = async (element: HTMLElement, overOf: () => HTMLElement): Promise<readonly number[]> => {
     let shifts: readonly number[] = [];
     await vi.waitFor(async () => {
       const before: readonly number[] = shifts;
-      shifts = await shiftsAsync(element, over);
+      shifts = await shiftsAsync(element, overOf());
       expect(shifts).toEqual(before);
       expect(shifts, "a letter isn't drawn yet").not.toContain(-DrawnLetter.mostShift);
     }, { timeout: DrawnWait.milliseconds, interval: 1 });
@@ -120,38 +121,30 @@ describe("LetterBaseline on the screen", () => {
     rest.style.visibility = "hidden";
     compose("compositionstart", "");
     compose("compositionupdate", TYPED);
-    const shifts: readonly number[] = await settledAsync(element, PaneHost.find(element, ".composition-view", HTMLElement));
+    const shifts: readonly number[] = await settledAsync(element, () => PaneHost.find(element, ".composition-view", HTMLElement));
     compose("compositionend", "");
     rest.style.visibility = "";
     return shifts;
   };
 
-  it.each([["the panel", openPanelAsync], ["a chat", openInChatAsync]] as const)(
-    "stands the rest of a command, and text an input method composes, on the line of the typed letters in %s, to the screen's pixel", async (_, openAsync) => {
-      const runtime: FakeRuntime = new FakeRuntime();
-      runtime.commands = [TYPED + TYPED];
-      const element: HTMLElement = await openAsync(runtime);
-      const lead: string = ABOVE + PROMPT;
-      runtime.output(SESSION, 0, lead, [new TerminalInputMark(lead.length, TerminalInputEdge.Start)]);
-      runtime.output(SESSION, lead.length, TYPED);
-      const restOf = (): HTMLElement => PaneHost.find(element, `.${Resources.suggestionClass}`, HTMLElement);
-      await vi.waitFor(() => expect(restOf().textContent).toBe(TYPED), { timeout: DrawnWait.milliseconds });
-
-      const shifts: Record<string, readonly number[]> = {};
-      const level: Record<string, readonly number[]> = {};
-      for (const [index, font] of FONTS.entries()) {
-        element.style.setProperty("-webkit-font-smoothing", STRENGTHS[index] ?? "");
+  describe.each([["the panel", openPanelAsync], ["a chat", openInChatAsync]] as const)("in %s", (_, openAsync) => {
+    it.each(FONTS.flatMap((font, index) => SIZES.map(size => [font, size, STRENGTHS[index] ?? ""] as const)))(
+      "stands the rest of a command, and text an input method composes, on the line of the typed letters, to the screen's pixel, in the font %s at %i", async (font, size, strength) => {
+        const runtime: FakeRuntime = new FakeRuntime();
+        runtime.commands = [TYPED + TYPED];
+        const element: HTMLElement = await openAsync(runtime);
+        const lead: string = ABOVE + PROMPT;
+        runtime.output(SESSION, 0, lead, [new TerminalInputMark(lead.length, TerminalInputEdge.Start)]);
+        runtime.output(SESSION, lead.length, TYPED);
+        const restOf = (): HTMLElement => PaneHost.find(element, `.${Resources.suggestionClass}`, HTMLElement);
+        await vi.waitFor(() => expect(restOf().textContent).toBe(TYPED), { timeout: DrawnWait.milliseconds });
+        element.style.setProperty("-webkit-font-smoothing", strength);
         TestBed.inject(AppearanceService).setTypography(new Typography(13, 13, 13, FontChoice.Noldova, font));
-        for (const size of SIZES) {
-          runtime.context.changeSetting(Resources.fontSizeSetting, size);
-          TestBed.tick();
-          await vi.waitFor(() => expect(restOf().style.fontSize).toBe(`${size}px`), { timeout: DrawnWait.milliseconds });
-          const name: string = `${font} ${size} at ${devicePixelRatio}`;
-          shifts[name] = [...await settledAsync(element, restOf()), ...await composedAsync(element, restOf())];
-          level[name] = [0, 0, 0, 0];
-        }
-      }
+        runtime.context.changeSetting(Resources.fontSizeSetting, size);
+        TestBed.tick();
+        await vi.waitFor(() => expect(restOf().style.fontSize).toBe(`${size}px`), { timeout: DrawnWait.milliseconds });
 
-      expect(shifts).toEqual(level);
-    });
+        expect([await settledAsync(element, restOf), await composedAsync(element, restOf())]).toEqual([[0, 0], [0, 0]]);
+      });
+  });
 });
