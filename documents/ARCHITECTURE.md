@@ -878,7 +878,9 @@ The tools reach terminals only through `IAgentTerminals`, which the runtime part
   - On Windows the pseudo console opens with a question for the terminal's device attributes (`ESC [ c`) and holds the command up for 3 seconds without an answer, so a one-shot answers it once, as xterm does; the pseudo console keeps the answer from the command's input (#440).
 - The first command an agent runs in a terminal opens the terminal's log file, owner-only on macOS and Linux, which takes the terminal's text and its one-shots' output from then on, up to 16,777,216 characters: at that limit the file ends with a line saying it stops there, and the module's log says so once; a write that fails is written to the module's log once and the file stops there.
   When the part deactivates, it ends the agents' running one-shots with the terminals, then waits until each log file holds all its text, also for a terminal closed just before.
-- A terminal waits for a secret while its last line asks for a password, passphrase or PIN and ends with a colon. Only English prompts are recognized, so a prompt in another language reads as a command waiting for input.
+- A terminal waits for a secret from the moment its last line asks for one until that line ends or the program is over, whatever the program draws there for what is typed, such as stars.
+  A line asks for a secret when it names a password, passphrase, passcode, PIN, token, secret, code or key and ends with a colon or a question mark, unless it offers yes and no as the answers, such as `[y/N]`.
+  The word for a password is known in the languages Linux-PAM asks in; a prompt in another language or with other words reads as a command waiting for input.
 - The runtime keeps the 32 latest ended terminals, so their text stays readable, and forgets older ones.
 
 The tools' tests run their calls through Noldova Desktop's own tool registry, as the runtime part registers them.

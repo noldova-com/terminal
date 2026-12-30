@@ -97,7 +97,20 @@ export class Resources {
   public static readonly suffixStart: string = ".";
   public static readonly commandProperty: string = "Cmd=";
   public static readonly maximumAgentTextLength: number = 2_097_152;
-  public static readonly secretPromptPattern: RegExp = /(?:password|passphrase|pin)[^\n]*:\s*$/iu;
+  /**
+   * A line that asks for a secret. The words for a password in other languages are those Linux-PAM asks with, and those of the systems' own sign-ins. The stars or dots
+   * that some programs draw for each character may come together with the prompt.
+   */
+  public static readonly secretPromptPattern: RegExp = new RegExp(`(?:password|passphrase|passcode|api ?key|${[
+    "парол|лозинка|passwort|kennwort|passord|adgangskode|lösenord|wachtwoord|mot de passe|contraseña|contrasenya|contrasigno",
+    "senha|palavra-passe|parola|parole|parool|heslo|geslo|hasło|jelszó|salasana|slaptažodis|şifr[eə]",
+    "pasahitza|pasvorto|kata sandi|mật khẩu|κωδικός|كلمة السر|كلمة المرور|ססמה|סיסמה|密碼|密码|パスワード",
+    "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
+    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់"
+  ].join("|")}|(?<![a-z])(?:pin|token|secret|code|key|2fa|otp)s?(?![a-z]))[^\\n]*[:?：？៖][\\s*•●]*$`, "iu");
+  /** A question whose line offers yes and no as its answers, so it asks for no secret, whatever it names. After a colon the same signs may be what somebody typed. */
+  public static readonly yesNoQuestionPattern: RegExp = /[^\s:：]\s*(?:\[\s*y(?:es)?\s*\/\s*no?\s*\]|\(\s*y(?:es)?\s*\/\s*no?\s*\))\s*[:?]?\s*$/iu;
+  public static readonly maximumSecretPromptLength: number = 1_024;
   public static readonly agentColumns: number = 120;
   public static readonly agentRows: number = 30;
   public static readonly integrationWaitMilliseconds: number = 10_000;

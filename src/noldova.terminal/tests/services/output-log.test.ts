@@ -53,6 +53,62 @@ describe("OutputLog", () => {
     assert.equal(log.isAwaitingSecret, true);
   });
 
+  it("knows a prompt for a secret by its words, in other languages too, and takes no word that only holds one of them", () => {
+    const asks = (line: string): boolean => {
+      const log: OutputLog = new OutputLog();
+      log.append(`before\r\n${line}`);
+      return log.isAwaitingSecret;
+    };
+
+    assert.deepEqual(["Enter token: ", "Passcode:", "client secret? ", "Verification code: ", "One-time code for anna:", "2FA code: ", "OTP: ", "API key: ", "AWS access key ID?", "API_KEY: ",
+      "Smartcard PIN: ", "Passwort: ", "Mot de passe : ", "Пароль: ", "Contraseña:", "密码：", "パスワード: "].filter(t => !asks(t)), []);
+    assert.deepEqual(["Monkey: ", "Stopping: ", "Shopping list: ", "decoder: ", "Continue? ", "tokenizer: ", "the token is set", "Name: "].filter(asks), []);
+  });
+
+  it("takes no question that offers yes and no for a prompt for a secret, also when the two answers come after the question", () => {
+    const read = (...texts: readonly string[]): boolean => {
+      const log: OutputLog = new OutputLog();
+      for (const text of texts)
+        log.append(text);
+      return log.isAwaitingSecret;
+    };
+
+    assert.deepEqual(["Delete this token? [y/N]", "Delete this token? [y/N]: ", "Delete this token (y/n)? ", "Save the password? (yes/no): ", "Use the key [ Yes / No ] ?"].filter(t => read(t)), []);
+    assert.deepEqual([read("Delete this token? "), read("Delete this token? ", "[y/N] ")], [true, false]);
+    assert.deepEqual([["Password: ", "(y/n)"], ["Password: ", "*", " [y/n"], ["Password [y/N): "], ["Token (y/n/other): "]].filter(t => !read(...t)), []);
+  });
+
+  it("holds a password prompt until its line ends, whatever the program draws there, or until the program is over", () => {
+    const log: OutputLog = new OutputLog();
+    const seen: boolean[] = [];
+    const add = (text: string): void => {
+      log.append(text);
+      seen.push(log.isAwaitingSecret);
+    };
+
+    for (const text of ["Password: ", "x", "\r\u001b[K", "[hidden] 2", "\u001b]0;a\nb\u0007", "\u001b[1G> xx", "\n", "x"])
+      add(text);
+    add("\nPassword: ***");
+    add("^C");
+    log.endSecret();
+    seen.push(log.isAwaitingSecret);
+    add("$ ");
+
+    assert.deepEqual(seen, [true, true, true, true, true, true, false, false, true, true, false, false]);
+  });
+
+  it("still tells a password prompt while a star is drawn for each character, one taken back too, until the answer is entered", () => {
+    const log: OutputLog = new OutputLog();
+    const seen: boolean[] = [];
+
+    for (const text of ["Password: ", "*", "*", "\b \b", "**", "\r\n", "got 3\r\n"]) {
+      log.append(text);
+      seen.push(log.isAwaitingSecret);
+    }
+
+    assert.deepEqual(seen, [true, true, true, true, true, false, false]);
+  });
+
   it("tells its listeners the text it adds, until they leave", () => {
     const log: OutputLog = new OutputLog();
     const texts: string[] = [];
