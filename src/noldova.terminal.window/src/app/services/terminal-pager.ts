@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import { TerminalLinePage, TerminalLineRange, type TerminalAttachment, type TerminalSize } from "@noldova/terminal.protocol";
-import type { IBuffer, IModes, Terminal } from "@xterm/xterm";
+import type { IBuffer, IMarker, IModes, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
 import { StoredLinesWindow } from "../models/stored-lines-window.ts";
@@ -33,6 +33,8 @@ export class TerminalPager {
   private isAttached: boolean = true;
   private isRebuilding: boolean = false;
   private isReturning: boolean = false;
+  /** The first row; it's gone once the terminal had more lines than it keeps. */
+  private top: IMarker | undefined = undefined;
 
   public readonly connection: TerminalConnection;
 
@@ -107,7 +109,7 @@ export class TerminalPager {
   public scroll(viewportY: number): void {
     if (!this.isLoaded || this.isRebuilding)
       return;
-    if (viewportY === 0 && this.window.hasOlder)
+    if (viewportY === 0 && (this.window.hasOlder || this.isAttached && this.top?.isDisposed === true))
       void this.extendAsync(() => this.extendUpAsync());
     else if (!this.isAttached && viewportY >= this.terminal.buffer.active.baseY)
       void this.extendAsync(() => this.extendDownAsync());
@@ -137,7 +139,10 @@ export class TerminalPager {
     this.coloring?.clear();
     this.restoreModes(attachment);
     this.keepRows(0);
-    this.terminal.write(attachment.snapshot + attachment.pending);
+    this.terminal.write(attachment.snapshot + attachment.pending, () => {
+      if (!this.connection.isClosed)
+        this.markTop();
+    });
     this.isAttached = true;
     this.isLoaded = true;
   }
@@ -179,8 +184,12 @@ export class TerminalPager {
     const anchor: number = this.window.first;
     if (this.isAttached)
       await this.refreshAsync(async attachment => {
-        await this.catchUpAsync(attachment.stored.end);
+        const above: number = this.terminal.buffer.active.baseY;
+        await this.catchUpAsync(attachment.stored.end, above);
         await this.prependAsync(attachment, anchor);
+        // The same line stays at the top, also when it isn't the one the pages were added before.
+        if (this.isAttached && !this.isReturning)
+          this.terminal.scrollToLine(Math.max(0, this.terminal.buffer.active.baseY - above));
       });
     else
       await this.prependAsync(null, anchor);
@@ -238,9 +247,12 @@ export class TerminalPager {
     }
   }
 
-  private async catchUpAsync(end: number): Promise<void> {
-    if (end - this.window.last > this.pages * Resources.storedPageLines)
-      this.window.reset(new TerminalLineRange(this.window.stored.start, end, this.window.stored.dropped));
+  /** Loads what was stored since the terminal was drawn, or, of much more than it has, as many lines as it has `above` its screen. */
+  private async catchUpAsync(end: number, above: number): Promise<void> {
+    const most: number = this.pages * Resources.storedPageLines;
+    if (end - this.window.last > Math.min(above + Resources.storedPageLines, most))
+      this.window.startAt(end - (above <= Resources.storedPageLines ? 0 : Math.min(above, most)),
+        new TerminalLineRange(this.window.stored.start, end, this.window.stored.dropped));
     while (this.window.last < end) {
       const page: TerminalLinePage = await this.fetchPageAsync(this.window.last, Math.min(this.window.last + Resources.storedPageLines, end));
       if (page.lines.length === 0)
@@ -281,9 +293,15 @@ export class TerminalPager {
       this.isAttached = true;
       this.isLoaded = true;
     }
+    this.markTop();
     const bottom: number = this.terminal.buffer.active.baseY;
     this.terminal.scrollToLine(this.isReturning && this.isAttached ? bottom : Math.min(Math.max(0, anchorRow + offset), bottom));
     this.isReturning = this.isReturning && !this.isAttached;
+  }
+
+  private markTop(): void {
+    this.top?.dispose();
+    this.top = this.terminal.buffer.active.type === Resources.alternateBuffer ? undefined : this.terminal.registerMarker(-this.cursorRow());
   }
 
   private restoreModes(attachment: TerminalAttachment): void {

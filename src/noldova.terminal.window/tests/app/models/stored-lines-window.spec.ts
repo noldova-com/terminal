@@ -52,6 +52,19 @@ describe("StoredLinesWindow", () => {
     expect([starts(window), window.first, window.last, window.hasOlder]).toEqual([[], 1700, 1700, true]);
   });
 
+  it("keeps the line the terminal was drawn from while more lines are stored, inside the stored ones", () => {
+    const window: StoredLinesWindow = new StoredLinesWindow(4, new TerminalLineRange(0, 1000));
+
+    window.follow(new TerminalLineRange(0, 1200));
+    expect([window.first, window.last, window.hasOlder, window.hasNewer]).toEqual([1000, 1000, true, true]);
+    window.follow(new TerminalLineRange(1100, 1300));
+    expect([window.first, window.hasOlder]).toEqual([1100, false]);
+    window.startAt(1250, new TerminalLineRange(1100, 1300));
+    expect([window.first, window.last, window.hasOlder, window.hasNewer]).toEqual([1250, 1250, true, true]);
+    window.follow(new TerminalLineRange(0, 0));
+    expect([window.first, window.last, window.hasOlder, window.hasNewer]).toEqual([0, 0, false, false]);
+  });
+
   it("refuses a page that does not join the loaded lines", () => {
     const window: StoredLinesWindow = new StoredLinesWindow(4, new TerminalLineRange(0, 1000));
     window.prepend(page(500, 500, new TerminalLineRange(0, 1000)));
