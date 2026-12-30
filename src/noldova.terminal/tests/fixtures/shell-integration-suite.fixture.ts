@@ -1715,6 +1715,7 @@ function defineStoreInstallTests(): void {
     }
     finally {
       await fixture.part.deactivateAsync();
+      await fixture.context.endAsync();
       vi.unstubAllEnvs();
       await rm(folder, { force: true, recursive: true });
     }
@@ -1748,6 +1749,7 @@ function defineRestrictedPolicyTests(shellIds: readonly string[]): void {
       }
       finally {
         await fixture.part.deactivateAsync();
+        await fixture.context.endAsync();
         vi.unstubAllEnvs();
         await rm(folder, { force: true, recursive: true });
       }
