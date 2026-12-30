@@ -530,8 +530,10 @@ A fish terminal colors nothing, since fish colors its own line.
   They follow the light and dark themes; in forced colors the kit colors no code, so neither does the pane.
 - A line the shell left keeps its colors as it scrolls, and takes new ones when the theme changes.
   A kept part on the screen's rows loses its color once its cells hold other text, as when a program moves the cursor up and writes over them; an erase, as `clear` and Ctrl+L send, drops the markers of the rows it erases, and their colors with them.
+  The pane remembers where the text of each entered command stands, the last 1,000 of them, also while the colors are off, and what it said when it was entered: a row that says something else by then isn't colored.
+  Of the commands from before the pane was drawn, such as in an earlier window, it knows only the one at the prompt.
   Nothing is colored on the alternate screen, before a line start, or in a terminal without the integration or an agent's, which get no marks.
-- The setting Color typed commands, `terminal.commandColors`, off by default, turns it on in every pane at once; off, every color the panes drew goes at once.
+- The setting Color typed commands, `terminal.commandColors`, on by default, works in every pane at once: on, it colors the commands that stand there already, the one that runs included, and off, every color the panes drew goes.
   Only the window reads it.
 
 ### Completion list

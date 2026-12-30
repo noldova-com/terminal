@@ -147,7 +147,7 @@ describe("RuntimePart", () => {
     assert.ok(module.contributes.settings.includes("terminal.suggestions"));
   });
 
-  it("declares Color typed commands in settings.json: off by default, shared, on the Terminal page", () => {
+  it("declares Color typed commands in settings.json: on by default, shared, on the Terminal page", () => {
     const declaration: ISettingsFile = ModuleFiles.readSettings();
     const module: IModuleFile = ModuleFiles.readModule();
 
@@ -156,7 +156,7 @@ describe("RuntimePart", () => {
       title: "Color typed commands",
       description: "Whether a terminal colors the command you type at a bash, zsh or PowerShell prompt: its name, options, strings, paths, variables, operators, keywords and comments. Text the shell colors itself keeps its own colors.",
       type: { kind: "Boolean" },
-      default: false,
+      default: true,
       locality: "Shared",
       scopes: [],
       page: "Terminal",

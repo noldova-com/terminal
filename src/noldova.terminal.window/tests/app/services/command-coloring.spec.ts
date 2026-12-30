@@ -173,6 +173,17 @@ describe("CommandColoring", () => {
     await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 2)).toBe("...."), { timeout: DrawnWait.milliseconds });
   });
 
+  it("counts a line that wraps as one, so the line after it is read from its own continuation prompt", async () => {
+    open(10);
+    await promptAsync();
+    await writeAsync("echo 'aaaa bbbb\r\n> ");
+    coloring.continueInput();
+
+    await writeAsync("c' -n");
+
+    await vi.waitFor(() => expect([0, 1, 2].map(t => DrawnRow.of(host, terminal, t))).toEqual(["..CCCC.SSS", "SSSSSSS", "..SS.OO"]), { timeout: DrawnWait.milliseconds });
+  });
+
   it("reads a line's last row to its last cell that isn't blank, so a \\ there joins the next line", async () => {
     open(40);
     await promptAsync();
@@ -239,6 +250,93 @@ describe("CommandColoring", () => {
       .toEqual(["..CC.OO", ".....", "..CC"]), { timeout: DrawnWait.milliseconds });
     coloring.enable(false);
     await vi.waitFor(() => expect([DrawnRow.of(host, terminal, 0), DrawnRow.of(host, terminal, 2)]).toEqual([".......", "...."]), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("colors every command that stands there once it is turned on, the running one included, and nothing that was written over since", async () => {
+    open(40);
+    coloring.enable(false);
+    await promptAsync();
+    await writeAsync("ls -a");
+    coloring.endInput();
+    await writeAsync("\r\n$ ");
+    coloring.startInput();
+    await writeAsync("echo 'a\r\n> ");
+    coloring.continueInput();
+    await writeAsync("b' | wc");
+    coloring.endInput();
+    await writeAsync("\r\nout");
+    expect(DrawnRow.of(host, terminal, 0)).toBe(".......");
+
+    coloring.enable(true);
+
+    const rows = (): string[] => [0, 1, 2, 3].map(t => DrawnRow.of(host, terminal, t));
+    await vi.waitFor(() => expect(rows()).toEqual(["..CC.OO", "..CCCC.SS", "..SS.X.CC", "..."]), { timeout: DrawnWait.milliseconds });
+    coloring.enable(false);
+    await writeAsync("\u001b[H\u001b[Knotes");
+    coloring.enable(true);
+    await vi.waitFor(() => expect(rows()).toEqual([".....", "..CCCC.SS", "..SS.X.CC", "..."]), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("colors a command turned on under a full-screen program once that program ends", async () => {
+    open(40);
+    coloring.enable(false);
+    await promptAsync();
+    await writeAsync("vim a");
+    coloring.endInput();
+    await writeAsync("\r\n\u001b[?1049h");
+    coloring.enable(true);
+
+    await writeAsync("\u001b[?1049l");
+
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCC.."), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("forgets a line left empty, one left on the alternate screen, and one whose row is gone", async () => {
+    open(40);
+    await promptAsync();
+    coloring.endInput();
+    await writeAsync("\r\n");
+    await promptAsync();
+    await writeAsync("vim a\u001b[?1049h");
+    coloring.endInput();
+    await writeAsync("\u001b[?1049l");
+    expect(terminal.markers).toHaveLength(0);
+
+    terminal.options.scrollback = 0;
+    await writeAsync("\r\n");
+    await promptAsync();
+    await writeAsync(`ls -a${"\r\n".repeat(10)}`);
+    coloring.endInput();
+
+    expect(terminal.markers).toHaveLength(0);
+  });
+
+  it("knows the last 1,000 commands, and leaves an older one plain", async () => {
+    open(40);
+    coloring.enable(false);
+    await writeAsync("$ ls\r\n".repeat(1_001));
+    for (let rowsAbove: number = 1_001; rowsAbove > 0; rowsAbove--)
+      coloring.startInputAt(rowsAbove, 2);
+    coloring.endInput();
+
+    coloring.enable(true);
+    terminal.scrollToTop();
+
+    await vi.waitFor(() => expect([0, 1].map(t => DrawnRow.of(host, terminal, t))).toEqual(["....", "..CC"]), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("colors a command right after the pane gets wider or narrower", async () => {
+    open(40);
+    await promptAsync();
+    await writeAsync("echo \"aaaa bbbb\" -n");
+    coloring.endInput();
+    await writeAsync("\r\n$ ");
+
+    terminal.resize(10, 5);
+    await vi.waitFor(() => expect([0, 1, 2].map(t => DrawnRow.of(host, terminal, t))).toEqual(["..CCCC.SSS", "SSSSSSSS.O", "O"]), { timeout: DrawnWait.milliseconds });
+    terminal.resize(40, 5);
+
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCCC.SSSSSSSSSSS.OO"), { timeout: DrawnWait.milliseconds });
   });
 
   it("colors nothing in fish, which colors its own line, and colors the line again once the terminal runs another shell", async () => {

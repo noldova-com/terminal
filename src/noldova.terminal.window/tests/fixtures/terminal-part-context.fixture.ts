@@ -51,7 +51,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
     ["terminal.outputLimit", 100],
     ["terminal.fontSize", 12],
     ["terminal.suggestions", true],
-    ["terminal.commandColors", false],
+    ["terminal.commandColors", true],
     ["terminal.completionList", true],
     ["terminal.linkClick", "System"],
     ["terminal.windowCommands", []]
