@@ -33,6 +33,7 @@ import { FolderAccess } from "./services/folder-access.ts";
 import { LatestEnvironment } from "./services/latest-environment.ts";
 import { LineProcessStarter } from "./services/line-process-starter.ts";
 import { MacEnvironment } from "./services/mac-environment.ts";
+import { PrivateFolder } from "./services/private-folder.ts";
 import { ProcessSignaller } from "./services/process-signaller.ts";
 import { SavedTerminals } from "./services/saved-terminals.ts";
 import { ShellEnvironment } from "./services/shell-environment.ts";
@@ -62,6 +63,7 @@ export class RuntimePart implements IRuntimePart {
     const runner: CommandRunner = new CommandRunner(context);
     const drives: WindowsDriveReader = WindowsDriveReader.create();
     const access: IFolderAccess | null = FolderAccess.create(process.platform, runner, process.env);
+    await PrivateFolder.closeToOthersAsync(context.moduleFolder, writer, access, process.platform, context.log);
     const signaller: ProcessSignaller = new ProcessSignaller();
     const environment: IEnvironmentSource = ShellEnvironment.create(process.platform, process.env,
       new EnvironmentTools(new LineProcessStarter(context), runner, reader, writer, access, tmpdir(), signaller, process.pid), context.log,

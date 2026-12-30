@@ -43,7 +43,7 @@ class InstalledTerminal {
       try {
         const processes: ProcessSupervisor = ProcessSupervisor.create(database, process.platform, process.env, new PassThrough().resume());
         try {
-          await this.openAsync(this.createContext(processes));
+          await this.openAsync(this.createContext(processes, folder));
         }
         finally {
           await processes.stopAllAsync();
@@ -60,9 +60,10 @@ class InstalledTerminal {
     }
   }
 
-  private createContext(processes: ProcessSupervisor): FakeRuntimePartContext {
+  private createContext(processes: ProcessSupervisor, folder: string): FakeRuntimePartContext {
     const context: FakeRuntimePartContext = new FakeRuntimePartContext();
     context.answer("moduleId", OpenTerminalResources.moduleId);
+    context.answer("moduleFolder", folder);
     context.answer("getWorkFolderAsync", () => Promise.resolve(tmpdir()));
     context.answer("startProcessAsync", request => processes.startAsync(OpenTerminalResources.moduleId, request));
     context.answer("startPseudoTerminalAsync", request => processes.startPseudoTerminalAsync(OpenTerminalResources.moduleId, request));

@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
+import { chmod, rm, stat } from "node:fs/promises";
 import { release, tmpdir } from "node:os";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -336,6 +337,29 @@ describe("RuntimePart", () => {
 
     assert.deepEqual(context.log.callsOf("write"), [[message]]);
     assert.equal(context.methods.size, 0);
+    await part.deactivateAsync();
+  });
+
+  it.skipIf(process.platform === "win32")("closes the module's folder, where its database is, to the computer's other users", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    await chmod(context.moduleFolder, 0o755);
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(context);
+
+    assert.equal((await stat(context.moduleFolder)).mode & 0o777, 0o700);
+    await part.deactivateAsync();
+  });
+
+  it.skipIf(process.platform === "win32")("starts all the same when the module's folder can't be closed, and logs why", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    await rm(context.moduleFolder, { recursive: true });
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(context);
+
+    assert.ok(context.methods.has("terminal.open"));
+    assert.equal(context.log.callsOf("write").filter(([t]) => /could not be closed to other users: .*ENOENT/u.test(String(t))).length, 1);
     await part.deactivateAsync();
   });
 
