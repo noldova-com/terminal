@@ -123,6 +123,7 @@ export class TerminalConnection {
   private async attachAsync(): Promise<void> {
     const isRecovering: boolean = this.stalledAttempt === this.attempt;
     const attempt: number = ++this.attempt;
+    const shown: number | null = this.isAttached ? this.expected : null;
     this.isAttached = false;
     const buffered: TerminalOutput[] = [];
     this.buffered = buffered;
@@ -147,7 +148,7 @@ export class TerminalConnection {
 
     try {
       this.drawingAttempt = attempt;
-      await this.sink.drawAsync(attachment, isRecovering);
+      await this.sink.drawAsync(attachment, isRecovering, TerminalConnection.readMissed(buffered, shown, attachment.offset));
     }
     catch (error) {
       this.context.log(Resources.formatDrawFailed(error));
@@ -186,6 +187,20 @@ export class TerminalConnection {
     this.send(TerminalNames.visibilityMethod, new TerminalVisibilityParams(this.sessionId, this.paneId, this.isVisible).toJson());
     for (const output of buffered)
       this.accept(output);
+  }
+
+  /** The held output from one offset up to another, as far as it goes without a gap. */
+  private static readMissed(held: readonly TerminalOutput[], from: number | null, to: number): string {
+    let missed: string = String.empty;
+    let position: number = from ?? to;
+    for (const output of held) {
+      if (output.offset > position)
+        break;
+      const data: string = output.data.slice(position - output.offset, Math.max(position, to) - output.offset);
+      missed += data;
+      position += data.length;
+    }
+    return missed;
   }
 
   private lose(attempt: number, isLost: boolean = true): void {

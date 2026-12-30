@@ -9,7 +9,8 @@
 import type { TerminalAttachment, TerminalExit, TerminalInputEdge, TerminalInputStart, TerminalLineRange } from "@noldova/terminal.protocol";
 
 export interface ITerminalSink {
-  drawAsync(attachment: TerminalAttachment, isRecovering: boolean): Promise<void>;
+  /** Draws the attachment's screen; `missed` is the output between what the sink was given and that screen, or empty when it isn't known. */
+  drawAsync(attachment: TerminalAttachment, isRecovering: boolean, missed: string): Promise<void>;
   write(data: string, written: () => void): void;
   markInput(edge: TerminalInputEdge, start: TerminalInputStart | null): void;
   addCommand(command: string): void;

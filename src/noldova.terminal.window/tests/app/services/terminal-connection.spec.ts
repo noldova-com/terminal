@@ -23,11 +23,13 @@ class SinkRecorder implements ITerminalSink {
   public readonly events: string[] = [];
   public readonly callbacks: (() => void)[] = [];
   public readonly followed: TerminalLineRange[] = [];
+  public readonly missed: string[] = [];
 
   public drawn: Promise<void> = Promise.resolve();
   public drawFailure: Error | null = null;
 
-  public async drawAsync(attachment: TerminalAttachment): Promise<void> {
+  public async drawAsync(attachment: TerminalAttachment, _isRecovering: boolean, missed: string): Promise<void> {
+    this.missed.push(missed);
     const { size, windowsPty } = attachment;
     this.events.push(`reset ${size.columns}x${size.rows} ${Object.isNull(windowsPty) ? "none" : windowsPty.buildNumber}`);
     await this.drawn;
@@ -328,6 +330,28 @@ describe("TerminalConnection", () => {
 
     expect(harness.sink.events).toEqual(["reset 80x24 none", "write ", "title "]);
   });
+
+  it.each([["all of it", ["ab", "cdef"], "abcd"], ["what comes before a gap", ["ab", null, "ef"], "ab"], ["nothing when none came", [], ""]] as const)(
+    "gives a refresh the output up to its snapshot that the sink hasn't written: %s", async (_name, parts, missed) => {
+      const harness: ConnectionHarness = createHarness();
+      const { connection, runtime, sink }: ConnectionHarness = harness;
+      await harness.openAsync();
+      runtime.output("s1", 0, "shown");
+      runtime.holdAttaches();
+      const refreshing: Promise<void> = connection.refreshAsync();
+      runtime.output("s1", 3, "wn");
+      let offset: number = 5;
+      for (const part of parts) {
+        if (!Object.isNull(part))
+          runtime.output("s1", offset, part);
+        offset += part?.length ?? 2;
+      }
+      runtime.offset = 9;
+      runtime.releaseAttaches();
+      await refreshing;
+
+      expect(sink.missed).toEqual([String.empty, missed]);
+    });
 
   it("attaches again from a snapshot when output skips ahead", async () => {
     const harness: ConnectionHarness = createHarness();

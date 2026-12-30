@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { TerminalLine, TerminalLineRange, TerminalLinesParams, TerminalNames, TerminalTextRun, TerminalTextStyle } from "@noldova/terminal.protocol";
+import { TerminalLine, TerminalLineRange, TerminalLinesParams, TerminalNames, TerminalSize, TerminalTextRun, TerminalTextStyle } from "@noldova/terminal.protocol";
 import { Terminal, type IBuffer, type IModes } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -119,7 +119,7 @@ describe("TerminalPager", () => {
   const createPager = (pages: number): void => {
     terminal = new Terminal({ cols: 80, rows: 24, scrollback: Resources.scrollback, allowProposedApi: true });
     const connection: TerminalConnection = new TerminalConnection(runtime.context, "s1", "p1", {
-      drawAsync: (t, isRecovering) => pager.drawAsync(t, isRecovering),
+      drawAsync: (t, isRecovering, missed) => pager.drawAsync(t, isRecovering, missed),
       write: (data, written) => pager.write(data, written),
       markInput: () => undefined,
       addCommand: () => undefined,
@@ -301,11 +301,12 @@ describe("TerminalPager", () => {
 
     runtime.offset = 9;
     terminal.scrollToLine(terminal.buffer.active.baseY);
+    const read: string = PagerBuffer.top(terminal);
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(6030), drawn);
 
     expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[5999], PagerBuffer.lines(terminal)[6000], PagerBuffer.lines(terminal).at(-1)])
       .toEqual(["stored 500", "stored 6499", "row 1", "row 30"]);
-    expect(terminal.buffer.active.viewportY).toBe(5500 - 24);
+    expect([read, PagerBuffer.top(terminal), terminal.buffer.active.viewportY]).toEqual(["stored 5977", read, 5477]);
     runtime.output("s1", 9, "\r\ndrawn");
     await PagerBuffer.parsedAsync(terminal);
     expect(PagerBuffer.lines(terminal).at(-1)).toBe("drawn");
@@ -324,8 +325,8 @@ describe("TerminalPager", () => {
 
   it.each([true, false])("shows a fresh screen when a stalled draw ends at the bottom, first draw %s", async first => {
     const draw = pager.drawAsync.bind(pager);
-    vi.spyOn(pager, "drawAsync").mockImplementation(async (attachment, isRecovering) => {
-      await draw(attachment, isRecovering);
+    vi.spyOn(pager, "drawAsync").mockImplementation(async (attachment, isRecovering, missed) => {
+      await draw(attachment, isRecovering, missed);
       if (runtime.attachCount === (first ? 1 : 2)) {
         terminal.scrollToLine(terminal.buffer.active.baseY);
         runtime.snapshot = "fresh screen";
@@ -444,10 +445,9 @@ describe("TerminalPager", () => {
     terminal.scrollToLine(0);
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toEqual(["1,300 older lines were dropped", ...screenRows]), drawn);
 
-    expect(pageRequests()).toEqual([new PageRequest(800, 500)]);
     terminal.scrollToLine(0);
     await PagerBuffer.parsedAsync(terminal);
-    expect(pageRequests()).toEqual([new PageRequest(800, 500)]);
+    expect([pageRequests(), runtime.attachCount]).toEqual([[], 2]);
   });
 
   it("ignores scrolling before its first screen", async () => {
@@ -544,10 +544,9 @@ describe("TerminalPager", () => {
     await vi.waitFor(() => expect(pageRequests()).toEqual([new PageRequest(1300, 100)]), { timeout: SpecWait.milliseconds });
     runtime.stored = new TerminalLineRange(1400, 1400);
     runtime.releaseLines();
-    await vi.waitFor(() => expect(pageRequests()).toEqual([new PageRequest(1300, 100), new PageRequest(800, 500)]), { timeout: SpecWait.milliseconds });
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toEqual(newRows), drawn);
 
-    expect(runtime.attachCount).toBe(2);
+    expect([pageRequests(), runtime.attachCount]).toEqual([[new PageRequest(1300, 100)], 2]);
   });
 
   it("joins a line that wraps across two pages", async () => {
@@ -789,5 +788,312 @@ describe("TerminalPager", () => {
 
     terminal.input("x");
     await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toEqual(screenRows), drawn);
+  });
+
+  /** A program that numbers its lines, each one or two rows of 80 columns; the runtime's screen always holds the last 30 rows. */
+  class NumberedOutput {
+    public readonly lines: string[] = [];
+    private readonly rows: TerminalLine[] = [];
+    private readonly length: number;
+
+    public constructor(length: number = 0) {
+      this.length = length;
+      runtime.snapshot = String.empty;
+    }
+
+    public async startAsync(count: number, screen: string = String.empty): Promise<void> {
+      this.add(count);
+      this.store();
+      runtime.snapshot += screen;
+      const opening: Promise<void> = pager.connection.openAsync();
+      pager.connection.setVisible(true);
+      await opening;
+      await PagerBuffer.parsedAsync(terminal);
+    }
+
+    public print(count: number, before: string = String.empty): void {
+      this.send(`${before}\r\n${this.add(count).join("\r\n")}`);
+    }
+
+    /** Prints a line of a single row, after which the runtime's screen starts within a line of two. */
+    public printShort(): void {
+      this.send(`\r\n${this.add(1, 0).join(String.empty)}`);
+    }
+
+    private send(data: string): void {
+      this.store();
+      const offset: number = runtime.offset;
+      runtime.offset += data.length;
+      runtime.output("s1", offset, data);
+    }
+
+    public drop(start: number): void {
+      runtime.stored = new TerminalLineRange(start, runtime.stored.end, start);
+    }
+
+    /** The numbers of the lines the terminal holds, each in one piece, or what stands there instead. */
+    public shown(): readonly (number | string)[] {
+      const buffer: IBuffer = terminal.buffer.active;
+      const texts: string[] = [];
+      for (let row: number = 0; row < buffer.length; row++) {
+        const text: string = buffer.getLine(row)?.translateToString(true) ?? String.empty;
+        if (buffer.getLine(row)?.isWrapped === true)
+          texts.push(`${texts.pop() ?? String.empty}${text}`);
+        else if (!text.endsWith("were dropped"))
+          texts.push(text);
+      }
+      return texts.map(t => this.lines[Number.parseInt(t, 10)] === t ? Number.parseInt(t, 10) : t);
+    }
+
+    /** That the terminal holds every line from its first one to the last printed, live. */
+    public expectWhole(): number {
+      const shown: readonly (number | string)[] = this.shown();
+      const first: number = this.lines.length - shown.length;
+      expect(shown).toEqual(Array.from({ length: shown.length }, (_t, index) => first + index));
+      expect(pager.isLive).toBe(true);
+      return first;
+    }
+
+    private add(count: number, length: number = this.length): readonly string[] {
+      const added: readonly string[] = Array.from({ length: count }, (_t, index) => `${this.lines.length + index}`.padEnd(length, `.${this.lines.length + index}`));
+      this.lines.push(...added);
+      for (const text of added)
+        for (let start: number = 0; start < text.length; start += 80)
+          this.rows.push(new TerminalLine(text.slice(start, start + 80), start > 0, [new TerminalTextRun(Math.min(80, text.length - start), -1, -1, 0)]));
+      return added;
+    }
+
+    private store(): void {
+      const end: number = Math.max(0, this.rows.length - 30);
+      runtime.storedLines = this.rows;
+      runtime.stored = new TerminalLineRange(runtime.stored.start, end, runtime.stored.dropped);
+      runtime.snapshot = this.rows.slice(end).map((t, index) => (index > 0 && !t.isWrapped ? "\r\n" : String.empty) + t.text).join(String.empty);
+    }
+  }
+
+  const attachesAsync = (count: number): Promise<void> => vi.waitFor(() => expect(runtime.attachCount).toBe(count), drawn);
+  const settledAsync = async (): Promise<void> => {
+    await vi.waitFor(() => expect(runtime.context.sent(TerminalNames.visibilityMethod)).toHaveLength(runtime.attachCount), drawn);
+    await PagerBuffer.parsedAsync(terminal);
+  };
+
+  it.each([[2000, 1000, 1], [2000, 1000, 700], [30, 10_100, 1], [30, 10_100, 1200]])(
+    "keeps the line that is read at the top, and every line below it, when %i lines were there, %i were printed and %i more come before the new screen", async (count, printed, late) => {
+      const output: NumberedOutput = new NumberedOutput();
+      await output.startAsync(count);
+      output.print(printed);
+      await PagerBuffer.parsedAsync(terminal);
+      runtime.holdAttaches();
+      terminal.scrollToLine(0);
+      const read: string = PagerBuffer.top(terminal);
+      await attachesAsync(2);
+
+      output.print(late);
+      runtime.releaseAttaches();
+      await settledAsync();
+
+      output.expectWhole();
+      expect(PagerBuffer.top(terminal)).toBe(read);
+    });
+
+  it.each([["the attach", false, 700], ["the attach", false, null], ["the read of the lines", true, 700], ["the read of the lines", true, null]] as const)(
+    "stays where the person scrolled while %s was outstanding (lines held: %s, row: %s)", async (_name, isLines, row) => {
+      const output: NumberedOutput = new NumberedOutput();
+      await output.startAsync(2000);
+      output.print(1000);
+      await PagerBuffer.parsedAsync(terminal);
+      if (isLines)
+        runtime.holdLines();
+      else
+        runtime.holdAttaches();
+      terminal.scrollToLine(0);
+      if (isLines)
+        await vi.waitFor(() => expect(pageRequests()).toHaveLength(1), drawn);
+      else
+        await attachesAsync(2);
+
+      terminal.scrollToLine(row ?? terminal.buffer.active.baseY);
+      const read: string = PagerBuffer.top(terminal);
+      runtime.releaseAttaches();
+      runtime.releaseLines();
+      await settledAsync();
+
+      expect(output.expectWhole()).toBeLessThan(1970);
+      expect([PagerBuffer.top(terminal), terminal.buffer.active.viewportY === terminal.buffer.active.baseY]).toEqual([read, Object.isNull(row)]);
+    });
+
+  it("finds the older lines of a terminal that was first drawn under a full-screen program, and none for a scroll in that program", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30, "\u001b[?1049h\u001b[Hfull screen");
+    pager.scroll(0);
+    await PagerBuffer.parsedAsync(terminal);
+    expect([runtime.attachCount, pageRequests()]).toEqual([1, []]);
+
+    output.print(10_100, "\u001b[?1049l");
+    await PagerBuffer.parsedAsync(terminal);
+    terminal.scrollToLine(0);
+    const read: string = PagerBuffer.top(terminal);
+    await attachesAsync(2);
+    await settledAsync();
+
+    expect(output.expectWhole()).toBe(0);
+    expect(PagerBuffer.top(terminal)).toBe(read);
+  });
+
+  it("pages no lines in while a full-screen program shows over ones that were stored", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(2000);
+
+    runtime.output("s1", 0, "\u001b[?1049h\u001b[Hfull screen");
+    await PagerBuffer.parsedAsync(terminal);
+    pager.scroll(0);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect([runtime.attachCount, pageRequests()]).toEqual([1, []]);
+  });
+
+  it.each([[200, "before the scroll", 6000], [200, "during the attach", 6000], [40, "before the scroll", 3000], [40, "during the attach", 3000], [200, "before the scroll", 1000]] as const)(
+    "keeps the line that is read when its lines wrap anew at %i columns, resized %s, with %i lines printed", async (columns, when, printed) => {
+      const output: NumberedOutput = new NumberedOutput(150);
+      await output.startAsync(100);
+      output.print(printed);
+      await PagerBuffer.parsedAsync(terminal);
+      const resize = (): void => {
+        runtime.size = new TerminalSize(columns, 24);
+        terminal.resize(columns, 24);
+      };
+      if (when === "before the scroll")
+        resize();
+      runtime.holdAttaches();
+      terminal.scrollToLine(0);
+      await attachesAsync(2);
+      if (when === "during the attach")
+        resize();
+      terminal.scrollToLine(columns / 10);
+      const read: string = PagerBuffer.top(terminal);
+      runtime.releaseAttaches();
+      await settledAsync();
+
+      output.expectWhole();
+      expect(PagerBuffer.top(terminal)).toBe(read);
+    });
+
+  it("keeps the line that is read when a line that now takes one row goes on from the stored lines into the screen", async () => {
+    const output: NumberedOutput = new NumberedOutput(150);
+    await output.startAsync(100);
+    output.print(1000);
+    output.printShort();
+    await PagerBuffer.parsedAsync(terminal);
+    runtime.size = new TerminalSize(200, 24);
+    terminal.resize(200, 24);
+    terminal.scrollToLine(0);
+    const read: string = PagerBuffer.top(terminal);
+    await attachesAsync(2);
+    await settledAsync();
+
+    expect([PagerBuffer.top(terminal), pager.isLive]).toEqual([read, true]);
+  });
+
+  it("takes the size the runtime's screen came with before it finds the line that is read", async () => {
+    const output: NumberedOutput = new NumberedOutput(150);
+    await output.startAsync(100);
+    output.print(3000);
+    await PagerBuffer.parsedAsync(terminal);
+    runtime.size = new TerminalSize(160, 24);
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(1000);
+    const read: string = PagerBuffer.top(terminal);
+    runtime.releaseAttaches();
+    await settledAsync();
+
+    output.expectWhole();
+    expect(PagerBuffer.top(terminal).startsWith(read)).toBe(true);
+  });
+
+  it.each([["the attach", false], ["a read of the lines", true]] as const)("keeps the line that is read when older ones are dropped during %s", async (_name, isLines) => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(2000);
+    output.print(1000);
+    await PagerBuffer.parsedAsync(terminal);
+    if (isLines)
+      runtime.holdLines();
+    else
+      runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    if (isLines)
+      await vi.waitFor(() => expect(pageRequests()).toHaveLength(1), drawn);
+    else
+      await attachesAsync(2);
+
+    terminal.scrollToLine(400);
+    const read: string = PagerBuffer.top(terminal);
+    output.drop(2200);
+    runtime.releaseAttaches();
+    runtime.releaseLines();
+    await settledAsync();
+
+    expect(output.expectWhole()).toBe(2200);
+    expect([PagerBuffer.top(terminal), runtime.context.logs]).toEqual([read, []]);
+  });
+
+  it("keeps the line that is read when some of the pages it loaded are dropped before the next attach", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(3030);
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    await settledAsync();
+    terminal.scrollToLine(0);
+    await attachesAsync(3);
+    await settledAsync();
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(4);
+
+    terminal.scrollToLine(300);
+    const read: string = PagerBuffer.top(terminal);
+    output.drop(2200);
+    runtime.releaseAttaches();
+    await settledAsync();
+
+    expect(output.expectWhole()).toBe(2200);
+    expect([read, PagerBuffer.top(terminal), runtime.context.logs]).toEqual(["2300", "2300", []]);
+  });
+
+  it.each([1, 1200])("shows the next older page above the line that is read when %i lines came once its pages were full", async late => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(6630);
+    for (let page: number = 1; page <= 12; page++) {
+      terminal.scrollToLine(0);
+      await attachesAsync(page + 1);
+      await settledAsync();
+    }
+    expect(output.expectWhole()).toBe(600);
+    output.print(late);
+    await PagerBuffer.parsedAsync(terminal);
+
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(pager.isLive).toBe(false), drawn);
+    await vi.waitFor(() => expect(PagerBuffer.top(terminal)).toBe("600"), drawn);
+
+    expect(output.shown().slice(0, -1)).toEqual(Array.from({ length: 6000 }, (_t, index) => 100 + index));
+    expect(terminal.buffer.active.viewportY).toBe(500);
+  });
+
+  it("stays where the person scrolled while an older page was read behind the live screen", async () => {
+    await leaveScreenAsync();
+    PagerSteps.store(runtime, 7100);
+    runtime.output("s1", 0, "x");
+    runtime.holdLines();
+    terminal.scrollToLine(terminal.buffer.active.baseY);
+    await vi.waitFor(() => expect(pageRequests().at(-1)).toEqual(new PageRequest(6000, 500)), drawn);
+
+    terminal.scrollToLine(100);
+    runtime.releaseLines();
+    await PagerBuffer.parsedAsync(terminal);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect([PagerBuffer.top(terminal), pager.isLive]).toEqual(["stored 100", false]);
   });
 });

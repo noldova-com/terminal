@@ -68,30 +68,31 @@ export class StoredLinesWindow {
     this.loaded = this.loaded.filter(t => t.start >= stored.start);
   }
 
-  public prepend(page: TerminalLinePage): boolean {
+  public prepend(page: TerminalLinePage): void {
     if (page.start + page.lines.length !== this.first)
       throw new ArgumentException(Resources.storedPageNotAdjacent, Resources.pageArgument);
 
     this.range = page.stored;
     this.loaded.unshift(page);
-    if (this.loaded.length <= this.capacity)
-      return false;
-
-    this.loaded.pop();
-    return true;
   }
 
-  public append(page: TerminalLinePage): boolean {
+  /** Adds a page below; when the lines above it were dropped before it was read, it is the first one. */
+  public append(page: TerminalLinePage): void {
+    this.follow(page.stored);
+    if (this.loaded.length === 0 && page.start === page.stored.start)
+      this.drawnFrom = page.start;
     if (page.start !== this.last)
       throw new ArgumentException(Resources.storedPageNotAdjacent, Resources.pageArgument);
 
-    this.range = page.stored;
     this.loaded.push(page);
-    if (this.loaded.length <= this.capacity)
-      return false;
+  }
 
-    this.loaded.shift();
-    return true;
+  public dropNewest(): void {
+    this.loaded = this.loaded.slice(0, this.capacity);
+  }
+
+  public dropOldest(): void {
+    this.loaded = this.loaded.slice(-this.capacity);
   }
 
   private get start(): number {
