@@ -117,7 +117,7 @@ export class PaneFitter {
 
   /** Rows cut from the top while lines wrap anew would move every marker below them to another line, so the terminal first gets room for all rows and is cut after. */
   private resize(size: TerminalSize): void {
-    const scrollback: number = this.terminal.options.scrollback ?? 0;
+    const scrollback: number = Number(this.terminal.options.scrollback);
     const room: number = this.terminal.buffer.normal.length * Math.ceil(this.terminal.cols / size.columns);
     const isCut: boolean = size.columns < this.terminal.cols && room > scrollback + size.rows;
     if (isCut)

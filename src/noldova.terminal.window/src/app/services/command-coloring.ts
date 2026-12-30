@@ -20,6 +20,7 @@ import { TypedCommand } from "../models/typed-command.ts";
 import { BufferRows } from "./buffer-rows.ts";
 import { CommandLineTokens } from "./command-line-tokens.ts";
 import { CommandPromptTokens } from "./command-prompt-tokens.ts";
+import { DecoratedRows } from "./decorated-rows.ts";
 
 /** Colors the commands typed at the prompts. It knows them all, also while it is off, so that turning it on colors what is on the screen already. */
 export class CommandColoring {
@@ -185,16 +186,23 @@ export class CommandColoring {
 
   private color(command: TypedCommand, isKnown: boolean): void {
     const found: readonly CommandColorSpan[] = isKnown ? this.read(command) : [];
-    const drawn: string = found.map(t => t.toString()).join(Resources.commandWordSeparator);
-    if (drawn === command.drawn)
+    let kept: number = 0;
+    while (kept < found.length && found[kept]?.isDrawnBy(command.runs[kept]) === true)
+      kept++;
+    if (kept === found.length && kept === command.runs.length)
       return;
     const buffer: IBuffer = this.terminal.buffer.active;
     const cursorRow: number = buffer.baseY + buffer.cursorY;
-    command.clearColors();
-    command.runs = found.map(t => new CommandColorRun(this.terminal.registerMarker(t.row - cursorRow), t.x, t.width, t.kind, t.text));
-    command.drawn = drawn;
-    for (const run of command.runs)
-      this.paint(run);
+    DecoratedRows.change(this.terminal, () => {
+      const gone: readonly number[] = command.runs.slice(kept).map(t => t.marker.line);
+      command.clearColors(kept);
+      const added: readonly CommandColorRun[] = found.slice(kept).map(t =>
+        new CommandColorRun(this.terminal.registerMarker(t.row - cursorRow), t.x, t.width, t.kind, t.text));
+      command.runs = [...command.runs, ...added];
+      for (const run of added)
+        this.paint(run);
+      return [...gone, ...added.map(t => t.marker.line)];
+    });
   }
 
   private read(command: TypedCommand): CommandColorSpan[] {
@@ -337,7 +345,6 @@ export class CommandColoring {
         run.decoration?.dispose();
         run.marker.dispose();
       }
-      command.drawn = Resources.commandWordSeparator;
     }
   }
 }

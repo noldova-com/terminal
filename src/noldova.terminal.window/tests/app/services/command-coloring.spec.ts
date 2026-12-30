@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal } from "@xterm/xterm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import type { CommandTokenKind } from "../../../src/app/enums/command-token-kind.ts";
 import { CommandColors } from "../../../src/app/models/command-colors.ts";
@@ -129,6 +129,20 @@ describe("CommandColoring", () => {
     await writeAsync("\b\b\b\u001b[K| wc");
 
     await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CC.X.CC"), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("changes only the color of the word being typed, and draws only its row", async () => {
+    open(30);
+    await writeAsync("out\r\n");
+    await promptAsync();
+    await writeAsync("npm \"fi");
+    const register: MockInstance<Terminal["registerDecoration"]> = vi.spyOn(terminal, "registerDecoration");
+    const refresh: MockInstance<Terminal["refresh"]> = vi.spyOn(terminal, "refresh");
+    await writeAsync("x");
+    await writeAsync("\"");
+
+    expect(register.mock.calls.map(([t]) => [t.x, t.width])).toEqual([[6, 4], [6, 5]]);
+    expect(refresh.mock.calls).toEqual([[1, 1], [1, 1]]);
   });
 
   it("keeps the colors the shell drew itself, and colors only its cells in the default text color", async () => {

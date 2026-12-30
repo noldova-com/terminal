@@ -53,6 +53,7 @@ import type { TerminalAppearance } from "../../models/terminal-appearance.ts";
 import { CommandColoring } from "../../services/command-coloring.ts";
 import { CommandSuggestion } from "../../services/command-suggestion.ts";
 import { CompletionList } from "../../services/completion-list.ts";
+import { DecorationList } from "../../services/decoration-list.ts";
 import { KeyRouter } from "../../services/key-router.ts";
 import { LinkPolicy } from "../../services/link-policy.ts";
 import { PaneFitter } from "../../services/pane-fitter.ts";
@@ -194,6 +195,7 @@ export class TerminalPaneComponent {
         allowNonHttpProtocols: true
       }
     });
+    DecorationList.mend(terminal);
     const fit: FitAddon = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(this.screen().nativeElement);

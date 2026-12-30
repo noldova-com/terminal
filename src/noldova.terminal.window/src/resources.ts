@@ -352,8 +352,6 @@ export class Resources {
     "geq", "in", "do", "else"];
   public static readonly commandPromptCommandKeywords: readonly string[] = ["else", "do", "call"];
   public static readonly commandPromptListKeyword: string = "in";
-  public static readonly commandWordSeparator: string = " ";
-  public static readonly commandSpanFieldSeparator: string = ",";
   public static readonly commandColorDecorationLayer: "bottom" = "bottom";
   public static readonly duplicateOutputOperator: string = ">&";
   public static readonly duplicateInputOperator: string = "<&";

@@ -12,10 +12,10 @@ import { CommandTokenKind } from "../../../src/app/enums/command-token-kind.ts";
 import { CommandColorSpan } from "../../../src/app/models/command-color-span.ts";
 
 describe("CommandColorSpan", () => {
-  it("holds its row, place, width, kind and text, and reads as them joined by commas", () => {
+  it("holds its row, place, width, kind and text", () => {
     const span: CommandColorSpan = new CommandColorSpan(3, 2, 4, CommandTokenKind.Command, "echo");
 
-    expect([span.row, span.x, span.width, span.kind, span.text, span.toString()]).toEqual([3, 2, 4, "Command", "echo", "3,2,4,Command,echo"]);
+    expect([span.row, span.x, span.width, span.kind, span.text]).toEqual([3, 2, 4, "Command", "echo"]);
   });
 
   it("continues only at the cell right after it on its row, for its own kind", () => {
@@ -36,6 +36,6 @@ describe("CommandColorSpan", () => {
 
     span.extend(2, "日");
 
-    expect([span.width, span.text, span.continuesAt(0, 4, CommandTokenKind.Path), span.toString()]).toEqual([4, "./日", true, "0,0,4,Path,./日"]);
+    expect([span.width, span.text, span.continuesAt(0, 4, CommandTokenKind.Path)]).toEqual([4, "./日", true]);
   });
 });

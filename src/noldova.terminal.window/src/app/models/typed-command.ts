@@ -24,8 +24,6 @@ export class TypedCommand {
   /** The text as it was entered, null until then. A row that says something else by now isn't this command's any more. */
   public text: string | null = null;
   public runs: readonly CommandColorRun[] = [];
-  /** What `runs` were made from. */
-  public drawn: string = String.empty;
   /** For each name the runtime was asked about, whether the shell would find it nowhere. */
   public readonly missing: Map<string, boolean> = new Map<string, boolean>();
 
@@ -35,13 +33,13 @@ export class TypedCommand {
     this.rightPrompt = rightPrompt;
   }
 
-  public clearColors(): void {
-    for (const run of this.runs) {
+  /** Takes the colors off, but for the first `kept` ones. */
+  public clearColors(kept: number = 0): void {
+    for (const run of this.runs.slice(kept)) {
       run.decoration?.dispose();
       run.marker.dispose();
     }
-    this.runs = [];
-    this.drawn = String.empty;
+    this.runs = this.runs.slice(0, kept);
   }
 
   public dispose(): void {
