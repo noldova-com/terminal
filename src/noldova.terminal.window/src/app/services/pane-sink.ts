@@ -24,9 +24,10 @@ export class PaneSink implements ITerminalSink {
   private readonly folders: OutputEmitterRef<string>;
   private readonly end: (text: string) => void;
   private readonly run: () => void;
+  private readonly hold: () => () => void;
 
   public constructor(terminal: Terminal, input: PaneInput, pager: () => TerminalPager, titles: OutputEmitterRef<string>, folders: OutputEmitterRef<string>,
-    end: (text: string) => void, run: () => void) {
+    end: (text: string) => void, run: () => void, hold: () => () => void) {
     this.terminal = terminal;
     this.input = input;
     this.pager = pager;
@@ -34,12 +35,23 @@ export class PaneSink implements ITerminalSink {
     this.folders = folders;
     this.end = end;
     this.run = run;
+    this.hold = hold;
   }
 
   public async drawAsync(attachment: TerminalAttachment, isRecovering: boolean): Promise<void> {
-    await this.pager().drawAsync(attachment, isRecovering);
+    const release: () => void = this.hold();
+    try {
+      await this.pager().drawAsync(attachment, isRecovering);
+    }
+    catch (error) {
+      release();
+      throw error;
+    }
     this.input.follow(attachment);
-    this.terminal.write(String.empty, () => this.input.startAt(attachment.input));
+    this.terminal.write(String.empty, () => {
+      this.input.startAt(attachment.input);
+      release();
+    });
   }
 
   public write(data: string, written: () => void): void {

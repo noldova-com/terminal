@@ -17,6 +17,7 @@ import { CommandColorRun } from "../models/command-color-run.ts";
 import { CommandColorSpan } from "../models/command-color-span.ts";
 import { CommandColors } from "../models/command-colors.ts";
 import { TypedCommand } from "../models/typed-command.ts";
+import { BufferRows } from "./buffer-rows.ts";
 import { CommandLineTokens } from "./command-line-tokens.ts";
 import { CommandPromptTokens } from "./command-prompt-tokens.ts";
 
@@ -249,16 +250,16 @@ export class CommandColoring {
       for (; at < line; at++)
         do
           start++;
-        while (buffer.getLine(start)?.isWrapped === true);
+        while (BufferRows.lineAt(buffer, start)?.isWrapped === true);
       if (index > 0)
         visit(start, column, 0, false, Resources.commandLineBreak);
       for (let row: number = start; ; row++) {
-        const cells: IBufferLine | undefined = buffer.getLine(row);
+        const cells: IBufferLine | undefined = BufferRows.lineAt(buffer, row);
         if (Object.isUndefined(cells) || row > start && !cells.isWrapped)
           break;
         const first: number = row === start ? column : 0;
         const limit: number = Math.min(cells.length, row === command.marker.line ? command.rightPrompt ?? this.terminal.cols : this.terminal.cols);
-        const end: number = buffer.getLine(row + 1)?.isWrapped === true ? limit : this.findTextEnd(cells, first, limit);
+        const end: number = BufferRows.lineAt(buffer, row + 1)?.isWrapped === true ? limit : this.findTextEnd(cells, first, limit);
         for (let x: number = first; x < end; x++) {
           const cell: IBufferCell | undefined = cells.getCell(x);
           if (!Object.isUndefined(cell) && cell.getWidth() > 0) {

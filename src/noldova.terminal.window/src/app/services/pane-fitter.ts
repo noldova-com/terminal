@@ -21,6 +21,9 @@ export class PaneFitter {
   private readonly isShown: () => boolean;
   private frame: number | null = null;
   private hasReported: boolean = false;
+  private isAsked: boolean = false;
+  private followed: TerminalSize | null = null;
+  private readonly holds: Set<object> = new Set<object>();
 
   public constructor(terminal: Terminal, fit: FitAddon, resized: (size: TerminalSize) => void, isSizing: () => boolean, fixedRows: () => number | null,
     isShown: () => boolean) {
@@ -42,6 +45,30 @@ export class PaneFitter {
     this.request();
   }
 
+  /** Takes the size another pane gave the same terminal. */
+  public follow(size: TerminalSize): void {
+    if (this.holds.size > 0)
+      this.followed = size;
+    else
+      this.resize(size);
+  }
+
+  /** Keeps the size until the returned function runs: a text wraps, and its rows are counted, at the size it was made for. */
+  public hold(): () => void {
+    const hold: object = {};
+    this.holds.add(hold);
+    return () => {
+      if (this.holds.delete(hold))
+        this.fitHeld();
+    };
+  }
+
+  /** Ends every hold, such as one of a connection that closed while it was drawn. */
+  public releaseAll(): void {
+    this.holds.clear();
+    this.fitHeld();
+  }
+
   public dispose(): void {
     if (!Object.isNull(this.frame))
       cancelAnimationFrame(this.frame);
@@ -50,7 +77,8 @@ export class PaneFitter {
 
   private fitNow(): void {
     this.frame = null;
-    if (!this.isSizing())
+    this.isAsked = this.holds.size > 0;
+    if (this.isAsked || !this.isSizing())
       return;
     const proposed: ITerminalDimensions | undefined = this.fit.proposeDimensions();
     const rows: number = Object.isUndefined(proposed) ? Number.NaN : this.fixedRows() ?? proposed.rows;
@@ -66,13 +94,36 @@ export class PaneFitter {
     this.report(size);
   }
 
+  private fitHeld(): void {
+    if (this.holds.size > 0)
+      return;
+    const followed: TerminalSize | null = this.followed;
+    this.followed = null;
+    if (!Object.isNull(followed))
+      this.resize(followed);
+    if (this.isAsked)
+      this.fitNow();
+  }
+
   private static clamp(value: number, least: number, most: number): number {
     return Math.min(Math.max(value, least), most);
   }
 
   private report(size: TerminalSize): void {
     this.hasReported = true;
-    this.terminal.resize(size.columns, size.rows);
+    this.resize(size);
     this.resized(size);
+  }
+
+  /** Rows cut from the top while lines wrap anew would move every marker below them to another line, so the terminal first gets room for all rows and is cut after. */
+  private resize(size: TerminalSize): void {
+    const scrollback: number = this.terminal.options.scrollback ?? 0;
+    const room: number = this.terminal.buffer.normal.length * Math.ceil(this.terminal.cols / size.columns);
+    const isCut: boolean = size.columns < this.terminal.cols && room > scrollback + size.rows;
+    if (isCut)
+      this.terminal.options.scrollback = room;
+    this.terminal.resize(size.columns, size.rows);
+    if (isCut)
+      this.terminal.options.scrollback = scrollback;
   }
 }

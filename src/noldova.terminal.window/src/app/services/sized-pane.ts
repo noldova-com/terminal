@@ -8,20 +8,17 @@
 
 import { untracked, type Signal } from "@angular/core";
 import type { TerminalSize } from "@noldova/terminal.protocol";
-import type { Terminal } from "@xterm/xterm";
 
 import type { ISizedPane } from "../interfaces/i-sized-pane.ts";
 import type { PaneFitter } from "./pane-fitter.ts";
 
 export class SizedPane implements ISizedPane {
   private readonly host: HTMLElement;
-  private readonly terminal: Terminal;
   private readonly shown: Signal<boolean>;
   private readonly fitter: () => PaneFitter;
 
-  public constructor(host: HTMLElement, terminal: Terminal, shown: Signal<boolean>, fitter: () => PaneFitter) {
+  public constructor(host: HTMLElement, shown: Signal<boolean>, fitter: () => PaneFitter) {
     this.host = host;
-    this.terminal = terminal;
     this.shown = shown;
     this.fitter = fitter;
   }
@@ -35,7 +32,7 @@ export class SizedPane implements ISizedPane {
   }
 
   public follow(size: TerminalSize): void {
-    this.terminal.resize(size.columns, size.rows);
+    this.fitter().follow(size);
   }
 
   public lead(): void {

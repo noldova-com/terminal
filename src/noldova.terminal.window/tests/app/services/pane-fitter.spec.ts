@@ -8,9 +8,9 @@
 
 import "@noldova/context.core";
 
-import type { TerminalSize } from "@noldova/terminal.protocol";
+import { TerminalSize } from "@noldova/terminal.protocol";
 import { FitAddon, type ITerminalDimensions } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type IMarker } from "@xterm/xterm";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { PaneFitter } from "../../../src/app/services/pane-fitter.ts";
@@ -99,6 +99,50 @@ describe("PaneFitter", () => {
   afterEach(() => {
     FitHarness.disposeAll();
     vi.restoreAllMocks();
+  });
+
+  it("waits with a new size until nothing holds it, then fits at once, and leaves the size alone when nobody asked", () => {
+    const harness: FitHarness = FitHarness.create();
+    const first: () => void = harness.fitter.hold();
+    const second: () => void = harness.fitter.hold();
+    harness.fitter.request();
+    harness.runFrame();
+    first();
+    first();
+    const held: readonly unknown[] = [harness.size, harness.sent.length];
+
+    second();
+    const { cols, rows } = harness.proposed();
+    const lost: () => void = harness.fitter.hold();
+    harness.fitter.releaseAll();
+    lost();
+
+    expect(held).toEqual(["80x24", 0]);
+    expect([harness.size, harness.sent]).toEqual([`${cols}x${rows}`, [`${cols}x${rows}`]]);
+  });
+
+  it("takes another pane's size at once, and after the hold while something holds it", () => {
+    const harness: FitHarness = FitHarness.create(() => false);
+    harness.fitter.follow(new TerminalSize(60, 10));
+    const before: string = harness.size;
+    const release: () => void = harness.fitter.hold();
+    harness.fitter.follow(new TerminalSize(50, 12));
+    const held: string = harness.size;
+    release();
+
+    expect([before, held, harness.size, harness.sent]).toEqual(["60x10", "60x10", "50x12", []]);
+  });
+
+  it("keeps the markers on their lines when a narrower size cuts rows from the top", async () => {
+    const harness: FitHarness = FitHarness.create(() => false);
+    harness.terminal.options.scrollback = 100;
+    await new Promise<void>(resolve => harness.terminal.write(`${`${"long ".repeat(15)}\r\n`.repeat(200)}marked`, resolve));
+    const marker: IMarker = harness.terminal.registerMarker(0);
+
+    harness.fitter.follow(new TerminalSize(30, 24));
+
+    expect([harness.terminal.buffer.active.getLine(marker.line)?.translateToString(true), harness.terminal.buffer.active.length, harness.terminal.options.scrollback])
+      .toEqual(["marked", 124, 100]);
   });
 
   it("resizes the terminal to its box and reports the size once a frame, however often it is asked", () => {
