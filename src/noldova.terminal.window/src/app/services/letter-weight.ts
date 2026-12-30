@@ -17,24 +17,38 @@ import type { IWebglInternals } from "../interfaces/i-webgl-internals.ts";
 /**
  * Gives every letter the page's font smoothing, which on macOS decides how thick it is. @xterm/addon-webgl 0.19.0 draws letters on a canvas it puts on the
  * page only with the first picture, and draws the common ones ahead whenever the browser is idle: those it drew before that picture came out thicker than the rest.
- * Here the canvas is on the page before any letter is drawn. This needs another look when the addon's pin moves.
+ * Here the canvas is on the page before any letter is drawn, and stays there while a shown terminal uses it. This needs another look when the addon's pin moves.
  */
 export class LetterWeight {
-  public static apply(addon: WebglAddon, terminal: Terminal, isShown: () => boolean): void {
-    LetterWeight.place(addon, terminal);
+  /** Those of the terminals the addon draws now. Ones that look the same share the canvas, which is in one of them. */
+  private static readonly shown: Set<LetterWeight> = new Set<LetterWeight>();
+  private readonly terminal: Terminal;
+  private readonly addon: WebglAddon;
+
+  public constructor(terminal: Terminal, addon: WebglAddon) {
+    this.terminal = terminal;
+    this.addon = addon;
+    this.place();
+    LetterWeight.shown.add(this);
     // The addon tells of its new letters just before it takes them, and draws none until the browser is idle.
     addon.onChangeTextureAtlas(() => queueMicrotask(() => {
-      if (isShown())
-        LetterWeight.place(addon, terminal);
+      if (LetterWeight.shown.has(this))
+        this.place();
     }));
   }
 
-  private static place(addon: WebglAddon, terminal: Terminal): void {
-    const canvas: HTMLCanvasElement | undefined = (addon as unknown as IWebglInternals)._renderer._charAtlas?._tmpCanvas;
-    // Terminals that look the same share one canvas, which stays where it is as long as it is on the page.
-    if (Object.isUndefined(canvas) || canvas.isConnected)
+  /** Hands the canvas to another terminal that still draws its letters on it. */
+  public dispose(): void {
+    LetterWeight.shown.delete(this);
+    for (const other of LetterWeight.shown)
+      other.place();
+  }
+
+  private place(): void {
+    const canvas: HTMLCanvasElement | undefined = (this.addon as unknown as IWebglInternals)._renderer._charAtlas?._tmpCanvas;
+    if (Object.isUndefined(canvas) || canvas.isConnected && [...LetterWeight.shown].some(t => t.terminal.element?.contains(canvas) === true))
       return;
     canvas.style.display = Resources.noDisplay;
-    terminal.element?.append(canvas);
+    this.terminal.element?.append(canvas);
   }
 }

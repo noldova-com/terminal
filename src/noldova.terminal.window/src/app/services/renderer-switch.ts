@@ -21,6 +21,7 @@ export class RendererSwitch {
   private readonly log: (message: string) => void;
   private webgl: WebglAddon | null = null;
   private baseline: LetterBaseline | null = null;
+  private weight: LetterWeight | null = null;
   private hasFailed: boolean = false;
 
   public constructor(terminal: Terminal, log: (message: string) => void) {
@@ -41,7 +42,7 @@ export class RendererSwitch {
       this.terminal.loadAddon(addon);
       this.webgl = addon;
       ClearCells.apply(addon, () => this.terminal.options.allowTransparency === true);
-      LetterWeight.apply(addon, this.terminal, () => this.webgl === addon);
+      this.weight = new LetterWeight(this.terminal, addon);
       this.baseline = new LetterBaseline(this.terminal, addon);
     }
     catch (error) {
@@ -56,6 +57,8 @@ export class RendererSwitch {
     this.webgl = null;
     this.baseline?.dispose();
     this.baseline = null;
+    this.weight?.dispose();
+    this.weight = null;
     const { element, textarea } = this.terminal;
     const isFocused: boolean = element?.classList.contains(Resources.xtermFocusClass) === true;
     const isComposing: boolean = !Object.isNull(element?.querySelector(Resources.xtermCompositionSelector) ?? null);

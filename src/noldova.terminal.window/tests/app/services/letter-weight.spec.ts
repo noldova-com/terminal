@@ -30,6 +30,10 @@ class LetterHarness {
     return [...this.host.querySelectorAll<HTMLCanvasElement>(".xterm > canvas")];
   }
 
+  public get isOnPage(): boolean {
+    return this.host.isConnected;
+  }
+
   public get canvasCount(): number {
     return this.host.querySelectorAll("canvas").length;
   }
@@ -40,24 +44,41 @@ class LetterHarness {
 
   /** The picture the terminal draws next, before the browser clears its canvas. */
   public readPictureAsync(): Promise<Uint8Array> {
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       const drawn: { dispose(): void } = this.terminal.onRender(() => {
         drawn.dispose();
-        const gl: WebGL2RenderingContext | null = this.host.querySelector<HTMLCanvasElement>(".xterm-screen > canvas:last-of-type")?.getContext("webgl2") ?? null;
-        if (Object.isNull(gl))
-          throw new Error("The terminal drew no canvas.");
-        const pixels: Uint8Array = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
-        gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-        resolve(pixels);
+        try {
+          resolve(this.readPicture());
+        }
+        catch (error) {
+          reject(error);
+        }
       });
       this.terminal.refresh(0, this.terminal.rows - 1);
     });
   }
 
   public dispose(): void {
-    this.renderer.hide();
-    this.terminal.dispose();
-    this.host.remove();
+    try {
+      this.renderer.hide();
+    }
+    finally {
+      try {
+        this.terminal.dispose();
+      }
+      finally {
+        this.host.remove();
+      }
+    }
+  }
+
+  private readPicture(): Uint8Array {
+    const gl: WebGL2RenderingContext | null = this.host.querySelector<HTMLCanvasElement>(".xterm-screen > canvas:last-of-type")?.getContext("webgl2") ?? null;
+    if (Object.isNull(gl))
+      throw new Error("The terminal drew no canvas.");
+    const pixels: Uint8Array = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return pixels;
   }
 }
 
@@ -103,8 +124,15 @@ describe("LetterWeight", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     idle.length = 0;
+    const failures: unknown[] = [];
     for (const harness of harnesses.splice(0))
-      harness.dispose();
+      try {
+        harness.dispose();
+      }
+      catch (error) {
+        failures.push(error);
+      }
+    expect(failures).toEqual([]);
   });
 
   it.each([
@@ -127,6 +155,50 @@ describe("LetterWeight", () => {
     second.renderer.show();
 
     expect([first, second].map(t => t.letterCanvases.map(s => s.getClientRects().length))).toEqual([[0], []]);
+  });
+
+  it.each([
+    ["the first one, which put it on the page", false],
+    ["the second one, which drew a new letter", true]
+  ])("draws the same letters in the terminal that stays when the canvas was in %s, and leaves none after the last one", async (_, isSecond) => {
+    const alone: Uint8Array = await readAsync(false, false);
+    const first: LetterHarness = createHarness();
+    const second: LetterHarness = createHarness();
+    first.renderer.show();
+    second.renderer.show();
+    if (isSecond) {
+      await second.writeAsync("#");
+      await second.readPictureAsync();
+    }
+    const closing: LetterHarness = isSecond ? second : first;
+    const staying: LetterHarness = isSecond ? first : second;
+    expect([closing, staying].map(t => t.letterCanvases.length)).toEqual([1, 0]);
+
+    closing.dispose();
+    expect(staying.letterCanvases.map(t => t.getClientRects().length)).toEqual([0]);
+    expect(idle.length).toBeGreaterThan(0);
+    drawAhead();
+    await staying.writeAsync("plain text");
+    const picture: Uint8Array = await staying.readPictureAsync();
+    staying.renderer.hide();
+
+    expect([picture.length, picture.findIndex((t, index) => t !== alone[index])]).toEqual([alone.length, -1]);
+    expect(staying.canvasCount).toBe(0);
+  });
+
+  it("fails a picture of a terminal without a canvas at the read", async () => {
+    await expect(createHarness().readPictureAsync()).rejects.toThrow("The terminal drew no canvas.");
+  });
+
+  it("takes a terminal off the page also when hiding its renderer fails", () => {
+    const harness: LetterHarness = createHarness();
+    const failure: Error = new Error("The renderer didn't hide.");
+    vi.spyOn(harness.renderer, "hide").mockImplementationOnce(() => {
+      throw failure;
+    });
+
+    expect(() => harness.dispose()).toThrow(failure);
+    expect(harness.isOnPage).toBe(false);
   });
 
   it("shows a terminal that has no size yet", () => {
