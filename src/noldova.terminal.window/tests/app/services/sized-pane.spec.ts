@@ -21,7 +21,7 @@ class SizedHarness {
   public readonly terminal: Terminal = new Terminal({ cols: 80, rows: 24 });
   public readonly fitter: PaneFitter = new PaneFitter(this.terminal, new FitAddon(), () => undefined, () => true, () => null, () => true);
   public readonly shown: WritableSignal<boolean> = signal<boolean>(true);
-  public readonly pane: SizedPane = new SizedPane(this.host, this.terminal, this.shown, () => this.fitter);
+  public readonly pane: SizedPane = new SizedPane(this.host, this.shown, () => this.fitter);
 
   public constructor() {
     this.host.append(this.field);

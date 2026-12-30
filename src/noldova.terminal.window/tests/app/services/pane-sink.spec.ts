@@ -45,7 +45,10 @@ class SinkHarness {
     outputs.titles.subscribe(t => this.calls.push(`title ${t}`));
     outputs.folders.subscribe(t => this.calls.push(`folder ${t}`));
     this.sink = new PaneSink(this.terminal, this.input, () => this.pager, outputs.titles, outputs.folders, t => this.calls.push(`end ${t}`),
-      () => this.calls.push("run"));
+      () => this.calls.push("run"), () => {
+        this.calls.push("hold");
+        return () => this.calls.push("release");
+      });
     this.pager = new TerminalPager(this.terminal, new TerminalConnection(new FakeRuntime().context, "s1", "p1", this.sink), () => undefined, () => undefined, 1);
   }
 
@@ -85,9 +88,18 @@ describe("PaneSink", () => {
     await harness.sink.drawAsync(attachment, true);
     expect(harness.pager.drawAsync).toHaveBeenCalledWith(attachment, true);
     const drawn: readonly string[] = [...harness.calls];
-    await vi.waitFor(() => expect(harness.calls).toHaveLength(3), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(harness.calls).toHaveLength(5), { timeout: SpecWait.milliseconds });
 
-    expect([drawn, harness.calls.at(-1)]).toEqual([["draw $ ", `follow ${TerminalShellKind.Bash}`], "start 2"]);
+    expect([drawn, harness.calls.slice(3)]).toEqual([["hold", "draw $ ", `follow ${TerminalShellKind.Bash}`], ["start 2", "release"]]);
+  });
+
+  it("lets the pane take its size again when an attach can't be drawn", async () => {
+    vi.spyOn(harness.pager, "drawAsync").mockRejectedValue(new Error("lost"));
+
+    await expect(harness.sink.drawAsync(new TerminalAttachment("s1", "$ ", String.empty, 2, new TerminalSize(80, 24), "bash", null, null, null,
+      new TerminalLineRange(0, 0), null, [], TerminalShellKind.Bash), false)).rejects.toThrow("lost");
+
+    expect(harness.calls).toEqual(["hold", "release"]);
   });
 
   it("passes output, stored lines, commands and marks on, a mark with whether the live screen shows", () => {

@@ -53,6 +53,7 @@ import type { TerminalAppearance } from "../../models/terminal-appearance.ts";
 import { CommandColoring } from "../../services/command-coloring.ts";
 import { CommandSuggestion } from "../../services/command-suggestion.ts";
 import { CompletionList } from "../../services/completion-list.ts";
+import { DecorationList } from "../../services/decoration-list.ts";
 import { KeyRouter } from "../../services/key-router.ts";
 import { LinkPolicy } from "../../services/link-policy.ts";
 import { PaneFitter } from "../../services/pane-fitter.ts";
@@ -194,6 +195,7 @@ export class TerminalPaneComponent {
         allowNonHttpProtocols: true
       }
     });
+    DecorationList.mend(terminal);
     const fit: FitAddon = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(this.screen().nativeElement);
@@ -217,7 +219,7 @@ export class TerminalPaneComponent {
     const scrollbar: PaneScrollbar = new PaneScrollbar(terminal, this.scrollbar().nativeElement);
 
     let sessionId: string = untracked(this.sessionId);
-    const sized: SizedPane = new SizedPane(this.host, terminal, this.shown, () => fitter);
+    const sized: SizedPane = new SizedPane(this.host, this.shown, () => fitter);
     const fitter: PaneFitter = new PaneFitter(terminal, fit, size => {
       SessionSizing.resized(sessionId, sized, size);
       this.resize(pager.connection, size);
@@ -361,15 +363,16 @@ export class TerminalPaneComponent {
   private connect(terminal: Terminal, fitter: PaneFitter, sessionId: string, paneInput: PaneInput, coloring: CommandColoring,
     completions: CompletionList): TerminalPager {
     paneInput.end();
+    fitter.releaseAll();
     coloring.setFinder(async names => TerminalMissingCommands.fromJson(
       await this.context.requestAsync(TerminalNames.findCommandsMethod, new TerminalFindCommandsParams(sessionId, names).toJson())).names);
     completions.setCompleter(async (line, cursor, asksShell) => TerminalCompletion.fromJson(
       await this.context.requestAsync(TerminalNames.completeMethod, new TerminalCompleteParams(sessionId, line, cursor, asksShell).toJson())));
     const sink: PaneSink = new PaneSink(terminal, paneInput, () => pager, this.titleChanged, this.cwdChanged, t => this.end(terminal, t),
-      () => this.run(terminal, connection));
+      () => this.run(terminal, connection), () => fitter.hold());
     const connection: TerminalConnection = new TerminalConnection(this.context, sessionId, crypto.randomUUID(), sink);
     const pager: TerminalPager = new TerminalPager(terminal, connection, size => this.reset(terminal, fitter, size),
-      this.context.log.bind(this.context), Resources.storedPages);
+      this.context.log.bind(this.context), Resources.storedPages, coloring);
     this.ended.set(null);
     connection.openAsync().catch(this.report);
     connection.setVisible(untracked(this.shown));

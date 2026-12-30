@@ -156,6 +156,8 @@ export class Resources {
   public static readonly storedPages: number = Resources.storedLinesCap / Resources.storedPageLines;
   public static readonly storedPageNotAdjacent: string = "A page of stored lines joins the lines already loaded.";
   public static readonly noteAttributes: string = "\u001b[2;3m";
+  /** What ends ESC c, which resets the terminal. */
+  public static readonly resetSequenceEnd: string = "c";
   public static readonly resetAttributes: string = "\u001b[0m";
   public static readonly lineBreak: string = "\r\n";
   public static readonly sgrReset: number = 0;
@@ -352,8 +354,6 @@ export class Resources {
     "geq", "in", "do", "else"];
   public static readonly commandPromptCommandKeywords: readonly string[] = ["else", "do", "call"];
   public static readonly commandPromptListKeyword: string = "in";
-  public static readonly commandWordSeparator: string = " ";
-  public static readonly commandSpanFieldSeparator: string = ",";
   public static readonly commandColorDecorationLayer: "bottom" = "bottom";
   public static readonly duplicateOutputOperator: string = ">&";
   public static readonly duplicateInputOperator: string = "<&";

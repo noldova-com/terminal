@@ -182,12 +182,15 @@ describe("TerminalPaneComponent's colors for a typed command", () => {
       [plain, gap, plain, plain, gap, plain, plain]);
   });
 
-  it("colors nothing while the setting is unset, and colors the line once it turns on", async () => {
+  it("colors the line while the setting is unset, takes its colors away once it turns off, and colors it again once it turns on", async () => {
     const shown: PaneHost<TerminalPanelComponent> = await openAsync(ModePreference.Light, null);
     shown.runtime.output("mine", 2, "ls");
     const plain: string = plainOf();
     const command: string = tokenOf(shown, "--nol-code-function");
     await DrawnWait.untilAsync("The line while the setting is unset", () => drawnAsync(shown, [plain, command], 4, "terminal-pane-command-colors-unset"),
+      [plain, undefined, command, command]);
+    shown.runtime.context.changeSetting(Resources.commandColorsSetting, false);
+    await DrawnWait.untilAsync("The line once the setting turns off", () => drawnAsync(shown, [plain, command], 4, "terminal-pane-command-colors-off"),
       [plain, undefined, plain, plain]);
 
     shown.runtime.context.changeSetting(Resources.commandColorsSetting, true);

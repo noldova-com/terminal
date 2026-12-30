@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Resources } from "../../resources.ts";
 import type { CommandTokenKind } from "../enums/command-token-kind.ts";
+import type { CommandColorRun } from "./command-color-run.ts";
 
 export class CommandColorSpan {
   public readonly row: number;
@@ -41,7 +41,7 @@ export class CommandColorSpan {
     this.characters += text;
   }
 
-  public toString(): string {
-    return [this.row, this.x, this.cells, this.kind, this.characters].join(Resources.commandSpanFieldSeparator);
+  public isDrawnBy(run: CommandColorRun | undefined): boolean {
+    return run?.marker.line === this.row && run.x === this.x && run.width === this.cells && run.kind === this.kind && run.text === this.characters;
   }
 }

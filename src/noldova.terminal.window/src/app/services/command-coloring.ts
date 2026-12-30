@@ -16,11 +16,17 @@ import { CommandTokenKind } from "../enums/command-token-kind.ts";
 import { CommandColorRun } from "../models/command-color-run.ts";
 import { CommandColorSpan } from "../models/command-color-span.ts";
 import { CommandColors } from "../models/command-colors.ts";
-import { CommandContinuation } from "../models/command-continuation.ts";
+import { TypedCommand } from "../models/typed-command.ts";
+import { TypedPart } from "../models/typed-part.ts";
+import { BufferRows } from "./buffer-rows.ts";
 import { CommandLineTokens } from "./command-line-tokens.ts";
 import { CommandPromptTokens } from "./command-prompt-tokens.ts";
+import { DecoratedRows } from "./decorated-rows.ts";
 
+/** Colors the commands typed at the prompts. It knows them all, also while it is off, so that turning it on colors what is on the screen already. */
 export class CommandColoring {
+  private static readonly maximum: number = 1_000;
+
   private readonly terminal: Terminal;
   private readonly log: (message: string) => void;
   private readonly subscriptions: readonly IDisposable[];
@@ -30,17 +36,14 @@ export class CommandColoring {
   private isZsh: boolean = false;
   private isCommandPrompt: boolean = false;
   private colors: CommandColors = new CommandColors();
-  private start: IMarker | null = null;
-  private startColumn: number = 0;
-  private rightPrompt: IMarker | null = null;
-  private rightPromptColumn: number = 0;
-  private continuations: CommandContinuation[] = [];
-  private runs: CommandColorRun[] = [];
-  private drawn: string = String.empty;
-  private kept: CommandColorRun[] = [];
+  /** The line at the prompt. */
+  private input: TypedCommand | null = null;
+  /** The lines entered before it, oldest first. */
+  private entered: TypedCommand[] = [];
+  /** Whether the entered ones wait to be read again, which a full-screen program holds up. */
+  private isStale: boolean = false;
   private find: ((names: readonly string[]) => Promise<readonly string[]>) | null = null;
   private given: ((names: readonly string[]) => Promise<readonly string[]>) | null = null;
-  private missing: Map<string, boolean> = new Map<string, boolean>();
   private isAsking: boolean = false;
   private finders: number = 0;
   private resumes: number = 0;
@@ -50,15 +53,20 @@ export class CommandColoring {
     this.log = log;
     this.subscriptions = [
       terminal.onWriteParsed(() => this.update()),
-      terminal.onResize(() => this.update())
+      terminal.onResize(() => this.colorEntered()),
+      // A program that resets the terminal leaves no row of before.
+      terminal.parser.registerEscHandler({ final: Resources.resetSequenceEnd }, () => {
+        this.clear();
+        return false;
+      })
     ];
   }
 
   public enable(isEnabled: boolean): void {
+    if (this.isEnabled === isEnabled)
+      return;
     this.isEnabled = isEnabled;
-    if (!isEnabled)
-      this.drop(this.kept.splice(0));
-    this.update();
+    this.colorEntered();
   }
 
   public setShell(kind: TerminalShellKind): void {
@@ -66,7 +74,7 @@ export class CommandColoring {
     this.isZsh = kind === TerminalShellKind.Zsh;
     this.isCommandPrompt = kind === TerminalShellKind.CommandPrompt;
     this.isDrawnByShell = kind === TerminalShellKind.Fish;
-    this.update();
+    this.colorEntered();
   }
 
   public setFinder(find: (names: readonly string[]) => Promise<readonly string[]>): void {
@@ -74,7 +82,7 @@ export class CommandColoring {
     this.given = find;
     this.finders++;
     this.isAsking = false;
-    this.missing = new Map<string, boolean>();
+    this.input?.missing.clear();
     this.update();
   }
 
@@ -88,7 +96,7 @@ export class CommandColoring {
 
   public setColors(colors: CommandColors): void {
     this.colors = colors;
-    for (const run of [...this.kept, ...this.runs])
+    for (const run of this.runs)
       this.paint(run);
   }
 
@@ -97,86 +105,146 @@ export class CommandColoring {
   }
 
   public startInputAt(rowsAbove: number, column: number, rightPrompt: number | null = null): void {
-    this.keep();
-    this.leaveLine();
-    this.missing = new Map<string, boolean>();
-    const isNormal: boolean = this.terminal.buffer.active.type !== Resources.alternateBuffer;
-    this.start = isNormal ? this.terminal.registerMarker(-rowsAbove) : null;
-    this.startColumn = column;
-    this.rightPrompt = isNormal && !Object.isNull(rightPrompt) ? this.terminal.registerMarker(-rowsAbove) : null;
-    this.rightPromptColumn = rightPrompt ?? 0;
+    this.endInput();
+    const marker: IMarker | undefined = this.isNormal ? this.terminal.registerMarker(-rowsAbove) : undefined;
+    if (!Object.isUndefined(marker)) {
+      // A prompt drawn again on the same row takes the place of the one before.
+      this.drop(t => t.marker.line >= marker.line);
+      this.input = new TypedCommand(marker, [new TypedPart(0, column)], rightPrompt, this.terminal.cols);
+    }
     this.update();
   }
 
   public markRightPrompt(): void {
-    const start: IMarker | null = this.start;
+    const input: TypedCommand | null = this.input;
     const buffer: IBuffer = this.terminal.buffer.active;
-    if (Object.isNull(start) || start.isDisposed || buffer.baseY + buffer.cursorY !== start.line)
+    if (Object.isNull(input) || input.marker.isDisposed || buffer.baseY + buffer.cursorY !== input.marker.line)
       return;
-    this.rightPrompt?.dispose();
-    this.rightPrompt = this.terminal.registerMarker(0);
-    this.rightPromptColumn = buffer.cursorX;
+    input.rightPrompt = buffer.cursorX;
     this.update();
   }
 
   public continueInput(): void {
-    const start: IMarker | null = this.start;
+    const input: TypedCommand | null = this.input;
     const buffer: IBuffer = this.terminal.buffer.active;
-    if (Object.isNull(start) || start.isDisposed || buffer.baseY + buffer.cursorY <= (this.continuations.at(-1)?.marker ?? start).line)
+    if (Object.isNull(input) || input.marker.isDisposed || !this.isNormal)
       return;
-    this.continuations.push(new CommandContinuation(this.terminal.registerMarker(0), buffer.cursorX));
+    let line: number = 0;
+    for (let row: number = input.marker.line + 1; row <= buffer.baseY + buffer.cursorY; row++)
+      line += buffer.getLine(row)?.isWrapped === true ? 0 : 1;
+    if (input.parts.some(t => t.line >= line))
+      return;
+    input.parts.push(new TypedPart(line, buffer.cursorX));
     this.update();
   }
 
   public endInput(): void {
-    this.keep();
-    this.leaveLine();
+    const input: TypedCommand | null = this.input;
+    this.input = null;
+    if (!Object.isNull(input))
+      this.enter(input);
   }
 
   public dispose(): void {
     for (const subscription of this.subscriptions)
       subscription.dispose();
-    this.leaveLine();
-    this.drop(this.runs.splice(0));
-    this.drop(this.kept.splice(0));
-    this.drawn = String.empty;
+    this.clear();
+  }
+
+  /** Forgets every command, such as once the terminal is reset, whose rows are all new. */
+  public clear(): void {
+    this.input?.dispose();
+    this.input = null;
+    this.drop(() => true);
+  }
+
+  /** Reads and colors the entered commands anew. */
+  private colorEntered(): void {
+    this.isStale = true;
+    this.update();
+  }
+
+  private get isNormal(): boolean {
+    return this.terminal.buffer.active.type !== Resources.alternateBuffer;
+  }
+
+  private get runs(): readonly CommandColorRun[] {
+    return [...this.entered, ...Object.isNull(this.input) ? [] : [this.input]].flatMap(t => t.runs);
   }
 
   private update(): void {
     this.dropErased();
-    const found: readonly CommandColorSpan[] = this.read();
-    const drawn: string = found.map(t => t.toString()).join(Resources.commandWordSeparator);
-    if (drawn === this.drawn)
+    if (this.isStale && this.isNormal) {
+      this.isStale = false;
+      this.drop(t => t.marker.isDisposed);
+      for (const command of this.entered)
+        this.color(command, command.text === this.readText(command));
+    }
+    if (!Object.isNull(this.input)) {
+      this.dropRightPrompt(this.input);
+      this.color(this.input, true);
+    }
+  }
+
+  /** A shell takes its right prompt away once the text needs its place, as text that wraps does. In another width the prompt wraps by itself. */
+  private dropRightPrompt(input: TypedCommand): void {
+    if (this.isNormal && !input.marker.isDisposed && input.columns === this.terminal.cols &&
+      BufferRows.lineAt(this.terminal.buffer.active, input.marker.line + 1)?.isWrapped === true)
+      input.rightPrompt = null;
+  }
+
+  private enter(command: TypedCommand): void {
+    command.text = this.isNormal ? this.readText(command) : null;
+    if (command.marker.isDisposed || Object.isNull(command.text) || command.text.trim() === String.empty) {
+      command.dispose();
+      return;
+    }
+    this.entered.push(command);
+    if (this.entered.length > CommandColoring.maximum)
+      this.drop((_, index) => index < this.entered.length - CommandColoring.maximum);
+  }
+
+  private color(command: TypedCommand, isKnown: boolean): void {
+    const found: readonly CommandColorSpan[] = isKnown ? this.read(command) : [];
+    let kept: number = 0;
+    while (kept < found.length && found[kept]?.isDrawnBy(command.runs[kept]) === true)
+      kept++;
+    if (kept === found.length && kept === command.runs.length)
       return;
     const buffer: IBuffer = this.terminal.buffer.active;
     const cursorRow: number = buffer.baseY + buffer.cursorY;
-    this.drop(this.runs);
-    this.runs = found.map(t => new CommandColorRun(this.terminal.registerMarker(t.row - cursorRow), t.x, t.width, t.kind, t.text));
-    this.drawn = drawn;
-    for (const run of this.runs)
-      this.paint(run);
+    DecoratedRows.change(this.terminal, () => {
+      const gone: readonly number[] = command.runs.slice(kept).map(t => t.marker.line);
+      command.clearColors(kept);
+      const added: readonly CommandColorRun[] = found.slice(kept).map(t =>
+        new CommandColorRun(this.terminal.registerMarker(t.row - cursorRow), t.x, t.width, t.kind, t.text));
+      command.runs = [...command.runs, ...added];
+      for (const run of added)
+        this.paint(run);
+      return [...gone, ...added.map(t => t.marker.line)];
+    });
   }
 
-  private read(): CommandColorSpan[] {
-    let text: string = String.empty;
-    if (!this.walk((_row, _x, _width, _isPlain, characters) => {
-      text += characters;
-    }))
+  private read(command: TypedCommand): CommandColorSpan[] {
+    if (!this.isEnabled || this.isDrawnByShell || command.marker.isDisposed || !this.isNormal)
       return [];
+    const text: string = this.readText(command);
     const kinds: (CommandTokenKind | undefined)[] = new Array<CommandTokenKind | undefined>(text.length);
     const unasked: Set<string> = new Set<string>();
     for (const token of this.isCommandPrompt ? CommandPromptTokens.read(text) : CommandLineTokens.read(text, this.isPowerShell, this.isZsh)) {
       const name: string = text.slice(token.start, token.end);
       const isAsked: boolean = token.kind === CommandTokenKind.Command && Resources.askedCommandPattern.test(name);
-      if (isAsked && !this.missing.has(name))
+      if (isAsked && !command.missing.has(name))
         unasked.add(name);
-      kinds.fill(isAsked && this.missing.get(name) === true ? CommandTokenKind.NotFound : token.kind, token.start, token.end);
+      kinds.fill(isAsked && command.missing.get(name) === true ? CommandTokenKind.NotFound : token.kind, token.start, token.end);
     }
-    this.ask([...unasked]);
+    // What the shell would find now says nothing about a command from before.
+    if (command === this.input)
+      this.ask([...unasked], command.missing);
     const found: CommandColorSpan[] = [];
     let unit: number = 0;
     let open: CommandColorSpan | null = null;
-    this.walk((row, x, width, isPlain, characters) => {
+    this.walk(command, (row, x, width, isPlain, characters) => {
       const kind: CommandTokenKind | undefined = isPlain ? kinds[unit] : undefined;
       unit += characters.length;
       if (open?.continuesAt(row, x, kind) === true)
@@ -192,39 +260,79 @@ export class CommandColoring {
     return found;
   }
 
-  private walk(visit: (row: number, x: number, width: number, isPlain: boolean, characters: string) => void): boolean {
-    const start: IMarker | null = this.start;
-    const buffer: IBuffer = this.terminal.buffer.active;
-    if (!this.isEnabled || this.isDrawnByShell || Object.isNull(start) || start.isDisposed || buffer.type === Resources.alternateBuffer)
-      return false;
-    for (const [index, { marker, column }] of [new CommandContinuation(start, this.startColumn), ...this.continuations].entries()) {
-      if (index > 0)
-        visit(marker.line, column, 0, false, Resources.commandLineBreak);
-      for (let row: number = marker.line; ; row++) {
-        const line: IBufferLine | undefined = buffer.getLine(row);
-        if (Object.isUndefined(line) || row > marker.line && !line.isWrapped)
-          break;
-        const first: number = row === marker.line ? column : 0;
-        const limit: number = Math.min(line.length, this.findRightPrompt(row));
-        const end: number = buffer.getLine(row + 1)?.isWrapped === true ? limit : this.findTextEnd(line, first, limit);
-        for (let x: number = first; x < end; x++) {
-          const cell: IBufferCell | undefined = line.getCell(x);
-          if (!Object.isUndefined(cell) && cell.getWidth() > 0) {
-            const characters: string = cell.getChars();
-            visit(row, x, cell.getWidth(), cell.isFgDefault(), characters.length > 0 ? characters : Resources.emptyCellText);
-          }
-        }
-      }
-    }
-    return true;
+  private readText(command: TypedCommand): string {
+    let text: string = String.empty;
+    this.walk(command, (_row, _x, _width, _isPlain, characters) => {
+      text += characters;
+    });
+    return text;
   }
 
-  private ask(names: readonly string[]): void {
+  private walk(command: TypedCommand, visit: (row: number, x: number, width: number, isPlain: boolean, characters: string) => void): void {
+    if (command.marker.isDisposed)
+      return;
+    const buffer: IBuffer = this.terminal.buffer.active;
+    let start: number = command.marker.line;
+    let at: number = 0;
+    for (const [index, { line, column }] of command.parts.entries()) {
+      for (; at < line; at++)
+        do
+          start++;
+        while (BufferRows.lineAt(buffer, start)?.isWrapped === true);
+      if (index > 0)
+        visit(start, column, 0, false, Resources.commandLineBreak);
+      const end: number = this.findTextEnd(buffer, start, column, index === 0 ? command.rightPrompt : null);
+      let place: number = 0;
+      for (const [offset, length] of this.rowLengths(buffer, start).entries()) {
+        for (let x: number = Math.max(0, column - place); x < length && place + x < end; x++) {
+          const cell: IBufferCell | undefined = buffer.getLine(start + offset)?.getCell(x);
+          if (!Object.isUndefined(cell) && cell.getWidth() > 0) {
+            const characters: string = cell.getChars();
+            visit(start + offset, x, cell.getWidth(), cell.isFgDefault(), characters.length > 0 ? characters : Resources.emptyCellText);
+          }
+        }
+        place += length;
+      }
+    }
+  }
+
+  /** How many cells each row of a line holds, without the one left empty where a wide character moved to the next row. */
+  private rowLengths(buffer: IBuffer, start: number): readonly number[] {
+    const lengths: number[] = [];
+    let cells: IBufferLine | undefined = BufferRows.lineAt(buffer, start);
+    while (!Object.isUndefined(cells)) {
+      const below: IBufferLine | undefined = BufferRows.lineAt(buffer, start + lengths.length + 1);
+      const next: IBufferLine | undefined = below?.isWrapped === true ? below : undefined;
+      const length: number = Math.min(cells.length, this.terminal.cols);
+      const last: IBufferCell | undefined = cells.getCell(length - 1);
+      const isMoved: boolean = next?.getCell(0)?.getWidth() === Resources.wideCharacterCells && last?.getWidth() === 1 && last.getChars() === String.empty;
+      lengths.push(isMoved ? length - 1 : length);
+      cells = next;
+    }
+    return lengths;
+  }
+
+  /** Where a line's text ends, counted from its first cell: after the last cell that isn't blank, and before the right prompt. */
+  private findTextEnd(buffer: IBuffer, start: number, first: number, limit: number | null): number {
+    const lengths: readonly number[] = this.rowLengths(buffer, start);
+    let place: number = lengths.reduce((sum, t) => sum + t, 0);
+    for (const [offset, length] of [...lengths.entries()].reverse()) {
+      place -= length;
+      const cells: IBufferLine | undefined = buffer.getLine(start + offset);
+      for (let x: number = Math.min(length, (limit ?? Infinity) - place) - 1; x >= 0 && place + x >= first; x--) {
+        const cell: IBufferCell | undefined = cells?.getCell(x);
+        if (!Object.isUndefined(cell) && cell.getChars().trim() !== String.empty)
+          return place + x + cell.getWidth();
+      }
+    }
+    return first;
+  }
+
+  private ask(names: readonly string[], missing: Map<string, boolean>): void {
     const find: ((names: readonly string[]) => Promise<readonly string[]>) | null = this.find;
     if (Object.isNull(find) || this.isAsking || names.length === 0)
       return;
     const asked: readonly string[] = names.slice(0, ProtocolResources.maximumLookedUpCommands);
-    const missing: Map<string, boolean> = this.missing;
     const finder: number = this.finders;
     const resumes: number = this.resumes;
     this.isAsking = true;
@@ -245,20 +353,6 @@ export class CommandColoring {
       });
   }
 
-  private findTextEnd(line: IBufferLine, first: number, limit: number): number {
-    for (let x: number = limit - 1; x >= first; x--) {
-      const cell: IBufferCell | undefined = line.getCell(x);
-      if (!Object.isUndefined(cell) && cell.getChars().trim() !== String.empty)
-        return x + cell.getWidth();
-    }
-    return first;
-  }
-
-  private findRightPrompt(row: number): number {
-    const marker: IMarker | null = this.rightPrompt;
-    return !Object.isNull(marker) && !marker.isDisposed && marker.line === row ? this.rightPromptColumn : this.terminal.cols;
-  }
-
   private paint(run: CommandColorRun): void {
     run.decoration?.dispose();
     const color: string | undefined = this.colors.colorOf(run.kind);
@@ -267,39 +361,30 @@ export class CommandColoring {
       : this.terminal.registerDecoration({ marker: run.marker, x: run.x, width: run.width, foregroundColor: color, layer: Resources.commandColorDecorationLayer });
   }
 
-  private keep(): void {
-    const runs: CommandColorRun[] = this.runs.splice(0);
-    this.drawn = String.empty;
-    this.kept = this.kept.filter(t => !t.marker.isDisposed);
-    this.kept.push(...runs);
+  private drop(isDropped: (command: TypedCommand, index: number) => boolean): void {
+    const dropped: readonly TypedCommand[] = this.entered.filter(isDropped);
+    if (dropped.length === 0)
+      return;
+    this.entered = this.entered.filter(t => !dropped.includes(t));
+    for (const command of dropped)
+      command.dispose();
   }
 
   private dropErased(): void {
     const buffer: IBuffer = this.terminal.buffer.active;
-    if (buffer.type === Resources.alternateBuffer)
+    if (!this.isNormal)
       return;
-    const erased: CommandColorRun[] = this.kept.filter(t => !t.marker.isDisposed &&
-      t.marker.line >= buffer.baseY &&
-      buffer.getLine(t.marker.line)?.translateToString(false, t.x, t.x + t.width) !== t.text);
-    if (erased.length === 0)
-      return;
-    this.drop(erased);
-    this.kept = this.kept.filter(t => !erased.includes(t));
-  }
-
-  private leaveLine(): void {
-    this.start?.dispose();
-    this.start = null;
-    this.rightPrompt?.dispose();
-    this.rightPrompt = null;
-    for (const continuation of this.continuations.splice(0))
-      continuation.marker.dispose();
-  }
-
-  private drop(runs: readonly CommandColorRun[]): void {
-    for (const run of runs) {
-      run.decoration?.dispose();
-      run.marker.dispose();
+    for (const command of this.entered) {
+      const erased: readonly CommandColorRun[] = command.runs.filter(t => !t.marker.isDisposed &&
+        t.marker.line >= buffer.baseY &&
+        buffer.getLine(t.marker.line)?.translateToString(false, t.x, t.x + t.width) !== t.text);
+      if (erased.length === 0)
+        continue;
+      command.runs = command.runs.filter(t => !erased.includes(t));
+      for (const run of erased) {
+        run.decoration?.dispose();
+        run.marker.dispose();
+      }
     }
   }
 }

@@ -13,6 +13,7 @@ import type { IBuffer, IModes, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
 import { StoredLinesWindow } from "../models/stored-lines-window.ts";
+import type { CommandColoring } from "./command-coloring.ts";
 import type { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalLineEncoder } from "./terminal-line-encoder.ts";
 
@@ -21,6 +22,7 @@ export class TerminalPager {
   private readonly onReset: (size: TerminalSize) => void;
   private readonly log: (message: string) => void;
   private readonly pages: number;
+  private readonly coloring: CommandColoring | null;
   private readonly window: StoredLinesWindow;
   private drawPagesAsync: ((attachment: TerminalAttachment) => Promise<void>) | null = null;
   private drawing: Promise<void> = Promise.resolve();
@@ -35,12 +37,13 @@ export class TerminalPager {
   public readonly connection: TerminalConnection;
 
   public constructor(terminal: Terminal, connection: TerminalConnection, onReset: (size: TerminalSize) => void,
-    log: (message: string) => void, pages: number) {
+    log: (message: string) => void, pages: number, coloring: CommandColoring | null = null) {
     this.terminal = terminal;
     this.connection = connection;
     this.onReset = onReset;
     this.log = log;
     this.pages = pages;
+    this.coloring = coloring;
     this.window = new StoredLinesWindow(pages, new TerminalLineRange(0, 0));
   }
 
@@ -131,6 +134,7 @@ export class TerminalPager {
     await this.writeAsync(String.empty);
     this.window.reset(attachment.stored);
     this.onReset(attachment.size);
+    this.coloring?.clear();
     this.restoreModes(attachment);
     this.keepRows(0);
     this.terminal.write(attachment.snapshot + attachment.pending);
@@ -256,6 +260,7 @@ export class TerminalPager {
       this.onReset(attachment.size);
       this.restoreModes(attachment);
     }
+    this.coloring?.clear();
     this.keepRows(this.pagedRows());
     if (this.window.first === this.window.stored.start && this.window.stored.dropped > 0)
       await this.writeAsync(`${Resources.noteAttributes}${Resources.formatDroppedLines(this.window.stored.dropped)}${Resources.resetAttributes}${Resources.lineBreak}`);

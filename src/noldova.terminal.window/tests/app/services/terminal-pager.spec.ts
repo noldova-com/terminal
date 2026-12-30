@@ -12,6 +12,8 @@ import { TerminalLine, TerminalLineRange, TerminalLinesParams, TerminalNames, Te
 import { Terminal, type IBuffer, type IModes } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { CommandColors } from "../../../src/app/models/command-colors.ts";
+import { CommandColoring } from "../../../src/app/services/command-coloring.ts";
 import { TerminalConnection } from "../../../src/app/services/terminal-connection.ts";
 import { TerminalPager } from "../../../src/app/services/terminal-pager.ts";
 import { Resources } from "../../../src/resources.ts";
@@ -98,6 +100,7 @@ describe("TerminalPager", () => {
   let runtime: FakeRuntime;
   let terminal: Terminal;
   let pager: TerminalPager;
+  let coloring: CommandColoring;
   let resetFailure: Error | null;
 
   const pageRequests = (): PageRequest[] =>
@@ -111,7 +114,7 @@ describe("TerminalPager", () => {
   beforeEach(() => {
     runtime = new FakeRuntime();
     runtime.snapshot = screenRows.join("\r\n");
-    terminal = new Terminal({ cols: 80, rows: 24, scrollback: Resources.scrollback });
+    terminal = new Terminal({ cols: 80, rows: 24, scrollback: Resources.scrollback, allowProposedApi: true });
     const connection: TerminalConnection = new TerminalConnection(runtime.context, "s1", "p1", {
       drawAsync: (t, isRecovering) => pager.drawAsync(t, isRecovering),
       write: (data, written) => pager.write(data, written),
@@ -125,6 +128,7 @@ describe("TerminalPager", () => {
       showLost: () => undefined
     });
     resetFailure = null;
+    coloring = new CommandColoring(terminal, t => runtime.context.log(t));
     pager = new TerminalPager(terminal, connection, size => {
       const failure: Error | null = resetFailure;
       resetFailure = null;
@@ -132,13 +136,14 @@ describe("TerminalPager", () => {
         throw failure;
       terminal.reset();
       terminal.resize(size.columns, size.rows);
-    }, t => runtime.context.log(t), 12);
+    }, t => runtime.context.log(t), 12, coloring);
     terminal.onScroll(t => pager.scroll(t));
     terminal.onData(t => pager.type(t));
   });
 
   afterEach(() => {
     pager.connection.close();
+    coloring.dispose();
     terminal.dispose();
   });
 
@@ -163,6 +168,28 @@ describe("TerminalPager", () => {
 
     expect(reset).not.toHaveBeenCalled();
     expect(PagerBuffer.lines(terminal)).toEqual([]);
+  });
+
+  it.each([["below the lines it adds", 1], ["left behind", 13]])("takes the colors off the line at the prompt once it draws a screen anew that is %s", async (_name, pages) => {
+    const host: HTMLElement = document.createElement("div");
+    document.body.append(host);
+    onTestFinished(() => host.remove());
+    terminal.open(host);
+    const register = vi.spyOn(terminal, "registerDecoration");
+    const countColored = (): number => register.mock.results.filter(t => t.type === "return" && t.value?.isDisposed === false).length;
+    const colors: CommandColors = new CommandColors({ Command: "#ff0000" });
+    coloring.setColors(colors);
+    coloring.enable(true);
+    await PagerSteps.startAsync(runtime, pager, terminal, 6500);
+    for (let page: number = 1; page < pages; page++)
+      await PagerSteps.scrollToTopAsync(terminal, 500 * page + 30);
+    coloring.startInputAt(0, 0);
+    const before: number = countColored();
+
+    await PagerSteps.scrollToTopAsync(terminal, Math.min(500 * pages + 30, 6000));
+    coloring.setColors(colors);
+
+    expect([before, countColored()]).toEqual([1, 0]);
   });
 
   it("says how many older lines were dropped once the scroll reaches the first stored line", async () => {
