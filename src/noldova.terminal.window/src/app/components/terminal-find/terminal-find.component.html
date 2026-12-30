@@ -1,0 +1,19 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="nol-terminal-find" role="search" [attr.aria-label]="label()" (keydown)="key($event)">
+  <nol-text-field-box icon="search" class="nol-terminal-find-box">
+    <input #field nol-text-field [quiet]="true" type="text" spellcheck="false" autocomplete="off" [placeholder]="resources.findTitle" [attr.aria-label]="resources.findTitle"
+      (input)="type()" />
+    <span nolTextFieldEnd class="nol-terminal-find-state" role="status">{{ state() }}</span>
+  </nol-text-field-box>
+  <button nol-icon-button type="button" icon="match_case" [label]="resources.findCaseLabel" [pressed]="isCaseSensitive()" (click)="toggleCase()"></button>
+  <button nol-icon-button type="button" icon="keyboard_arrow_up" [label]="resources.findPreviousLabel" (click)="find(true)"></button>
+  <button nol-icon-button type="button" icon="keyboard_arrow_down" [label]="resources.findNextLabel" (click)="find(false)"></button>
+  <button nol-icon-button type="button" icon="close" [label]="resources.findCloseLabel" (click)="dismissed.emit()"></button>
+</div>

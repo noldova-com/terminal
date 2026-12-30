@@ -20,6 +20,8 @@ export class TerminalAudience {
   private readonly shownOwners: Map<number, Map<number, string>> = new Map<number, Map<number, string>>();
   private readonly hiddenWindows: Map<number, Set<number>> = new Map<number, Set<number>>();
 
+  private readonly keys: Map<number, Map<number, string>> = new Map<number, Map<number, string>>();
+
   public see(client: RequestClient): void {
     let windows: Set<number> | undefined = this.windows.get(client.connection);
     if (Object.isUndefined(windows)) {
@@ -30,16 +32,23 @@ export class TerminalAudience {
     }
     if (!Object.isNull(client.window))
       windows.add(client.window);
+    if (!Object.isNull(client.window) && !Object.isNull(client.windowKey)) {
+      const keys: Map<number, string> = this.keys.get(client.connection) ?? new Map<number, string>();
+      keys.set(client.window, client.windowKey);
+      this.keys.set(client.connection, keys);
+    }
   }
 
   public forget(connection: number, window: number | null): boolean {
     if (!Object.isNull(window)) {
       this.windows.get(connection)?.delete(window);
+      this.keys.get(connection)?.delete(window);
       this.shownOwners.get(connection)?.delete(window);
       this.hiddenWindows.get(connection)?.delete(window);
       return false;
     }
     this.windows.delete(connection);
+    this.keys.delete(connection);
     this.shownOwners.delete(connection);
     this.hiddenWindows.delete(connection);
     return this.apps.delete(connection);
@@ -81,6 +90,11 @@ export class TerminalAudience {
 
   public isHidden(client: RequestClient): boolean {
     return !Object.isNull(client.window) && this.hiddenWindows.get(client.connection)?.has(client.window) === true;
+  }
+
+  /** The key of the connection's newest window, or null when it has none. */
+  public lastKey(connection: number): string | null {
+    return [...this.keys.get(connection)?.values() ?? []].at(-1) ?? null;
   }
 
   public isApp(connection: number): boolean {

@@ -7,6 +7,15 @@
     {
       "name": "terminal.shellMenu",
       "title": "Choose a shell"
+    },
+    {
+      "name": "terminal.sshMenu",
+      "title": "SSH"
+    },
+    {
+      "name": "terminal.recentMenu",
+      "title": "Recent commands",
+      "icon": "history"
     }
   ],
   "groups": [
@@ -21,12 +30,44 @@
         },
         {
           "submenu": "terminal.shellMenu"
+        },
+        {
+          "submenu": "terminal.recentMenu"
         }
       ]
     },
     {
+      "name": "terminal.broadcastRows",
+      "place": "terminal.tabRow",
+      "dynamic": true
+    },
+    {
       "name": "terminal.shellList",
       "place": "terminal.shellMenu",
+      "dynamic": true
+    },
+    {
+      "name": "terminal.sshRow",
+      "place": "terminal.shellMenu",
+      "items": [
+        {
+          "submenu": "terminal.sshMenu"
+        }
+      ]
+    },
+    {
+      "name": "terminal.sshList",
+      "place": "terminal.sshMenu",
+      "dynamic": true
+    },
+    {
+      "name": "terminal.recentList",
+      "place": "terminal.recentMenu",
+      "dynamic": true
+    },
+    {
+      "name": "terminal.fieldCommand",
+      "place": "desktop.field",
       "dynamic": true
     },
     {
@@ -36,6 +77,29 @@
         {
           "command": "terminal.restartShell",
           "label": "Restart"
+        },
+        {
+          "command": "terminal.elevateShell",
+          "label": "Elevate"
+        },
+        {
+          "command": "terminal.broadcastInput",
+          "label": "Broadcast Input"
+        }
+      ]
+    },
+    {
+      "name": "terminal.tabMachine",
+      "place": "desktop.tab",
+      "dynamic": true
+    },
+    {
+      "name": "terminal.fileActions",
+      "place": "desktop.file",
+      "items": [
+        {
+          "command": "terminal.elevateShell",
+          "label": "Elevate Terminal"
         }
       ]
     },

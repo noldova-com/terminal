@@ -28,6 +28,7 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly detached: TerminalPaneReference[] = [];
   public readonly failures: string[] = [];
   public readonly unaskedResizes: string[] = [];
+  public readonly replays: [string, readonly number[]][] = [];
   public readonly endFailures: string[] = [];
   private readonly failureWaiters: ((message: string) => void)[] = [];
 
@@ -84,6 +85,10 @@ export class SessionRecorder implements ITerminalSessionListener {
     this.failures.push(failure);
     for (const waiter of this.failureWaiters.splice(0))
       waiter(failure);
+  }
+
+  public onReplayRead(sessionId: string, commandOffsets: readonly number[]): void {
+    this.replays.push([sessionId, commandOffsets]);
   }
 
   public onLineEntered(command: string): void {

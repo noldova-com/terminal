@@ -9,15 +9,19 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
+import path from "node:path";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { TerminalShellKind, type TerminalCommandDescriptions } from "@noldova/terminal.protocol";
 import { describe, it, vi } from "vitest";
 
 import { CommandTimedOutException } from "../../src/exceptions/command-timed-out.exception.ts";
+import type { IShellAdapter } from "../../src/interfaces/i-shell-adapter.ts";
 import { Resources } from "../../src/resources.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
+import { ShellAdapters } from "../../src/services/shell-adapters.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
+import { ShellFixture } from "../fixtures/shell.fixture.ts";
 
 const BASH: string = "/bin/bash";
 const PWSH: string = "C:/Program Files/PowerShell/7/pwsh.exe";
@@ -136,6 +140,23 @@ describe("CommandDescriber", () => {
       assert.deepEqual([described, fixture.runner.runs.length, fixture.log.callsOf("write")], [[], 1, []]);
     });
 
+    it("asks Windows for the programs Git Bash's whatis doesn't describe, by their file description, and nothing where SystemRoot isn't set", async () => {
+      const fixture: DescriberFixture = new DescriberFixture();
+      const gitBash: string = "C:/Program Files/Git/bin/bash.exe";
+      const powerShell: string = path.win32.join("C:/Windows", ...Resources.windowsPowerShellPath);
+      fixture.runner.answers.set(gitBash, "ls (1) - list directory contents");
+      fixture.runner.answers.set(powerShell, "0	Git for Windows");
+      fixture.runner.answers.set(`${gitBash}x`, "");
+
+      const described: readonly (readonly string[])[] = await fixture.describeAsync(["ls", "git", "cd"], TerminalShellKind.Bash, gitBash, { SystemRoot: "C:/Windows" });
+      const unset: readonly (readonly string[])[] = await fixture.describeAsync(["notepad"], TerminalShellKind.Bash, `${gitBash}x`, {});
+
+      assert.deepEqual([described, unset, fixture.runner.runs.map(t => t.file)], [[["ls", "list directory contents"], ["git", "Git for Windows"]], [],
+        [gitBash, powerShell, `${gitBash}x`]]);
+      assert.match(fixture.scriptOf(1), /^[$]names = @[(]'git', 'cd'[)]$/mu);
+      assert.match(fixture.scriptOf(1), /-CommandType Application/u);
+    });
+
     it("keeps a line to its first 200 characters", async () => {
       const fixture: DescriberFixture = new DescriberFixture();
       fixture.runner.answers.set(BASH, `long (1) - ${"a".repeat(300)}`);
@@ -208,6 +229,17 @@ describe("CommandDescriber", () => {
     for (const kind of [TerminalShellKind.CommandPrompt, TerminalShellKind.Other])
       assert.deepEqual(await fixture.describeAsync(["ls"], kind), []);
     assert.deepEqual(fixture.runner.runs, []);
+  });
+
+  it("runs whatis in a WSL distribution through its adapter, with /bin/sh there", async () => {
+    const fixture: DescriberFixture = new DescriberFixture();
+    const adapter: IShellAdapter | null = new ShellAdapters(true).of(ShellFixture.ofDistribution("Ubuntu"));
+    fixture.runner.answers.set("C:\\wsl.exe", "ls (1) - list directory contents");
+
+    const descriptions: TerminalCommandDescriptions = await fixture.describer.describeAsync(TerminalShellKind.Wsl, "wsl-Ubuntu", ["ls"], {}, adapter);
+
+    assert.deepEqual([descriptions.items.map(t => [t.name, t.description]), fixture.runner.runs.map(t => [t.file, t.args])], [
+      [["ls", "list directory contents"]], [["C:\\wsl.exe", ["-d", "Ubuntu", "--exec", "/bin/sh", "-c", Resources.whatisScript, "describe", "ls"]]]]);
   });
 
   it("passes on an error other than a failed lookup, and asks again next time", async () => {

@@ -1,0 +1,33 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@for (section of sections(); track section.label) {
+  <nol-section-header [label]="section.label" [level]="3" />
+  <div class="rows">
+    @for (row of section.rows; track row.key) {
+      <button class="row" type="button" [nolTooltip]="tooltipOf(row)" [nolContextMenuTriggerFor]="menu" (contextmenu)="chosen.set(row)" (keydown)="chosen.set(row)" (click)="goTo(row)">
+        @if (hasFailed(row)) {
+          <span class="dot failed" role="img" aria-label="Failed"></span>
+        } @else {
+          <span class="dot" [class.running]="row.isRunning"></span>
+        }
+        <span class="name" [class.unnamed]="row.text === null">{{ row.text ?? "Not shown" }}</span>
+        <span class="detail">{{ detailOf(row) }}</span>
+      </button>
+    }
+  </div>
+} @empty {
+  <p>None yet. The commands you run in your terminals show here, as long as their text is kept.</p>
+}
+<ng-template #menu>
+  <nol-menu>
+    <button nol-menu-item label="Go to Command" icon="arrow_forward" (triggered)="goTo(chosen())"></button>
+    <button nol-menu-item label="Copy Command" icon="content_copy" [disabled]="chosen()?.text === null" (triggered)="copyCommand(chosen())"></button>
+    <button nol-menu-item label="Copy Output" (triggered)="copyOutput(chosen())"></button>
+  </nol-menu>
+</ng-template>

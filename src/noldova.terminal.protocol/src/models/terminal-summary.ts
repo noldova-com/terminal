@@ -31,10 +31,12 @@ export class TerminalSummary {
   public readonly shellKind: TerminalShellKind;
   public readonly marksPrompts: boolean;
   public readonly hasPrompted: boolean;
+  public readonly isElevated: boolean;
+  public readonly windowKey: string | null;
 
   public constructor(sessionId: string, shellId: string, folder: string, title: string, exit: TerminalExit | null, isAgentTerminal: boolean,
     isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind,
-    marksPrompts: boolean = false, hasPrompted: boolean = false) {
+    marksPrompts: boolean = false, hasPrompted: boolean = false, isElevated: boolean = false, windowKey: string | null = null) {
     ArgumentValidator.requireIdentifier(Resources.sessionIdField, sessionId);
     ArgumentValidator.requireIdentifier(Resources.shellIdField, shellId);
     ArgumentValidator.requireNonBlank(Resources.folderField, folder, Resources.maximumPathLength);
@@ -60,6 +62,8 @@ export class TerminalSummary {
     this.shellKind = shellKind;
     this.marksPrompts = marksPrompts;
     this.hasPrompted = hasPrompted;
+    this.isElevated = isElevated;
+    this.windowKey = windowKey;
   }
 
   public static fromJson(value: unknown): TerminalSummary {
@@ -81,7 +85,9 @@ export class TerminalSummary {
       Resources.shellNameField,
       Resources.shellKindField,
       Resources.marksPromptsField,
-      Resources.hasPromptedField
+      Resources.hasPromptedField,
+      Resources.isElevatedField,
+      Resources.windowKeyField
     ]);
     const exit: ProtocolReader | null = reader.readNullableObject(Resources.exitField);
     return reader.create(() => new TerminalSummary(
@@ -98,7 +104,9 @@ export class TerminalSummary {
       reader.readNullableNonBlankString(Resources.shellNameField, Resources.maximumTitleLength),
       reader.readOneOf(Resources.shellKindField, Object.values(TerminalShellKind)),
       reader.readOptionalBoolean(Resources.marksPromptsField) ?? false,
-      reader.readOptionalBoolean(Resources.hasPromptedField) ?? false));
+      reader.readOptionalBoolean(Resources.hasPromptedField) ?? false,
+      reader.readOptionalBoolean(Resources.isElevatedField) ?? false,
+      reader.readOptionalNullableString(Resources.windowKeyField, Resources.maximumIdentifierLength)));
   }
 
   public toJson(): JsonObject {
@@ -116,7 +124,9 @@ export class TerminalSummary {
       shellName: this.shellName,
       shellKind: this.shellKind,
       marksPrompts: this.marksPrompts,
-      hasPrompted: this.hasPrompted
+      hasPrompted: this.hasPrompted,
+      isElevated: this.isElevated,
+      ...Object.isNull(this.windowKey) ? {} : { windowKey: this.windowKey }
     };
   }
 }

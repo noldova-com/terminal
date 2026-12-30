@@ -8,12 +8,14 @@
 
 import "@noldova/context.core";
 
-import type { TerminalExited } from "@noldova/terminal.protocol";
+import type { TerminalExited, TerminalSize } from "@noldova/terminal.protocol";
 
 import { Resources } from "../resources.ts";
 import type { CommandTracker } from "../services/command-tracker.ts";
 import type { DeferredPtyProcess } from "../services/deferred-pty-process.ts";
 import type { TerminalSession } from "../services/terminal-session.ts";
+import type { ElevatedStart } from "./elevated-start.ts";
+import type { KeptCommand } from "./kept-command.ts";
 import type { MirrorLine } from "./mirror-line.ts";
 import type { RequestClient } from "./request-client.ts";
 import type { Shell } from "./shell.ts";
@@ -36,6 +38,8 @@ export class HostedTerminal {
   public readonly connection: number | null;
   public readonly environment: Readonly<Record<string, string>> | null;
   public isRestarting: boolean = false;
+  /** Where the newest command from before the restart stands. The commands after it are its shell's own. */
+  public lastRestored: number = -1;
   public isEndSent: boolean = false;
   public heldExit: TerminalExited | null = null;
   public inputCount: number = 0;
@@ -54,16 +58,25 @@ export class HostedTerminal {
   public keepsAlive: boolean = false;
   public fitWindow: RequestClient | null = null;
   public deferredShell: DeferredPtyProcess | null = null;
+  /** The connection of a tab from before the restart, which starts when the person presses Enter. */
+  public waitingConnection: DeferredPtyProcess | null = null;
+  public isLasting: boolean = false;
+  public hasLastingShell: boolean = false;
+  public keptCommands: readonly KeptCommand[] = [];
   public startTemporaryFolder: string | null = null;
   public pendingCommand: AbortController | null = null;
   public launchCommandOffset: number | null = null;
   public readonly runs: Map<string, Promise<MirrorLine>> = new Map<string, Promise<MirrorLine>>();
   public readonly paneClients: Map<string, RequestClient> = new Map<string, RequestClient>();
   public name: string | null = null;
+  /** The window that shows the terminal's tab. */
+  public windowKey: string | null = null;
   public isRunStarting: boolean = false;
   public waitingRun: WaitingRun | null = null;
   public typedEnds: number = 1;
   public paste: string = String.empty;
+  public elevation: TerminalSize | null = null;
+  public elevatedStart: ElevatedStart | null = null;
 
   public constructor(session: TerminalSession, shell: Shell, folder: string, ownerSessionId: string | null, isPanelTerminal: boolean,
     owner: string | null, connection: number | null, environment: Readonly<Record<string, string>> | null = null) {

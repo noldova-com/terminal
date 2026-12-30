@@ -118,8 +118,9 @@ describe("TerminalPager", () => {
     const connection: TerminalConnection = new TerminalConnection(runtime.context, "s1", "p1", {
       drawAsync: (t, isRecovering) => pager.drawAsync(t, isRecovering),
       write: (data, written) => pager.write(data, written),
-      markInput: () => undefined,
+      markInput: () => undefined, markCommand: () => undefined,
       addCommand: () => undefined,
+      showRecorded: () => undefined,
       follow: t => pager.follow(t),
       showTitle: () => undefined,
       showCwd: () => undefined,
@@ -462,7 +463,7 @@ describe("TerminalPager", () => {
 
     expect(pageRequests()).toEqual([new PageRequest(1300, 100), new PageRequest(800, 500)]);
     expect([PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal)[599], PagerBuffer.lines(terminal)[600]]).toEqual(["stored 800", "stored 1399", "row 1"]);
-    expect(terminal.buffer.active.viewportY).toBe(500);
+    expect(terminal.buffer.active.viewportY).toBe(600);
   });
 
   it("starts from the newest page when far more lines were stored since its screen than it keeps", async () => {

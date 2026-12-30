@@ -12,6 +12,7 @@ import type { IBuffer, IBufferCell, IBufferCellPosition, IBufferLine, ILink, ILi
 
 import { Resources } from "../../resources.ts";
 import { LinkCell } from "../models/link-cell.ts";
+import { BufferRows } from "./buffer-rows.ts";
 
 export class UrlLinkProvider implements ILinkProvider {
   private readonly terminal: Terminal;
@@ -77,7 +78,7 @@ export class UrlLinkProvider implements ILinkProvider {
     const cell: IBufferCell = buffer.getNullCell();
     let length: number = 0;
     for (let y: number = first; length < Resources.linkScanLength; y++) {
-      const line: IBufferLine | undefined = buffer.getLine(y);
+      const line: IBufferLine | undefined = BufferRows.lineAt(buffer, y);
       if (Object.isUndefined(line) || y > first && !line.isWrapped)
         return;
       for (let x: number = 0; x < line.length; x++) {

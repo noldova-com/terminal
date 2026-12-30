@@ -12,7 +12,10 @@ export const TerminalCompletionKind = {
   Command: "Command",
   Branch: "Branch",
   Script: "Script",
-  Option: "Option"
+  Option: "Option",
+  Remote: "Remote",
+  Container: "Container",
+  Image: "Image"
 } as const;
 
 export type TerminalCompletionKind = (typeof TerminalCompletionKind)[keyof typeof TerminalCompletionKind];

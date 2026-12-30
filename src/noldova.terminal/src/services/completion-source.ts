@@ -288,31 +288,102 @@ export class CompletionSource {
       return this.listCommandsAsync(reads, shell, builtins, environment);
     const temporaryFolder: string | null = this.readVariable(environment, Resources.temporaryFolderVariable) ?? null;
     const workFolder: string | null = shell.toLocalPath(folder, temporaryFolder);
-    if (!Object.isNull(workFolder) &&
-      !shell.isCommandPrompt &&
-      words.length === Resources.subcommandWordCount &&
-      words[0] === Resources.gitCommand &&
-      Resources.gitBranchCommands.some(t => shellLine.words[1] === t))
-      return this.listBranchesAsync(reads, shell, workFolder, environment);
-    if (!Object.isNull(workFolder) &&
-      words.length === Resources.subcommandWordCount &&
-      words[0] === Resources.npmCommand &&
-      Resources.npmRunCommands.some(t => shellLine.words[1] === t))
-      return this.listScriptsAsync(reads, shell, workFolder);
     const home: string | null = this.homeOf(shell, environment);
-    const paths: Promise<readonly CompletionCandidate[]> = this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome ? home : null, temporaryFolder);
-    const command: string | undefined = words.length === 1 ? words[0] : undefined;
+    const paths = (): Promise<readonly CompletionCandidate[]> =>
+      this.listPathsAsync(reads, shell, shellLine.value, workFolder, expandsHome ? home : null, temporaryFolder);
+    const first: string | undefined = words[0];
+    if (!Object.isNull(workFolder) && !Object.isUndefined(first) && words.length >= Resources.subcommandWordCount && !this.isPath(shell, shellLine.value)) {
+      const listed: Promise<readonly CompletionCandidate[]> | null =
+        this.listArgumentsAsync(reads, shell, first, shellLine.words.slice(1), workFolder, environment, paths);
+      if (!Object.isNull(listed))
+        return listed;
+    }
+    const command: string | undefined = words.length === 1 ? first : undefined;
     if (Object.isUndefined(command) || this.isPath(shell, shellLine.value))
-      return paths;
-    return this.listToolWordsAsync(reads, shell, command, workFolder, paths);
+      return paths();
+    return this.listToolWordsAsync(reads, shell, command, workFolder, paths());
+  }
+
+  private listArgumentsAsync(reads: BoundedReads, shell: IShellAdapter, command: string, words: readonly string[], folder: string,
+    environment: Readonly<Record<string, string>>, paths: () => Promise<readonly CompletionCandidate[]>): Promise<readonly CompletionCandidate[]> | null {
+    const [subcommand = String.empty, ...rest] = words;
+    const positional: readonly string[] = rest.filter(t => !t.startsWith(Resources.optionPrefix));
+    if (command === Resources.gitCommand && !shell.isCommandPrompt)
+      return this.listGitArgumentsAsync(reads, shell, subcommand, rest, positional, folder, environment, paths);
+    if (rest.length === 0 && Resources.scriptRunCommands[command]?.includes(subcommand) === true)
+      return this.listScriptsAsync(reads, shell, folder);
+    if (command === Resources.dockerCommand && !shell.isCommandPrompt && positional.length === 0) {
+      if (Resources.dockerRunningContainerCommands.includes(subcommand))
+        return this.listDockerAsync(reads, shell, Resources.dockerContainerArguments, TerminalCompletionKind.Container, environment);
+      if (Resources.dockerContainerCommands.includes(subcommand))
+        return this.listDockerAsync(reads, shell, [...Resources.dockerContainerArguments, Resources.dockerAllArgument], TerminalCompletionKind.Container, environment);
+      if (Resources.dockerImageCommands.includes(subcommand))
+        return this.listDockerAsync(reads, shell, Resources.dockerImageArguments, TerminalCompletionKind.Image, environment);
+    }
+    return null;
+  }
+
+  private listGitArgumentsAsync(reads: BoundedReads, shell: IShellAdapter, subcommand: string, rest: readonly string[], positional: readonly string[],
+    folder: string, environment: Readonly<Record<string, string>>, paths: () => Promise<readonly CompletionCandidate[]>): Promise<readonly CompletionCandidate[]> | null {
+    const branches = (args: readonly string[], prefix: string | null = null): Promise<readonly CompletionCandidate[]> =>
+      this.listBranchesAsync(reads, shell, folder, args, prefix, environment);
+    if (Resources.gitBranchCommands.includes(subcommand) && rest.length === 0)
+      return branches(Resources.gitBranchArguments);
+    if (Resources.gitBranchOrPathCommands.includes(subcommand) && positional.length === 0)
+      return Promise.all([branches(Resources.gitBranchArguments), paths()]).then(([found, files]) => [...found, ...files.map(t => t.ranked(1))]);
+    if (subcommand === Resources.gitBranchCommand && positional.length === 0 && rest.some(t => Resources.gitBranchChangeOptions.includes(t)))
+      return branches(Resources.gitLocalBranchArguments);
+    if (subcommand === Resources.gitRestoreCommand && Resources.gitSourceOptions.includes(rest.at(-1) ?? String.empty))
+      return branches(Resources.gitBranchArguments);
+    if (!Resources.gitRemoteCommands.includes(subcommand))
+      return null;
+    const [remote] = positional;
+    if (Object.isUndefined(remote))
+      return this.runToolAsync(reads, shell, Resources.gitCommand, Resources.gitExecutableFile,
+        [Resources.completionSourceGitFolderArgument, folder, ...Resources.gitRemoteArguments], environment)
+        .then(lines => lines.map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Remote, true)));
+    if (positional.length > 1)
+      return null;
+    return subcommand === Resources.gitPushCommand
+      ? branches(Resources.gitLocalBranchArguments)
+      : branches([...Resources.gitRefsArguments, Resources.formatRemoteRefs(remote)], Resources.formatRemoteRefs(remote));
+  }
+
+  private async listDockerAsync(reads: BoundedReads, shell: IShellAdapter, args: readonly string[], kind: TerminalCompletionKind,
+    environment: Readonly<Record<string, string>>): Promise<readonly CompletionCandidate[]> {
+    return (await this.runToolAsync(reads, shell, Resources.dockerCommand, Resources.dockerExecutableFile, args, environment))
+      .filter(t => !t.includes(Resources.dockerNoName))
+      .map(t => new CompletionCandidate(t, t, kind, true));
+  }
+
+  private async runToolAsync(reads: BoundedReads, shell: IShellAdapter, command: string, windowsFile: string, args: readonly string[],
+    environment: Readonly<Record<string, string>>): Promise<readonly string[]> {
+    const program: string | null = await this.findProgramAsync(reads, shell, shell.takesWindowsNames ? windowsFile : command, environment);
+    if (Object.isNull(program))
+      return [];
+    const call: ProgramCall = shell.toProgramCall(program, args);
+    let output: string;
+    try {
+      output = await this.runner.runAsync(call.file, call.args, Resources.completionCommandMilliseconds);
+    }
+    catch (error: unknown) {
+      if (!(error instanceof CommandFailedException))
+        throw error;
+      if (error instanceof CommandTimedOutException)
+        reads.markCutShort();
+      return [];
+    }
+    return output.split(Resources.lineBreaks).filter(t => t !== String.empty);
   }
 
   private async listToolWordsAsync(reads: BoundedReads, shell: IShellAdapter, command: string, workFolder: string | null,
     paths: Promise<readonly CompletionCandidate[]>): Promise<readonly CompletionCandidate[]> {
     const tool: ToolCommand | undefined = Resources.toolCommands.find(t => t.name === command);
     if (!Object.isUndefined(tool))
-      return [...tool.words.map(t => new CompletionCandidate(t.name, t.name, TerminalCompletionKind.Command, true, t.description)), ...(await paths)
-        .map(t => t.ranked(1))];
+      return [...tool.words.map(t => new CompletionCandidate(t.name, t.name, TerminalCompletionKind.Command, true, t.description)),
+        ...(await paths).map(t => t.ranked(1))];
+    if (Resources.bareScriptCommands.includes(command) && !Object.isNull(workFolder))
+      return [...await this.listScriptsAsync(reads, shell, workFolder), ...(await paths).map(t => t.ranked(1))];
     if (command === Resources.nodeCommand)
       return (await paths)
         .map(t => t.kind === TerminalCompletionKind.File && Resources.nodeScriptExtensions.includes(this.paths.extname(t.label).toLowerCase()) ? t : t.ranked(1));
@@ -371,29 +442,14 @@ export class CompletionSource {
     return names.map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Command, true));
   }
 
-  private async listBranchesAsync(reads: BoundedReads, shell: IShellAdapter, folder: string,
+  private async listBranchesAsync(reads: BoundedReads, shell: IShellAdapter, folder: string, args: readonly string[], remotePrefix: string | null,
     environment: Readonly<Record<string, string>>): Promise<readonly CompletionCandidate[]> {
-    const git: string | null = await this.findProgramAsync(reads, shell, shell.takesWindowsNames ? Resources.gitExecutableFile : Resources.gitCommand, environment);
-    if (Object.isNull(git))
-      return [];
-    const call: ProgramCall = shell.toProgramCall(git, [Resources.completionSourceGitFolderArgument, folder, ...Resources.gitBranchArguments]);
-    let output: string;
-    try {
-      output = await this.runner.runAsync(call.file, call.args, Resources.completionCommandMilliseconds);
-    }
-    catch (error: unknown) {
-      if (!(error instanceof CommandFailedException))
-        throw error;
-      if (error instanceof CommandTimedOutException)
-        reads.markCutShort();
-      return [];
-    }
-    return output
-      .split(Resources.lineBreaks)
+    return (await this.runToolAsync(reads, shell, Resources.gitCommand, Resources.gitExecutableFile,
+      [Resources.completionSourceGitFolderArgument, folder, ...args], environment))
       .filter(t => !t.endsWith(Resources.remoteHeadSuffix))
-      .map(t => t.startsWith(Resources.headsPrefix)
-        ? t.slice(Resources.headsPrefix.length)
-        : t.startsWith(Resources.remotesPrefix) ? t.slice(Resources.remotesPrefix.length) : String.empty)
+      .map(t => !Object.isNull(remotePrefix) ? t.startsWith(remotePrefix) ? t.slice(remotePrefix.length) : String.empty
+        : t.startsWith(Resources.headsPrefix) ? t.slice(Resources.headsPrefix.length)
+          : t.startsWith(Resources.remotesPrefix) ? t.slice(Resources.remotesPrefix.length) : String.empty)
       .filter(t => t !== String.empty)
       .map(t => new CompletionCandidate(t, t, TerminalCompletionKind.Branch, true));
   }

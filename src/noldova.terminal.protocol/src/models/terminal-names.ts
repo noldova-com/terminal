@@ -13,6 +13,7 @@ export class TerminalNames {
   public static readonly openMethod: string = Resources.openMethod;
   public static readonly closeMethod: string = Resources.closeMethod;
   public static readonly restartMethod: string = Resources.restartMethod;
+  public static readonly elevateMethod: string = Resources.elevateMethod;
   public static readonly sessionsMethod: string = Resources.sessionsMethod;
   public static readonly attachMethod: string = Resources.attachMethod;
   public static readonly inputMethod: string = Resources.inputMethod;
@@ -46,19 +47,26 @@ export class TerminalNames {
   public static readonly launchCommandEndedEvent: string = Resources.launchCommandEndedEvent;
   public static readonly runEndedEvent: string = Resources.runEndedEvent;
   public static readonly renamedEvent: string = Resources.renamedEvent;
+  public static readonly movedEvent: string = Resources.movedEvent;
   public static readonly commandAddedEvent: string = Resources.commandAddedEvent;
+  public static readonly commandRecordedEvent: string = Resources.commandRecordedEvent;
   public static readonly commandStartedEvent: string = Resources.commandStartedEvent;
   public static readonly outputStartedEvent: string = Resources.outputStartedEvent;
   public static readonly outputPrintedEvent: string = Resources.outputPrintedEvent;
   public static readonly commandEndedEvent: string = Resources.commandEndedEvent;
   public static readonly promptStartedEvent: string = Resources.promptStartedEvent;
   public static readonly screenChangedEvent: string = Resources.screenChangedEvent;
+  public static readonly shellsChangedEvent: string = Resources.shellsChangedEvent;
+  public static readonly commandChangesMethod: string = Resources.commandChangesMethod;
+  public static readonly changeDiffMethod: string = Resources.changeDiffMethod;
+  public static readonly undoMethod: string = Resources.undoMethod;
   public static readonly sessionView: string = Resources.sessionView;
   public static readonly methods: readonly string[] = [
     TerminalNames.shellsMethod,
     TerminalNames.openMethod,
     TerminalNames.closeMethod,
     TerminalNames.restartMethod,
+    TerminalNames.elevateMethod,
     TerminalNames.sessionsMethod,
     TerminalNames.attachMethod,
     TerminalNames.inputMethod,
@@ -78,7 +86,10 @@ export class TerminalNames {
     TerminalNames.completeMethod,
     TerminalNames.findCommandsMethod,
     TerminalNames.describeMethod,
+    TerminalNames.commandChangesMethod,
+    TerminalNames.changeDiffMethod,
     TerminalNames.writeMethod,
+    TerminalNames.undoMethod,
     TerminalNames.changeFolderMethod
   ];
   public static readonly events: readonly string[] = [
@@ -94,12 +105,15 @@ export class TerminalNames {
     TerminalNames.runOpenedEvent,
     TerminalNames.runEndedEvent,
     TerminalNames.renamedEvent,
+    TerminalNames.movedEvent,
     TerminalNames.commandAddedEvent,
+    TerminalNames.commandRecordedEvent,
     TerminalNames.commandStartedEvent,
     TerminalNames.outputStartedEvent,
     TerminalNames.outputPrintedEvent,
     TerminalNames.commandEndedEvent,
     TerminalNames.promptStartedEvent,
-    TerminalNames.screenChangedEvent
+    TerminalNames.screenChangedEvent,
+    TerminalNames.shellsChangedEvent
   ];
 }

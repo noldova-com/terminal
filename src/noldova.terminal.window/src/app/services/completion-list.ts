@@ -9,7 +9,13 @@
 import "@noldova/context.core";
 
 import { ApplicationRef, createComponent, type ComponentRef, type EnvironmentInjector } from "@angular/core";
-import { Resources as ProtocolResources, type TerminalCompletion, type TerminalCompletionItem } from "@noldova/terminal.protocol";
+import {
+  Resources as ProtocolResources,
+  TerminalCompletionKind,
+  type TerminalCommandDescriptions,
+  type TerminalCompletion,
+  type TerminalCompletionItem
+} from "@noldova/terminal.protocol";
 import { CompletionChoice, CompletionListComponent } from "@noldova/ui.components.angular";
 import type { IBuffer, IBufferCell, IBufferLine, IDisposable, Terminal } from "@xterm/xterm";
 
@@ -22,10 +28,14 @@ export class CompletionList {
   private readonly suggestion: CommandSuggestion;
   private readonly log: (message: string) => void;
   private readonly injector: EnvironmentInjector;
+  private readonly input: (text: string) => void;
   private readonly subscriptions: readonly IDisposable[];
   private readonly listId: string = crypto.randomUUID();
+  private readonly described: Map<string, string | null> = new Map<string, string | null>();
   private readonly closeListener: () => void = (): void => this.close();
   private completer: ((line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>) | null = null;
+  private describer: ((names: readonly string[]) => Promise<TerminalCommandDescriptions>) | null = null;
+  private shell: number = 0;
   private isEnabled: boolean = true;
   private asked: number = 0;
   private isAsking: boolean = false;
@@ -43,8 +53,9 @@ export class CompletionList {
   private choices: readonly CompletionChoice[] = [];
 
   public constructor(terminal: Terminal, container: HTMLElement, suggestion: CommandSuggestion, log: (message: string) => void,
-    injector: EnvironmentInjector) {
+    injector: EnvironmentInjector, input: (text: string) => void = t => terminal.input(t)) {
     this.terminal = terminal;
+    this.input = input;
     this.container = container;
     this.suggestion = suggestion;
     this.log = log;
@@ -74,7 +85,14 @@ export class CompletionList {
 
   public setCompleter(completer: (line: string, cursor: number, asksShell: boolean) => Promise<TerminalCompletion>): void {
     this.completer = completer;
+    this.describer = null;
+    this.shell++;
+    this.described.clear();
     this.close();
+  }
+
+  public setDescriber(describer: (names: readonly string[]) => Promise<TerminalCommandDescriptions>): void {
+    this.describer = describer;
   }
 
   public take(event: KeyboardEvent): boolean {
@@ -112,6 +130,10 @@ export class CompletionList {
     if (isDown)
       void this.askAsync(this.completer, line);
     return true;
+  }
+
+  public get isOpen(): boolean {
+    return !Object.isNull(this.list);
   }
 
   public close(): void {
@@ -153,7 +175,7 @@ export class CompletionList {
     if (completion?.isShellTab === true || this.suggestion.readLine() !== line)
       return;
     if (Object.isNull(completion) || completion.items.length === 0 || this.suggestion.needsNativeTab(line.slice(completion.replaceFrom))) {
-      this.terminal.input(Resources.tabInput);
+      this.input(Resources.tabInput);
       return;
     }
     this.show(line, completion);
@@ -216,7 +238,7 @@ export class CompletionList {
       : Resources.eraseInput.repeat([...word].length) + item.text;
     this.close();
     if (text.length > 0)
-      this.terminal.input(text);
+      this.input(text);
   }
 
   private narrow(): void {
@@ -267,7 +289,7 @@ export class CompletionList {
   private render(wordLength: number | null = null): void {
     const list: ComponentRef<CompletionListComponent> = this.list ?? this.create();
     if (!Object.isNull(wordLength)) {
-      this.choices = this.shown.map(t => new CompletionChoice(t.label, Resources.completionKinds[t.kind]));
+      this.choices = this.shown.map(t => new CompletionChoice(t.label, Resources.completionKinds[t.kind], null, null, false, null, this.descriptionOf(t)));
       list.setInput(Resources.completionListInputs.choices, this.choices);
     }
     list.setInput(Resources.completionListInputs.active, this.active);
@@ -278,6 +300,41 @@ export class CompletionList {
     this.terminal.textarea?.setAttribute(Resources.autocompleteAttribute, Resources.listAutocomplete);
     if (!Object.isNull(wordLength))
       this.place(list, wordLength);
+    this.describeNear();
+  }
+
+  private descriptionOf(item: TerminalCompletionItem): string | null {
+    return item.kind === TerminalCompletionKind.Command ? item.description ?? this.described.get(item.label) ?? null : item.description;
+  }
+
+  private describeNear(): void {
+    const describer: ((names: readonly string[]) => Promise<TerminalCommandDescriptions>) | null = this.describer;
+    const near: readonly TerminalCompletionItem[] = [...this.shown.slice(this.active, this.active + 1),
+      ...this.shown.slice(Math.max(this.active - Resources.describedRows + 1, 0), this.active + Resources.describedRows)];
+    const names: readonly string[] = [...new Set(near.filter(t => t.kind === TerminalCompletionKind.Command && Object.isNull(t.description)
+      && !this.described.has(t.label)).map(t => t.label))];
+    if (Object.isNull(describer) || names.length === 0)
+      return;
+    for (const name of names)
+      this.described.set(name, null);
+    void this.describeAsync(describer, names);
+  }
+
+  private async describeAsync(describer: (names: readonly string[]) => Promise<TerminalCommandDescriptions>, names: readonly string[]): Promise<void> {
+    const shell: number = this.shell;
+    let answer: TerminalCommandDescriptions;
+    try {
+      answer = await describer(names);
+    }
+    catch (error) {
+      this.log(Resources.formatDescribeFailed(error));
+      return;
+    }
+    if (shell !== this.shell || answer.items.length === 0)
+      return;
+    for (const item of answer.items)
+      this.described.set(item.name, item.description);
+    this.narrow();
   }
 
   private create(): ComponentRef<CompletionListComponent> {

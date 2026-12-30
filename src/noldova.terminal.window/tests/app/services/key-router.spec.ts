@@ -85,6 +85,37 @@ describe("KeyRouter", () => {
       .toEqual([true, true]);
   });
 
+  it("keeps Ctrl+V for pasting on Windows, as Windows Terminal does, and gives it to the shell elsewhere and with Alt", () => {
+    expect([windows.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), windows.isForShell(KeyDown.of("V", { ctrlKey: true }), true, null)]).toEqual([false, false]);
+    expect(windows.isForShell(KeyDown.of("v", { ctrlKey: true, altKey: true }), false, null)).toBe(true);
+    expect([linux.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null), mac.isForShell(KeyDown.of("v", { ctrlKey: true }), false, null)]).toEqual([true, true]);
+  });
+
+  it("takes Ctrl+Z as undo on Windows and Linux at an empty line, and Cmd+Z on macOS at any line, only alone and on its press", () => {
+    for (const router of [windows, linux])
+      expect([router.isUndo(KeyDown.of("z", { ctrlKey: true }), true), router.isUndo(KeyDown.of("z", { ctrlKey: true }), false)]).toEqual([true, false]);
+    expect(linux.isUndo(KeyDown.of("Z", { ctrlKey: true }), true)).toBe(true);
+    expect([{ ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { ctrlKey: true, metaKey: true }, { metaKey: true }, {}]
+      .map(t => linux.isUndo(KeyDown.of("z", t), true))).toEqual([false, false, false, false, false]);
+    expect(linux.isUndo(KeyDown.of("y", { ctrlKey: true }), true)).toBe(false);
+    expect(linux.isUndo(new KeyboardEvent("keyup", { key: "z", ctrlKey: true }), true)).toBe(false);
+    expect([mac.isUndo(KeyDown.of("z", { metaKey: true }), true), mac.isUndo(KeyDown.of("z", { metaKey: true }), false)]).toEqual([true, true]);
+    expect([{ ctrlKey: true }, { metaKey: true, ctrlKey: true }, { metaKey: true, shiftKey: true }, { metaKey: true, altKey: true }]
+      .map(t => mac.isUndo(KeyDown.of("z", t), true))).toEqual([false, false, false, false]);
+  });
+
+  it("takes Ctrl+Up to the newest badge on Windows and Linux and Cmd+Up on macOS, only alone and on its press", () => {
+    for (const router of [windows, linux])
+      expect(router.isNewestBadge(KeyDown.of("ArrowUp", { ctrlKey: true }))).toBe(true);
+    expect([{ metaKey: true, shiftKey: true }, { metaKey: true }].map(t => mac.isNewestBadge(KeyDown.of("ArrowUp", t)))).toEqual([true, false]);
+    expect([mac.isNewestBadge(KeyDown.of("ArrowUp", { ctrlKey: true })), linux.isNewestBadge(KeyDown.of("ArrowUp", { metaKey: true })),
+      linux.isNewestBadge(KeyDown.of("ArrowUp", { ctrlKey: true, metaKey: true })), mac.isNewestBadge(KeyDown.of("ArrowUp", { metaKey: true, ctrlKey: true }))])
+      .toEqual([false, false, false, false]);
+    expect([{ ctrlKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, {}].map(t => linux.isNewestBadge(KeyDown.of("ArrowUp", t)))).toEqual([false, false, false]);
+    expect(linux.isNewestBadge(KeyDown.of("ArrowDown", { ctrlKey: true }))).toBe(false);
+    expect(linux.isNewestBadge(new KeyboardEvent("keyup", { key: "ArrowUp", ctrlKey: true }))).toBe(false);
+  });
+
   it("copies with Cmd+C on macOS", () => {
     expect(mac.isCopy(KeyDown.of("c", { metaKey: true }), false)).toBe(true);
     expect(mac.isCopy(KeyDown.of("c", { metaKey: true, shiftKey: true }), true)).toBe(false);

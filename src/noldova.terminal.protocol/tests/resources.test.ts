@@ -40,5 +40,10 @@ export class ResourcesTests {
     Assert.areEqual("$ must give a sessionId unless its outcome is NoShell, and none when it is.", Resources.formatNotOneRunAnswer("$"));
     Assert.areEqual("$ must give a runId when its outcome is Typed, and none when it isn't.", Resources.formatNotOneRunId("$"));
     Assert.areEqual("lines must hold at most 5000 lines.", Resources.formatTooManyLines("lines", Resources.maximumRunLines));
+    Assert.areEqual("reasons must hold at most 32 reasons.", Resources.formatTooManyReasons("reasons", Resources.maximumReasons));
+    Assert.areEqual("$ must give no reasons when isUndoable is true.", Resources.formatUndoableWithReasons("$"));
+    Assert.areEqual("changes must hold at most 1000 changes.", Resources.formatTooManyChanges("changes", Resources.maximumCommandChanges));
+    Assert.areEqual("links must name a path exactly when its count isn't 0.", Resources.formatGroupPath("links"));
+    Assert.areEqual("$ must give no before or after text when isBinary or isTooLarge is true.", Resources.formatDiffTextNotShown("$"));
   }
 }

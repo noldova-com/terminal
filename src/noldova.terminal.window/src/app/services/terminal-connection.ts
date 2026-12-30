@@ -10,10 +10,11 @@ import "@noldova/context.core";
 
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-import { TerminalAckParams, TerminalAttachment, TerminalCommandAdded, TerminalCwd, TerminalExited, TerminalInputParams, TerminalLinePage, TerminalLinesParams, TerminalNames, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalTitle, TerminalVisibilityParams, type TerminalExit, type TerminalSize } from "@noldova/terminal.protocol";
+import { TerminalAckParams, TerminalAttachment, TerminalCommandAdded, TerminalCommandRecorded, TerminalCwd, TerminalExited, TerminalInputParams, TerminalLinePage, TerminalLinesParams, TerminalNames, TerminalOutput, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalTitle, TerminalVisibilityParams, type TerminalExit, type TerminalSize } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import type { ITerminalSink } from "../interfaces/i-terminal-sink.ts";
+import type { EnteredInput } from "../models/entered-input.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
 
 export class TerminalConnection {
@@ -49,6 +50,15 @@ export class TerminalConnection {
     return this.hasClosed;
   }
 
+  /** Whether the text it gave is the terminal's text as it is now. */
+  public get isAttachedNow(): boolean {
+    return this.isAttached && !this.hasClosed;
+  }
+
+  public static isOpenFor(sessionId: string): boolean {
+    return [...TerminalConnection.opened].some(t => t.sessionId === sessionId);
+  }
+
   public static reattachAll(): void {
     for (const connection of TerminalConnection.opened)
       connection.reattach();
@@ -63,6 +73,7 @@ export class TerminalConnection {
     this.listen(TerminalNames.cwdChangedEvent, t => this.showCwd(TerminalCwd.fromJson(t)));
     this.listen(TerminalNames.detachedEvent, t => this.detach(TerminalPaneReference.fromJson(t)));
     this.listen(TerminalNames.commandAddedEvent, t => this.addCommand(TerminalCommandAdded.fromJson(t)));
+    this.listen(TerminalNames.commandRecordedEvent, t => this.showRecorded(TerminalCommandRecorded.fromJson(t)));
     await this.attachAsync();
   }
 
@@ -81,6 +92,20 @@ export class TerminalConnection {
   public input(data: string): void {
     if (!this.hasClosed && !this.isGone() && data.length > 0)
       this.send(TerminalNames.inputMethod, new TerminalInputParams(this.sessionId, data).toJson());
+  }
+
+  /** Types it, and tells what others may get of it. No answer keeps it back. */
+  public async inputSharedAsync(data: string, receivers: number): Promise<EnteredInput> {
+    if (this.hasClosed || this.isGone() || data.length === 0)
+      return Resources.heldInput;
+    const attempt: number = this.attempt;
+    try {
+      return await this.context.requestAsync(Resources.inputSharedMethod, { sessionId: this.sessionId, data, receivers }) as EnteredInput;
+    }
+    catch (error) {
+      this.fail(Resources.inputSharedMethod, attempt, error);
+      return Resources.heldInput;
+    }
   }
 
   public resize(size: TerminalSize): void {
@@ -226,7 +251,11 @@ export class TerminalConnection {
       if (input.offset < previous || input.offset === previous && Object.isNull(input.start))
         continue;
       const index: number = input.offset - previous;
-      this.sink.write(data.slice(from, index), () => this.sink.markInput(input.edge, input.start));
+      this.sink.write(data.slice(from, index), () => {
+        this.sink.markInput(input.edge, input.start, input.offset);
+        if (!Object.isNull(input.step))
+          this.sink.markCommand(input.step, input.exitCode, input.offset);
+      });
       from = index;
     }
     this.sink.write(data.slice(from), () => this.acknowledge(end));
@@ -239,6 +268,11 @@ export class TerminalConnection {
       this.sink.addCommand(added.command);
     else
       this.addedCommands.push(added.command);
+  }
+
+  private showRecorded(recorded: TerminalCommandRecorded): void {
+    if (recorded.sessionId === this.sessionId && this.isAttached)
+      this.sink.showRecorded(recorded);
   }
 
   private showExit(exited: TerminalExited): void {
@@ -320,11 +354,13 @@ export class TerminalConnection {
 
   private send(method: string, parameters: JsonValue): void {
     const attempt: number = this.attempt;
-    this.context.requestAsync(method, parameters).then(undefined, (error: unknown) => {
-      if (!TerminalRuntimeClient.isNotFound(error))
-        this.context.log(Resources.formatRequestFailed(method, error));
-      else if (attempt === this.attempt)
-        this.goneAttempt = attempt;
-    });
+    this.context.requestAsync(method, parameters).then(undefined, (error: unknown) => this.fail(method, attempt, error));
+  }
+
+  private fail(method: string, attempt: number, error: unknown): void {
+    if (!TerminalRuntimeClient.isNotFound(error))
+      this.context.log(Resources.formatRequestFailed(method, error));
+    else if (attempt === this.attempt)
+      this.goneAttempt = attempt;
   }
 }

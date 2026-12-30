@@ -32,7 +32,7 @@ export class OutputBatcher {
   public append(data: string, inputs: readonly TerminalInputMark[] = []): void {
     const start: number = this.offset + this.length;
     for (const input of inputs)
-      this.inputs.push(new TerminalInputMark(start + input.offset, input.edge, input.start));
+      this.inputs.push(new TerminalInputMark(start + input.offset, input.edge, input.start, input.step, input.exitCode));
     if (data.length === 0)
       return;
     this.parts.push(data);
@@ -41,6 +41,12 @@ export class OutputBatcher {
       this.flush();
     else
       this.timer ??= setTimeout(() => this.flush(), Resources.batchMilliseconds);
+  }
+
+  /** Counts text that was drawn before any window saw the terminal: its picture has it. */
+  public skip(length: number): void {
+    this.flush();
+    this.offset += length;
   }
 
   public flush(): void {

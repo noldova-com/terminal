@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { FailureCode } from "@noldova/desktop.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { EndedBy, TerminalExit, TerminalInputStart, TerminalLine, TerminalLineRange, TerminalNames, TerminalPaneReference, TerminalSize, TerminalTextRun, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, TerminalInputEdge, TerminalInputMark, type TerminalLinePage } from "@noldova/terminal.protocol";
+import { EndedBy, TerminalExit, TerminalInputStart, TerminalLine, TerminalLineRange, TerminalNames, TerminalPaneReference, TerminalSize, TerminalTextRun, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, type TerminalCommandRecorded, TerminalInputEdge, TerminalInputMark, type TerminalLinePage } from "@noldova/terminal.protocol";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ITerminalSink } from "../../../src/app/interfaces/i-terminal-sink.ts";
@@ -23,6 +23,7 @@ class SinkRecorder implements ITerminalSink {
   public readonly events: string[] = [];
   public readonly callbacks: (() => void)[] = [];
   public readonly followed: TerminalLineRange[] = [];
+  public readonly inputOffsets: number[] = [];
 
   public drawn: Promise<void> = Promise.resolve();
   public drawFailure: Error | null = null;
@@ -36,12 +37,21 @@ class SinkRecorder implements ITerminalSink {
     this.events.push(`write ${attachment.snapshot + attachment.pending}`);
   }
 
-  public markInput(edge: TerminalInputEdge, start: TerminalInputStart | null): void {
+  public markInput(edge: TerminalInputEdge, start: TerminalInputStart | null, offset: number): void {
+    this.inputOffsets.push(offset);
     this.events.push(`input ${edge}${Object.isNull(start) ? String.empty : ` ${start.rowsAbove},${start.column}`}`);
+  }
+
+  public markCommand(): void {
+    this.events.push("step");
   }
 
   public addCommand(command: string): void {
     this.events.push(`command ${command}`);
+  }
+
+  public showRecorded(recorded: TerminalCommandRecorded): void {
+    this.events.push(`recorded ${recorded.sessionId} ${recorded.offset} ${recorded.changeCount}`);
   }
 
   public follow(stored: TerminalLineRange): void {
@@ -165,6 +175,7 @@ describe("TerminalConnection", () => {
       callback();
 
     expect(harness.sink.events.slice(3)).toEqual(["write $ ", "write ls", "write \r\n", "write out", "write ", "input Start", "input End", "input Start"]);
+    expect(harness.sink.inputOffsets).toEqual([7, 11, 14]);
     await vi.waitFor(() => expect(harness.sent(TerminalNames.ackMethod).at(-1)).toEqual({ sessionId: "s1", paneId: "p1", offset: 14 }), { timeout: SpecWait.milliseconds });
   });
 
@@ -192,6 +203,20 @@ describe("TerminalConnection", () => {
     harness.runtime.addCommand("s1", "git status");
 
     expect(harness.sink.events).toEqual(["reset 80x24 none", "write ", "command make", "title ", "command git status"]);
+  });
+
+  it("gives the sink each command its session's shell recorded once it is attached, and none while it attaches", async () => {
+    const harness: ConnectionHarness = createHarness();
+    harness.runtime.holdAttaches();
+    const opening: Promise<void> = harness.connection.openAsync();
+
+    harness.runtime.record("s1", 1, 2);
+    harness.runtime.releaseAttaches();
+    await opening;
+    harness.runtime.record("s2", 2, 3);
+    harness.runtime.record("s1", 3, 4);
+
+    expect(harness.sink.events).toEqual(["reset 80x24 none", "write ", "title ", "recorded s1 3 4"]);
   });
 
   it("keeps output that arrives before the attach, and drops the part below the snapshot's offset", async () => {

@@ -9,10 +9,16 @@
 import "@noldova/context.core";
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonValue } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
 
 import { TerminalNewArguments } from "../../../src/app/models/terminal-new-arguments.ts";
+
+class ArgumentsRead {
+  public static afterOf(value: JsonValue): string | null {
+    return TerminalNewArguments.fromJson(value).after;
+  }
+}
 
 describe("TerminalNewArguments", () => {
   it("holds each argument it is given, and no group, owner or new owner by default", () => {
@@ -34,6 +40,18 @@ describe("TerminalNewArguments", () => {
       .toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: true });
     expect(TerminalNewArguments.fromJson(null)).toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: false });
     expect(TerminalNewArguments.fromJson({})).toMatchObject({ folder: null, shellId: null, tabGroup: null, owner: null, takesNewOwner: false });
+  });
+
+  it("opens after the terminal document whose tab row asked, and ignores another document's or a view's tab row", () => {
+    expect([
+      ArgumentsRead.afterOf({ tabGroup: "g1", takesNewOwner: true, document: "terminal.document", instance: "s1" }),
+      ArgumentsRead.afterOf({ tabGroup: "g1", document: "notes.note", instance: "n".repeat(500) }),
+      ArgumentsRead.afterOf({ tabGroup: "g1" }),
+      ArgumentsRead.afterOf({ document: null, instance: null }),
+      new TerminalNewArguments(null, null, null, null, false, "s2").after,
+      new TerminalNewArguments(null, null).after
+    ]).toEqual(["s1", null, null, null, "s2", null]);
+    expect(() => new TerminalNewArguments(null, null, null, null, false, " ")).toThrow(ArgumentException);
   });
 
   it("is plain only with no folder, shell, group, owner or new owner", () => {

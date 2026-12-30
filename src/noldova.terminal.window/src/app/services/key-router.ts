@@ -18,6 +18,16 @@ export class KeyRouter {
     this.isWindows = isWindows;
   }
 
+  public isUndo(event: KeyboardEvent, isLineEmpty: boolean): boolean {
+    const isModified: boolean = this.isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey && isLineEmpty;
+    return isModified && event.type === Resources.keyDownEvent && !event.altKey && !event.shiftKey && event.key.toLowerCase() === Resources.undoKey;
+  }
+
+  public isNewestBadge(event: KeyboardEvent): boolean {
+    const isModified: boolean = this.isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    return isModified && event.type === Resources.keyDownEvent && !event.altKey && event.shiftKey === this.isMac && event.key === Resources.olderBadgeKey;
+  }
+
   public leaveToWindow(commands: readonly string[]): void {
     this.windowCommands = new Set<string>(commands);
   }

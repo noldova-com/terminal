@@ -1,0 +1,27 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.125rem 1rem;
+  align-items: center;
+}
+
+.fields input {
+  inline-size: 100%;
+  max-inline-size: none;
+  min-inline-size: 0;
+}
+
+p {
+  margin: 0.5rem 0 0;
+  color: var(--nol-text-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

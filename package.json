@@ -10,8 +10,17 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "build:app": "node scripts/app.ts build",
+    "install:app": "node scripts/app.ts install",
+    "lock:app": "node scripts/app.ts lock",
+    "package:app": "node scripts/app.ts package",
+    "package:smoke": "node scripts/app.ts package-smoke",
+    "start:check": "node scripts/app.ts start-check",
     "peers:newest": "node scripts/move-peers.ts",
+    "relock:app": "npm run build && npm run lock:app",
+    "start": "node scripts/app.ts start",
     "test": "node scripts/test.ts",
+    "test:app": "vitest run --config e2e/vitest.config.ts",
     "test:timing": "node scripts/timing/timing-check.ts"
   },
   "devDependencies": {
@@ -39,6 +48,7 @@
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",
     "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/addon-webgl": "0.19.0",
     "@xterm/headless": "6.0.0",

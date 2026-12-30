@@ -159,8 +159,22 @@ export class PaneHost<T> {
     return screen;
   }
 
+  /** All that was typed into terminals, shared or not. */
+  public inputsOf(): readonly TerminalInputParams[] {
+    return this.runtime.context.requests.filter(t => t.method === TerminalNames.inputMethod || t.method === "terminal.inputShared").map(t => {
+      const { sessionId, data } = t.parameters as { readonly sessionId: string; readonly data: string };
+      return new TerminalInputParams(sessionId, data);
+    });
+  }
+
+  /** The lines of other terminals that this window had entered into one. */
+  public linesIn(sessionId: string): readonly string[] {
+    return this.runtime.context.requests.filter(t => t.method === "terminal.enterLine").map(t => t.parameters as { readonly sessionId: string; readonly text: string; readonly end: string })
+      .filter(t => t.sessionId === sessionId).map(t => t.text + t.end);
+  }
+
   public get inputs(): readonly string[] {
-    return this.runtime.context.sent(TerminalNames.inputMethod).map(t => TerminalInputParams.fromJson(t).data);
+    return this.inputsOf().map(t => t.data);
   }
 
   public async startAsync(): Promise<void> {

@@ -17,11 +17,16 @@ import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalSe
 import { describe, expect, it, onTestFinished, vi, type MockInstance } from "vitest";
 
 import { TerminalSessionComponent } from "../../../../src/app/components/terminal-session/terminal-session.component.ts";
+import type { ITerminalRestartTarget } from "../../../../src/app/interfaces/i-terminal-restart-target.ts";
+import { TerminalTabKey } from "../../../../src/app/models/terminal-tab-key.ts";
+import { TerminalBroadcast } from "../../../../src/app/services/terminal-broadcast.ts";
+import { TerminalRestartTargets } from "../../../../src/app/services/terminal-restart-targets.ts";
 import { RendererSwitch } from "../../../../src/app/services/renderer-switch.ts";
 import { TerminalDockGrowths } from "../../../../src/app/services/terminal-dock-growths.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalShownTabs } from "../../../../src/app/services/terminal-shown-tabs.ts";
 import { TerminalRuntimeClient } from "../../../../src/app/services/terminal-runtime-client.ts";
+import { TerminalStart } from "../../../../src/app/services/terminal-start.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
@@ -50,6 +55,12 @@ class DockCase {
     this.own = own;
     this.maximized = maximized;
   }
+}
+
+function addField(): HTMLInputElement {
+  const field: HTMLInputElement = document.body.appendChild(document.createElement("input"));
+  onTestFinished(() => field.remove());
+  return field;
 }
 
 describe("TerminalSessionComponent", () => {
@@ -100,6 +111,78 @@ describe("TerminalSessionComponent", () => {
     }
     finally {
       release();
+    }
+  });
+
+  it("asks its tab group for an accent edge on the sides and bottom below the tab row while its terminal is picked, until it's dropped", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    await host.attachedAsync();
+    const edges = (): readonly unknown[] => host.runtime.context.activeCallsOf("showViewAccentEdge");
+
+    try {
+      TerminalBroadcast.shared.toggle("s1");
+      await host.settleAsync();
+      const shown: readonly unknown[] = edges();
+      const marked: boolean | undefined = host.element.querySelector("nol-terminal-pane")?.classList.contains("nol-terminal-pane-group-edge");
+      TerminalBroadcast.shared.stop();
+      await host.settleAsync();
+
+      expect([shown, edges(), marked]).toEqual([[["terminal.session", ["Start", "End", "Bottom"], "s1", "Content"]], [], true]);
+    }
+    finally {
+      TerminalBroadcast.shared.stop();
+    }
+  });
+
+  it("stops its group's broadcast at once when its tab is dragged to another group and leaves one terminal behind", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    host.runtime.context.moveToGroup("terminal.session", "s1", "g1");
+    await host.attachedAsync();
+    const removals: (() => void)[] = [
+      TerminalBroadcast.shared.addTab("terminal.session", "s2", { broadcastSessionId: () => "s2", broadcastGroup: () => "g1" }),
+      TerminalBroadcast.shared.join("s2", { enterLineAsync: () => Promise.resolve(true) })
+    ];
+
+    try {
+      TerminalBroadcast.shared.toggleGroup("g1");
+      const on: string[] = [...TerminalBroadcast.shared.picked()].sort();
+      host.runtime.context.moveToGroup("terminal.session", "s1", "g2");
+      await host.settleAsync();
+
+      expect([on, TerminalBroadcast.shared.isOn]).toEqual([["s1", "s2"], false]);
+    }
+    finally {
+      TerminalBroadcast.shared.stop();
+      for (const remove of removals)
+        remove();
+    }
+  });
+
+  it("as a document, asks its document's group for the accent edge while its terminal is picked, keeps only its top line, and stops its group's broadcast when dragged away from it", async () => {
+    const back: () => void = TerminalStart.openAsDocuments();
+    const removals: (() => void)[] = [];
+    try {
+      const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+      host.runtime.context.moveToGroup("terminal.document", "s1", "g1");
+      await host.attachedAsync();
+      removals.push(TerminalBroadcast.shared.addTab("terminal.document", "s2", { broadcastSessionId: () => "s2", broadcastGroup: () => "g1" }),
+        TerminalBroadcast.shared.join("s2", { enterLineAsync: () => Promise.resolve(true) }));
+      const edges = (): readonly unknown[] => host.runtime.context.activeCallsOf("showDocumentAccentEdge");
+
+      TerminalBroadcast.shared.toggleGroup("g1");
+      await host.settleAsync();
+      const shown: [readonly unknown[], readonly unknown[], boolean | undefined] = [edges(), host.runtime.context.activeCallsOf("showViewAccentEdge"),
+        host.element.querySelector("nol-terminal-pane")?.classList.contains("nol-terminal-pane-group-edge")];
+      host.runtime.context.moveToGroup("terminal.document", "s1", "g2");
+      await host.settleAsync();
+
+      expect([shown, edges(), TerminalBroadcast.shared.isOn]).toEqual([[[["terminal.document", "s1", ["Start", "End", "Bottom"], "Content"]], [], true], [], false]);
+    }
+    finally {
+      TerminalBroadcast.shared.stop();
+      for (const remove of removals)
+        remove();
+      back();
     }
   });
 
@@ -159,7 +242,7 @@ describe("TerminalSessionComponent", () => {
     expect([seen, whileHidden]).toEqual([[true, false, true, false], field]);
   });
 
-  it("gives its terminal's WebGL renderer up and reports it as not visible once its page hides, which gets no change detection until it shows again", async () => {
+  it("gives its terminal's WebGL renderer up and reports it as not visible once its page hides and leaves the screen, which gets no change detection until it shows again", async () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     await host.attachedAsync();
     const canvasOf = (): Element | null => host.element.querySelector(".xterm-screen canvas");
@@ -169,7 +252,10 @@ describe("TerminalSessionComponent", () => {
 
     host.shown.set(false);
     page.detach();
-    await vi.waitFor(() => expect([canvasOf(), reports().at(-1)]).toEqual([null, false]), SOON);
+    await vi.waitFor(() => expect(reports().at(-1)).toBe(false), SOON);
+    host.element.style.visibility = "hidden";
+    await vi.waitFor(() => expect(canvasOf()).toBeNull(), SOON);
+    host.element.style.visibility = "visible";
     host.shown.set(true);
     page.reattach();
 
@@ -268,6 +354,16 @@ describe("TerminalSessionComponent", () => {
     expect(host.element.querySelector(".nol-terminal-pane-ended")?.textContent).toContain("The shell exited with code 0.");
   });
 
+  it("gives Broadcast Input its terminal while its tab is open, and none once it is gone", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    const tab: TerminalTabKey | null = TerminalTabKey.fromArguments({ tab: "view/terminal.session/s1" });
+    await host.attachedAsync();
+    const shown: string | null = TerminalBroadcast.shared.sessionOf(tab);
+    host.fixture.destroy();
+
+    expect([shown, TerminalBroadcast.shared.sessionOf(tab)]).toEqual(["s1", null]);
+  });
+
   it("keeps its ended strip's Restart but offers none in the tab menu when it can't look its terminal up", async () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     host.runtime.context.handlers.set(TerminalNames.sessionsMethod, async () => { throw FakeRuntime.refusal("the runtime is restarting"); });
@@ -305,16 +401,18 @@ describe("TerminalSessionComponent", () => {
   it("offers Restart in the tab menu for its own terminal only once its pane has loaded its terminal", async () => {
     const loads: ((faces: FontFace[]) => void)[] = [];
     vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+    vi.spyOn(document.fonts, "check").mockReturnValue(false);
     const lookups = vi.spyOn(TerminalRuntimeClient.prototype, "isAgentTerminalAsync");
     try {
       const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
       host.runtime.addSession("s1", "bash", "/work");
       host.fixture.detectChanges();
-      await vi.waitFor(() => expect([lookups.mock.results.length, loads.length]).toEqual([1, 1]), SOON);
+      await vi.waitFor(() => expect([lookups.mock.results.length, loads.length]).toEqual([1, 2]), SOON);
       expect(await lookups.mock.results[0]?.value).toBe(false);
 
       expect(SessionHost.tabMenuTarget()?.canRestart()).toBe(false);
-      loads[0]?.([]);
+      for (const load of loads)
+        load([]);
 
       await vi.waitFor(() => expect(SessionHost.tabMenuTarget()?.canRestart()).toBe(true), SOON);
     }
@@ -338,6 +436,26 @@ describe("TerminalSessionComponent", () => {
     expect([host.runtime.context.opened, host.runtime.attachCount]).toEqual([[], 1]);
   });
 
+  it("elevates its terminal from the tab menu at the pane's size, gives the pane the focus, logs a refusal, and is the terminal File's Elevate uses once focused", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    host.runtime.addSession("s1", "bash", "/work");
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(SessionHost.lastSize(host)).toBeDefined(), SOON);
+    host.textarea.blur();
+
+    await SessionHost.tabMenuTarget()?.elevateAsync();
+    host.textarea.blur();
+    host.runtime.elevateFailure = FakeRuntime.refusal("only a person's own shell can");
+    await SessionHost.tabMenuTarget()?.elevateAsync();
+
+    expect(host.runtime.context.sent(TerminalNames.elevateMethod)).toEqual([
+      { sessionId: "s1", size: SessionHost.lastSize(host)?.toJson() }, { sessionId: "s1", size: SessionHost.lastSize(host)?.toJson() }
+    ]);
+    expect(document.activeElement).toBe(host.textarea);
+    expect(host.runtime.context.logs).toContain("The terminal didn't become an admin shell: only a person's own shell can");
+    expect(TerminalRestartTargets.findOrUsed(null)).toBe(SessionHost.tabMenuTarget());
+  });
+
   it("starts its ended shell again from the tab menu", async () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     host.runtime.addSession("s1", "bash", "/work");
@@ -352,11 +470,15 @@ describe("TerminalSessionComponent", () => {
   });
 
   it("offers no Restart in the tab menu before its pane has loaded, for an agent's terminal, or once its tab is gone", async () => {
+    // Its pane waits for the font first, so that the tab's menu opens before it has loaded.
+    const check: MockInstance<typeof document.fonts.check> = vi.spyOn(document.fonts, "check").mockReturnValue(false);
+    onTestFinished(() => check.mockRestore());
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     host.runtime.addSession("s1", "bash", "/work", null, true);
     host.fixture.detectChanges();
     expect(SessionHost.tabMenuTarget()?.canRestart() ?? false).toBe(false);
     await SessionHost.tabMenuTarget()?.restartAsync();
+    await SessionHost.tabMenuTarget()?.elevateAsync();
 
     await host.attachedAsync();
     await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.sessionsMethod)).toHaveLength(1), SOON);
@@ -365,7 +487,7 @@ describe("TerminalSessionComponent", () => {
     host.fixture.destroy();
 
     expect(SessionHost.tabMenuTarget()).toBeUndefined();
-    expect(host.runtime.context.sent(TerminalNames.restartMethod)).toEqual([]);
+    expect([host.runtime.context.sent(TerminalNames.restartMethod), host.runtime.context.sent(TerminalNames.elevateMethod)]).toEqual([[], []]);
   });
 
   it("shows its tab where it is from Toggle Terminal and gives its pane the focus, then from the pane gives the focus back and hides its dock", async () => {
@@ -491,6 +613,37 @@ describe("TerminalSessionComponent", () => {
     await vi.waitFor(() => expect(host.runtime.context.logs).toEqual(["The terminal could not start: no shell found"]), SOON);
     expect(host.runtime.context.opened).toEqual([]);
   });
+
+  it("as a document, asks for no dock, grows none, shows its document from Toggle Terminal, hides nothing, and restarts from its document tab", async () => {
+    const takeBack: () => void = TerminalStart.openAsDocuments();
+    const release: () => void = TerminalDockGrowths.ask("s1", 30);
+    try {
+      const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+      host.runtime.addSession("s1", "bash", "/work");
+      SessionHost.dock(host, DockSide.Bottom);
+      await host.attachedAsync();
+      await vi.waitFor(() => expect(SessionHost.lastSize(host)).toBeDefined(), SOON);
+      const field: HTMLInputElement = addField();
+      field.focus();
+
+      expect(await TerminalFocus.toggleAsync()).toBe(true);
+      await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), SOON);
+      expect(await TerminalFocus.toggleAsync()).toBe(true);
+      const target: ITerminalRestartTarget | undefined = TerminalRestartTargets.find(TerminalTabKey.fromArguments({ tab: "document/terminal.document/s1" }));
+      await target?.restartAsync();
+
+      expect([host.runtime.context.callsOf("viewDockOf"), host.runtime.context.grownDocks, host.runtime.context.hiddenDocks]).toEqual([[], [], []]);
+      expect(host.runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([["terminal.document", "s1", "Bash", { imageGlyph: "attach_money" }]]);
+      expect(SessionHost.tabMenuTarget()).toBeUndefined();
+      expect(SessionHost.restartsOf(host).map(t => t.sessionId)).toEqual(["s1"]);
+      host.fixture.destroy();
+    }
+    finally {
+      release();
+      takeBack();
+    }
+  });
+
   it("leaves Esc to the window only while its own dock is maximized, and gives the shell Esc while another dock or none is, or once its tab moves out", async () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     SessionHost.dock(host, DockSide.Bottom);

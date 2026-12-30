@@ -8,15 +8,19 @@
 
 import "@noldova/context.core";
 
+import { ApplicationRef, createComponent, EnvironmentInjector, type ComponentRef } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+
 import { TerminalNames, TerminalResizeParams, type TerminalSize } from "@noldova/terminal.protocol";
-import { DefaultTheme, ThemeMode, type Theme } from "@noldova/ui.components.angular";
+import { DefaultTheme, PanelCardComponent, ThemeMode, type Theme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, KitStylesheetFixture } from "@noldova/ui.components.angular/testing";
 import { Terminal, type IDisposable } from "@xterm/xterm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import type { TerminalAppearance } from "../../../../src/app/models/terminal-appearance.ts";
+import { TerminalBroadcast } from "../../../../src/app/services/terminal-broadcast.ts";
 import { TerminalThemeReader } from "../../../../src/app/services/terminal-theme-reader.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { Contrast } from "../../../../tests/fixtures/contrast.fixture.ts";
@@ -244,9 +248,9 @@ describe("TerminalPanelComponent in the kit's look", () => {
     .join("\r\n");
   const clear: string = "rgba(0, 0, 0, 0)";
   const windowBackground = (): string => getComputedStyle(document.body).backgroundColor;
-  const borders: Readonly<Record<ThemeMode, string>> = { [ThemeMode.Light]: "rgb(229, 229, 229)", [ThemeMode.Dark]: "rgb(43, 43, 43)" };
   let host: PaneHost<TerminalPanelComponent> | null = null;
   let surface: HTMLElement | null = null;
+  let card: ComponentRef<PanelCardComponent> | null = null;
   const inside = (inner: DOMRect, outer: DOMRect): boolean =>
     inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom;
 
@@ -305,6 +309,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     await EmulatedMediaFixture.resetAsync();
     host?.fixture.destroy();
     host = null;
+    card?.destroy();
+    card = null;
     surface?.remove();
     surface = null;
     AppearanceFixture.reset();
@@ -358,17 +364,16 @@ describe("TerminalPanelComponent in the kit's look", () => {
     expect(strip.top).toBeGreaterThanOrEqual(screen.bottom);
     expect([Math.round(strip.left - panel.left), Math.round(panel.right - strip.right), Math.round(panel.bottom - strip.bottom)]).toEqual([0, 0, 0]);
     expect([Math.round(text.left - strip.left), Math.round(strip.right - button.right)]).toEqual([12, 12]);
-    expect([stripStyle.borderTopWidth, stripStyle.borderTopStyle, stripStyle.borderTopColor]).toEqual(["1px", "solid", borders[mode]]);
+    expect([stripStyle.borderTopWidth, stripStyle.borderTopStyle]).toEqual(["0px", "none"]);
     const buttonStyle: CSSStyleDeclaration = getComputedStyle(stripElement.querySelector<HTMLElement>("button") ?? stripElement);
     expect([buttonStyle.backgroundColor, buttonStyle.borderTopWidth, buttonStyle.color]).toEqual([clear, "0px", resolve("var(--nol-text)")]);
     expect(getComputedStyle(viewport).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    expect(plainRow).toBeGreaterThan(0);
-    expect(row).toBeGreaterThan(1.3 * plainRow - 1);
-    expect(row).toBeLessThanOrEqual(1.3 * plainRow);
+    expect(row).toBeGreaterThan(plainRow);
+    expect(row).toBe(12 * Number.parseFloat(getComputedStyle(paneElement).getPropertyValue("--nol-line-code")));
     await page.screenshot({ element: shown.element, path: `${screenshots}/terminal-panel-ended-${mode.toLowerCase()}.png` });
 
     const tallest: DOMRect = text.height >= button.height ? text : button;
-    expect([Math.round(tallest.top - strip.top), Math.round(strip.bottom - tallest.bottom)]).toEqual([5, 4]);
+    expect([Math.round(tallest.top - strip.top), Math.round(strip.bottom - tallest.bottom)]).toEqual([4, 4]);
     expect(Math.abs(text.top + text.bottom - button.top - button.bottom)).toBeLessThan(2);
     shown.element.style.inlineSize = `${text.width + button.width + 30}px`;
     const wrappedStrip: DOMRect = stripElement.getBoundingClientRect();
@@ -421,7 +426,7 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const bar: DOMRect = scroller.getBoundingClientRect();
     const screen: DOMRect = shown.screen.getBoundingClientRect();
     const cell: Area = new Area(screen.width / size.columns, screen.height / size.rows);
-    const room: Area = new Area(box.width - 1.25 * rem, box.height - 0.75 * rem);
+    const room: Area = new Area(box.width - 1.25 * rem - Resources.changesMarkReservedColumns * cell.width, box.height - 0.75 * rem);
     await userEvent.hover(boxElement);
     await slideAsync("PageDown");
     const atEnd: number = travelOf();
@@ -519,6 +524,82 @@ describe("TerminalPanelComponent in the kit's look", () => {
 
     expect([bar.width / rem, bar.right - box.right, bar.top - box.top, bar.bottom - box.bottom]).toEqual([0.375, 0, 0, 0]);
     expect(scroller.scrollTop).toBeCloseTo(scroller.scrollHeight - scroller.clientHeight, 0);
+  });
+
+  it.each(AppearanceFixture.modes)("marks a pane whose input it broadcasts with a line of the accent color along its top below the tab row, one border wide, its corners rounded as the tab headers', and asks its tab group to draw the sides and bottom over the panel's own border, in %s mode", async mode => {
+    await KitStylesheetFixture.ensureAsync();
+    await forcedColorsAsync("none", "reduce");
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host = shown;
+    const tabRow: HTMLElement = document.createElement("div");
+    tabRow.style.blockSize = "2rem";
+    const placed: ComponentRef<PanelCardComponent> = createComponent(PanelCardComponent, { environmentInjector: TestBed.inject(EnvironmentInjector),
+      projectableNodes: [[tabRow, shown.element]] });
+    card = placed;
+    TestBed.inject(ApplicationRef).attachView(placed.hostView);
+    const outline: HTMLElement = placed.location.nativeElement;
+    outline.style.inlineSize = "fit-content";
+    document.body.append(outline);
+    placed.changeDetectorRef.detectChanges();
+    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
+    await shown.attachedAsync();
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: DrawnWait.milliseconds });
+    const screen: HTMLElement = PaneHost.find(shown.element, "nol-terminal-pane .nol-terminal-pane-screen", HTMLElement);
+    const box: DOMRect = screen.getBoundingClientRect();
+    const panel: DOMRect = outline.getBoundingClientRect();
+    const panelStyle: CSSStyleDeclaration = getComputedStyle(outline);
+    const edge: number = Number.parseFloat(panelStyle.borderBottomWidth);
+    const header: HTMLElement = document.createElement("div");
+    header.style.borderRadius = "var(--nol-radius-small)";
+    document.body.append(header);
+    const kit: string = getComputedStyle(header).borderTopLeftRadius;
+    header.remove();
+    const radius: number = Number.parseFloat(kit);
+    const inner: number = Number.parseFloat(panelStyle.borderBottomLeftRadius) - edge;
+    const corners: readonly (readonly [number, number, number, number, number])[] = [[box.left, box.top, 1, 1, radius], [box.right, box.top, -1, 1, radius],
+      [box.left, box.bottom, 1, -1, inner], [box.right, box.bottom, -1, -1, inner]];
+    const marks = async (name: string): Promise<string[]> => {
+      await PanelSquares.framesAsync();
+      const shot: ScreenShot = await shotAsync(outline, name);
+      return [shot.at(box.left + 0.5, box.top + box.height / 2), shot.at(box.left + box.width / 2, box.top + 0.5), shot.at(box.right - 0.5, box.top + box.height / 2),
+        shot.at(box.left + box.width / 2, box.bottom - 0.5), shot.at(box.left + 1.5, box.top + box.height / 2),
+        ...corners.flatMap(([x, y, dx, dy, round]) => [shot.at(x + dx * 0.5, y + dy * 0.5), shot.at(x + dx * 0.5, y + dy * (round + 2.5)),
+          shot.at(x + dx * (round + 2.5), y + dy * 0.5)])];
+    };
+    const arcs = async (name: string): Promise<string[]> => {
+      const shot: ScreenShot = await shotAsync(outline, name);
+      return corners.slice(2).map(([x, y, dx, dy, round]) => shot.at(x + dx * (round - (round - 0.5) * Math.SQRT1_2), y + dy * (round - (round - 0.5) * Math.SQRT1_2)));
+    };
+    const background: string = resolve(panelStyle.backgroundColor);
+    const accent: string = resolve("var(--nol-accent)");
+    const channelsOf = (color: string): number[] => color.match(/\d+/gu)?.map(Number) ?? [];
+    const snap = (color: string): string => channelsOf(color).every((t, index) => Math.abs(t - (channelsOf(accent)[index] ?? 0)) <= 2) ? accent : color;
+    const before: string[] = await marks(`terminal-panel-broadcast-off-${mode.toLowerCase()}`);
+    const arcsBefore: string[] = await arcs(`terminal-panel-broadcast-arcs-off-${mode.toLowerCase()}`);
+
+    const leave: () => void = TerminalBroadcast.shared.join("look-other", { enterLineAsync: () => Promise.resolve(true) });
+    onTestFinished(leave);
+    TerminalBroadcast.shared.pickAll();
+    await shown.settleAsync();
+    const picked: string[] = (await marks(`terminal-panel-broadcast-on-${mode.toLowerCase()}`)).map(snap);
+    const arcsPicked: string[] = await arcs(`terminal-panel-broadcast-arcs-on-${mode.toLowerCase()}`);
+    const style: CSSStyleDeclaration = getComputedStyle(screen, "::after");
+    const after: string[] = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius, style.blockSize,
+      style.borderBottomWidth];
+    const edges: readonly unknown[] = shown.runtime.context.activeCallsOf("showViewAccentEdge");
+    TerminalBroadcast.shared.stop();
+    await shown.settleAsync();
+
+    expect([box.left - panel.left, panel.right - box.right, panel.bottom - box.bottom, box.top - panel.top > edge]).toEqual([edge, edge, edge, true]);
+    expect([radius > 0, inner > radius, ...after]).toEqual([true, true, kit, kit, "0px", "0px", kit, "0px"]);
+    expect([edges, shown.runtime.context.activeCallsOf("showViewAccentEdge")]).toEqual([[["terminal.panel", ["Start", "End", "Bottom"], undefined, "Content"]], []]);
+    const outside: readonly number[] = [11, 14];
+    expect(before.filter((_, index) => !outside.includes(index))).toEqual(Array.from({ length: 15 }, () => background));
+    expect(arcsBefore).toEqual([background, background]);
+    expect(picked).toEqual([background, accent, background, background, background, background, background, accent, background, background, accent, before[11],
+      background, background, before[14], background, background]);
+    expect(arcsPicked).toEqual([background, background]);
   });
 
   it("draws the panel, the pane and the terminal's cells on Canvas while forced colors are on", async () => {

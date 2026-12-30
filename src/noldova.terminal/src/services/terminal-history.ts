@@ -47,11 +47,13 @@ export class TerminalHistory {
     return this.unwritten;
   }
 
-  public append(line: TerminalLine): void {
+  /** Stores a line, and gives it as JSON. */
+  public append(line: TerminalLine): string {
+    const json: string = JSON.stringify(line.toJson());
     if (Object.isNull(this.paths) || Object.isNull(this.newer) || !Object.isNull(this.failure) || this.isClosed)
-      return;
+      return json;
 
-    const text: string = `${JSON.stringify(line.toJson())}${Resources.lineFeed}`;
+    const text: string = `${json}${Resources.lineFeed}`;
     const bytes: number = Buffer.byteLength(text, Resources.utf8Encoding);
     const segment: TerminalHistorySegment = this.newer.size > 0 && this.newer.size + bytes > this.segmentLimit
       ? this.rotate(this.paths, this.newer)
@@ -60,6 +62,7 @@ export class TerminalHistory {
       void this.enqueueAsync(() => this.writeAsync(segment));
     segment.append(text, bytes);
     this.unwritten += bytes;
+    return json;
   }
 
   public clear(): void {

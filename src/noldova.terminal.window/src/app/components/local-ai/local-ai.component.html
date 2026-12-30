@@ -1,0 +1,35 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (state(); as ai) {
+  @if (!ai.canRun) {
+    <p>There is no local AI for this computer yet. It needs a Mac with Apple silicon.</p>
+  } @else {
+    <p>Type what you want at the prompt in your own words and press ⌘↩: the command is written there, with one line on what it does. After a command failed, ⌘↩ says why and writes a corrected one. Nothing runs by itself; Enter is yours.</p>
+    <h3>Who answers at the prompt</h3>
+    <div class="line">
+      <span>Model on this Mac</span>
+      <span class="muted" role="status">{{ ai.got !== null ? progress() : ai.isThere ? size() + ", ready" : size() + ", not downloaded" }}</span>
+      @if (ai.got !== null) {
+        <button nol-button type="button" [variant]="secondary" (click)="stopGetting()">Cancel</button>
+      } @else if (ai.isThere) {
+        <button nol-button type="button" [variant]="secondary" (click)="remove()">Delete</button>
+      } @else {
+        <button nol-button type="button" [variant]="secondary" (click)="get()">Download</button>
+      }
+    </div>
+    @if (ai.failure !== null) {
+      <p role="alert">The download didn't work: {{ ai.failure }}</p>
+    }
+    <p>Qwen3.5 4B, free to use under Apache 2.0. A command from your words takes about a second, an explained error about 5, and the first answer a few seconds more, while it starts. While you use it, it takes about 3.6 GB of memory, and gives it back after 5 minutes without a question. It can be wrong, and so can its line on what a command does: read the command itself before you press Enter.</p>
+    <h3>What it sees</h3>
+    <p>Your words, or the command that failed with its exit code and the end of its output, the shell's name, and the folder's name and kind, such as git or Node. Never your history, environment values or what is in files, except what a command printed. Output can hold secrets, so it stays in memory only and is never saved.</p>
+    <p>The warnings come from the app, not from the model. To count the files a command would take, the app reads the names, sizes and dates of files there. It never opens them, and the model gets none of it.</p>
+    <p>Everything stays on this Mac. The model runs without a network and writes no log. Only the download comes from the web, from GitHub and Hugging Face.</p>
+  }
+}

@@ -8,8 +8,11 @@
 
 import { readFileSync } from "node:fs";
 
+import type { JsonValue } from "@noldova/context.json";
+
 export interface ISettingEntry {
   readonly name: string;
+  readonly default: JsonValue;
 }
 
 export interface ISettingsFile {

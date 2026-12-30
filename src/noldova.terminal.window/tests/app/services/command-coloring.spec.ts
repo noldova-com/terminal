@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { TerminalShellKind } from "@noldova/terminal.protocol";
+import { TerminalInputPart, TerminalShellKind } from "@noldova/terminal.protocol";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -279,7 +279,7 @@ describe("CommandColoring", () => {
     await writeAsync("b' | wc");
     coloring.endInput();
     await writeAsync("\r\nout");
-    expect(DrawnRow.of(host, terminal, 0)).toBe(".......");
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("......."), { timeout: DrawnWait.milliseconds });
 
     coloring.enable(true);
 
@@ -303,6 +303,19 @@ describe("CommandColoring", () => {
     await writeAsync("\u001b[?1049l");
 
     await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("..CCC.."), { timeout: DrawnWait.milliseconds });
+  });
+
+  it("colors the commands from before the pane was drawn, over several lines and before a right prompt, and forgets them on a clear", async () => {
+    open(40);
+    coloring.add([new TerminalInputPart(0, 2), new TerminalInputPart(1, 4)], 20, 0, "echo 'a");
+    await writeAsync("$ echo 'a           ~/x\r\n>>> b' -n\r\nout\r\n$ ");
+    coloring.colorEntered();
+
+    await vi.waitFor(() => expect([0, 1, 2].map(t => DrawnRow.of(host, terminal, t)))
+      .toEqual(["..CCCC.SS..............", "....SS.OO", "..."]), { timeout: DrawnWait.milliseconds });
+    coloring.clear();
+
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("......................."), { timeout: DrawnWait.milliseconds });
   });
 
   it("forgets a line left empty, one left on the alternate screen, and one whose row is gone", async () => {

@@ -32,9 +32,15 @@ nol-terminal-pane .nol-terminal-pane-screen {
   overflow: hidden;
 }
 
+/* The kit draws its text thinner than macOS does by itself. The letters are drawn on canvases in this element, which take the value over. */
 nol-terminal-pane .xterm {
   position: absolute;
   inset: 0;
+  -webkit-font-smoothing: auto;
+}
+
+nol-terminal-pane.nol-terminal-pane-thin .xterm {
+  -webkit-font-smoothing: antialiased;
 }
 
 nol-terminal-pane .xterm .xterm-scrollable-element {
@@ -109,6 +115,65 @@ nol-terminal-pane .nol-terminal-suggestion > span {
   text-align: center;
 }
 
+nol-terminal-pane .nol-terminal-changes-mark {
+  inset-inline-end: 0;
+  overflow: visible;
+  container-type: inline-size;
+}
+
+nol-terminal-pane .nol-terminal-changes-mark > button {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: calc(100% + var(--nol-space-1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: 200%;
+  padding: 0;
+  font-size: min(var(--nol-icon), 200cqi);
+  border: none;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: var(--nol-accent);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+nol-terminal-pane.nol-terminal-pane-broadcast .nol-terminal-pane-screen::after {
+  content: "";
+  position: absolute;
+  z-index: calc(var(--terminal-pane-xterm-top-layer) + 2);
+  inset: 0;
+  box-sizing: border-box;
+  border: var(--nol-border-width) solid var(--nol-accent);
+  border-radius: var(--nol-radius-small) var(--nol-radius-small) calc(var(--nol-radius-large) - var(--nol-border-width))
+    calc(var(--nol-radius-large) - var(--nol-border-width));
+  pointer-events: none;
+}
+
+nol-terminal-pane.nol-terminal-pane-broadcast.nol-terminal-pane-group-edge .nol-terminal-pane-screen::after {
+  inset-block-end: auto;
+  block-size: var(--nol-radius-small);
+  border-block-end: none;
+  border-radius: var(--nol-radius-small) var(--nol-radius-small) 0 0;
+}
+
+nol-terminal-pane .nol-terminal-changes-mark > button:hover {
+  background-color: var(--nol-toolbar-hover);
+}
+
+nol-terminal-pane .nol-terminal-changes-mark > button:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(-1 * var(--nol-border-width));
+}
+
+@media (forced-colors: active) {
+  nol-terminal-pane .nol-terminal-changes-mark > button {
+    color: ButtonText;
+  }
+}
+
 /* Text over the canvas stands on the line the canvas's letters stand on: the box before it reaches from its cell's top down to that line.
  * xterm writes a line height of its own on both elements. */
 nol-terminal-pane .nol-terminal-canvas-letters :is(.nol-terminal-suggestion, .composition-view) {
@@ -128,8 +193,8 @@ nol-terminal-pane .nol-terminal-canvas-letters .nol-terminal-suggestion > span {
 nol-terminal-pane .nol-completion-list {
   position: absolute;
   z-index: calc(var(--terminal-pane-xterm-top-layer) + 2);
-  min-inline-size: 10rem;
-  max-inline-size: min(30rem, 100%);
+  min-inline-size: 14rem;
+  max-inline-size: min(40rem, 100%);
   overscroll-behavior: contain;
 }
 
@@ -141,7 +206,6 @@ nol-terminal-pane .nol-terminal-pane-ended {
   gap: var(--nol-space-3);
   padding-block: var(--nol-space-1);
   padding-inline: var(--nol-space-3);
-  border-block-start: var(--nol-border-width) solid var(--nol-border);
   color: var(--nol-text-muted);
   font-size: var(--nol-text-panel);
   line-height: var(--nol-line-panel);
@@ -150,4 +214,120 @@ nol-terminal-pane .nol-terminal-pane-ended {
 nol-terminal-pane .nol-terminal-pane-ended-text {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* What the local AI says at the prompt: rows without frames; an answer has a background, an offer gets one under the pointer. */
+nol-terminal-pane .nol-terminal-note {
+  position: absolute;
+  z-index: calc(var(--terminal-pane-xterm-top-layer) + 1);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  max-inline-size: min(56rem, calc(100% - 2 * var(--nol-content-padding-inline)));
+  font-size: var(--nol-text-panel);
+  line-height: 1.5rem;
+}
+
+nol-terminal-pane .nol-terminal-note[hidden] {
+  display: none;
+}
+
+nol-terminal-pane .nol-terminal-note > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.375rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.25rem;
+  background-color: var(--nol-hover);
+  color: var(--nol-text);
+}
+
+nol-terminal-pane .nol-terminal-note-quiet > div {
+  padding-inline: 0;
+  background-color: transparent;
+  color: var(--nol-text-muted);
+}
+
+nol-terminal-pane .nol-terminal-note-quiet > div > span {
+  padding-inline: 0.375rem;
+}
+
+nol-terminal-pane .nol-terminal-note button {
+  padding: 0 0.375rem;
+  border: none;
+  border-radius: 0.25rem;
+  background: none;
+  color: var(--nol-text-muted);
+  font: inherit;
+  white-space: pre;
+  cursor: pointer;
+}
+
+nol-terminal-pane .nol-terminal-note button:hover {
+  background-color: var(--nol-toolbar-hover);
+  color: var(--nol-text);
+}
+
+nol-terminal-pane .nol-terminal-note-warning {
+  margin-inline-end: 0.375rem;
+  color: var(--nol-warning);
+  font-weight: 600;
+}
+
+/* Which command the person is at, over the letters, so it lets them through. */
+nol-terminal-pane .nol-terminal-command-mark {
+  pointer-events: none;
+}
+
+nol-terminal-pane .nol-terminal-command-mark::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--nol-content-padding-inline)) -0.25rem;
+  border-radius: 0.25rem;
+  background-color: color-mix(in srgb, var(--nol-text) 12%, transparent);
+}
+
+/* A failed command: a dot in the space before its row. */
+nol-terminal-pane .nol-terminal-failed {
+  overflow: visible;
+  pointer-events: none;
+}
+
+nol-terminal-pane .nol-terminal-failed::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 0.15625rem);
+  inset-inline-start: -0.5rem;
+  inline-size: 0.3125rem;
+  block-size: 0.3125rem;
+  border-radius: 50%;
+  background-color: var(--nol-error);
+  pointer-events: auto;
+}
+
+nol-terminal-pane .nol-terminal-said {
+  position: absolute;
+  z-index: calc(var(--terminal-pane-xterm-top-layer) + 2);
+  inset-block-start: 0.375rem;
+  inset-inline-end: calc(var(--nol-content-padding-inline) + var(--nol-scrollbar-size));
+  padding-inline: 0.5rem;
+  border-radius: 0.25rem;
+  background-color: var(--nol-hover);
+  color: var(--nol-text);
+  font-size: var(--nol-text-panel);
+  line-height: 1.5rem;
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  nol-terminal-pane .nol-terminal-command-mark::before {
+    border: var(--nol-border-width) solid Highlight;
+  }
+
+  nol-terminal-pane .nol-terminal-failed::before {
+    background-color: Mark;
+    forced-color-adjust: none;
+  }
 }

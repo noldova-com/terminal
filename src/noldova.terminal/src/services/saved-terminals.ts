@@ -8,21 +8,14 @@
 
 import "@noldova/context.core";
 
-import { type IModuleDatabase, type IModuleLog, Migration } from "@noldova/desktop.runtime";
+import type { IModuleDatabase, IModuleLog } from "@noldova/desktop.runtime";
 
+import { KeptCommand } from "../models/kept-command.ts";
 import { SavedTerminal } from "../models/saved-terminal.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
 
 export class SavedTerminals {
-  public static readonly migrations: readonly Migration[] = [
-    new Migration(Resources.savedTerminalsCreateTerminalsMigration, [Resources.savedTerminalsCreateTerminalsStatement]),
-    new Migration(Resources.savedTerminalsAddOwnerMigration, [Resources.savedTerminalsAddOwnerStatement]),
-    new Migration(Resources.savedTerminalsAddOpensTabMigration, [Resources.savedTerminalsAddOpensTabStatement]),
-    new Migration(Resources.savedTerminalsAddNameMigration, [Resources.savedTerminalsAddNameStatement]),
-    new Migration(Resources.savedTerminalsAddFolderReportedMigration, [Resources.savedTerminalsAddFolderReportedStatement])
-  ];
-
   private readonly database: IModuleDatabase;
   private readonly log: IModuleLog;
 
@@ -39,18 +32,42 @@ export class SavedTerminals {
         Object.isNull(t[Resources.savedTerminalsOwnerColumn]) ? null : String(t[Resources.savedTerminalsOwnerColumn]),
         Number(t[Resources.savedTerminalsOpensTabColumn]) === 1,
         Object.isNull(t[Resources.savedTerminalsNameColumn]) ? null : String(t[Resources.savedTerminalsNameColumn]),
-        Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1));
+        Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1,
+        Object.isNull(t[Resources.savedTerminalsNonceColumn]) ? null : String(t[Resources.savedTerminalsNonceColumn]),
+        KeptCommand.fromText(Object.isNull(t[Resources.savedTerminalsCommandsColumn]) ? null : String(t[Resources.savedTerminalsCommandsColumn])),
+        Object.isNull(t[Resources.savedTerminalsWindowKeyColumn]) ? null : String(t[Resources.savedTerminalsWindowKeyColumn]),
+        Object.isNull(t[Resources.savedTerminalsClearedColumn]) ? null : String(t[Resources.savedTerminalsClearedColumn])));
   }
 
   public save(terminal: SavedTerminal): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(terminal.sessionId, t), () => this.database.run(Resources.savedTerminalsSaveStatement,
       terminal.sessionId, terminal.shellId, terminal.folder, terminal.isPanelTerminal ? 1 : 0, terminal.owner, terminal.opensTab ? 1 : 0,
-      terminal.isFolderReported ? 1 : 0));
+      terminal.isFolderReported ? 1 : 0, terminal.nonce, terminal.windowKey));
+  }
+
+  public keepNonce(sessionId: string, nonce: string | null): void {
+    this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsKeepNonceStatement,
+      nonce, sessionId));
+  }
+
+  public keepCommands(sessionId: string, commands: readonly KeptCommand[]): void {
+    this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsKeepCommandsStatement,
+      commands.length === 0 ? null : KeptCommand.toText(commands), sessionId));
+  }
+
+  public keepCleared(sessionId: string, mark: string | null): void {
+    this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsKeepClearedStatement,
+      mark, sessionId));
   }
 
   public moveTo(sessionId: string, folder: string, isReported: boolean = false): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsMoveStatement,
       folder, isReported ? 1 : 0, sessionId));
+  }
+
+  public moveToWindow(sessionId: string, windowKey: string): void {
+    this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsMoveToWindowStatement,
+      windowKey, sessionId));
   }
 
   public rename(sessionId: string, name: string | null): void {

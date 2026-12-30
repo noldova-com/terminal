@@ -7,6 +7,7 @@
  */
 
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { FakeModuleLog, FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
@@ -17,6 +18,7 @@ import type { VisualStudioInstallation } from "../../src/models/visual-studio-in
 import { CommandRunner } from "../../src/services/command-runner.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SshHosts } from "../../src/services/ssh-hosts.ts";
 import { VisualStudioReader } from "../../src/services/visual-studio.reader.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
 
@@ -39,7 +41,8 @@ describe("ShellLocator with this computer's Visual Studio installations, read wi
     const reader: FileSystemReader = new FileSystemReader();
     const log: FakeModuleLog = new FakeModuleLog();
     const installations: readonly VisualStudioInstallation[] = await new VisualStudioReader(runner, reader, process.env["ProgramFiles(x86)"]).readAsync();
-    const shells: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, reader, runner, log).locateAsync();
+    const shells: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, reader, runner, log,
+      new SshHosts(reader, path.join(tmpdir(), "terminal-no-ssh"), log)).locateAsync();
 
     const expected: string[] = [];
     for (const installation of installations) {

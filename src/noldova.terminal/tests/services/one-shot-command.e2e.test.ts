@@ -30,6 +30,7 @@ import { LogFile } from "../../src/services/log-file.ts";
 import { OneShotCommand } from "../../src/services/one-shot-command.ts";
 import { PowerShellModules } from "../../src/services/power-shell-modules.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SshHosts } from "../../src/services/ssh-hosts.ts";
 import { VisualStudioReader } from "../../src/services/visual-studio.reader.ts";
 import { AgentHostFixture } from "../fixtures/agent-host.fixture.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
@@ -247,7 +248,8 @@ describe("OneShotCommand with this computer's Windows shells: Command Prompt, an
     test.skip(process.platform !== "win32", WINDOWS_ONLY);
     const listed: readonly string[] = await OneShotRuns.listInstallationsAsync(context);
     const runner: CommandRunner = new CommandRunner(context);
-    const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(), runner, new FakeModuleLog())
+    const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(), runner, new FakeModuleLog(),
+      new SshHosts(new FileSystemReader(), path.join(tmpdir(), "terminal-no-ssh"), new FakeModuleLog()))
       .locateAsync();
     const installations: readonly VisualStudioInstallation[] = await new VisualStudioReader(runner, new FileSystemReader(), process.env["ProgramFiles(x86)"])
       .readAsync();

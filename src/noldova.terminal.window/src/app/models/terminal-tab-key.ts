@@ -29,7 +29,7 @@ export class TerminalTabKey {
     if (!Object.isString(tab))
       return null;
     const [kind, view = String.empty, ...instance] = tab.split(Resources.tabKeySeparator);
-    if (kind !== Resources.viewTabKind || view === String.empty)
+    if ((kind !== Resources.viewTabKind && kind !== Resources.documentTabKind) || view === String.empty)
       return null;
     return new TerminalTabKey(view, instance.length === 0 ? null : instance.join(Resources.tabKeySeparator));
   }

@@ -10,9 +10,8 @@ import "@noldova/context.core";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { EndedBy, TerminalAttachment, TerminalExit, TerminalInputStart, TerminalLineRange, TerminalShellKind, TerminalSize, WindowsPty,
-
-} from "@noldova/terminal.protocol";
+import { EndedBy, TerminalAttachment, TerminalCommandRecorded, TerminalCommandRow, TerminalExit, TerminalInputStart, TerminalLineRange, TerminalShellKind,
+  TerminalSize, WindowsPty } from "@noldova/terminal.protocol";
 
 import { Expect } from "../support/expect.ts";
 
@@ -33,7 +32,11 @@ export class TerminalAttachmentTests {
       stored: { start: 40, end: 1200, dropped: 25 },
       input: { rowsAbove: 1, column: 9, rightPrompt: null },
       commands: ["npm test", "git status"],
-      shellKind: "Bash"
+      shellKind: "Bash",
+      commandRows: [{
+        rowsAbove: 3,
+        recorded: { sessionId: "s1", offset: 30, entryId: "e1", isUndoable: true, reasons: [], changeCount: 2, isUndone: false, command: "npm run format" }
+      }]
     };
     const attachment: TerminalAttachment = TerminalAttachment.fromJson(json);
 
@@ -45,6 +48,7 @@ export class TerminalAttachmentTests {
     Expect.same([1, 9], [attachment.input?.rowsAbove, attachment.input?.column]);
     Expect.same(["npm test", "git status"], attachment.commands);
     Assert.areEqual(TerminalShellKind.Bash, attachment.shellKind);
+    Expect.same([3, "e1", 2], [attachment.commandRows[0]?.rowsAbove, attachment.commandRows[0]?.recorded.entryId, attachment.commandRows[0]?.recorded.changeCount]);
     Expect.same(json, attachment.toJson());
   }
 
@@ -66,7 +70,8 @@ export class TerminalAttachmentTests {
       stored: { start: 0, end: 0, dropped: 0 },
       input: null,
       commands: [],
-      shellKind: "Other"
+      shellKind: "Other",
+      commandRows: []
     };
 
     Expect.same(json, attachment.toJson());
@@ -140,10 +145,39 @@ export class TerminalAttachmentTests {
   }
 
   @TestMethod
+  public keepsItsOwnCopyOfTheCommandRowsAndRefusesMoreThanItsLimit(): void {
+    const size: TerminalSize = new TerminalSize(80, 24);
+    const stored: TerminalLineRange = new TerminalLineRange(0, 0);
+    const row: TerminalCommandRow = new TerminalCommandRow(0, new TerminalCommandRecorded("s1", 0, "e1", false, ["outside"], 0));
+    const rows: TerminalCommandRow[] = Array.from({ length: 64 }, () => row);
+    const attachment: TerminalAttachment = new TerminalAttachment("s1", "", "", 0, size, "", null, null, null, stored, null, [], TerminalShellKind.Bash, rows);
+    rows.push(row);
+
+    Assert.areEqual(64, attachment.commandRows.length);
+    Expect.throwsMatching(() => new TerminalAttachment("s1", "", "", 0, size, "", null, null, null, stored, null, [], TerminalShellKind.Bash, rows), { name: "ArgumentException", parameterName: "commandRows" });
+    const json: object = {
+      ...attachment.toJson(), commandRows: rows.map(t => t.toJson())
+    };
+    Expect.throwsMatching(() => TerminalAttachment.fromJson(json), { name: "JsonException", path: "$.commandRows" });
+  }
+
+  @TestMethod
+  public refusesMissingCommandRowsOrARowItCannotReadAtTheRowsField(): void {
+    const json: Record<string, unknown> = { ...new TerminalAttachment("s1", "", "", 0, new TerminalSize(80, 24), "", null, null, null, new TerminalLineRange(0, 0), null, [],
+      TerminalShellKind.Bash).toJson() };
+
+    Assert.areEqual(0, TerminalAttachment.fromJson(json).commandRows.length);
+    Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commandRows: undefined }), { name: "JsonException", path: "$.commandRows" });
+    Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commandRows: [{ rowsAbove: 0, recorded: {} }] }), { name: "JsonException", path: "$.commandRows.0.recorded.sessionId" });
+    Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commandRows: [{ rowsAbove: -1, recorded: {} }] }), { name: "JsonException", path: "$.commandRows.0.rowsAbove" });
+    Expect.throwsMatching(() => TerminalAttachment.fromJson({ ...json, commandRows: [{ rowsAbove: 1 }] }), { name: "JsonException", path: "$.commandRows.0.recorded" });
+  }
+
+  @TestMethod
   public refusesAShellKindItDoesntKnowOrNone(): void {
     const json: object = {
       sessionId: "s1", snapshot: String.empty, pending: String.empty, offset: 0, size: { cols: 80, rows: 24 }, title: String.empty, cwd: null, exit: null, windowsPty: null,
-      stored: { start: 0, end: 0, dropped: 0 }, input: null, commands: []
+      stored: { start: 0, end: 0, dropped: 0 }, input: null, commands: [], commandRows: []
     };
 
     Assert.areEqual(TerminalShellKind.PowerShell, TerminalAttachment.fromJson({ ...json, shellKind: "PowerShell" }).shellKind);

@@ -145,10 +145,17 @@ export class CommandColoring {
       this.enter(input);
   }
 
-  public dispose(): void {
-    for (const subscription of this.subscriptions)
-      subscription.dispose();
-    this.clear();
+  /** Adds a command from before the pane was drawn, whose text starts `rowsAbove` rows above the cursor or is written there next. Without its first line it gets no colors. */
+  public add(parts: readonly TypedPart[], rightPrompt: number | null, rowsAbove: number, firstLine: string | null): void {
+    const marker: IMarker | undefined = this.isNormal && parts.length > 0 ? this.terminal.registerMarker(-rowsAbove) : undefined;
+    if (!Object.isUndefined(marker))
+      this.entered.push(new TypedCommand(marker, parts, rightPrompt, this.terminal.cols, firstLine));
+  }
+
+  /** Reads and colors the entered commands anew, such as the added ones once their text is there. */
+  public colorEntered(): void {
+    this.isStale = true;
+    this.update();
   }
 
   /** Forgets every command, such as once the terminal is reset, whose rows are all new. */
@@ -158,10 +165,10 @@ export class CommandColoring {
     this.drop(() => true);
   }
 
-  /** Reads and colors the entered commands anew. */
-  private colorEntered(): void {
-    this.isStale = true;
-    this.update();
+  public dispose(): void {
+    for (const subscription of this.subscriptions)
+      subscription.dispose();
+    this.clear();
   }
 
   private get isNormal(): boolean {
@@ -177,8 +184,17 @@ export class CommandColoring {
     if (this.isStale && this.isNormal) {
       this.isStale = false;
       this.drop(t => t.marker.isDisposed);
-      for (const command of this.entered)
-        this.color(command, command.text === this.readText(command));
+      for (const command of this.entered) {
+        let text: string = this.readText(command);
+        if (Object.isNull(command.text) && !command.isWrittenAs(text)) {
+          // Text that needed the right prompt's place took it away.
+          command.rightPrompt = null;
+          text = this.readText(command);
+        }
+        if (Object.isNull(command.text) && command.isWrittenAs(text))
+          command.text = text;
+        this.color(command, command.text === text);
+      }
     }
     if (!Object.isNull(this.input)) {
       this.dropRightPrompt(this.input);

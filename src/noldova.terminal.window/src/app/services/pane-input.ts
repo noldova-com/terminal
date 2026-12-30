@@ -12,17 +12,21 @@ import { TerminalInputEdge, type TerminalAttachment, type TerminalInputStart } f
 
 import type { CommandColoring } from "./command-coloring.ts";
 import type { CommandSuggestion } from "./command-suggestion.ts";
+import type { PromptHelp } from "./prompt-help.ts";
 
 export class PaneInput {
   private readonly suggestion: CommandSuggestion;
   private readonly coloring: CommandColoring;
+  private readonly help: PromptHelp | null;
 
-  public constructor(suggestion: CommandSuggestion, coloring: CommandColoring) {
+  public constructor(suggestion: CommandSuggestion, coloring: CommandColoring, help: PromptHelp | null = null) {
     this.suggestion = suggestion;
     this.coloring = coloring;
+    this.help = help;
   }
 
   public follow(attachment: TerminalAttachment): void {
+    this.help?.reset();
     this.suggestion.setShell(attachment.shellKind);
     this.suggestion.setCommands(attachment.commands);
     this.coloring.resumeFinder();
@@ -52,6 +56,7 @@ export class PaneInput {
     }
     else
       this.end();
+    this.help?.mark(edge, isLive);
   }
 
   public startAt(input: TerminalInputStart | null): void {

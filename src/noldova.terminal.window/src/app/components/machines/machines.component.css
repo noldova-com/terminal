@@ -1,0 +1,75 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  display: block;
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: 0.25rem;
+  overflow: hidden auto;
+  color: var(--nol-text);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nol-row-gap);
+  margin-block-end: 0.5rem;
+}
+
+.rows:empty {
+  margin-block-end: 0;
+}
+
+.row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  box-sizing: border-box;
+  block-size: var(--nol-row-height);
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--nol-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.row:hover {
+  background: var(--nol-hover);
+}
+
+.row:focus-visible {
+  outline: none;
+  background: var(--nol-selected);
+}
+
+.icon {
+  flex: none;
+  inline-size: 1rem;
+  color: var(--nol-text-muted);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail {
+  flex: 0 1000 auto;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--nol-text-muted);
+  text-overflow: ellipsis;
+}

@@ -69,6 +69,11 @@ export class Resources {
   public static readonly maximumCompletionItems: number = 500;
   public static readonly completionItemsTooMany: string = `The value must hold at most ${Resources.maximumCompletionItems} choices.`;
   public static readonly inputOutsideOutput: string = "The value must lie within the output, in order.";
+  public static readonly maximumReasons: number = 32;
+  public static readonly maximumCommandRows: number = 64;
+  public static readonly commandRowsTooMany: string = `The value must hold at most ${Resources.maximumCommandRows} command rows.`;
+  public static readonly maximumCommandChanges: number = 1_000;
+  public static readonly maximumDiffLength: number = 1_048_576;
   public static readonly pageOutsideStored: string = "A page's lines must lie within the stored lines.";
   public static readonly panelTerminalOwned: string = "A panel terminal has no owner.";
   public static readonly commandField: string = "command";
@@ -106,11 +111,21 @@ export class Resources {
   public static readonly snapshotField: string = "snapshot";
   public static readonly pendingField: string = "pending";
   public static readonly commandsField: string = "commands";
+  public static readonly commandRowsField: string = "commandRows";
+  public static readonly recordedField: string = "recorded";
+  public static readonly placesField: string = "places";
+  public static readonly partsField: string = "parts";
+  public static readonly commandIdField: string = "commandId";
+  public static readonly rowField: string = "row";
+  public static readonly hasEndedField: string = "hasEnded";
+  public static readonly stepField: string = "step";
   public static readonly windowsPtyField: string = "windowsPty";
   public static readonly inputField: string = "input";
   public static readonly shellKindField: string = "shellKind";
   public static readonly marksPromptsField: string = "marksPrompts";
   public static readonly hasPromptedField: string = "hasPrompted";
+  public static readonly isElevatedField: string = "isElevated";
+  public static readonly windowKeyField: string = "windowKey";
   public static readonly lineField: string = "line";
   public static readonly cursorField: string = "cursor";
   public static readonly asksShellField: string = "asksShell";
@@ -139,6 +154,7 @@ export class Resources {
   public static readonly openMethod: string = "terminal.open";
   public static readonly closeMethod: string = "terminal.close";
   public static readonly restartMethod: string = "terminal.restart";
+  public static readonly elevateMethod: string = "terminal.elevate";
   public static readonly sessionsMethod: string = "terminal.sessions";
   public static readonly attachMethod: string = "terminal.attach";
   public static readonly inputMethod: string = "terminal.input";
@@ -172,13 +188,19 @@ export class Resources {
   public static readonly launchCommandEndedEvent: string = "terminal.launchCommandEnded";
   public static readonly runEndedEvent: string = "terminal.runEnded";
   public static readonly renamedEvent: string = "terminal.renamed";
+  public static readonly movedEvent: string = "terminal.moved";
   public static readonly commandAddedEvent: string = "terminal.commandAdded";
+  public static readonly commandRecordedEvent: string = "terminal.commandRecorded";
   public static readonly commandStartedEvent: string = "terminal.commandStarted";
   public static readonly outputStartedEvent: string = "terminal.outputStarted";
   public static readonly outputPrintedEvent: string = "terminal.outputPrinted";
   public static readonly commandEndedEvent: string = "terminal.commandEnded";
   public static readonly promptStartedEvent: string = "terminal.promptStarted";
   public static readonly screenChangedEvent: string = "terminal.screenChanged";
+  public static readonly shellsChangedEvent: string = "terminal.shellsChanged";
+  public static readonly commandChangesMethod: string = "terminal.commandChanges";
+  public static readonly changeDiffMethod: string = "terminal.changeDiff";
+  public static readonly undoMethod: string = "terminal.undo";
   public static readonly sessionView: string = "terminal.session";
   public static readonly inputsField: string = "inputs";
   public static readonly maximumLinesField: string = "maximumLines";
@@ -203,6 +225,30 @@ export class Resources {
   public static readonly visibleField: string = "visible";
   public static readonly buildNumberField: string = "buildNumber";
   public static readonly backendField: string = "backend";
+  public static readonly entryIdField: string = "entryId";
+  public static readonly isUndoableField: string = "isUndoable";
+  public static readonly reasonsField: string = "reasons";
+  public static readonly changeCountField: string = "changeCount";
+  public static readonly isUndoneField: string = "isUndone";
+  public static readonly undoneField: string = "undone";
+  public static readonly refusalField: string = "refusal";
+  public static readonly pathsField: string = "paths";
+  public static readonly cutPathsField: string = "cutPaths";
+  public static readonly keptPathsField: string = "keptPaths";
+  public static readonly unfinishedPathsField: string = "unfinishedPaths";
+  public static readonly cutLeftPathsField: string = "cutLeftPaths";
+  public static readonly changesField: string = "changes";
+  public static readonly cutChangesField: string = "cutChanges";
+  public static readonly tooLargeField: string = "tooLarge";
+  public static readonly unreadableField: string = "unreadable";
+  public static readonly linksField: string = "links";
+  public static readonly countField: string = "count";
+  public static readonly pathField: string = "path";
+  public static readonly changeField: string = "change";
+  public static readonly beforeField: string = "before";
+  public static readonly afterField: string = "after";
+  public static readonly isBinaryField: string = "isBinary";
+  public static readonly isTooLargeField: string = "isTooLarge";
   public static readonly nullCharacter: string = "\u0000";
 
   public static formatFieldPath(path: string, name: string): string {
@@ -328,6 +374,38 @@ export class Resources {
 
   public static formatRunEndsUntyped(path: string): string {
     return `${path} must give endedRuns only when its outcome is Typed.`;
+  }
+
+  public static formatTooManyReasons(path: string, maximum: number): string {
+    return `${path} must hold at most ${maximum} reasons.`;
+  }
+
+  public static formatUndoableWithReasons(path: string): string {
+    return `${path} must give no reasons when isUndoable is true.`;
+  }
+
+  public static formatGroupPath(path: string): string {
+    return `${path} must name a path exactly when its count isn't 0.`;
+  }
+
+  public static formatUndoneUndoable(path: string): string {
+    return `${path} must be neither undoable nor give reasons when isUndone is true.`;
+  }
+
+  public static formatRefusalExactlyWhenNotUndone(path: string): string {
+    return `${path} must give a refusal exactly when undone is false.`;
+  }
+
+  public static formatTooManyPaths(path: string, maximum: number): string {
+    return `${path} must hold at most ${maximum} paths.`;
+  }
+
+  public static formatTooManyChanges(path: string, maximum: number): string {
+    return `${path} must hold at most ${maximum} changes.`;
+  }
+
+  public static formatDiffTextNotShown(path: string): string {
+    return `${path} must give no before or after text when isBinary or isTooLarge is true.`;
   }
 
   public static formatNotColor(name: string): string {

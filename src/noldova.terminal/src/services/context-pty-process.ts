@@ -18,9 +18,11 @@ import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
 
 export class ContextPtyProcess implements IPtyProcess {
   private readonly terminal: PseudoTerminal;
+  private replay: string;
 
-  public constructor(terminal: PseudoTerminal) {
+  public constructor(terminal: PseudoTerminal, replay: string = "") {
     this.terminal = terminal;
+    this.replay = replay;
   }
 
   public get pid(): number {
@@ -32,7 +34,8 @@ export class ContextPtyProcess implements IPtyProcess {
   }
 
   public onData(listener: (data: string) => void): IDisposable {
-    const early: string[] = [];
+    const early: string[] = this.replay === "" ? [] : [this.replay];
+    this.replay = "";
     let isHolding: boolean = true;
     let isListening: boolean = true;
     const registration: Registration = this.terminal.onOutput(t => {

@@ -108,12 +108,14 @@ class CompletionLook {
     return CompletionLook.listOf(shown) ?? shown.element;
   }
 
-  public async openAsync(mode: ModePreference, choices: readonly TerminalCompletionItem[] = CompletionLook.items, blockSize: string = "20rem")
+  public async openAsync(mode: ModePreference, choices: readonly TerminalCompletionItem[] = CompletionLook.items, blockSize: string = "20rem",
+    inlineSize: string = String.empty)
     : Promise<PaneHost<TerminalPanelComponent>> {
     await KitStylesheetFixture.ensureAsync();
     const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     this.host = shown;
     shown.element.style.blockSize = blockSize;
+    shown.element.style.inlineSize = inlineSize;
     shown.runtime.addSession("mine", "bash", "/work", null, false, true);
     shown.runtime.context.handlers.set(TerminalNames.completeMethod, async parameters =>
       new TerminalCompletion(TerminalCompleteParams.fromJson(parameters).cursor - 3, choices).toJson());
@@ -194,15 +196,15 @@ describe("TerminalPaneComponent's completion list", () => {
     expect(getComputedStyle(CompletionLook.rowsOf(shown)[1] ?? shown.element, "::before").outlineStyle).toBe("none");
   });
 
-  it("is 10rem wide, its least, for short choices", async () => {
+  it("is 14rem wide, its least, for short choices", async () => {
     const shown: PaneHost<TerminalPanelComponent> = await look.openAsync(ModePreference.Light, CompletionLook.optionsOf(2, index => `--a${index}`));
-    expect(CompletionLook.rem((await CompletionLook.listAsync(shown)).getBoundingClientRect().width)).toBeCloseTo(10, 2);
+    expect(CompletionLook.rem((await CompletionLook.listAsync(shown)).getBoundingClientRect().width)).toBeCloseTo(14, 2);
   });
 
-  it("is 30rem wide, its most, for a choice longer than that, without scrolling sideways", async () => {
+  it("is 40rem wide, its most, for a choice longer than that, without scrolling sideways", async () => {
     const shown: PaneHost<TerminalPanelComponent> = await look.openAsync(ModePreference.Light, CompletionLook.optionsOf(1, () => `--a${"l".repeat(200)}`));
     const list: HTMLElement = await CompletionLook.listAsync(shown);
-    expect(CompletionLook.rem(list.getBoundingClientRect().width)).toBeCloseTo(30, 2);
+    expect(CompletionLook.rem(list.getBoundingClientRect().width)).toBeCloseTo(40, 2);
     expect(list.scrollWidth).toBe(list.clientWidth);
   });
 

@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import type { IWindowPartContext } from "@noldova/desktop.window";
+import type { IViewInstanceOptions, IWindowPartContext } from "@noldova/desktop.window";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import { ArgumentValidator, TerminalLine, TerminalNames,TerminalReference, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutput, TerminalRunParams, TerminalRunResult, TerminalShellKind,
@@ -289,7 +289,7 @@ describe("TerminalOwners", () => {
     await owners.showAsync("example.chat/42");
 
     expect([afterSeven, afterNone, TerminalOwners.shown]).toEqual([["c42a", "c42b"], ["c42a", "c7", "c42b"], "example.chat/42"]);
-    expect(runtime.context.opened.map(t => [t.instance, t.options?.revealDock])).toEqual([["c7", false], ["c42a", false], ["c42b", false]]);
+    expect(runtime.context.opened.map(t => [t.instance, (t.options as IViewInstanceOptions | undefined)?.revealDock])).toEqual([["c7", false], ["c42a", false], ["c42b", false]]);
     expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
   });
 
@@ -629,7 +629,7 @@ describe("TerminalOwners", () => {
           new Refusal("command", "The commands weren't run, and nothing opened: command must not hold a control character other than a line break or a tab."),
           new Refusal("command", "The commands weren't run, and nothing opened: command must not be blank."),
           new Refusal("folder", "The commands weren't run, and nothing opened: folder must be an absolute path."),
-          new Refusal("shellKinds.1", "The commands weren't run, and nothing opened: shellKinds.1 must be one of PowerShell, CommandPrompt, Bash, Zsh, Fish, Wsl, Other.")
+          new Refusal("shellKinds.1", "The commands weren't run, and nothing opened: shellKinds.1 must be one of PowerShell, CommandPrompt, Bash, Zsh, Fish, Wsl, Ssh, Other.")
         ]);
         expect(runs(runtime)).toEqual([]);
       });

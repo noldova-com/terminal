@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import type { JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
-import { EndedBy, TerminalAttachment, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCwd, TerminalExit, TerminalExited, TerminalFolderChanged, TerminalLinePage, TerminalLaunched, TerminalLaunchParams, TerminalLineRange, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOutput, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalRestartParams, TerminalRestoreParams, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShell, TerminalShellKind, TerminalShells, TerminalSize, TerminalSummary, TerminalTitle, type TerminalInputMark, type TerminalInputStart, type TerminalLine, type TerminalRunEnded, type TerminalRunOutput, type WindowsPty } from "@noldova/terminal.protocol";
+import { EndedBy, TerminalAttachment, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandRecorded, type TerminalCommandRow, TerminalCwd, TerminalExit, TerminalExited, TerminalFolderChanged, type TerminalInputMark, type TerminalInputStart, TerminalLaunchParams, TerminalLaunched, type TerminalLine, TerminalLinePage, TerminalLineRange, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOutput, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalRestartParams, TerminalRestoreParams, type TerminalRunEnded, TerminalRunOutcome, type TerminalRunOutput, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShell, TerminalShellKind, TerminalShells, TerminalSize, TerminalSummary, TerminalTitle, type WindowsPty } from "@noldova/terminal.protocol";
 
 import { HeldAnswer } from "./held-answer.fixture.ts";
 import { TerminalPartContext } from "./terminal-part-context.fixture.ts";
@@ -47,6 +47,7 @@ export class FakeRuntime {
   public stored: TerminalLineRange = new TerminalLineRange(0, 0);
   public input: TerminalInputStart | null = null;
   public commands: readonly string[] = [];
+  public commandRows: readonly TerminalCommandRow[] = [];
   public shellKind: TerminalShellKind = TerminalShellKind.Other;
   public marksPrompts: boolean = false;
   public promptsBeforeLaunchAnswer: boolean = false;
@@ -56,6 +57,7 @@ export class FakeRuntime {
   public attachFailure: Error | null = null;
   public openFailure: Error | null = null;
   public restartFailure: Error | null = null;
+  public elevateFailure: Error | null = null;
   public readonly missingFolders: Set<string> = new Set<string>();
   public readonly freeSessions: Set<string> = new Set<string>();
   public announcesRuns: boolean = true;
@@ -71,6 +73,7 @@ export class FakeRuntime {
     context.handlers.set(TerminalNames.sessionsMethod, async () => this.listSessionsAsync());
     context.handlers.set(TerminalNames.openMethod, async t => this.openAsync(TerminalOpenParams.fromJson(t)));
     context.handlers.set(TerminalNames.restartMethod, async t => this.restart(TerminalRestartParams.fromJson(t)));
+    context.handlers.set(TerminalNames.elevateMethod, async t => this.elevate(TerminalRestartParams.fromJson(t)));
     context.handlers.set(TerminalNames.restoreMethod, async t => this.restore(TerminalRestoreParams.fromJson(t)));
     context.handlers.set(TerminalNames.closeOwnerMethod, async t => this.closeOwner(TerminalOwnerReference.fromJson(t).owner));
     context.handlers.set(TerminalNames.launchMethod, async t => this.launchAsync(TerminalLaunchParams.fromJson(t)));
@@ -78,6 +81,7 @@ export class FakeRuntime {
     context.handlers.set(TerminalNames.runMethod, async t => this.runAsync(TerminalRunParams.fromJson(t)));
     context.handlers.set(TerminalNames.runOutputMethod, async t => this.readRunOutput(t));
     context.handlers.set(TerminalNames.windowStartedMethod, async () => null);
+    context.handlers.set("terminal.aiState", async () => ({ canRun: true, bytes: 0, isThere: false, got: null, failure: null }));
     context.handlers.set(TerminalNames.showOwnerMethod, async () => null);
     context.handlers.set(TerminalNames.renameMethod, async t => this.rename(TerminalName.fromJson(t)));
     for (const method of [TerminalNames.closeMethod, TerminalNames.inputMethod, TerminalNames.writeMethod, TerminalNames.resizeMethod, TerminalNames.ackMethod, TerminalNames.visibilityMethod,
@@ -126,7 +130,7 @@ export class FakeRuntime {
     if (!Object.isUndefined(terminal))
       this.sessions[index] = new TerminalSummary(terminal.sessionId, terminal.shellId, terminal.folder, terminal.title, terminal.exit,
         terminal.isAgentTerminal, terminal.isPanelTerminal, terminal.owner, terminal.opensTab, name.name, terminal.shellName, terminal.shellKind,
-        terminal.marksPrompts, terminal.hasPrompted);
+        terminal.marksPrompts, terminal.hasPrompted, terminal.isElevated);
     this.context.emit(TerminalNames.renamedEvent, name.toJson());
     return null;
   }
@@ -169,6 +173,10 @@ export class FakeRuntime {
     this.context.emit(TerminalNames.commandAddedEvent, new TerminalCommandAdded(sessionId, command).toJson());
   }
 
+  public record(sessionId: string, offset: number, changeCount: number, entryId: string = "e1", isUndoable: boolean = true, reasons: readonly string[] = []): void {
+    this.context.emit(TerminalNames.commandRecordedEvent, new TerminalCommandRecorded(sessionId, offset, entryId, isUndoable, reasons, changeCount).toJson());
+  }
+
   public exitSession(sessionId: string, exitCode: number | null, endedBy: EndedBy = EndedBy.Exit): void {
     this.context.emit(TerminalNames.exitedEvent, new TerminalExited(sessionId, new TerminalExit(exitCode, endedBy)).toJson());
   }
@@ -197,8 +205,7 @@ export class FakeRuntime {
     if (!Object.isNull(failure))
       throw failure;
     return new TerminalAttachment(pane.sessionId, this.snapshot, this.pending, this.offset, this.size, this.title, this.cwd, this.exit, this.windowsPty, this.stored,
-      this.input, this.commands, this.shellKind)
-      .toJson();
+      this.input, this.commands, this.shellKind, this.commandRows).toJson();
   }
 
   private async readLinesAsync(params: TerminalLinesParams): Promise<JsonValue> {
@@ -229,8 +236,26 @@ export class FakeRuntime {
     if (!Object.isNull(this.restartFailure))
       throw this.restartFailure;
     this.exit = null;
+    this.mark(params.sessionId, false);
     this.restartSession(params.sessionId);
     return null;
+  }
+
+  private elevate(params: TerminalRestartParams): JsonValue {
+    if (!Object.isNull(this.elevateFailure))
+      throw this.elevateFailure;
+    this.mark(params.sessionId, true);
+    this.restartSession(params.sessionId);
+    return null;
+  }
+
+  private mark(sessionId: string, isElevated: boolean): void {
+    const index: number = this.sessions.findIndex(t => t.sessionId === sessionId);
+    const terminal: TerminalSummary | undefined = this.sessions[index];
+    if (!Object.isUndefined(terminal))
+      this.sessions[index] = new TerminalSummary(terminal.sessionId, terminal.shellId, terminal.folder, terminal.title, terminal.exit,
+        terminal.isAgentTerminal, terminal.isPanelTerminal, terminal.owner, terminal.opensTab, terminal.name, terminal.shellName, terminal.shellKind,
+        terminal.marksPrompts, terminal.hasPrompted, isElevated);
   }
 
   private closeOwner(owner: string): JsonValue {

@@ -8,16 +8,17 @@
 
 import "@noldova/context.core";
 
-import type { CommandContribution, IWindowPartContext, MenuRowContribution } from "@noldova/desktop.window";
+import { ContentPadding, DocumentContribution, UndoProviderTakenException, type CommandContribution, type IWindowPartContext, type MenuRowContribution } from "@noldova/desktop.window";
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
-import { EndedBy, TerminalExit, TerminalName, TerminalNames, TerminalOpenParams, TerminalShellKind, TerminalSummary } from "@noldova/terminal.protocol";
-import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { EndedBy, TerminalCommandRecorded, TerminalExit, TerminalName, TerminalNames, TerminalOpenParams, TerminalPaneReference, TerminalReference, TerminalShell, TerminalShellKind, TerminalSummary } from "@noldova/terminal.protocol";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import menus from "@noldova/terminal/menus.json" with { type: "json" };
 
 import { TerminalPanelComponent } from "../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import { TerminalSessionComponent } from "../../../src/app/components/terminal-session/terminal-session.component.ts";
+import { TerminalFeature } from "../../../src/app/enums/terminal-feature.ts";
 import { LaunchPartInactiveException } from "../../../src/app/exceptions/launch-part-inactive.exception.ts";
 import type { ITerminalFocusTarget } from "../../../src/app/interfaces/i-terminal-focus-target.ts";
 import type { ITerminalRestartTarget } from "../../../src/app/interfaces/i-terminal-restart-target.ts";
@@ -30,9 +31,12 @@ import { TerminalLauncher } from "../../../src/app/services/terminal-launcher.ts
 import { TerminalListener } from "../../../src/app/services/terminal-listener.ts";
 import { TerminalNew } from "../../../src/app/services/terminal-new.ts";
 import { TerminalOwners } from "../../../src/app/services/terminal-owners.ts";
+import { RecentCommands } from "../../../src/app/services/recent-commands.ts";
+import { TerminalBroadcast } from "../../../src/app/services/terminal-broadcast.ts";
 import { TerminalPart } from "../../../src/app/services/terminal-part.ts";
 import { TerminalRestartTargets } from "../../../src/app/services/terminal-restart-targets.ts";
 import { TerminalRuntimeClient } from "../../../src/app/services/terminal-runtime-client.ts";
+import { TerminalStart } from "../../../src/app/services/terminal-start.ts";
 import { TerminalStartFolder } from "../../../src/app/services/terminal-start-folder.ts";
 import { TerminalToggle } from "../../../src/app/services/terminal-toggle.ts";
 import { TerminalWindowPart } from "../../../src/app/services/terminal-window-part.ts";
@@ -101,6 +105,11 @@ class OpenedShell {
 
 describe("TerminalWindowPart", () => {
   const parts: TerminalWindowPart[] = [];
+  let takeBackFeatures: () => void = () => undefined;
+
+  beforeEach(() => {
+    takeBackFeatures = TerminalStart.offer(...Object.values(TerminalFeature));
+  });
 
   function createPart(): TerminalWindowPart {
     const part: TerminalWindowPart = new TerminalWindowPart();
@@ -109,6 +118,7 @@ describe("TerminalWindowPart", () => {
   }
 
   afterEach(async () => {
+    takeBackFeatures();
     for (const part of parts.splice(0))
       await part.deactivateAsync();
     const served: IWindowPartContext | null = TerminalPart.context;
@@ -120,10 +130,75 @@ describe("TerminalWindowPart", () => {
     return runtime.context.commands.find(t => t.name === row?.command)?.runAsync({ ...context, ...row?.commandArguments }) ?? Promise.resolve(null);
   }
 
+  it("gives an app that names no feature only the terminal's own views and commands, and asks the runtime for nothing more", async () => {
+    takeBackFeatures();
+    const platform: MockInstance<() => string> = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    const runtime: FakeRuntime = new FakeRuntime();
+
+    try {
+      await createPart().activateAsync(runtime.context);
+    }
+    finally {
+      platform.mockRestore();
+    }
+
+    expect(runtime.context.views.map(t => t.name)).toEqual(["terminal.panel", "terminal.session"]);
+    expect(runtime.context.commands.map(t => [t.name, t.defaultKey?.text ?? null])).toEqual([
+      ["terminal.new", "Ctrl+Shift+Backquote"], ["terminal.newWithShell", null], ["terminal.toggle", "Ctrl+Backquote"], ["terminal.restartShell", null]
+    ]);
+    expect([[...runtime.context.menuGroups.keys()], [...runtime.context.menuCounts.keys()], [...runtime.context.statusBarItems.keys()], [...runtime.context.topBarActions.keys()],
+      runtime.context.settingsPages, runtime.context.undoProvider]).toEqual([["terminal.shellList"], [], [], [], [], null]);
+    expect(runtime.context.requests.map(t => t.method)).toEqual([TerminalNames.windowStartedMethod, TerminalNames.shellsMethod, TerminalNames.restoreMethod,
+      TerminalNames.showOwnerMethod, TerminalNames.sessionsMethod]);
+  });
+
+  it.each([
+    [TerminalFeature.Find, ["terminal.find", "terminal.findNext", "terminal.findPrevious", "terminal.clear"], []],
+    [TerminalFeature.Commands, ["terminal.previousCommand", "terminal.nextCommand", "terminal.copyOutput", "terminal.showTab"], ["terminal.commands"]],
+    [TerminalFeature.Splits, ["terminal.splitRight", "terminal.splitDown"], []],
+    [TerminalFeature.Broadcast, ["terminal.broadcastInput", "terminal.broadcastInputToAll", "terminal.stopBroadcastingInput", "terminal.broadcastInputToGroup"], []],
+    [TerminalFeature.Elevation, ["terminal.elevateShell"], []],
+    [TerminalFeature.Undo, ["terminal.showChanges", "terminal.showRecentChanges"], []],
+    [TerminalFeature.Machines, ["terminal.saveMachine"], ["terminal.machines"]],
+    [TerminalFeature.Notices, ["terminal.showTab"], []],
+    [TerminalFeature.LocalAi, [], []]
+  ])("adds only the commands and views of %s when the app names it alone", async (feature, commands, views) => {
+    takeBackFeatures();
+    takeBackFeatures = TerminalStart.offer(feature);
+    const runtime: FakeRuntime = new FakeRuntime();
+
+    await createPart().activateAsync(runtime.context);
+
+    expect(runtime.context.commands.map(t => t.name).slice(4)).toEqual(commands);
+    expect(runtime.context.views.map(t => t.name).slice(2)).toEqual(views);
+  });
+
   it("draws its views and tabs edge to edge", () => {
     const part: TerminalWindowPart = createPart();
 
     expect([part.moduleId, part.padding]).toEqual(["terminal", "None"]);
+  });
+
+  it.each([
+    ["MacIntel", ["Mod+T", "Mod+F", "Mod+G", "Mod+Shift+G", "Mod+Shift+K", "Mod+ArrowUp", "Mod+ArrowDown", "Mod+Shift+C", "Mod+D", "Mod+Shift+D"], ["terminal.localAi"]],
+    ["Win32", ["Ctrl+Shift+T", "Ctrl+Shift+F", null, null, "Ctrl+Shift+K", "Ctrl+Shift+ArrowUp", "Ctrl+Shift+ArrowDown", "Ctrl+Shift+O", "Ctrl+Shift+D", "Ctrl+Shift+E"], []],
+    ["Linux x86_64", ["Ctrl+Shift+T", "Ctrl+Shift+F", null, null, "Ctrl+Shift+K", "Ctrl+Shift+ArrowUp", "Ctrl+Shift+ArrowDown", "Ctrl+Shift+O", "Ctrl+Shift+D", "Ctrl+Shift+E"], []]
+  ])("gives an app of terminals that platform's keys on %s, and the local AI's settings page on a Mac alone", async (platform, keys, pages) => {
+    const named: MockInstance<() => string> = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    const takeBack: () => void = TerminalStart.openAsDocuments();
+    const runtime: FakeRuntime = new FakeRuntime();
+
+    try {
+      await createPart().activateAsync(runtime.context);
+    }
+    finally {
+      takeBack();
+      named.mockRestore();
+    }
+
+    expect(["new", "find", "findNext", "findPrevious", "clear", "previousCommand", "nextCommand", "copyOutput", "splitRight", "splitDown"]
+      .map(t => runtime.context.commands.find(u => u.name === `terminal.${t}`)?.defaultKey?.text ?? null)).toEqual(keys);
+    expect(runtime.context.settingsPages.map(t => t.name)).toEqual(pages);
   });
 
   it("registers the bottom panel, the bottom session tabs with their tab row, renamable in place, and its commands with their keys, which load the pane only when they show", async () => {
@@ -135,16 +210,36 @@ describe("TerminalWindowPart", () => {
       t.isRenamable]))
       .toEqual([
         ["terminal.panel", "Terminal", "terminal", "Bottom", false, "None", false, null, false],
-        ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true]
+        ["terminal.session", "Terminal", "terminal", "Bottom", false, "None", true, "terminal.tabRow", true],
+        ["terminal.machines", "Machines", "dns", "Left", false, null, false, null, false],
+        ["terminal.commands", "Commands", "history", "Left", false, null, false, null, false]
       ]);
     expect(runtime.context.views[1]?.name).toBe(TerminalNames.sessionView);
     expect(runtime.context.commands.map(t => [t.name, t.title, t.icon, t.defaultKey?.text ?? null])).toEqual([
       ["terminal.new", "New Terminal", "add", "Ctrl+Shift+Backquote"],
       ["terminal.newWithShell", "New Terminal with Shell", "add", null],
       ["terminal.toggle", "Toggle Terminal", "terminal", "Ctrl+Backquote"],
-      ["terminal.restartShell", "Restart Terminal", "refresh", null]
+      ["terminal.restartShell", "Restart Terminal", "refresh", null],
+      ["terminal.elevateShell", "Elevate Terminal", "shield_person", null],
+      ["terminal.broadcastInput", "Broadcast Input", "cast", null],
+      ["terminal.broadcastInputToAll", "Broadcast Input to All Terminals", "cast", null],
+      ["terminal.stopBroadcastingInput", "Stop Broadcasting Input", "cancel", null],
+      ["terminal.broadcastInputToGroup", "Broadcast Input to This Group", "cast", null],
+      ["terminal.find", "Find in terminal", "search", null],
+      ["terminal.findNext", "Find next in terminal", null, null],
+      ["terminal.findPrevious", "Find previous in terminal", null, null],
+      ["terminal.clear", "Clear terminal", "clear_all", null],
+      ["terminal.previousCommand", "Go to previous command", null, null],
+      ["terminal.nextCommand", "Go to next command", null, null],
+      ["terminal.copyOutput", "Copy output of command", null, null],
+      ["terminal.showTab", "Show terminal", null, null],
+      ["terminal.showChanges", "What changed", "difference", null],
+      ["terminal.showRecentChanges", "What changed", "difference", null],
+      ["terminal.saveMachine", "Save a machine", "dns", null],
+      ["terminal.splitRight", "New Terminal to the Right", "splitscreen_right", null],
+      ["terminal.splitDown", "New Terminal Below", "splitscreen_bottom", null]
     ]);
-    expect(runtime.context.requests.map(t => t.method)).toEqual([TerminalNames.windowStartedMethod, TerminalNames.shellsMethod, TerminalNames.restoreMethod,
+    expect(runtime.context.requests.map(t => t.method)).toEqual([TerminalNames.windowStartedMethod, "terminal.diskRoom", "terminal.aiState", TerminalNames.shellsMethod, TerminalNames.restoreMethod,
       TerminalNames.showOwnerMethod, TerminalNames.sessionsMethod]);
     expect(runtime.context.opened).toEqual([]);
     expect(await runtime.context.views[0]?.loadComponent()).toBe(TerminalPanelComponent);
@@ -165,6 +260,126 @@ describe("TerminalWindowPart", () => {
       ["terminal.session", "s2", "Zsh", { icon: "percent" }]
     ]);
     expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
+  });
+
+  it("toggles Broadcast Input for the terminal of the tab its menu opened on, checked while picked, and picks all and stops, Stop checked while on so its button draws pressed", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    await createPart().activateAsync(runtime.context);
+    const command = (name: string): CommandContribution | undefined => runtime.context.commands.find(t => t.name === name);
+    const toggle: CommandContribution | undefined = command("terminal.broadcastInput");
+    const all: CommandContribution | undefined = command("terminal.broadcastInputToAll");
+    const stop: CommandContribution | undefined = command("terminal.stopBroadcastingInput");
+    const mine: JsonValue = { tab: "view/terminal.session/s1" };
+    const removals: (() => void)[] = [
+      TerminalBroadcast.shared.addTab("terminal.session", "s1", { broadcastSessionId: () => "s1", broadcastGroup: () => null }),
+      TerminalBroadcast.shared.addTab("terminal.session", "s9", { broadcastSessionId: () => null, broadcastGroup: () => null }),
+      TerminalBroadcast.shared.join("s1", { enterLineAsync: () => Promise.resolve(true) }),
+      TerminalBroadcast.shared.join("s2", { enterLineAsync: () => Promise.resolve(true) })
+    ];
+
+    try {
+      expect([mine, { tab: "view/terminal.session/s9" }, { tab: "view/clock.face" }, null].map(t => toggle?.isApplicable(t))).toEqual([true, false, false, false]);
+      expect([toggle?.isChecked?.(mine), toggle?.isChecked?.(null), all?.isEnabled(null), stop?.isEnabled(null), stop?.isChecked?.(null)]).toEqual([false, false, true, false, false]);
+      expect(await toggle?.runAsync(mine)).toBeNull();
+      await toggle?.runAsync({ tab: "view/terminal.session/s9" });
+      const picked: readonly string[] = [...TerminalBroadcast.shared.picked()];
+      const checked: boolean | undefined = toggle?.isChecked?.(mine);
+      expect(await all?.runAsync(null)).toBeNull();
+      const allPicked: readonly string[] = [...TerminalBroadcast.shared.picked()].sort();
+      const canStop: [boolean | undefined, boolean | undefined] = [stop?.isEnabled(null), stop?.isChecked?.(null)];
+      expect(await stop?.runAsync(null)).toBeNull();
+
+      expect([picked, checked, allPicked, canStop, TerminalBroadcast.shared.isOn, stop?.isChecked?.(null)]).toEqual([["s1"], true, ["s1", "s2"], [true, true], false, false]);
+    }
+    finally {
+      TerminalBroadcast.shared.stop();
+      for (const remove of removals)
+        remove();
+    }
+  });
+
+  it("broadcasts to a tab row's group from its button while the scope is Per group, and drops the group rows when it activates again or deactivates", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const part: TerminalWindowPart = createPart();
+    await part.activateAsync(runtime.context);
+    const group: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.broadcastInputToGroup");
+    const removals: (() => void)[] = [
+      TerminalBroadcast.shared.addTab("terminal.session", "s1", { broadcastSessionId: () => "s1", broadcastGroup: () => "g1" }),
+      TerminalBroadcast.shared.addTab("terminal.session", "s2", { broadcastSessionId: () => "s2", broadcastGroup: () => "g1" }),
+      TerminalBroadcast.shared.join("s1", { enterLineAsync: () => Promise.resolve(true) }),
+      TerminalBroadcast.shared.join("s2", { enterLineAsync: () => Promise.resolve(true) }),
+      TerminalBroadcast.shared.join("s3", { enterLineAsync: () => Promise.resolve(true) })
+    ];
+
+    try {
+      const before: (boolean | undefined)[] = [group?.isEnabled({ tabGroup: "g1" }), group?.isEnabled({ tabGroup: "g2" }), group?.isChecked?.({ tabGroup: "g1" })];
+      expect(await group?.runAsync({ tabGroup: "g1" })).toBeNull();
+      const picked: readonly string[] = [...TerminalBroadcast.shared.picked()];
+      const enabled: (boolean | undefined)[] = [group?.isEnabled({ tabGroup: "g1" }), group?.isChecked?.({ tabGroup: "g1" })];
+      runtime.context.changeSetting("terminal.broadcastScope", "All");
+      const enabledForAll: boolean | undefined = group?.isEnabled({ tabGroup: "g1" });
+      const again: FakeRuntime = new FakeRuntime();
+      await part.activateAsync(again.context);
+      const rows: boolean[] = [runtime.context.menuGroups.has("terminal.broadcastRows"), again.context.menuGroups.has("terminal.broadcastRows")];
+      await part.deactivateAsync();
+
+      expect([before, picked, enabled, enabledForAll, TerminalBroadcast.shared.isOn, rows, again.context.menuGroups.has("terminal.broadcastRows")])
+        .toEqual([[true, false, false], ["s1", "s2"], [true, true], false, false, [false, true], false]);
+    }
+    finally {
+      TerminalBroadcast.shared.stop();
+      for (const remove of removals)
+        remove();
+    }
+  });
+
+  it("opens the changes of the command its arguments name from What changed, enabled only for a command it knows", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    await createPart().activateAsync(runtime.context);
+    const changes: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.showChanges");
+    const recent: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.showRecentChanges");
+    const opened: boolean[] = [];
+    const remove: () => void = RecentCommands.add(new TerminalCommandRecorded("s1", 1, "e1", true, [], 2, false, "make"), (_, t) => void opened.push(t));
+
+    try {
+      const row: MenuRowContribution | undefined = runtime.context.menuGroups.get("terminal.recentList")?.({})[0];
+      expect(row?.command).toBe("terminal.showRecentChanges");
+      for (const command of [changes, recent])
+        expect([command?.isEnabled(row?.commandArguments ?? null), command?.isEnabled({ entryId: "unknown" }), command?.isEnabled(null)]).toEqual([true, false, false]);
+      expect(await changes?.runAsync(row?.commandArguments ?? null)).toBeNull();
+      expect(await recent?.runAsync(row?.commandArguments ?? null)).toBeNull();
+      expect(opened).toEqual([false, false]);
+    }
+    finally {
+      remove();
+    }
+  });
+
+  it("gives the window an Undo that opens the newest undoable command's changes", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    await createPart().activateAsync(runtime.context);
+    const opened: boolean[] = [];
+    const remove: () => void = RecentCommands.add(new TerminalCommandRecorded("s1", 1, "e1", true, [], 2, false, "make"), (_, t) => void opened.push(t));
+
+    try {
+      expect(runtime.context.undoProvider?.canUndo()).toBe(true);
+      await runtime.context.undoProvider?.undoAsync();
+      expect(opened).toEqual([true]);
+    }
+    finally {
+      remove();
+    }
+  });
+
+  it("logs an Undo the window won't take, and still activates", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const failure: UndoProviderTakenException = new UndoProviderTakenException();
+    runtime.context.undoFailure = failure;
+
+    await createPart().activateAsync(runtime.context);
+
+    expect(runtime.context.logs).toEqual([`Edit \u2192 Undo doesn't undo terminal commands in this window, since it could not be given to the window: ${failure.message}`]);
+    expect(runtime.context.commands.map(t => t.name)).toContain("terminal.showChanges");
   });
 
   it("reopens a plain Terminal tab for a terminal whose shell the runtime no longer lists", async () => {
@@ -238,7 +453,7 @@ describe("TerminalWindowPart", () => {
     answer.resolve(null);
     await activating;
 
-    expect(before).toEqual([null, 2, 4, [null]]);
+    expect(before).toEqual([null, 4, 22, [null]]);
     expect(TerminalPart.context).toBe(runtime.context);
   });
 
@@ -369,7 +584,217 @@ describe("TerminalWindowPart", () => {
     expect(runtime.context.logs).toEqual([
       "The terminal tabs could not be reopened, so their shells keep running without a tab: The runtime is gone."
     ]);
-    expect(runtime.context.commands).toHaveLength(4);
+    expect(runtime.context.commands).toHaveLength(22);
+  });
+
+  describe("when an app shows terminals as documents", () => {
+    let takeBack: () => void = () => undefined;
+
+    afterEach(() => {
+      takeBack();
+    });
+
+    it("registers the document with the terminal tab row and in-place rename in place of the dock's terminal view, so a saved dock terminal tab never shows", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+
+      await createPart().activateAsync(runtime.context);
+
+      const documents: DocumentContribution[] = runtime.context.callsOf("registerDocument").flatMap(t => t[0] instanceof DocumentContribution ? [t[0]] : []);
+      expect(documents.map(t => [t.name, t.padding, t.tabRowPlace, t.isRenamable])).toEqual([["terminal.document", ContentPadding.None, "terminal.tabRow", true]]);
+      expect(await documents[0]?.loadComponent()).toBe(TerminalSessionComponent);
+      expect(runtime.context.views.map(t => t.name)).toEqual(["terminal.panel", "terminal.machines", "terminal.commands"]);
+      expect([runtime.context.callsOf("onViewClosed"), runtime.context.callsOf("onTabRenamed").map(t => t[0])]).toEqual([[], ["terminal.document"]]);
+    });
+
+    it("registers no document while the app keeps terminals in the dock", async () => {
+      const runtime: FakeRuntime = new FakeRuntime();
+
+      await createPart().activateAsync(runtime.context);
+
+      expect(runtime.context.callsOf("registerDocument")).toEqual([]);
+      expect(runtime.context.views.map(t => t.name)).toEqual(["terminal.panel", "terminal.session", "terminal.machines", "terminal.commands"]);
+      expect(runtime.context.callsOf("onTabRenamed").map(t => t[0])).toEqual(["terminal.session"]);
+    });
+
+    it("opens a terminal as a document once the window's activation ends with none to reopen", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+
+      await createPart().activateAsync(runtime.context);
+
+      await vi.waitFor(() => expect(runtime.context.opened).toHaveLength(1), { timeout: SpecWait.milliseconds });
+      expect(runtime.context.sent(TerminalNames.openMethod)).toHaveLength(1);
+      expect(runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([["terminal.document", "opened-1", "Bash", { imageGlyph: "attach_money" }]]);
+    });
+
+    it("has the text of each reopened terminal before its tab is opened, until the terminal closes or the part deactivates", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.context.layoutDocuments = ["unopened-1", "unopened-2", "unopened-3"];
+      for (const sessionId of ["unopened-1", "unopened-2", "unopened-3"])
+        runtime.addSession(sessionId, "bash", "/work");
+      const part: TerminalWindowPart = createPart();
+      await part.activateAsync(runtime.context);
+
+      await vi.waitFor(() => expect(runtime.context.sent(TerminalNames.attachMethod).map(t => TerminalPaneReference.fromJson(t).sessionId)).toEqual(["unopened-1", "unopened-2", "unopened-3"]), { timeout: SpecWait.milliseconds });
+      runtime.context.emit(TerminalNames.closedEvent, new TerminalReference("unopened-2").toJson());
+      expect(["unopened-1", "unopened-2", "unopened-3"].map(t => TerminalConnection.isOpenFor(t))).toEqual([true, false, true]);
+      await part.deactivateAsync();
+
+      expect(["unopened-1", "unopened-2", "unopened-3"].map(t => TerminalConnection.isOpenFor(t))).toEqual([false, false, false]);
+    });
+
+    it("opens no new terminal when the layout holds a reopened one, an ended one too", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "zsh", "/home/a", new TerminalExit(0, EndedBy.Exit));
+      runtime.context.layoutDocuments = ["s1"];
+
+      await createPart().activateAsync(runtime.context);
+      await vi.waitFor(() => expect(runtime.context.callsOf("listOpenDocumentsAsync")).toHaveLength(1), { timeout: SpecWait.milliseconds });
+      await Promise.resolve();
+
+      expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
+      expect(runtime.context.opened.map(t => [t.name, t.instance])).toEqual([["terminal.document", "s1"]]);
+      expect(runtime.context.forgotten).toEqual([]);
+    });
+
+    it("opens again a reopened terminal the layout didn't hold, and forgets the layout's tabs whose terminals are gone", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work");
+      runtime.context.layoutDocuments = ["gone"];
+
+      await createPart().activateAsync(runtime.context);
+
+      await vi.waitFor(() => expect(runtime.context.opened).toHaveLength(2), { timeout: SpecWait.milliseconds });
+      expect(runtime.context.opened.map(t => t.instance)).toEqual(["s1", "s1"]);
+      expect(runtime.context.forgotten).toEqual(["gone"]);
+      expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
+    });
+
+    it("opens none when its tabs could not be reopened, which it logs once", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.context.handlers.set(TerminalNames.sessionsMethod, () => Promise.reject(new Error("The runtime is gone.")));
+
+      await createPart().activateAsync(runtime.context);
+
+      expect(runtime.context.callsOf("listOpenDocumentsAsync")).toEqual([]);
+      expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
+      expect(runtime.context.logs).toEqual(["The terminal tabs could not be reopened, so their shells keep running without a tab: The runtime is gone."]);
+    });
+
+    it("opens none when the part deactivates before its activation ends", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.context.layoutDocuments = null;
+
+      await createPart().activateAsync(runtime.context);
+      await vi.waitFor(() => expect(runtime.context.callsOf("listOpenDocumentsAsync")).toHaveLength(1), { timeout: SpecWait.milliseconds });
+      await Promise.resolve();
+
+      expect([runtime.context.opened, runtime.context.sent(TerminalNames.openMethod), runtime.context.logs]).toEqual([[], [], []]);
+    });
+
+    it("logs open documents it could not list, and opens none", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.context.answer("listOpenDocumentsAsync", () => Promise.reject(new Error("The window is gone.")));
+
+      await createPart().activateAsync(runtime.context);
+
+      await vi.waitFor(() => expect(runtime.context.logs).toEqual(["The terminal tabs could not be reopened, so their shells keep running without a tab: The window is gone."]),
+        { timeout: SpecWait.milliseconds });
+      expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
+    });
+
+    it("logs a first terminal that can't open, and leaves the window without one", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.context.handlers.set(TerminalNames.openMethod, () => Promise.reject(new Error("No shell starts.")));
+
+      await createPart().activateAsync(runtime.context);
+
+      await vi.waitFor(() => expect(runtime.context.logs).toEqual(["The window opened without a terminal, as its first terminal could not open: No shell starts."]),
+        { timeout: SpecWait.milliseconds });
+      expect(runtime.context.opened).toEqual([]);
+      expect(runtime.context.commands).toHaveLength(22);
+    });
+
+    it("ends a terminal when the person closes its document, forgets the document of a terminal that closed, and renames one in place", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work");
+      runtime.addSession("s2", "bash", "/work");
+      runtime.context.layoutDocuments = ["s1", "s2"];
+      await createPart().activateAsync(runtime.context);
+
+      runtime.context.closeDocumentTab("terminal.document", "s1");
+      await vi.waitFor(() => expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([{ sessionId: "s1" }]), { timeout: SpecWait.milliseconds });
+      runtime.context.emit(TerminalNames.closedEvent, { sessionId: "s2" });
+      runtime.context.renameTab("terminal.document", "s2", "Server");
+      await vi.waitFor(() => expect(runtime.context.documentUpdates).toHaveLength(1), { timeout: SpecWait.milliseconds });
+
+      expect(runtime.context.forgotten).toEqual(["s2"]);
+      expect(runtime.context.closed).toEqual([]);
+      expect(runtime.context.documentUpdates).toEqual([new UpdatedView("s2", { title: "Server" })]);
+      expect(runtime.context.updates).toEqual([]);
+    });
+
+    it("restarts the terminal of the document tab the tab menu opened on", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      await createPart().activateAsync(runtime.context);
+      const restart: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.restartShell");
+      const restarted: string[] = [];
+      const remove: () => void = TerminalRestartTargets.add("terminal.document", "s1", {
+        canRestart: (): boolean => true,
+        restartAsync: async (): Promise<void> => void restarted.push("s1"),
+        elevateAsync: async (): Promise<void> => undefined
+      });
+
+      try {
+        expect([{ tab: "document/terminal.document/s1" }, { tab: "document/terminal.document/s2" }, { tab: "other/terminal.document/s1" }]
+          .map(t => restart?.isApplicable(t))).toEqual([true, false, false]);
+        await restart?.runAsync({ tab: "document/terminal.document/s1" });
+      }
+      finally {
+        remove();
+      }
+
+      expect(restarted).toEqual(["s1"]);
+    });
+
+    it("opens a terminal from a terminal document's tab row right after that document", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work");
+      runtime.context.layoutDocuments = ["s1"];
+      await createPart().activateAsync(runtime.context);
+      const add: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.new");
+
+      await add?.runAsync({ ...PLUS_ARGUMENTS, tabGroup: "g1", document: "terminal.document", instance: "s1" });
+
+      expect(runtime.context.opened.map(t => [t.name, t.instance, t.options])).toEqual([
+        ["terminal.document", "s1", { imageGlyph: "attach_money" }],
+        ["terminal.document", "opened-1", { imageGlyph: "attach_money", after: "s1" }]
+      ]);
+    });
+
+    it("keeps terminals in the dock, opening none at start, once the app takes the request back", async () => {
+      TerminalStart.openAsDocuments()();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work");
+
+      await createPart().activateAsync(runtime.context);
+      await Promise.resolve();
+
+      expect(runtime.context.opened.map(t => [t.name, t.instance])).toEqual([["terminal.session", "s1"]]);
+      expect(runtime.context.callsOf("listOpenDocumentsAsync")).toEqual([]);
+      expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
+    });
   });
 
   it("ends a terminal's shell when the person closes its tab, and not the panel's, which runs beside it", async () => {
@@ -635,6 +1060,21 @@ describe("TerminalWindowPart", () => {
     expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([]);
   });
 
+  it("lists the shells again when the runtime says they changed, such as an SSH host added to the person's SSH config", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    await createPart().activateAsync(runtime.context);
+    await vi.waitFor(() => expect(runtime.context.refreshedSettings).toHaveLength(1), { timeout: SpecWait.milliseconds });
+    const before: string | null | undefined = runtime.context.menuCounts.get("terminal.sshMenu")?.({ tabGroup: "g2" });
+    runtime.shells.push(new TerminalShell("ssh-lab", "lab", TerminalShellKind.Ssh, false));
+
+    runtime.context.emit(TerminalNames.shellsChangedEvent, null);
+
+    await vi.waitFor(() => expect(runtime.context.refreshedSettings).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    expect([runtime.context.menuGroups.get("terminal.shellList")?.({ tabGroup: "g2" }).map(t => t.label),
+      runtime.context.menuGroups.get("terminal.sshList")?.({ tabGroup: "g2" }).map(t => t.label), before,
+      runtime.context.menuCounts.get("terminal.sshMenu")?.({ tabGroup: "g2" })]).toEqual([["Bash (default)", "Zsh"], ["lab"], null, "1 machine"]);
+  });
+
   it("lists the shells again, and logs it, when a shell its shell menu row gives can't open, and not when the default shell can't", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     await createPart().activateAsync(runtime.context);
@@ -769,7 +1209,7 @@ describe("TerminalWindowPart", () => {
       await runtime.context.commands[0]?.runAsync({ owner: "example.chat/7" });
 
       expect(openedOwners(runtime)).toEqual(["example.chat/42", "example.chat/7"]);
-      expect(runtime.context.opened.map(t => [t.instance, t.options?.tabGroup])).toEqual([["opened-1", "g2"]]);
+      expect(runtime.context.opened.map(t => [t.instance, t.tabGroup])).toEqual([["opened-1", "g2"]]);
       expect(runtime.sessions.map(t => [t.sessionId, t.owner])).toEqual([["opened-1", "example.chat/42"], ["opened-2", "example.chat/7"]]);
       expect(runtime.context.logs).toEqual([]);
     });
@@ -915,7 +1355,7 @@ describe("TerminalWindowPart", () => {
       await createPart().activateAsync(runtime.context);
       await provide(runtime, () => null).showAsync("example.chat/42");
       runtime.addSession("a42", "bash", "/work", null, true, false, "example.chat/42");
-      const remove: () => void = TerminalRestartTargets.add("terminal.session", "a42", { canRestart: () => false, restartAsync: async () => undefined });
+      const remove: () => void = TerminalRestartTargets.add("terminal.session", "a42", { canRestart: () => false, restartAsync: async () => undefined, elevateAsync: async () => undefined });
 
       try {
         runtime.context.emit(TerminalNames.openedEvent, new TerminalSummary("a42", "bash", "/work", String.empty, null, true, false, "example.chat/42", true, null, null, TerminalShellKind.Other)
@@ -993,15 +1433,16 @@ describe("TerminalWindowPart", () => {
     }
 
     expect(menus.places.map(t => new MenuPlace(t.name, "shows" in t && Object.isString(t.shows) ? t.shows : "menu")))
-      .toEqual([new MenuPlace("terminal.tabRow", "menu"), new MenuPlace("terminal.shellMenu", "menu")]);
+      .toEqual([new MenuPlace("terminal.tabRow", "menu"), new MenuPlace("terminal.shellMenu", "menu"), new MenuPlace("terminal.sshMenu", "menu"), new MenuPlace("terminal.recentMenu", "menu")]);
     expect(menus.groups.filter(t => t.place.startsWith("terminal.")).map(t => [t.place, t.name])).toEqual([
-      ["terminal.tabRow", "terminal.tabRowActions"], ["terminal.shellMenu", "terminal.shellList"]]);
+      ["terminal.tabRow", "terminal.tabRowActions"], ["terminal.tabRow", "terminal.broadcastRows"], ["terminal.shellMenu", "terminal.shellList"],
+      ["terminal.shellMenu", "terminal.sshRow"], ["terminal.sshMenu", "terminal.sshList"], ["terminal.recentMenu", "terminal.recentList"]]);
     expect(chatsModule.dependencies).toHaveProperty("terminal");
     expect(chatsMenus.groups.map(t => t.place)).toEqual(["terminal.tabRow", "terminal.shellMenu"]);
 
     expect(runtime.context.sent(TerminalNames.openMethod).map(t => TerminalOpenParams.fromJson(t)).map(t => new OpenedShell(t.shellId, t.owner)))
       .toEqual([new OpenedShell(null, "chats.chat/42"), new OpenedShell("zsh", "chats.chat/42")]);
-    expect(runtime.context.opened.map(t => [t.instance, t.options?.tabGroup])).toEqual([["opened-1", "g2"], ["opened-2", "g2"]]);
+    expect(runtime.context.opened.map(t => [t.instance, t.tabGroup])).toEqual([["opened-1", "g2"], ["opened-2", "g2"]]);
   });
 
   it("asks a runtime that started again for the last run's terminals before the panes attach again, and attaches them after a failed restore", async () => {
@@ -1035,7 +1476,8 @@ describe("TerminalWindowPart", () => {
     let canRestart: boolean = true;
     const target = (name: string): ITerminalRestartTarget => ({
       canRestart: (): boolean => canRestart,
-      restartAsync: async (): Promise<void> => void restarted.push(name)
+      restartAsync: async (): Promise<void> => void restarted.push(name),
+      elevateAsync: async (): Promise<void> => undefined
     });
     const removals: (() => void)[] = [
       TerminalRestartTargets.add("terminal.session", "s1", target("s1")),
@@ -1058,6 +1500,61 @@ describe("TerminalWindowPart", () => {
     }
 
     expect(restarted).toEqual(["s1", "panel"]);
+  });
+
+  it("elevates the terminal of the tab the tab menu opened on, else the terminal last used, on macOS and Linux only, while it can restart", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    await createPart().activateAsync(runtime.context);
+    const elevate: CommandContribution | undefined = runtime.context.commands.find(t => t.name === "terminal.elevateShell");
+    const elevated: string[] = [];
+    let canRestart: boolean = true;
+    const target = (name: string): ITerminalRestartTarget => ({
+      canRestart: (): boolean => canRestart,
+      restartAsync: async (): Promise<void> => undefined,
+      elevateAsync: async (): Promise<void> => void elevated.push(name)
+    });
+    const panel: ITerminalRestartTarget = target("panel");
+    const removals: (() => void)[] = [TerminalRestartTargets.add("terminal.session", "s1", target("s1")), TerminalRestartTargets.add("terminal.panel", null, panel)];
+    const platform: MockInstance<() => string> = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+
+    try {
+      expect([{ tab: "view/terminal.session/s1" }, { tab: "view/terminal.session/s2" }, null].map(t => elevate?.isApplicable(t))).toEqual([true, false, false]);
+      TerminalRestartTargets.use(panel);
+      expect(elevate?.isApplicable(null)).toBe(true);
+      await elevate?.runAsync({ tab: "view/terminal.session/s1" });
+      await elevate?.runAsync(null);
+      await elevate?.runAsync({ tab: "view/terminal.session/s2" });
+      canRestart = false;
+      expect(elevate?.isApplicable(null)).toBe(false);
+      canRestart = true;
+      platform.mockReturnValue("Win32");
+      expect(elevate?.isApplicable({ tab: "view/terminal.session/s1" })).toBe(false);
+    }
+    finally {
+      platform.mockRestore();
+      for (const remove of removals)
+        remove();
+    }
+
+    expect(elevated).toEqual(["s1", "panel"]);
+    expect(elevate?.isApplicable(null)).toBe(false);
+  });
+
+  it("retitles a restarted terminal's tab from the runtime, an admin one with (Admin) and a shield, and logs one it could not retitle", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.addSession("s1", "bash", "/work");
+    await createPart().activateAsync(runtime.context);
+    const before: number = runtime.context.updates.length;
+
+    await runtime.context.requestAsync(TerminalNames.elevateMethod, { sessionId: "s1", size: { cols: 80, rows: 24 } });
+    await vi.waitFor(() => expect(runtime.context.updates.slice(before)).toEqual([new UpdatedView("s1", { title: "Bash (Admin)", icon: "shield_person" })]),
+      { timeout: SpecWait.milliseconds });
+    vi.spyOn(runtime.context, "updateView").mockImplementation(() => {
+      throw new Error("The title is blank.");
+    });
+    runtime.restartSession("s1");
+
+    await vi.waitFor(() => expect(runtime.context.logs).toEqual(["A restarted terminal's tab could not be retitled: The title is blank."]), { timeout: SpecWait.milliseconds });
   });
 
   it("retitles a terminal's tab renamed here or in another window, and refuses a payload it can't read, which Noldova Desktop logs", async () => {
@@ -1085,7 +1582,7 @@ describe("TerminalWindowPart", () => {
     await vi.waitFor(() => expect(runtime.context.logs).toEqual(["A renamed terminal's tab could not be retitled: The title is blank."]), { timeout: SpecWait.milliseconds });
   });
 
-  it("renames a terminal whose tab was renamed in place, an empty title taking the name away, and its tab menu adds only Restart", async () => {
+  it("renames a terminal whose tab was renamed in place, an empty title taking the name away, and its tab menu adds Restart and Broadcast Input", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.addSession("s1", "bash", "/work");
     await createPart().activateAsync(runtime.context);
@@ -1100,7 +1597,8 @@ describe("TerminalWindowPart", () => {
     expect(menus.groups
       .filter(t => t.place === "desktop.tab")
       .map(t => [t.name, t.items?.map(u => ["command" in u ? u.command : null, "label" in u ? u.label : null])]))
-      .toEqual([["terminal.tabActions", [["terminal.restartShell", "Restart"]]]]);
+      .toEqual([["terminal.tabActions", [["terminal.restartShell", "Restart"], ["terminal.elevateShell", "Elevate"], ["terminal.broadcastInput", "Broadcast Input"]]],
+        ["terminal.tabMachine", undefined]]);
   });
 
   it("logs a terminal it could not rename in place, and the tab keeps its title", async () => {

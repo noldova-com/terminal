@@ -1,4 +1,5 @@
 {
+  "pages": [{ "name": "terminal.localAi", "title": "Local AI" }],
   "settings": [
     {
       "name": "terminal.defaultShell",
@@ -47,11 +48,83 @@
       "group": "Terminal"
     },
     {
+      "name": "terminal.textStrength",
+      "title": "Text strength",
+      "description": "How strongly this Mac draws the text in every terminal: what you type, what programs print and the grey suggestions, also what is already on the screen. Strong is the Mac's own way; Thin can look better on a screen with larger dots. Tabs, menus and lists stay as they are.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "Strong", "title": "Strong" },
+          { "value": "Thin", "title": "Thin" }
+        ]
+      },
+      "default": "Thin",
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
       "name": "terminal.suggestions",
       "title": "Suggest earlier commands",
       "description": "Whether a terminal shows the rest of an earlier command in grey as you type at a bash, zsh or PowerShell prompt. → or End at the line's end takes it.",
       "type": { "kind": "Boolean" },
       "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.undoChanges",
+      "title": "Undo what commands change",
+      "description": "Lets you see and undo the files a command changed. Nothing is undone until you press Undo, which works after a restart too. To do this, the app keeps private copies of the files in the folder a terminal is in: at most 512 MB in a folder, files up to 64 MB, and 2 GB in all; these go when the app closes. In a larger folder it keeps the smaller files; when a command changes one of the others, undo names it and can't bring it back. What the files a command changed held before and after it stays on this computer, as long as the two settings below say. Only your user account can read it, and it isn't encrypted: a changed file with a password in it is kept with the password. Turning this off removes it all. It keeps nothing of your home folder itself, Desktop, Documents, Downloads and Public themselves (their subfolders are fine), Library, Applications, Movies, Music, Pictures, hidden folders in home, system folders, other disks, and what .gitignore, .git and node_modules leave out. It can't bring back changes outside the folder, links, empty folders, or anything a command did elsewhere, such as on a server.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.undoSize",
+      "title": "Undo history size (GB)",
+      "description": "How much room the changes of past commands may take. The oldest go first. 0 chooses by itself: 5 GB, or a tenth of the free space when that is less.",
+      "type": { "kind": "Number", "minimum": 0, "maximum": 1000, "step": 1 },
+      "default": 0,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.undoDays",
+      "title": "Days undo is kept",
+      "description": "A command can be undone for this many days after it ended. Then its copies are removed. With fewer days, older commands go for good.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 365, "step": 1 },
+      "default": 14,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.undoIgnoreFiles",
+      "title": "Leave out files that .gitignore names",
+      "description": "Undo leaves out what a .gitignore names, such as build results. Turned off, undo covers these files too, but never .git and node_modules. They often include files with passwords, such as .env, whose copies undo then keeps, and large folders that can be too much for undo.",
+      "type": { "kind": "Boolean" },
+      "default": true,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.shellDateFormat",
+      "title": "Use Noldova's date and time format in the shell",
+      "description": "New PowerShell tabs show dates, as in ls and Get-Date, in your date and time formats, and so does ls -l in bash and zsh on Linux. It doesn't cover cmd's dir, ls on macOS, or programs that format dates themselves. Scripts that read dates as text, such as with [datetime]::Parse, may read them differently than in other terminals. Tabs already open keep their format.",
+      "type": { "kind": "Boolean" },
+      "default": false,
       "locality": "Shared",
       "scopes": [],
       "page": "Terminal",
@@ -94,6 +167,30 @@
       "locality": "Shared",
       "scopes": [],
       "page": "Terminal",
+      "group": "Terminal",
+      "shownWith": "BrowserModule"
+    },
+    {
+      "name": "terminal.broadcastScope",
+      "title": "Broadcast input",
+      "description": "Where the Broadcast button sits and which terminals it types into: in each group's tab row for that group, or once at the top of the window for all terminals. Switching it stops a running broadcast.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          {
+            "value": "Group",
+            "title": "Per group"
+          },
+          {
+            "value": "All",
+            "title": "All terminals"
+          }
+        ]
+      },
+      "default": "Group",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Terminal",
       "group": "Terminal"
     },
     {
@@ -108,11 +205,69 @@
       "group": "Terminal"
     },
     {
+      "name": "terminal.keepOutput",
+      "title": "Bring back old output after a restart",
+      "description": "Keeps each tab's text on this computer until you close or clear the tab: the newest 10 MB of a tab, 200 MB in all. Only your user account can read it, and it isn't encrypted. If a command prints a password or a key, that is kept too. Never kept: full-screen programs, admin tabs, and commands typed with a space in front. SSH tabs have a setting of their own. Turning this off removes it all.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.keepSshOutput",
+      "title": "Bring back old output of SSH tabs too",
+      "description": "Keeps the text of SSH tabs on this computer in the same way, not encrypted. Off, nothing of them is kept, and turning it off removes what is there. When you type ssh in another tab, its output counts as that tab's and is kept with it.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.keepShells",
+      "title": "Keep shells running through a restart",
+      "description": "While the app or its window restarts, each terminal's shell keeps running, and its tab comes back with what's on its screen. Quitting the app ends them.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": false,
+      "locality": "Device",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
       "name": "terminal.windowCommands",
       "title": "Window commands",
       "description": "Commands, by name, whose keys go to the window rather than the shell while a terminal has the focus, such as an app's command that maximizes its dock. None by default.",
       "type": { "kind": "List", "maxLength": 200 },
       "default": [],
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal",
+      "shownWith": "SettingDefault"
+    },
+    {
+      "name": "terminal.commandNotices",
+      "title": "Tell me when a long command ends",
+      "description": "Shows a notification when a command ends while you're in another app or another tab: the command, how long it took and whether it failed. Never its output. Editors, pagers and other programs that fill the terminal don't count.",
+      "type": { "kind": "Boolean" },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Terminal",
+      "group": "Terminal"
+    },
+    {
+      "name": "terminal.commandNoticeSeconds",
+      "title": "Long means at least (seconds)",
+      "description": "How long a command must run before its end is told.",
+      "type": { "kind": "Number", "minimum": 1, "maximum": 3600, "step": 1 },
+      "default": 10,
       "locality": "Shared",
       "scopes": [],
       "page": "Terminal",

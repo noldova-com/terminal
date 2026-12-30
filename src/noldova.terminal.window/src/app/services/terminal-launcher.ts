@@ -30,6 +30,7 @@ import { TerminalPart } from "./terminal-part.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
 import { TerminalShownTabs } from "./terminal-shown-tabs.ts";
+import { TerminalTabs } from "./terminal-tabs.ts";
 
 export class TerminalLauncher {
   public static async openAsync(context: IWindowPartContext, request: TerminalLaunch): Promise<LaunchedTerminal> {
@@ -288,7 +289,8 @@ export class TerminalLauncher {
 
   private static async closeAsync(client: TerminalRuntimeClient, sessionId: string, hasTab: boolean): Promise<void> {
     if (hasTab)
-      TerminalPart.context?.closeView(TerminalNames.sessionView, sessionId, { keepPlace: false });
+      if (!Object.isNull(TerminalPart.context))
+        TerminalTabs.close(TerminalPart.context, sessionId, false);
     try {
       await client.closeAsync(sessionId);
     }

@@ -13,12 +13,16 @@ import { randomUUID } from "node:crypto";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
 import type { EventChannel, ForegroundProcess, IModuleLog, IRuntimePartContext, WorkItem } from "@noldova/desktop.runtime";
-import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCompleteParams, TerminalCompletion, TerminalDescribeParams, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalCommandDescriptions, type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeDiffParams, TerminalChangeFolderParams, TerminalCommandAdded, TerminalCommandEnded, TerminalCommandRecorded, TerminalCommandReference, TerminalCompleteParams, TerminalCompletion, TerminalDescribeParams, TerminalExit, TerminalExited, TerminalFindCommandsParams, TerminalFolderChanged, TerminalInputParams, TerminalLaunched, TerminalLaunchParams, TerminalLinesParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalOwnerReference, TerminalPaneReference, TerminalReference, TerminalResizeParams, TerminalRestartParams, TerminalRestoreParams, TerminalRunBusy, TerminalRunEnded, TerminalRunEndedBy, TerminalRunOutcome, TerminalRunOutputParams, TerminalRunParams, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalShowOwnerParams, TerminalSize, TerminalVisibilityParams, TerminalWriteParams, WindowsPty, type TerminalAttachment, type TerminalCommandDescriptions,  type TerminalLinePage, type TerminalMissingCommands, type TerminalRunOutput } from "@noldova/terminal.protocol";
 
+import type { AiPlace } from "../ai/prompt-ai.ts";
 import { AgentTerminalRestartException } from "../exceptions/agent-terminal-restart.exception.ts";
+import { HeldReason } from "../enums/held-reason.ts";
+import { InputState } from "../enums/input-state.ts";
 import { SystemRequirement } from "../enums/system-requirement.ts";
 import { ConnectionClosingException } from "../exceptions/connection-closing.exception.ts";
 import { DefaultShellNotFoundException } from "../exceptions/default-shell-not-found.exception.ts";
+import { ElevationRefusedException } from "../exceptions/elevation-refused.exception.ts";
 import { FolderNotFoundException } from "../exceptions/folder-not-found.exception.ts";
 import { HostEndedException } from "../exceptions/host-ended.exception.ts";
 import { SessionNotFoundException } from "../exceptions/session-not-found.exception.ts";
@@ -29,29 +33,42 @@ import { UnsupportedSystemException } from "../exceptions/unsupported-system.exc
 import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
 import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
 import type { IPtySpawner } from "../interfaces/i-pty-spawner.ts";
+import type { OpenedTerminal } from "../machines/connected-machines.ts";
+import type { KeptHeader, KeptText } from "../models/kept-text.ts";
+import type { ListedCommand } from "../models/listed-command.ts";
+import { ElevatedStart } from "../models/elevated-start.ts";
 import { HostedTerminal } from "../models/hosted-terminal.ts";
+import { KeptCommand } from "../models/kept-command.ts";
 import type { MirrorLine } from "../models/mirror-line.ts";
 import type { RequestClient } from "../models/request-client.ts";
+import type { EnteredInput } from "../models/entered-input.ts";
 import { SavedTerminal } from "../models/saved-terminal.ts";
-import type { Shell } from "../models/shell.ts";
+import type { AttachedPty } from "../models/attached-pty.ts";
+import { Shell } from "../models/shell.ts";
 import type { ShellLaunch } from "../models/shell-launch.ts";
 import { ShellOptionsReply } from "../models/shell-options-reply.ts";
 import { StartedShell } from "../models/started-shell.ts";
 import type { TerminalEvents } from "../models/terminal-events.ts";
 import { TerminalFolderKey } from "../models/terminal-folder-key.ts";
+import { TerminalInputState } from "../models/terminal-input-state.ts";
 import type { TerminalHistoryPaths } from "../models/terminal-history-paths.ts";
 import { TerminalOpening } from "../models/terminal-opening.ts";
 import { WaitingRun } from "../models/waiting-run.ts";
 import { Resources } from "../resources.ts";
+import type { ICommandJournal } from "../undo/interfaces/i-command-journal.ts";
 import type { CommandDescriber } from "./command-describer.ts";
 import { CommandHistory } from "./command-history.ts";
 import type { CommandPromptFolder } from "./command-prompt-folder.ts";
 import { CommandPromptFolders } from "./command-prompt-folders.ts";
+import { UndoFolders } from "../undo/services/undo-folders.ts";
+import { CommandRecorder } from "./command-recorder.ts";
 import type { CommandTracker } from "./command-tracker.ts";
 import type { CompletionSource } from "./completion-source.ts";
 import { DeferredPtyProcess } from "./deferred-pty-process.ts";
+import type { DiskRoom } from "./disk-room.ts";
 import { FailureText } from "./failure-text.ts";
 import { FolderChangeLine } from "./folder-change-line.ts";
+import { InputStateReader } from "./input-state.reader.ts";
 import type { LatestEnvironment } from "./latest-environment.ts";
 import type { OutputLog } from "./output-log.ts";
 import type { SavedTerminals } from "./saved-terminals.ts";
@@ -59,6 +76,9 @@ import type { ShellIntegration } from "./shell-integration.ts";
 import type { ShellLocator } from "./shell-locator.ts";
 import { SystemRequirements } from "./system-requirements.ts";
 import { TerminalAudience } from "./terminal-audience.ts";
+import { ClearMark } from "./clear-mark.ts";
+import type { KeptOutput } from "./kept-output.ts";
+import { KeptOutputFolder } from "./kept-output-folder.ts";
 import type { TerminalHistoryFolder } from "./terminal-history-folder.ts";
 import { TerminalSession } from "./terminal-session.ts";
 
@@ -68,16 +88,19 @@ export class TerminalHost {
   private readonly integration: ShellIntegration;
   private readonly historyFolder: TerminalHistoryFolder;
   private readonly locator: ShellLocator;
+  private readonly inputStates: InputStateReader;
   private readonly windowsPty: WindowsPty | null;
   private readonly environment: LatestEnvironment;
   private readonly homeFolder: string;
   private readonly log: IModuleLog;
+  private readonly recorder: CommandRecorder | null;
   private readonly events: TerminalEvents;
   private readonly saved: SavedTerminals;
   private readonly completions: CompletionSource;
   private readonly describer: CommandDescriber;
   private readonly context: IRuntimePartContext;
   private readonly promptFolders: CommandPromptFolders;
+  private readonly outputs: KeptOutputFolder | null;
   private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
   private readonly foregroundWork: Map<string, string> = new Map<string, string>();
   private readonly foregroundWatches: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
@@ -93,6 +116,9 @@ export class TerminalHost {
   private readonly panelOpenings: Map<number, Promise<TerminalReference>> = new Map<number, Promise<TerminalReference>>();
   private hasEnded: boolean = false;
   private restoring: Promise<void> | null = null;
+  private windowKeys: ReadonlySet<string> | null = null;
+  private sweeping: Promise<void> = Promise.resolve();
+  private readonly startingLasting: Set<string> = new Set<string>();
   private readonly appCloses: Set<Promise<void>> = new Set<Promise<void>>();
   private readonly closings: Map<(terminal: HostedTerminal | TerminalOpening) => boolean, PromiseWithResolvers<void>> =
     new Map<(terminal: HostedTerminal | TerminalOpening) => boolean, PromiseWithResolvers<void>>();
@@ -112,9 +138,12 @@ export class TerminalHost {
     events: TerminalEvents,
     saved: SavedTerminals,
     completions: CompletionSource,
+    journal: ICommandJournal | null,
     describer: CommandDescriber,
     context: IRuntimePartContext,
-    promptFolders: CommandPromptFolders) {
+    promptFolders: CommandPromptFolders,
+    outputs: KeptOutputFolder | null = null,
+    room: DiskRoom | null = null) {
     this.spawner = spawner;
     this.fileSystem = fileSystem;
     this.integration = integration;
@@ -124,6 +153,7 @@ export class TerminalHost {
     });
     this.historyFolder = historyFolder;
     this.locator = locator;
+    this.inputStates = new InputStateReader(platform as NodeJS.Platform);
     this.windowsPty = platform === Resources.windowsPlatform
       ? new WindowsPty(TerminalHost.readWindowsBuild(osRelease))
       : null;
@@ -133,9 +163,23 @@ export class TerminalHost {
     this.events = events;
     this.saved = saved;
     this.completions = completions;
+    this.recorder = Object.isNull(journal) ? null : new CommandRecorder(journal, new UndoFolders(homeFolder, platform, process.env),
+      () => context.settings.read(Resources.undoSetting) !== false, log, t => this.publishRecorded(t), () => room?.isLow !== true);
+    context.settings.onChanged(Resources.undoSetting, () => this.recorder?.forgetWhenOff());
+    context.settings.onChanged(Resources.undoIgnoreFilesSetting, () => this.recorder?.renew());
+    room?.onChanged(() => {
+      this.recorder?.renew();
+      this.recorder?.limit();
+    });
+    for (const setting of [Resources.undoSizeSetting, Resources.undoDaysSetting])
+      context.settings.onChanged(setting, () => this.recorder?.limit());
+    locator.onHostsChanged(() => void this.publishShellsAsync());
     this.describer = describer;
     this.context = context;
     this.promptFolders = promptFolders;
+    this.outputs = outputs;
+    for (const setting of [Resources.keepOutputSetting, Resources.keepSshOutputSetting, Resources.restoreTerminalsSetting])
+      context.settings.onChanged(setting, () => void outputs?.followSettingsAsync());
   }
 
   public get usesConPty(): boolean {
@@ -146,7 +190,7 @@ export class TerminalHost {
     this.audience.see(client);
     switch (method) {
       case TerminalNames.shellsMethod:
-        return new TerminalShells((await this.locator.locateAsync()).map(t => t.toTerminalShell())).toJson();
+        return await this.readShellsAsync();
       case TerminalNames.openMethod:
         return (await this.openAsync(TerminalOpenParams.fromJson(payload), client)).toJson();
       case TerminalNames.closeMethod:
@@ -155,10 +199,13 @@ export class TerminalHost {
       case TerminalNames.restartMethod:
         await this.restartAsync(TerminalRestartParams.fromJson(payload), client);
         return null;
+      case TerminalNames.elevateMethod:
+        await this.elevateAsync(TerminalRestartParams.fromJson(payload), client);
+        return null;
       case TerminalNames.sessionsMethod:
         return new TerminalSessions(this.terminals
           .filter(t => t.isReachedBy(client.connection, client.isApp))
-          .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name)))
+          .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name, t.windowKey)))
           .toJson();
       case TerminalNames.attachMethod:
         return (await this.attachAsync(TerminalPaneReference.fromJson(payload), client)).toJson();
@@ -207,6 +254,21 @@ export class TerminalHost {
         return (await this.completeAsync(TerminalCompleteParams.fromJson(payload), client)).toJson();
       case TerminalNames.findCommandsMethod:
         return (await this.findCommandsAsync(TerminalFindCommandsParams.fromJson(payload), client)).toJson();
+      case TerminalNames.commandChangesMethod: {
+        const command: TerminalCommandReference = TerminalCommandReference.fromJson(payload);
+        this.findHosted(command.sessionId, client);
+        return (await this.recorder?.changesAsync(command.sessionId, command.entryId))?.toJson() ?? null;
+      }
+      case TerminalNames.changeDiffMethod: {
+        const change: TerminalChangeDiffParams = TerminalChangeDiffParams.fromJson(payload);
+        this.findHosted(change.sessionId, client);
+        return (await this.recorder?.diffAsync(change.sessionId, change.entryId, change.path))?.toJson() ?? null;
+      }
+      case TerminalNames.undoMethod: {
+        const command: TerminalCommandReference = TerminalCommandReference.fromJson(payload);
+        this.findHosted(command.sessionId, client);
+        return (await this.recorder?.undoAsync(command.sessionId, command.entryId))?.toJson() ?? null;
+      }
       case TerminalNames.describeMethod:
         return (await this.describeAsync(TerminalDescribeParams.fromJson(payload), client)).toJson();
       case TerminalNames.windowStartedMethod:
@@ -226,17 +288,32 @@ export class TerminalHost {
     }
   }
 
+  public letGoStrayShellsAsync(): Promise<void> {
+    this.sweeping = this.letGoStrayAtStartAsync();
+    return this.sweeping;
+  }
+
   public async endAllAsync(): Promise<void> {
     this.hasEnded = true;
+    this.locator.close();
     for (const terminal of this.terminals) {
       terminal.cancelCommand();
       this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
     }
-    const sessions: readonly TerminalSession[] = this.terminals.map(t => t.session);
+    const terminals: readonly HostedTerminal[] = this.terminals;
     this.sessions.clear();
-    await Promise.all(sessions.map(t => this.endAsync(t)));
+    const keepsShells: boolean = this.keepsShells();
+    await Promise.all(terminals.map(t => t.session.keepLastAsync()));
+    await Promise.all(terminals.map(t => {
+      if (t.hasLastingShell && keepsShells)
+        return this.disposeAsync(t.session);
+      this.letGoLasting(t);
+      return this.endAsync(t.session);
+    }));
     await Promise.all(this.disposals);
+    await this.sweeping;
     await this.historyFolder.removeAsync();
+    await this.recorder?.closeAsync();
     try {
       await this.integration.disposeAsync();
     }
@@ -249,17 +326,52 @@ export class TerminalHost {
     return [...this.sessions.values()];
   }
 
+  /** The terminals this window reaches, with what runs in each. */
+  public openedTerminals(client: RequestClient): readonly OpenedTerminal[] {
+    return this.terminals.filter(t => t.isReachedBy(client.connection, client.isApp) && !t.session.hasExited)
+      .map(t => ({ sessionId: t.session.sessionId, shellId: t.shell.id, pid: t.session.pid }));
+  }
+
+  /** What the terminals this window reaches wait for now, in the order asked; one that is gone reads as unknown. */
+  public async readInputStatesAsync(sessionIds: readonly string[], client: RequestClient): Promise<readonly TerminalInputState[]> {
+    const terminals: readonly (HostedTerminal | null)[] = sessionIds.map(t => this.reachable(t, client));
+    // Taken once, since a tab may connect while the others are read.
+    const waiting: readonly boolean[] = terminals.map(t => !Object.isNull(t) && !Object.isNull(t.waitingConnection));
+    const read: TerminalInputState[] = [...await this.inputStates.readAsync(terminals.filter((_, i) => waiting[i] !== true).map(t => ({
+      pid: Object.isNull(t) || t.session.hasExited ? null : t.session.pid,
+      looksHidden: !Object.isNull(t) && t.session.looksHidden,
+      isSsh: t?.shell.kind === TerminalShellKind.Ssh
+    })))];
+    return waiting.map(t => t ? new TerminalInputState(InputState.NotConnected, true) : read.shift() ?? new TerminalInputState(InputState.Unknown));
+  }
+
+  /** The commands of the terminals this window reaches, as long as their text is kept: the running ones, then the newest. */
+  public async listCommandsAsync(client: RequestClient): Promise<readonly (ListedCommand & { readonly sessionId: string; readonly terminal: string })[]> {
+    const reached: readonly HostedTerminal[] = this.terminals.filter(t => t.isReachedBy(client.connection, client.isApp));
+    const listed = await Promise.all(reached.map(async t => (await t.session.listCommandsAsync())
+      .map(u => ({ ...u, sessionId: t.session.sessionId, terminal: t.name ?? t.shell.name }))));
+    return listed.flat()
+      .sort((a, b) => Number(b.isRunning) - Number(a.isRunning) || (b.endedAt ?? b.startedAt ?? 0) - (a.endedAt ?? a.startedAt ?? 0) || b.commandId - a.commandId)
+      .slice(0, Resources.maximumListedCommands);
+  }
+
   public findTerminal(sessionId: string): HostedTerminal | undefined {
     return this.sessions.get(sessionId);
+  }
+
+  /** The shell and the folder a question at a terminal's prompt is about, or null for a folder on another computer. */
+  public placeOf(sessionId: string, client: RequestClient): AiPlace {
+    const terminal: HostedTerminal = this.findHosted(sessionId, client);
+    return terminal.shell.kind === TerminalShellKind.Ssh ? { shell: "a shell", folder: null } : { shell: terminal.shell.kind.toLowerCase(), folder: this.currentFolderOf(terminal) };
   }
 
   public openTerminalAsync(shellId: string | null, folder: string, size: TerminalSize, ownerSessionId: string | null,
     storedLimit: number = ProtocolResources.defaultStoredLimit, note: string | null = null, isPanelTerminal: boolean = false,
     owner: string | null = null, client: RequestClient | null = null, sessionId: string = randomUUID(),
     environment: Readonly<Record<string, string>> | null = null, startsAtFit: boolean = false, opensTab: boolean = true,
-    kept: SavedTerminal | null = null): Promise<HostedTerminal> {
+    kept: SavedTerminal | null = null, attached: StartedShell | null = null): Promise<HostedTerminal> {
     return this.trackAsync(this.startTerminalAsync(shellId, folder, size, ownerSessionId, storedLimit, note, isPanelTerminal, owner, client, sessionId,
-      environment, startsAtFit, opensTab, kept), new TerminalOpening(owner, client?.connection ?? null));
+      environment, startsAtFit, opensTab, kept, attached), new TerminalOpening(owner, client?.connection ?? null));
   }
 
   public bindAgentSession(agentSessionId: string, owner: string): void {
@@ -298,6 +410,8 @@ export class TerminalHost {
       const owned: readonly HostedTerminal[] = this.terminals.filter(isOwned);
       if (isApp)
         this.saved.forgetOwner(owner);
+      for (const terminal of owned)
+        this.outputs?.remove(terminal.session.sessionId);
       for (const terminal of owned) {
         this.sessions.delete(terminal.session.sessionId);
         terminal.cancelCommand();
@@ -312,12 +426,19 @@ export class TerminalHost {
     }
   }
 
-  public async closeConnectionAsync(connection: number, window: number | null): Promise<void> {
+  /** Hears which windows the app has; a set that lives on. A terminal of any other window has no place to show in. */
+  public followWindowKeys(keys: ReadonlySet<string>): void {
+    this.windowKeys = keys;
+  }
+
+  public async closeConnectionAsync(connection: number, window: number | null, forgottenKey: string | null = null): Promise<void> {
     const wasApp: boolean = this.audience.forget(connection, window);
     this.detachLeftPanes(t => t.connection === connection && (Object.isNull(window) || t.window === window));
     this.startUnshownShells();
     if (!Object.isNull(window)) {
       await this.endLaunchesWithoutTabAsync(connection, window, null);
+      if (!Object.isNull(forgottenKey))
+        await this.leaveWindowAsync(forgottenKey, this.audience.lastKey(connection));
       return;
     }
     const closing: Promise<void> = this.endConnectionAsync(connection, wasApp);
@@ -331,6 +452,22 @@ export class TerminalHost {
     }
   }
 
+  /** A closed window ends its terminals. Where a command runs, nobody was asked, so the terminal goes on in another window. */
+  private async leaveWindowAsync(key: string, nextKey: string | null): Promise<void> {
+    await Promise.all(this.terminals.filter(t => t.windowKey === key).map(async t => {
+      const sessionId: string = t.session.sessionId;
+      const isBusy: boolean = !t.session.hasExited && (this.commandWork.has(sessionId) || t.shell.kind === TerminalShellKind.Ssh && Object.isNull(t.waitingConnection));
+      if (!isBusy || Object.isNull(nextKey)) {
+        await this.closeTerminalAsync(sessionId);
+        return;
+      }
+      t.windowKey = nextKey;
+      this.saved.moveToWindow(sessionId, nextKey);
+      this.audience.publish(this.events.moved, t,
+        t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name, nextKey).toJson());
+    }));
+  }
+
   public async closeTerminalAsync(sessionId: string): Promise<void> {
     const terminal: HostedTerminal | undefined = this.sessions.get(sessionId);
     if (Object.isUndefined(terminal))
@@ -338,7 +475,8 @@ export class TerminalHost {
     this.sessions.delete(sessionId);
     terminal.cancelCommand();
     this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
-    this.saved.forget(sessionId);
+    this.forgetSaved(sessionId);
+    terminal.hasLastingShell = false;
     if (!Object.isNull(terminal.owner))
       this.audience.publish(this.events.closed, terminal, new TerminalReference(sessionId).toJson());
     if ((!await this.stopAsync(terminal.session) || !Object.isNull(terminal.heldExit)) && !Object.isNull(terminal.environment)) {
@@ -350,10 +488,11 @@ export class TerminalHost {
 
   private async startTerminalAsync(shellId: string | null, folder: string, size: TerminalSize, ownerSessionId: string | null, storedLimit: number,
     note: string | null, isPanelTerminal: boolean, owner: string | null, client: RequestClient | null, sessionId: string,
-    environment: Readonly<Record<string, string>> | null, startsAtFit: boolean, opensTab: boolean, kept: SavedTerminal | null): Promise<HostedTerminal> {
+    environment: Readonly<Record<string, string>> | null, startsAtFit: boolean, opensTab: boolean, kept: SavedTerminal | null,
+    attached: StartedShell | null): Promise<HostedTerminal> {
     const shell: Shell | undefined = await this.locator.findAsync(shellId);
     this.ensureRunning();
-    if (Object.isUndefined(shell))
+    if (Object.isUndefined(shell) || shell.kind === TerminalShellKind.Ssh && !Object.isNull(ownerSessionId))
       throw Object.isNull(shellId) ? new DefaultShellNotFoundException() : new ShellNotFoundException(shellId);
     const isFolder: boolean = await this.fileSystem.isFolderAsync(folder);
     this.ensureRunning();
@@ -361,12 +500,30 @@ export class TerminalHost {
       throw new FolderNotFoundException(folder);
     const historyPaths: TerminalHistoryPaths | null = await this.historyFolder.pathsAsync(sessionId);
     this.ensureRunning();
-    const started: StartedShell = await this.startShellAsync(shell, folder, size, note, environment ?? {}, startsAtFit ? sessionId : null);
     const isKept: boolean = Object.isNull(ownerSessionId) && client?.isApp === true && Object.isNull(environment);
+    const isSsh: boolean = shell.kind === TerminalShellKind.Ssh;
+    // Nothing finds a connection again after a restart, so none goes on without the app.
+    const isLasting: boolean = isKept && !isSsh && this.keepsShells();
+    // No tab signs in to another machine by itself when the app starts.
+    const isWaiting: boolean = isSsh && !Object.isNull(kept) && Object.isNull(attached);
+    const notes: readonly string[] = [...note?.split(Resources.lineBreaks) ?? [], ...isWaiting ? [Resources.notConnectedNote] : []];
+    const text: { readonly output: KeptOutput; readonly old: KeptText | null } | null = isKept ? await this.outputs?.openAsync(sessionId, isSsh) ?? null : null;
+    this.ensureRunning();
+    if (isLasting)
+      this.startingLasting.add(sessionId);
+    let started: StartedShell;
+    try {
+      started = attached ?? await this.startShellAsync(shell, folder, size, notes.length === 0 ? null : notes.join(Resources.lineFeed), environment ?? {}, startsAtFit || isWaiting ? sessionId : null, false, isLasting ? sessionId : null);
+    }
+    finally {
+      this.startingLasting.delete(sessionId);
+    }
+    const recorder: CommandRecorder | null = isSsh ? null : this.recorder;
     const publish: (channel: EventChannel, payload: JsonValue) => void = (channel, payload) => this.audience.publish(channel, terminal, payload);
     const terminal: HostedTerminal = new HostedTerminal(new TerminalSession(sessionId, shell.id, size, started.process, started.nonce, this.windowsPty, historyPaths, storedLimit, {
       onOutput: t => publish(this.events.output, t.toJson()),
       onExited: t => {
+        recorder?.end(t.sessionId);
         this.endCommandWork(t.sessionId);
         this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
         if (terminal.isEndSent)
@@ -375,22 +532,32 @@ export class TerminalHost {
           terminal.heldExit = t;
           return;
         }
+        if (terminal.hasLastingShell && !this.hasEnded) {
+          this.letGoLasting(terminal);
+          this.forgetLastingLater(t.sessionId);
+        }
+        if (this.fallsBack(terminal, t))
+          return;
         publish(this.events.exited, t.toJson());
         this.forgetOldestExited();
       },
       onTitleChanged: t => publish(this.events.titleChanged, t.toJson()),
       onCwdChanged: t => {
+        recorder?.moveTo(t.sessionId, t.cwd);
         if (isKept && this.isAbsolute(t.cwd) && terminal.countsFolderReport(t.cwd))
           this.keepFolder(terminal, t.cwd);
         publish(this.events.cwdChanged, t.toJson());
       },
       onCommandEnded: t => {
+        recorder?.end(t.sessionId);
         this.endCommandWork(t.sessionId);
         this.endLaunchCommand(terminal, t.exitCode);
         this.countRunEnd(terminal, t.exitCode, true);
         publish(this.events.commandEnded, t.toJson());
+        this.elevateWaiting(terminal);
       },
       onPromptStarted: t => {
+        recorder?.catchUp(t.sessionId);
         this.endCommandWork(t.sessionId);
         const offset: number | null = terminal.launchCommandOffset;
         if (!Object.isNull(offset) && terminal.session.text.readRange(offset, terminal.session.text.endOffset).includes(Resources.lineFeed))
@@ -399,12 +566,14 @@ export class TerminalHost {
         publish(this.events.promptStarted, t.toJson());
       },
       onCommandStarted: t => {
+        recorder?.name(t.sessionId, t.command);
         if (this.commandWork.has(t.sessionId))
           this.beginCommandWork(terminal, t.command);
         publish(this.events.commandStarted, t.toJson());
         this.addCommand(shell.id, t.command);
       },
-      onOutputStarted: t => {
+      onOutputStarted: (t, startedAt, isHidden) => {
+        recorder?.begin(t, startedAt, isHidden);
         this.beginCommandWork(terminal, t.command);
         publish(this.events.outputStarted, t.toJson());
       },
@@ -414,24 +583,54 @@ export class TerminalHost {
       onLineEntered: t => this.addCommand(shell.id, t),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t)),
+      onReplayRead: (_, offsets) => this.adoptReplayed(terminal, offsets),
       onEndFailed: (id, message) => this.log.write(Resources.formatShellEndFailed(id, message))
     }, Resources.maximumAgentTextLength, shell.kind, Object.isNull(ownerSessionId)), shell, folder, ownerSessionId, isPanelTerminal, owner, client?.connection ?? null, environment);
     if (this.usesConPty && shell.kind === TerminalShellKind.CommandPrompt)
       terminal.session.followCommandPromptFolder(async t => !Object.isNull(await this.promptFolders.readLocalOrNullAsync(t)));
-    if (!Object.isNull(kept))
+    if (!Object.isNull(kept)) {
       terminal.keepFolderReports(kept.shellId === shell.id, kept.folder === folder);
-    terminal.deferredShell = started.deferred;
+      if (started.replayLength > 0) {
+        terminal.session.expectReplay(started.replayLength, started.clearedAt);
+        terminal.keptCommands = kept.commands;
+      }
+    }
+    let restored: ReadonlyMap<number, number> = new Map<number, number>();
+    if (!Object.isNull(text)) {
+      const above: { readonly text: KeptText; readonly note: string } | null = Object.isNull(kept) || Object.isNull(text.old) ? null
+        : Object.isNull(attached) ? { text: text.old, note: TerminalHost.toOldTextNote(text.old.header, shell.kind) } : KeptOutputFolder.aboveShell(text.old);
+      restored = terminal.session.keepIn(text.output, above?.text ?? null, above?.note ?? String.empty);
+      if (isWaiting && Object.isNull(above))
+        terminal.session.startUnused();
+    }
+    terminal.deferredShell = isWaiting ? null : started.deferred;
+    terminal.waitingConnection = isWaiting ? started.deferred : null;
+    terminal.isLasting = isLasting;
+    terminal.hasLastingShell = isLasting;
     terminal.startTemporaryFolder = started.temporaryFolder;
-    for (const line of started.printsNote ? [] : note?.split(Resources.lineBreaks) ?? [])
+    for (const line of started.printsNote ? [] : notes)
       terminal.session.writeNote(line);
     terminal.opensTab = opensTab;
+    terminal.windowKey = kept?.windowKey ?? client?.windowKey ?? null;
     this.sessions.set(sessionId, terminal);
+    recorder?.moveTo(sessionId, folder);
+    const nonce: string | null = isLasting ? started.nonce : null;
     this.watchForeground(terminal);
     if (isKept)
-      this.saved.save(kept ?? new SavedTerminal(sessionId, shell.id, folder, isPanelTerminal, owner, opensTab));
-    else if (!Object.isNull(ownerSessionId) && !Object.isNull(owner))
+      this.saved.save(Object.isNull(kept)
+        ? new SavedTerminal(sessionId, shell.id, folder, isPanelTerminal, owner, opensTab, null, false, nonce, [], terminal.windowKey)
+        : new SavedTerminal(kept.sessionId, kept.shellId, kept.folder, kept.isPanelTerminal, kept.owner, kept.opensTab, kept.name, kept.isFolderReported, nonce, [], terminal.windowKey));
+    // A clear counts for the shell it was made in only.
+    if (isKept && Object.isNull(attached) && !Object.isNull(kept) && !Object.isNull(kept.cleared))
+      this.saved.keepCleared(sessionId, null);
+    // Before any window can show the tab, so that the marks are there from the start.
+    for (const t of restored.size === 0 ? [] : await recorder?.restoreAsync(sessionId, restored) ?? []) {
+      terminal.session.record(t);
+      terminal.lastRestored = Math.max(terminal.lastRestored, t.offset);
+    }
+    if (!isKept && !Object.isNull(ownerSessionId) && !Object.isNull(owner))
       this.audience.publish(this.events.opened, terminal,
-        terminal.session.toSummary(folder, true, isPanelTerminal, owner, true, null, shell.name).toJson());
+        terminal.session.toSummary(folder, true, isPanelTerminal, owner, true, null, shell.name, terminal.windowKey).toJson());
     return terminal;
   }
 
@@ -470,7 +669,9 @@ export class TerminalHost {
       }
       if (wasApp)
         this.restoring = null;
-      await Promise.all(ending.map(t => this.endAsync(t.session)));
+      const keepsShells: boolean = this.keepsShells();
+      await Promise.all(ending.map(t => t.session.keepLastAsync()));
+      await Promise.all(ending.map(t => t.hasLastingShell && keepsShells ? this.disposeAsync(t.session) : this.endAsync(t.session)));
     }
     finally {
       this.closings.delete(isEnding);
@@ -520,7 +721,7 @@ export class TerminalHost {
       shellId = shell.id;
     }
     const terminal: HostedTerminal = await this.startTerminalAsync(shellId, folder, params.size, null, params.storedLimit, params.notice, false,
-      null, client, randomUUID(), params.environment, false, params.opensTab, null);
+      null, client, randomUUID(), params.environment, false, params.opensTab, null, null);
     if (!params.opensTab) {
       terminal.launcher = client;
       terminal.keepsAlive = params.keepsAlive;
@@ -674,7 +875,7 @@ export class TerminalHost {
       if (!params.opensTab)
         terminal.fitWindow = client;
       this.audience.publish(this.events.opened, terminal,
-        terminal.session.toSummary(terminal.folder, false, false, params.owner, terminal.opensTab, terminal.name, terminal.shell.name).toJson());
+        terminal.session.toSummary(terminal.folder, false, false, params.owner, terminal.opensTab, terminal.name, terminal.shell.name, terminal.windowKey).toJson());
       this.startIfUnshown(terminal);
     }
     if (!params.opensTab)
@@ -879,6 +1080,7 @@ export class TerminalHost {
   }
 
   private async restoreSavedAsync(params: TerminalRestoreParams, client: RequestClient): Promise<void> {
+    await this.sweeping;
     let saved: readonly SavedTerminal[];
     try {
       saved = this.saved.list();
@@ -892,14 +1094,18 @@ export class TerminalHost {
     for (const terminal of saved) {
       if (this.sessions.has(terminal.sessionId))
         continue;
-      if (terminal.isPanelTerminal &&
+      if (!Object.isNull(terminal.windowKey) && this.windowKeys?.has(terminal.windowKey) === false)
+        this.forgetSaved(terminal.sessionId);
+      else if (terminal.isPanelTerminal &&
         (terminal !== panel ||
           this.panelOpenings.has(client.connection) ||
           this.terminals.some(t => t.isPanelTerminal && t.connection === client.connection)))
-        this.saved.forget(terminal.sessionId);
+        this.forgetSaved(terminal.sessionId);
       else
         restoring.push(terminal);
     }
+    this.outputs?.keepOnly([...restoring, ...this.saved.list()].map(t => t.sessionId));
+    await this.letGoStrayLastingAsync(restoring);
     await Promise.all(restoring.map(t => this.restoreOrForgetAsync(t, params, client)));
     for (const terminal of restoring) {
       const hosted: HostedTerminal | undefined = this.sessions.get(terminal.sessionId);
@@ -916,13 +1122,25 @@ export class TerminalHost {
     }
     catch (error: unknown) {
       this.ensureRunning();
-      this.saved.forget(saved.sessionId);
+      this.forgetSaved(saved.sessionId);
       this.log.write(Resources.formatRestoreFailed(saved.sessionId, FailureText.read(error)));
+      if (!Object.isNull(saved.nonce))
+        await this.forgetLastingAsync(saved.sessionId);
     }
   }
 
   private async restoreTerminalAsync(saved: SavedTerminal, params: TerminalRestoreParams, client: RequestClient): Promise<void> {
     const hasShell: boolean = !Object.isUndefined(await this.locator.findAsync(saved.shellId));
+    const attached: AttachedPty | null = hasShell ? await this.attachKeptAsync(saved) : null;
+    if (!Object.isNull(attached)) {
+      const folder: string = this.isAbsolute(saved.folder) && await this.fileSystem.isFolderAsync(saved.folder) ? saved.folder : this.homeFolder;
+      this.ensureRunning();
+      const terminal: HostedTerminal = await this.openTerminalAsync(saved.shellId, folder, attached.size ?? params.size, null, params.storedLimit,
+        attached.isTruncated ? Resources.replayCutShortNote : null, saved.isPanelTerminal, saved.owner, client, saved.sessionId, null, false, saved.opensTab, saved, new StartedShell(attached.process, saved.nonce, false, null, null, attached.replayLength,
+          ClearMark.find(saved.cleared, attached.replay, attached.isTruncated)));
+      this.nameRestored(terminal, saved.name);
+      return;
+    }
     const fallback: string | null = !Object.isNull(params.shellId) && !Object.isUndefined(await this.locator.findAsync(params.shellId)) ? params.shellId : null;
     const place: string | null = saved.isFolderReported ? await this.promptFolders.readLocalOrNullAsync(saved.folder) : saved.folder;
     const hasFolder: boolean = !Object.isNull(place) && this.isAbsolute(place) && await this.fileSystem.isFolderAsync(place);
@@ -932,8 +1150,7 @@ export class TerminalHost {
       : hasFolder ? Resources.formatRestoredShellNote(saved.shellId) : TerminalHost.toShellAndFolderNote(saved, !Object.isNull(place));
     const terminal: HostedTerminal = await this.openTerminalAsync(hasShell ? saved.shellId : fallback, hasFolder ? saved.folder : this.homeFolder,
       params.size, null, params.storedLimit, note, saved.isPanelTerminal, saved.owner, client, saved.sessionId, null, false, saved.opensTab, saved);
-    const name: string | null = saved.name;
-    terminal.name = !Object.isNull(name) && name.trim() !== String.empty && name.length <= ProtocolResources.maximumTitleLength ? name : null;
+    this.nameRestored(terminal, saved.name);
     if (!hasShell)
       this.log.write(Resources.formatRestoredShellMissing(saved.sessionId, saved.shellId));
     if (!hasFolder)
@@ -952,6 +1169,26 @@ export class TerminalHost {
       : Resources.formatRestoredShellAndFolderNotLocalNote(saved.shellId, saved.folder);
   }
 
+  private static toOldTextNote(header: KeptHeader, kind: TerminalShellKind): string {
+    const time: string = new Date(header.savedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const command: string = Object.isNull(header.running) ? "The running command" : `"${header.running}"`;
+    return [
+      header.isClosed ? `Closed ${time}.` : `The app ended without closing. Last text from ${time}.`,
+      ...header.isRunning ? [`${command} was stopped.`] : [],
+      ...kind === TerminalShellKind.Ssh ? [] : ["This is a new shell."]
+    ].join(" ");
+  }
+
+  /** Empties a terminal down to its last line, also what is kept of it for the next start. */
+  public clear(sessionId: string, client: RequestClient): void {
+    this.saved.keepCleared(sessionId, this.find(sessionId, client).clear());
+  }
+
+  private forgetSaved(sessionId: string): void {
+    this.saved.forget(sessionId);
+    this.outputs?.remove(sessionId);
+  }
+
   private keepFolder(terminal: HostedTerminal, cwd: string): void {
     const isReported: boolean = terminal.shell.kind === TerminalShellKind.CommandPrompt;
     const isStartFolder: boolean = isReported && !terminal.hasMoved && CommandPromptFolders.isSame(cwd, terminal.folder);
@@ -959,6 +1196,100 @@ export class TerminalHost {
       return;
     terminal.hasMoved = true;
     this.saved.moveTo(terminal.session.sessionId, cwd, isReported);
+  }
+
+  private nameRestored(terminal: HostedTerminal, name: string | null): void {
+    terminal.name = !Object.isNull(name) && name.trim() !== String.empty && name.length <= ProtocolResources.maximumTitleLength ? name : null;
+  }
+
+  private async attachKeptAsync(saved: SavedTerminal): Promise<AttachedPty | null> {
+    if (Object.isNull(saved.nonce) || !this.keepsShells())
+      return null;
+    try {
+      return await this.spawner.attachAsync(saved.sessionId);
+    }
+    catch (error: unknown) {
+      this.log.write(Resources.formatAttachFailed(saved.sessionId, FailureText.read(error)));
+      return null;
+    }
+  }
+
+  private letGoLasting(terminal: HostedTerminal): void {
+    if (!terminal.hasLastingShell)
+      return;
+    terminal.hasLastingShell = false;
+    terminal.keptCommands = [];
+    this.saved.keepNonce(terminal.session.sessionId, null);
+    this.saved.keepCommands(terminal.session.sessionId, []);
+  }
+
+  private adoptReplayed(terminal: HostedTerminal, offsets: readonly number[]): void {
+    const kept: readonly KeptCommand[] = terminal.keptCommands;
+    terminal.keptCommands = [];
+    this.saved.keepCommands(terminal.session.sessionId, []);
+    for (const [index, command] of kept.entries()) {
+      const offset: number | undefined = offsets[offsets.length - kept.length + index];
+      if (Object.isUndefined(offset))
+        continue;
+      const was: TerminalCommandRecorded = command.recorded;
+      const recorded: TerminalCommandRecorded = new TerminalCommandRecorded(terminal.session.sessionId, offset, was.entryId, was.isUndoable, was.reasons,
+        was.changeCount, was.isUndone, was.command);
+      if (Object.isNull(this.recorder))
+        this.publishRecorded(recorded);
+      else
+        this.recorder.adopt(recorded, command.folder);
+    }
+  }
+
+  private forgetLastingLater(sessionId: string): void {
+    const forgetting: Promise<void> = this.forgetLastingAsync(sessionId);
+    this.disposals.add(forgetting);
+    void forgetting.then(() => this.disposals.delete(forgetting));
+  }
+
+  private async forgetLastingAsync(sessionId: string): Promise<void> {
+    try {
+      await this.spawner.forgetAsync(sessionId);
+    }
+    catch (error: unknown) {
+      this.log.write(Resources.formatLastingForgetFailed(sessionId, FailureText.read(error)));
+    }
+  }
+
+  private async letGoStrayLastingAsync(saved: readonly SavedTerminal[]): Promise<void> {
+    const keepsShells: boolean = this.keepsShells();
+    if (!keepsShells)
+      for (const terminal of saved.filter(t => !Object.isNull(t.nonce)))
+        this.saved.keepNonce(terminal.sessionId, null);
+    let keys: readonly string[];
+    try {
+      keys = await this.spawner.listLastingKeysAsync();
+    }
+    catch (error: unknown) {
+      this.log.write(Resources.formatLastingListFailed(FailureText.read(error)));
+      return;
+    }
+    const named: ReadonlySet<string> = new Set<string>(keepsShells
+      ? [...saved.filter(t => !Object.isNull(t.nonce)).map(t => t.sessionId), ...this.terminals.filter(t => t.isLasting).map(t => t.session.sessionId),
+        ...this.startingLasting]
+      : []);
+    await Promise.all(keys.filter(t => !named.has(t)).map(t => this.forgetLastingAsync(t)));
+  }
+
+  private async letGoStrayAtStartAsync(): Promise<void> {
+    let saved: readonly SavedTerminal[];
+    try {
+      saved = this.saved.list();
+    }
+    catch (error: unknown) {
+      this.log.write(Resources.formatSavedTerminalsUnreadable(FailureText.read(error)));
+      return;
+    }
+    await this.letGoStrayLastingAsync(saved);
+  }
+
+  private keepsShells(): boolean {
+    return this.context.settings.read(Resources.keepShellsSetting) === true && this.context.settings.read(Resources.restoreTerminalsSetting) !== false;
   }
 
   private toVariableKey(name: string): string {
@@ -1091,7 +1422,9 @@ export class TerminalHost {
 
   private async describeAsync(params: TerminalDescribeParams, client: RequestClient): Promise<TerminalCommandDescriptions> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
-    return await this.describer.describeAsync(terminal.shell.kind, terminal.shell.file, params.names, this.readCompletionEnvironment(terminal));
+    const isWsl: boolean = terminal.shell.kind === TerminalShellKind.Wsl;
+    return await this.describer.describeAsync(terminal.shell.kind, isWsl ? terminal.shell.id : terminal.shell.file, params.names,
+      this.readCompletionEnvironment(terminal), isWsl ? this.completions.adapterOf(terminal.shell) : null);
   }
 
   private readCompletionEnvironment(terminal: HostedTerminal): Readonly<Record<string, string>> {
@@ -1117,29 +1450,82 @@ export class TerminalHost {
     const terminal: HostedTerminal = this.findHosted(sessionId, client);
     if (!Object.isNull(terminal.ownerSessionId))
       throw new AgentTerminalRestartException(sessionId);
-    const restart: Promise<void> = terminal.restarts.then(() => this.restartNowAsync(sessionId, terminal, params.size));
+    terminal.elevation = null;
+    await this.queueRestartAsync(sessionId, terminal, params.size, terminal.folder, false);
+  }
+
+  private async elevateAsync(params: TerminalRestartParams, client: RequestClient): Promise<void> {
+    const sessionId: string = params.sessionId;
+    const terminal: HostedTerminal = this.findHosted(sessionId, client);
+    if (!Object.isNull(terminal.ownerSessionId) || !Object.isNull(this.windowsPty) || !Resources.elevatedShellKinds.includes(terminal.shell.kind))
+      throw new ElevationRefusedException(sessionId);
+    if (terminal.session.isElevated)
+      return;
+    if (!Object.isNull(terminal.session.commands.runningCommand)) {
+      if (Object.isNull(terminal.elevation))
+        terminal.session.writeNote(Resources.elevationWaitsNote);
+      terminal.elevation = params.size;
+      return;
+    }
+    terminal.elevation = null;
+    await this.queueRestartAsync(sessionId, terminal, params.size, terminal.session.cwd ?? terminal.folder, true);
+  }
+
+  private elevateWaiting(terminal: HostedTerminal): void {
+    const size: TerminalSize | null = terminal.elevation;
+    if (Object.isNull(size))
+      return;
+    terminal.elevation = null;
+    const sessionId: string = terminal.session.sessionId;
+    void this.queueRestartAsync(sessionId, terminal, size, terminal.session.cwd ?? terminal.folder, true)
+      .catch((error: unknown) => this.log.write(Resources.formatElevationNotStarted(sessionId, FailureText.read(error))));
+  }
+
+  private fallsBack(terminal: HostedTerminal, exited: TerminalExited): boolean {
+    const start: ElevatedStart | null = terminal.elevatedStart;
+    if (!terminal.session.isElevated || terminal.session.hasPrompted || Object.isNull(start))
+      return false;
+    const sessionId: string = terminal.session.sessionId;
+    const output: string = terminal.session.text.readRange(start.offset, terminal.session.text.endOffset);
+    const reason: string = Resources.elevationFailures.find(([pattern]) => pattern.test(output))?.[1] ?? Resources.formatSudoEnded(exited.exit.exitCode);
+    void this.queueRestartAsync(sessionId, terminal, start.size, start.folder, false)
+      .then(() => terminal.session.writeNote(Resources.formatElevationFailed(reason, terminal.shell.name)))
+      .catch((error: unknown) => this.log.write(Resources.formatElevationNotStarted(sessionId, FailureText.read(error))));
+    return true;
+  }
+
+  private async queueRestartAsync(sessionId: string, terminal: HostedTerminal, size: TerminalSize, folder: string, isElevated: boolean): Promise<void> {
+    const restart: Promise<void> = terminal.restarts.then(() => this.restartNowAsync(sessionId, terminal, size, folder, isElevated));
     terminal.restarts = restart.then(() => undefined, () => undefined);
     await restart;
   }
 
-  private async restartNowAsync(sessionId: string, terminal: HostedTerminal, size: TerminalSize): Promise<void> {
+  private async restartNowAsync(sessionId: string, terminal: HostedTerminal, size: TerminalSize, folder: string, isElevated: boolean): Promise<void> {
     if (this.sessions.get(sessionId) !== terminal)
       throw new SessionNotFoundException(sessionId);
     terminal.cancelCommand();
     this.endLaunchCommand(terminal, null);
     this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
     terminal.isRestarting = true;
+    terminal.waitingConnection = null;
     try {
       const session: TerminalSession = terminal.session;
       if (!session.hasExited && !await session.endAsync())
         this.log.write(Resources.formatShellNotEnded(sessionId, session.pid, session.isEndForced));
-      const started: StartedShell = await this.startShellAsync(terminal.shell, terminal.folder, size, null, terminal.environment ?? {});
+      const lastingKey: string | null = terminal.isLasting && !isElevated ? sessionId : null;
+      const started: StartedShell = await this.startShellAsync(terminal.shell, folder, size, null, terminal.environment ?? {}, null, isElevated, lastingKey);
       if (this.sessions.get(sessionId) !== terminal) {
         if (!await started.process.endAsync())
           this.log.write(Resources.formatLateShellNotEnded(started.process.pid, started.process.isEndForced));
         throw new SessionNotFoundException(sessionId);
       }
-      session.restart(started.process, started.nonce, size);
+      session.restart(started.process, started.nonce, size, isElevated);
+      this.saved.keepCleared(sessionId, null);
+      terminal.hasLastingShell = !Object.isNull(lastingKey);
+      if (terminal.isLasting)
+        this.saved.keepNonce(sessionId, terminal.hasLastingShell ? started.nonce : null);
+      terminal.elevatedStart = isElevated ? new ElevatedStart(folder, size, session.text.endOffset) : null;
+      this.recorder?.elevate(sessionId, isElevated);
       this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
       terminal.clearRuns();
@@ -1165,7 +1551,7 @@ export class TerminalHost {
     const exited: readonly HostedTerminal[] = this.terminals.filter(t => t.session.hasExited && !t.isRestarting);
     for (const terminal of exited.slice(0, Math.max(exited.length - Resources.maximumExitedSessions, 0))) {
       this.sessions.delete(terminal.session.sessionId);
-      this.saved.forget(terminal.session.sessionId);
+      this.forgetSaved(terminal.session.sessionId);
       const disposal: Promise<void> = this.disposeAsync(terminal.session);
       this.disposals.add(disposal);
       void disposal.then(() => this.disposals.delete(disposal), (error: unknown) => {
@@ -1173,6 +1559,21 @@ export class TerminalHost {
         this.log.write(Resources.formatEndedTerminalDisposalFailed(terminal.session.sessionId, FailureText.read(error)));
       });
     }
+  }
+
+  public async readCommandOutputAsync(sessionId: string, commandId: number, start: number, client: RequestClient): Promise<JsonValue> {
+    return { ...await this.find(sessionId, client).readCommandOutputAsync(commandId, start) };
+  }
+
+  /** The folder the shell is in now, or null when it's on another computer. */
+  public readCurrentFolder(sessionId: string, client: RequestClient): string | null {
+    this.find(sessionId, client);
+    const terminal: HostedTerminal | undefined = this.sessions.get(sessionId);
+    return Object.isUndefined(terminal) || terminal.shell.kind === TerminalShellKind.Ssh ? null : this.currentFolderOf(terminal);
+  }
+
+  public findCommandAsync(sessionId: string, commandId: number | null, line: number, isUp: boolean, client: RequestClient): Promise<{ commandId: number; line: number } | null> {
+    return this.find(sessionId, client).findCommandAsync(commandId, line, isUp);
   }
 
   private readLinesAsync(params: TerminalLinesParams, client: RequestClient): Promise<TerminalLinePage> {
@@ -1203,19 +1604,75 @@ export class TerminalHost {
     return this.integration.isSuggesting();
   }
 
+  /** Types what the person typed, and gives out what the terminals picked with this one may get of it. `receivers` numbers those picked now. */
+  public async inputSharedAsync(sessionId: string, data: string, receivers: number, client: RequestClient): Promise<EnteredInput> {
+    const terminal: HostedTerminal = this.findHosted(sessionId, client);
+    if (!Object.isNull(terminal.waitingConnection)) {
+      this.input(new TerminalInputParams(sessionId, data), client);
+      return { line: null, held: HeldReason.NotConnected };
+    }
+    this.followInput(terminal, data);
+    return terminal.session.writeSharedAsync(data, receivers, () => this.readStateAsync(sessionId, client));
+  }
+
+  /**
+   * Enters a line that was typed into another terminal, and tells whether it did: not where something typed stands already, which its Enter would end, nor where
+   * hidden input is asked for, nor a text of several lines where each of them would run by itself.
+   */
+  public async enterLineAsync(sessionId: string, text: string, end: string, until: number, client: RequestClient): Promise<boolean> {
+    const session: TerminalSession | undefined = this.reachable(sessionId, client)?.session;
+    if (Object.isUndefined(session) || await this.readStateAsync(sessionId, client) !== InputState.Open)
+      return false;
+    const isPaste: boolean = text.includes(Resources.enterKey);
+    if (isPaste && !await session.isBracketedPasteAsync())
+      return false;
+    // Read anew, since something may have come in the meantime.
+    const terminal: HostedTerminal | null = this.reachable(sessionId, client);
+    // After that time the person was told that the line didn't come.
+    if (Date.now() > until || terminal?.session !== session || session.hasExited || session.looksHidden || session.isLineBegun && end !== Resources.interruptKey)
+      return false;
+    const data: string = (isPaste ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text) + end;
+    this.followInput(terminal, data);
+    session.write(data, true, true);
+    return true;
+  }
+
+  private async readStateAsync(sessionId: string, client: RequestClient): Promise<InputState> {
+    return (await this.readInputStatesAsync([sessionId], client))[0]?.state ?? InputState.Unknown;
+  }
+
   private input(params: TerminalInputParams, client: RequestClient): void {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
-    const isReply: boolean = Resources.terminalReplies.test(params.data);
-    terminal.recordInput(isReply, params.data);
-    if (!isReply) {
-      terminal.keyCount++;
-      terminal.hasPersonInput = true;
+    if (!Object.isNull(terminal.waitingConnection)) {
+      if (params.data === Resources.enterKey)
+        this.connect(terminal, terminal.waitingConnection);
+      return;
     }
+    const isReply: boolean = Resources.terminalReplies.test(params.data);
+    if (isReply)
+      terminal.recordInput(true, params.data);
+    else
+      this.followInput(terminal, params.data);
     terminal.session.write(params.data, !isReply, !isReply);
+  }
+
+  private followInput(terminal: HostedTerminal, data: string): void {
+    terminal.recordInput(false, data);
+    terminal.keyCount++;
+    terminal.hasPersonInput = true;
+  }
+
+  private connect(terminal: HostedTerminal, connection: DeferredPtyProcess): void {
+    terminal.waitingConnection = null;
+    terminal.session.use();
+    connection.start();
   }
 
   private async writeAsync(params: TerminalWriteParams, client: RequestClient): Promise<void> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    // Only the person's own Enter connects, and there's nothing yet that could take the text.
+    if (!Object.isNull(terminal.waitingConnection))
+      return;
     const session: TerminalSession = terminal.session;
     const text: string = params.text.replace(Resources.pasteMarkers, String.empty).replace(Resources.pasteLineBreaks, Resources.enterKey);
     const isBracketed: boolean = text.length > 0 && !session.hasExited && await session.isBracketedPasteAsync();
@@ -1400,10 +1857,31 @@ export class TerminalHost {
   }
 
   private async disposeAsync(session: TerminalSession): Promise<void> {
+    this.recorder?.forget(session.sessionId);
     this.stopForegroundWatch(session.sessionId);
     this.endCommandWork(session.sessionId);
     for (const failure of await session.disposeAsync())
       this.log.write(Resources.formatStoredLinesRemovalFailed(session.sessionId, FailureText.read(failure)));
+  }
+
+  private async readShellsAsync(): Promise<JsonValue> {
+    return new TerminalShells((await this.locator.locateAsync()).map(t => t.toTerminalShell())).toJson();
+  }
+
+  private async publishShellsAsync(): Promise<void> {
+    this.events.shellsChanged.publish(await this.readShellsAsync());
+  }
+
+  private publishRecorded(recorded: TerminalCommandRecorded): void {
+    const terminal: HostedTerminal | undefined = this.sessions.get(recorded.sessionId);
+    if (Object.isUndefined(terminal))
+      return;
+    terminal.session.record(recorded);
+    if (terminal.hasLastingShell && recorded.offset > terminal.lastRestored) {
+      terminal.keptCommands = KeptCommand.keep(terminal.keptCommands, new KeptCommand(recorded, this.recorder?.folderOf(recorded.entryId) ?? null));
+      this.saved.keepCommands(recorded.sessionId, terminal.keptCommands);
+    }
+    this.audience.publish(this.events.commandRecorded, terminal, recorded.toJson());
   }
 
   private beginCommandWork(terminal: HostedTerminal, command: string | null): void {
@@ -1482,8 +1960,9 @@ export class TerminalHost {
   }
 
   private async spawnFromAsync(base: Readonly<Record<string, string>>, file: string, args: readonly string[] | string, folder: string,
-    size: TerminalSize, environment: Readonly<Record<string, string>>, inheritCursor: boolean): Promise<IPtyProcess> {
-    const process: IPtyProcess = await this.spawner.spawnAsync(file, args, folder, size.columns, size.rows, this.withVariables(base, environment), inheritCursor);
+    size: TerminalSize, environment: Readonly<Record<string, string>>, inheritCursor: boolean, lastingKey: string | null = null): Promise<IPtyProcess> {
+    const process: IPtyProcess = await this.spawner.spawnAsync(file, args, folder, size.columns, size.rows, this.withVariables(base, environment), inheritCursor,
+      lastingKey);
     if (this.hasEnded) {
       if (!await process.endAsync())
         this.log.write(Resources.formatLateShellNotEnded(process.pid, process.isEndForced));
@@ -1493,24 +1972,27 @@ export class TerminalHost {
   }
 
   private async startShellAsync(shell: Shell, folder: string, size: TerminalSize, note: string | null,
-    variables: Readonly<Record<string, string>>, deferredSessionId: string | null = null): Promise<StartedShell> {
+    variables: Readonly<Record<string, string>>, deferredSessionId: string | null = null, isElevated: boolean = false,
+    lastingKey: string | null = null): Promise<StartedShell> {
     const environment: Readonly<Record<string, string>> = this.withVariables(await this.readEnvironmentAsync(), variables);
     const printedNote: string | null = Object.isNull(note) || Object.isNull(this.windowsPty)
       ? null
       : note.split(Resources.lineBreaks).map(t => TerminalSession.toNote(t)).join(String.empty);
-    const launch: ShellLaunch = await this.integration.prepareAsync(shell, randomUUID().replaceAll(Resources.terminalHostUuidSeparator, String.empty), environment, printedNote);
+    const completed: Shell = await this.locator.completeAsync(shell);
+    const launch: ShellLaunch = await this.integration.prepareAsync(this.inFolder(completed, folder), randomUUID().replaceAll(Resources.terminalHostUuidSeparator, String.empty), environment, printedNote);
     const inheritsCursor: boolean = !Object.isNull(note) && !launch.printsNote;
     let process: IPtyProcess;
     let deferred: DeferredPtyProcess | null = null;
     try {
       this.ensureRunning();
       if (Object.isNull(deferredSessionId))
-        process = await this.spawnFromAsync(environment, launch.file, launch.args, folder, size, launch.environment, inheritsCursor);
+        process = isElevated
+          ? await this.spawnFromAsync(environment, Resources.sudoProgram, TerminalHost.sudoArgumentsOf(launch), folder, size, launch.environment, inheritsCursor)
+          : await this.spawnFromAsync(environment, launch.file, launch.args, folder, size, launch.environment, inheritsCursor, lastingKey);
       else {
         deferred = new DeferredPtyProcess(async (columns, rows) => {
           try {
-            return await this.spawnFromAsync(environment, launch.file, launch.args, folder, new TerminalSize(columns, rows), launch.environment,
-              inheritsCursor);
+            return await this.spawnFromAsync(environment, launch.file, launch.args, folder, new TerminalSize(columns, rows), launch.environment, inheritsCursor, null);
           }
           catch (error: unknown) {
             this.log.write(Resources.formatDeferredShellNotStarted(deferredSessionId, FailureText.read(error)));
@@ -1528,6 +2010,18 @@ export class TerminalHost {
     const temporaryKey: string = this.toVariableKey(Resources.temporaryFolderVariable);
     return new StartedShell(process, launch.nonce, launch.printsNote, deferred,
       Object.entries(environment).find(([t]) => this.toVariableKey(t) === temporaryKey)?.[1] ?? null);
+  }
+
+  private static sudoArgumentsOf(launch: ShellLaunch): readonly string[] {
+    const preserved: readonly string[] = [Resources.sudoAlwaysPreserved, ...Object.keys(launch.environment)];
+    return [`${Resources.sudoPreserveOption}${preserved.join(Resources.sudoVariableSeparator)}`, Resources.sudoOptionsEnd, launch.file, launch.args].flat();
+  }
+
+  private inFolder(shell: Shell, folder: string): Shell {
+    if (shell.kind !== TerminalShellKind.Wsl)
+      return shell;
+    return new Shell(shell.id, shell.name, shell.kind, shell.file,
+      [...shell.args, Resources.wslFolderArgument, folder === this.homeFolder ? Resources.wslHomeFolder : folder], shell.isDefault, shell.startCommand);
   }
 
   private withVariables(environment: Readonly<Record<string, string>>, variables: Readonly<Record<string, string>>): Readonly<Record<string, string>> {

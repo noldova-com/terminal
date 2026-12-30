@@ -14,7 +14,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Resources as ProtocolResources, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalCommandStarted, type TerminalLinePage, type TerminalSummary } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalCommandRecorded, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalCommandStarted, type TerminalLinePage, type TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { StoredLinesUnwritableException } from "../../src/exceptions/stored-lines-unwritable.exception.ts";
@@ -114,7 +114,7 @@ describe("TerminalSession", () => {
     const recorder: SessionRecorder = new SessionRecorder();
     const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
     const marks = (): boolean[] => {
-      const summary: TerminalSummary = session.toSummary("/work", false, false, null, false, null, null);
+      const summary: TerminalSummary = session.toSummary("/work", false, false, null, false, null, null, null);
       return [summary.marksPrompts, summary.hasPrompted];
     };
 
@@ -127,6 +127,38 @@ describe("TerminalSession", () => {
     assert.deepEqual([beforePrompt, marks()], [[true, false], [true, true]]);
     session.restart(new FakePtyProcess(), null, new TerminalSize(80, 24));
     assert.deepEqual(marks(), [false, false]);
+    await session.disposeAsync();
+  });
+
+  it("reads a kept shell's replay as history, sending no command's start, end or prompt, and names the replayed commands that started and ended once it is read", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    const replay: string = "\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007make\r\n\u001b]6973;C;n1\u0007ok\r\n\u001b]6973;D;n1;0\u0007" +
+      "\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007sleep 9\r\n\u001b]6973;C;n1\u0007";
+    session.expectReplay(replay.length);
+
+    process.emitData(replay.slice(0, 40));
+    process.emitData(replay.slice(40));
+    const read: number = recorder.replays.length;
+    process.emitData("\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007ls\r\n\u001b]6973;C;n1\u0007");
+
+    assert.equal(read, 1);
+    assert.deepEqual(recorder.replays, [["s1", [replay.indexOf("ok\r\n")]]]);
+    assert.deepEqual([recorder.commandEnds.length, recorder.promptStarts.length, recorder.starts.map(t => t.command)], [1, 1, [null]]);
+    assert.equal(session.commands.lastCommand?.exitCode, 0);
+    await session.disposeAsync();
+  });
+
+  it("reads no replay when it expects none", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    session.expectReplay(0);
+
+    process.emitData("\u001b]6973;C;n1\u0007\u001b]6973;D;n1;0\u0007");
+
+    assert.deepEqual([recorder.replays, recorder.commandEnds.length], [[], 1]);
     await session.disposeAsync();
   });
 
@@ -150,6 +182,25 @@ describe("TerminalSession", () => {
     assert.deepEqual(recorder.starts.map(t => [t.sessionId, t.offset, t.enteredAt, t.command]), [
       ["s1", start, 1_000, "ls"], ["s1", start + second.length, 3_000, null]
     ]);
+    await session.disposeAsync();
+  });
+
+  it("dates a command typed while another ran from the shell's end or prompt mark after that one, not from its Enter", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    vi.setSystemTime(1_000);
+    session.write("sleep 1\r");
+    process.emitData("sleep 1\r\n\u001b]6973;C;n1;Cmd=sleep 1\u0007");
+    vi.setSystemTime(2_000);
+    session.write("ls\r");
+    vi.setSystemTime(3_000);
+    process.emitData("\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
+    vi.setSystemTime(4_000);
+    process.emitData("ls\r\n\u001b]6973;C;n1;Cmd=ls\u0007");
+
+    assert.deepEqual(recorder.starts.map(t => [t.enteredAt, t.command]), [[1_000, "sleep 1"], [3_000, "ls"]]);
     await session.disposeAsync();
   });
 
@@ -301,6 +352,22 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  it("answers no terminal query a kept shell's replay repeats, and still answers the live one in the same chunk", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
+    const replay: string = "\u001b[cold prompt\u001b[c";
+    session.expectReplay(replay.length);
+
+    process.emitData(replay.slice(0, 4));
+    process.emitData(replay.slice(4) + "\u001b[c");
+
+    await vi.waitFor(() => assert.ok(process.writes.length > 0));
+    process.emitData("\u001b[c");
+
+    await vi.waitFor(() => assert.deepEqual(process.writes, ["\u001b[?1;2c", "\u001b[?1;2c"]));
+    await session.disposeAsync();
+  });
+
   it("writes a key typed after a Windows shell's cursor request behind the mirror's answer", async () => {
     vi.useFakeTimers();
     const process: FakePtyProcess = new FakePtyProcess();
@@ -334,7 +401,7 @@ describe("TerminalSession", () => {
     process.emitData("\u001b]2;make\u0007");
 
     await vi.waitFor(() => assert.deepEqual(recorder.titles.map(t => t.title), ["make"]));
-    assert.equal(session.toSummary("/work", false, false, null, true, null, null).title, "make");
+    assert.equal(session.toSummary("/work", false, false, null, true, null, null, null).title, "make");
     await session.disposeAsync();
   });
 
@@ -348,7 +415,7 @@ describe("TerminalSession", () => {
 
     assert.equal(recorder.text, "bye");
     assert.deepEqual(recorder.exits.map(t => t.toJson()), [{ sessionId: "s1", exit: { exitCode: 3, endedBy: "Exit" } }]);
-    assert.deepEqual(session.toSummary("/work", true, false, null, true, null, null).toJson(), {
+    assert.deepEqual(session.toSummary("/work", true, false, null, true, null, null, null).toJson(), {
       sessionId: "s1",
       shellId: "bash",
       folder: "/work",
@@ -356,7 +423,7 @@ describe("TerminalSession", () => {
       exit: { exitCode: 3, endedBy: "Exit" },
       isAgentTerminal: true,
       isPanelTerminal: false,
-      owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false
+      owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false, isElevated: false
     });
     await session.disposeAsync();
   });
@@ -1104,6 +1171,24 @@ describe("TerminalSession marking the shell's line", () => {
     await session.disposeAsync();
   });
 
+  it("records each command from the offset of the line's end the window marks it at, in its own output chunk or after other output in one", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createMarking(process, recorder, true);
+
+    process.emitData(PROMPT);
+    process.emitData("ls");
+    process.emitData(`\r\n${COMMAND_START}out\r\n\u001b]6973;D;n1;0\u0007`);
+    process.emitData(`${PROMPT}pwd\r\n${COMMAND_START}/w\r\n\u001b]6973;D;n1;0\u0007`);
+    await vi.waitFor(() => assert.equal(recorder.starts.length, 2));
+    await vi.waitFor(() => assert.equal(recorder.text.length, 122));
+
+    const ends: readonly string[] = inputsOf(recorder).filter(t => t.startsWith("End@"));
+    assert.deepEqual(recorder.starts.map(t => ends.includes(`End@${t.offset}`)), [true, true]);
+    assert.deepEqual(recorder.starts.map(t => t.offset), [42, 104]);
+    await session.disposeAsync();
+  });
+
   it("tells its listener, with the reason, a started command its listener could not keep", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: RefusingRecorder = new RefusingRecorder();
@@ -1244,6 +1329,44 @@ describe("TerminalSession marking the shell's line", () => {
     assert.deepEqual(atPrompt.commands, ["ls -la"]);
     assert.equal(running.input, null);
     assert.deepEqual(running.commands, ["ls", "ls -la"]);
+    await session.disposeAsync();
+  });
+
+  it("attaches with the rows of the commands it recorded, the latest up to the protocol's limit", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createMarking(process, recorder, true);
+
+    process.emitData(`${PROMPT}ls\r\n${COMMAND_START}out\r\n\u001b]6973;D;n1;0\u0007${PROMPT}pwd\r\n${COMMAND_START}/home\r\n\u001b]6973;D;n1;0\u0007${PROMPT}`);
+    await vi.waitFor(() => assert.equal(recorder.starts.length, 2));
+    const second: number = recorder.starts[1]?.offset ?? -1;
+    session.record(new TerminalCommandRecorded("s1", second, "e1", true, [], 1));
+    session.record(new TerminalCommandRecorded("s1", second, "e2", true, [], 3));
+    const recorded: TerminalAttachment = await session.attachAsync("p1", []);
+    for (let index: number = 0; index < ProtocolResources.maximumCommandRows; index++)
+      session.record(new TerminalCommandRecorded("s1", 1_000_000 + index, `later-${index}`, true, [], 1));
+    const evicted: TerminalAttachment = await session.attachAsync("p2", []);
+
+    assert.deepEqual(recorded.commandRows.map(t => [t.rowsAbove, t.recorded.entryId, t.recorded.changeCount]), [[2, "e2", 3]]);
+    assert.deepEqual(evicted.commandRows, []);
+    await session.disposeAsync();
+  });
+
+  it("attaches with the size its text was drawn at when the terminal is resized meanwhile, so that rows of wrapped lines are counted at that size", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createMarking(process, recorder, true);
+    session.resize(new TerminalSize(20, 24));
+    process.emitData(`${PROMPT}${"l".repeat(30)}\r\n${COMMAND_START}\u001b]6973;D;n1;0\u0007${PROMPT}`);
+    await vi.waitFor(() => assert.equal(recorder.starts.length, 1));
+    session.record(new TerminalCommandRecorded("s1", recorder.starts[0]?.offset ?? -1, "e1", true, [], 1));
+
+    const attaching: Promise<TerminalAttachment> = session.attachAsync("p1", []);
+    session.resize(new TerminalSize(100, 24));
+    const narrow: TerminalAttachment = await attaching;
+    const wide: TerminalAttachment = await session.attachAsync("p2", []);
+
+    assert.deepEqual([narrow, wide].map(t => [t.size.columns, t.commandRows.map(u => u.rowsAbove)]), [[20, [2]], [100, [1]]]);
     await session.disposeAsync();
   });
 

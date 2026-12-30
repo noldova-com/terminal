@@ -20,6 +20,7 @@ import { TerminalTabLabel } from "../models/terminal-tab-label.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRestartTargets } from "./terminal-restart-targets.ts";
 import { TerminalStartFolder } from "./terminal-start-folder.ts";
+import { TerminalTabs } from "./terminal-tabs.ts";
 
 export class TerminalRuntimeClient {
   private static readonly unnamedByWindow: WeakMap<IWindowPartContext, Set<string>> = new WeakMap<IWindowPartContext, Set<string>>();
@@ -28,6 +29,7 @@ export class TerminalRuntimeClient {
   private readonly unnamed: Set<string>;
   private readonly launchTitles: Map<string, string>;
   private readonly retitles: Map<string, number> = new Map<string, number>();
+  private readonly elevated: Set<string> = new Set<string>();
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
@@ -92,6 +94,10 @@ export class TerminalRuntimeClient {
     return sessionId;
   }
 
+  public async elevateAsync(sessionId: string, size: TerminalSize): Promise<void> {
+    await this.context.requestAsync(TerminalNames.elevateMethod, new TerminalRestartParams(sessionId, size).toJson());
+  }
+
   public async writeAsync(sessionId: string, text: string, isEnter: boolean): Promise<void> {
     await this.context.requestAsync(TerminalNames.writeMethod, new TerminalWriteParams(sessionId, text, isEnter).toJson());
   }
@@ -127,7 +133,7 @@ export class TerminalRuntimeClient {
   }
 
   public async openTabsAsync(sessionIds: readonly string[], tabGroup: string | null = null, isWanted: () => boolean = () => true,
-    isAsked: boolean = true, title: string | null = null, revealDock: boolean = true): Promise<void> {
+    isAsked: boolean = true, title: string | null = null, revealDock: boolean = true, after: string | null = null): Promise<void> {
     if (sessionIds.length === 0)
       return;
     const closed: Set<string> = new Set<string>();
@@ -152,10 +158,10 @@ export class TerminalRuntimeClient {
       if (!Object.isNull(title))
         this.launchTitles.set(sessionId, title);
       const launchTitle: string | null = this.launchTitles.get(sessionId) ?? null;
-      if (!isAsked && !TerminalRestartTargets.has(TerminalNames.sessionView, sessionId))
+      if (!isAsked && !TerminalRestartTargets.has(TerminalTabs.kind, sessionId))
         TerminalFocus.openUnasked(sessionId);
-      this.context.openView(TerminalNames.sessionView, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle,
-        { icon: this.iconOf(label), ...(Object.isNull(tabGroup) ? {} : { tabGroup }), ...(revealDock ? {} : { revealDock }) });
+      TerminalTabs.open(this.context, sessionId, TerminalRuntimeClient.markedOf(label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle,
+        label?.isElevated === true), this.iconOf(label), tabGroup, after, revealDock);
       if (Object.isNull(labels) && Object.isNull(launchTitle))
         this.unnamed.add(sessionId);
     }
@@ -182,12 +188,12 @@ export class TerminalRuntimeClient {
     await this.context.requestAsync(TerminalNames.renameMethod, new TerminalName(sessionId, name === String.empty ? null : name).toJson());
   }
 
-  public async retitleAsync(name: TerminalName): Promise<void> {
+  public async retitleAsync(name: TerminalName, relabels: boolean = false): Promise<void> {
     const retitle: number = (this.retitles.get(name.sessionId) ?? 0) + 1;
     this.retitles.set(name.sessionId, retitle);
     const title: string | undefined = name.name ?? this.launchTitles.get(name.sessionId);
-    if (!Object.isUndefined(title)) {
-      this.context.updateView(TerminalNames.sessionView, name.sessionId, { title });
+    if (!Object.isUndefined(title) && !relabels) {
+      TerminalTabs.update(this.context, name.sessionId, TerminalRuntimeClient.markedOf(title, this.elevated.has(name.sessionId)));
       return;
     }
     let label: TerminalTabLabel | undefined;
@@ -200,15 +206,14 @@ export class TerminalRuntimeClient {
     }
     if (this.retitles.get(name.sessionId) !== retitle)
       return;
-    this.context.updateView(TerminalNames.sessionView, name.sessionId, {
-      title: label?.name ?? this.launchTitles.get(name.sessionId) ?? label?.shellName ?? Resources.panelTitle,
-      icon: this.iconOf(label)
-    });
+    TerminalTabs.update(this.context, name.sessionId,
+      TerminalRuntimeClient.markedOf(name.name ?? label?.name ?? this.launchTitles.get(name.sessionId) ?? label?.shellName ?? Resources.panelTitle,
+        label?.isElevated === true), this.iconOf(label));
   }
 
   public async listTabTerminalsAsync(shown: string | null): Promise<readonly string[]> {
     return (await this.listAsync())
-      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
+      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.windowKey) || t.windowKey === this.context.windowKey) && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
       .map(t => t.sessionId);
   }
 
@@ -271,16 +276,28 @@ export class TerminalRuntimeClient {
       const label: TerminalTabLabel | undefined = labels.get(sessionId);
       const title: string | null | undefined = label?.name ?? label?.shellName;
       if (!Object.isUndefined(title) && !Object.isNull(title))
-        this.context.updateView(TerminalNames.sessionView, sessionId, { title, icon: this.iconOf(label) });
+        TerminalTabs.update(this.context, sessionId, TerminalRuntimeClient.markedOf(title, label?.isElevated === true), this.iconOf(label));
     }
     this.unnamed.clear();
   }
 
   private iconOf(label: TerminalTabLabel | undefined): string {
+    if (label?.isElevated === true)
+      return Resources.adminIcon;
     return Object.isUndefined(label) || Object.isNull(label.shellName) ? Resources.panelIcon : Resources.shellKindIcons[label.shellKind];
   }
 
+  private static markedOf(title: string, isElevated: boolean): string {
+    return isElevated ? Resources.formatAdminTitle(title) : title;
+  }
+
   private async listLabelsAsync(): Promise<ReadonlyMap<string, TerminalTabLabel>> {
-    return new Map((await this.listAsync()).map(t => [t.sessionId, new TerminalTabLabel(t.name, t.shellName, t.shellKind)] as const));
+    const terminals: readonly TerminalSummary[] = await this.listAsync();
+    for (const terminal of terminals)
+      if (terminal.isElevated)
+        this.elevated.add(terminal.sessionId);
+      else
+        this.elevated.delete(terminal.sessionId);
+    return new Map(terminals.map(t => [t.sessionId, new TerminalTabLabel(t.name, t.shellName, t.shellKind, t.isElevated)] as const));
   }
 }

@@ -13,7 +13,9 @@ import type { IFunctionIdentifier } from "@xterm/xterm";
 
 import type { CommandTokenKind } from "./app/enums/command-token-kind.ts";
 import { AnsiColorToken } from "./app/models/ansi-color-token.ts";
+import type { BroadcastNote } from "./app/models/broadcast-note.ts";
 import { CompletionListInputs } from "./app/models/completion-list-inputs.ts";
+import type { EnteredInput } from "./app/models/entered-input.ts";
 import { StyleParameter } from "./app/models/style-parameter.ts";
 import type { AnsiColor } from "./app/types/ansi-color.ts";
 
@@ -39,6 +41,7 @@ export class Resources {
     "desktop.openSettings",
     "desktop.showShortcuts"
   ]);
+  public static readonly sessionDocument: string = "terminal.document";
   public static readonly panelView: string = "terminal.panel";
   public static readonly newCommand: string = "terminal.new";
   public static readonly panelTitle: string = "Terminal";
@@ -50,11 +53,74 @@ export class Resources {
     [TerminalShellKind.Zsh]: "percent",
     [TerminalShellKind.Fish]: "set_meal",
     [TerminalShellKind.Wsl]: "deployed_code",
+    [TerminalShellKind.Ssh]: "dns",
     [TerminalShellKind.Other]: "terminal"
   };
   public static readonly newTitle: string = "New Terminal";
   public static readonly newIcon: string = "add";
   public static readonly newKey: string = "Ctrl+Shift+Backquote";
+  public static readonly newTabKey: string = "Mod+T";
+  public static readonly newTabElsewhereKey: string = "Ctrl+Shift+T";
+  public static readonly findCommand: string = "terminal.find";
+  public static readonly findTitle: string = "Find in terminal";
+  public static readonly findIcon: string = "search";
+  public static readonly findKey: string = "Mod+F";
+  public static readonly findElsewhereKey: string = "Ctrl+Shift+F";
+  public static readonly findNextCommand: string = "terminal.findNext";
+  public static readonly findNextTitle: string = "Find next in terminal";
+  public static readonly findNextKey: string = "Mod+G";
+  public static readonly findPreviousCommand: string = "terminal.findPrevious";
+  public static readonly findPreviousTitle: string = "Find previous in terminal";
+  public static readonly findPreviousKey: string = "Mod+Shift+G";
+  public static readonly clearCommand: string = "terminal.clear";
+  public static readonly clearTitle: string = "Clear terminal";
+  public static readonly clearIcon: string = "clear_all";
+  public static readonly clearKey: string = "Mod+Shift+K";
+  public static readonly clearElsewhereKey: string = "Ctrl+Shift+K";
+  public static readonly previousCommandCommand: string = "terminal.previousCommand";
+  public static readonly previousCommandTitle: string = "Go to previous command";
+  public static readonly previousCommandKey: string = "Mod+ArrowUp";
+  public static readonly previousCommandElsewhereKey: string = "Ctrl+Shift+ArrowUp";
+  public static readonly nextCommandCommand: string = "terminal.nextCommand";
+  public static readonly nextCommandTitle: string = "Go to next command";
+  public static readonly nextCommandKey: string = "Mod+ArrowDown";
+  public static readonly nextCommandElsewhereKey: string = "Ctrl+Shift+ArrowDown";
+  public static readonly copyOutputCommand: string = "terminal.copyOutput";
+  public static readonly copyOutputTitle: string = "Copy output of command";
+  public static readonly copyOutputKey: string = "Mod+Shift+C";
+  public static readonly copyOutputElsewhereKey: string = "Ctrl+Shift+O";
+  public static readonly copyOutputLabel: string = "Copy output";
+  public static readonly commandMenuGroup: string = "terminal.fieldCommand";
+  public static readonly copyFailed: string = "The output couldn't be copied";
+  public static readonly commandOutputMethod: string = "terminal.commandOutput";
+  public static readonly findCommandMethod: string = "terminal.findCommand";
+  public static readonly sayMilliseconds: number = 2_500;
+  public static readonly aboveArgument: string = "isAbove";
+  public static readonly noCommand: string = "There is no command yet";
+  public static readonly nothingToCopy: string = "This command printed nothing to copy";
+  public static readonly findCaseLabel: string = "Match upper and lower case";
+  public static readonly findPreviousLabel: string = "Up to the match above (Return)";
+  public static readonly findNextLabel: string = "Down to the match below (Shift+Return)";
+  public static readonly findCloseLabel: string = "Close";
+  public static readonly stoppedExitCodes: readonly number[] = [0, 130, 141];
+  public static readonly interruptedExitCode: number = 130;
+  public static readonly commandEndedNotification: string = "terminal.longCommandEnded";
+  public static readonly showTabCommand: string = "terminal.showTab";
+  public static readonly showTabTitle: string = "Show terminal";
+  public static readonly commandNoticesSetting: string = "terminal.commandNotices";
+  public static readonly commandNoticeSecondsSetting: string = "terminal.commandNoticeSeconds";
+  public static readonly commandNoticeSeconds: number = 10;
+  public static readonly commandEndedNote: string = "command finished";
+  public static readonly commandFailedNote: string = "command failed";
+  public static readonly closeRunningTitle: string = "Close this terminal?";
+  public static readonly closeRunningLabel: string = "Close";
+  public static readonly closeRunningLength: number = 80;
+  public static readonly findNoMatches: string = "No matches";
+  public static readonly findLimit: number = 1_000;
+  public static readonly darkFindMatch: string = "#5c4a12";
+  public static readonly darkFindActive: string = "#a8720a";
+  public static readonly lightFindMatch: string = "#ffe9a8";
+  public static readonly lightFindActive: string = "#ffc14d";
   public static readonly newWithShellCommand: string = "terminal.newWithShell";
   public static readonly newWithShellTitle: string = "New Terminal with Shell";
   public static readonly toggleCommand: string = "terminal.toggle";
@@ -63,6 +129,18 @@ export class Resources {
   public static readonly toggleKey: string = "Ctrl+Backquote";
   public static readonly tabRowPlace: string = "terminal.tabRow";
   public static readonly shellListGroup: string = "terminal.shellList";
+  public static readonly sshListGroup: string = "terminal.sshList";
+  public static readonly sshMenuPlace: string = "terminal.sshMenu";
+  public static readonly recentListGroup: string = "terminal.recentList";
+  public static readonly showChangesCommand: string = "terminal.showChanges";
+  public static readonly showChangesTitle: string = "What changed";
+  public static readonly showChangesIcon: string = "difference";
+  public static readonly recentChangesCommand: string = "terminal.showRecentChanges";
+  public static readonly entryIdArgument: string = "entryId";
+  public static readonly maximumRecentCommands: number = 10;
+  public static readonly recentUndone: string = "Undone";
+  public static readonly recentNotUndoable: string = "Can't be undone";
+  public static readonly recentNoChanges: string = "No files changed";
   public static readonly defaultShellSetting: string = "terminal.defaultShell";
   public static readonly outputLimitSetting: string = "terminal.outputLimit";
   public static readonly fontSizeSetting: string = "terminal.fontSize";
@@ -71,6 +149,8 @@ export class Resources {
   public static readonly shellIdArgument: string = "shellId";
   public static readonly tabGroupArgument: string = "tabGroup";
   public static readonly ownerArgument: string = "owner";
+  public static readonly documentArgument: string = "document";
+  public static readonly instanceArgument: string = "instance";
   public static readonly titleArgument: string = "title";
   public static readonly minimumRowsArgument: string = "minimumRows";
   public static readonly environmentArgument: string = "environment";
@@ -97,6 +177,7 @@ export class Resources {
     [TerminalShellKind.Zsh]: "Zsh",
     [TerminalShellKind.Fish]: "fish",
     [TerminalShellKind.Wsl]: "WSL",
+    [TerminalShellKind.Ssh]: "SSH",
     [TerminalShellKind.Other]: "other"
   };
   public static readonly takesNewOwnerArgument: string = "takesNewOwner";
@@ -106,9 +187,59 @@ export class Resources {
   public static readonly restartCommand: string = "terminal.restartShell";
   public static readonly restartTitle: string = "Restart Terminal";
   public static readonly restartIcon: string = "refresh";
+  public static readonly elevateCommand: string = "terminal.elevateShell";
+  public static readonly elevateTitle: string = "Elevate Terminal";
+  public static readonly elevateIcon: string = "shield_person";
+  public static readonly adminIcon: string = "shield_person";
+  public static readonly broadcastCommand: string = "terminal.broadcastInput";
+  public static readonly broadcastTitle: string = "Broadcast Input";
+  public static readonly broadcastIcon: string = "cast";
+  public static readonly broadcastAllCommand: string = "terminal.broadcastInputToAll";
+  public static readonly broadcastAllTitle: string = "Broadcast Input to All Terminals";
+  public static readonly broadcastStopCommand: string = "terminal.stopBroadcastingInput";
+  public static readonly broadcastStopTitle: string = "Stop Broadcasting Input";
+  public static readonly broadcastStopIcon: string = "cancel";
+  public static readonly broadcastScopeSetting: string = "terminal.broadcastScope";
+  public static readonly broadcastRowsGroup: string = "terminal.broadcastRows";
+  public static readonly broadcastGroupCommand: string = "terminal.broadcastInputToGroup";
+  public static readonly broadcastGroupTitle: string = "Broadcast Input to This Group";
+  public static readonly broadcastGroupLabel: string = "Broadcast to this group";
+  public static readonly broadcastGroupStopLabel: string = "Stop broadcasting to this group";
+  public static readonly broadcastTopBarAction: string = "terminal.broadcast";
+  public static readonly broadcastTopBarTitle: string = "Broadcast to all terminals";
+  public static readonly broadcastTopBarStopTitle: string = "Stop broadcasting";
+  /** Why a line stayed in its own terminal, by the runtime's names for it. */
+  public static readonly broadcastHeldNotes: ReadonlyMap<string, BroadcastNote> = new Map<string, BroadcastNote>([
+    ["Secret", { text: "Not shared: this may be a password", tooltip: "The terminal asks for hidden input, so what you type stays in it." }],
+    ["Tab", { text: "Not shared: Tab was used", tooltip: "Tab can complete to something else in each terminal, so this line stays in its own." }],
+    ["Key", { text: "Not shared: a special key was used", tooltip: "An arrow or a key like it can change the line in a way that can't be followed, so this line stays in its own terminal." }],
+    ["Unseen", { text: "Not shared: the line isn't shown", tooltip: "Only a line that the terminal shows as you typed it goes to the others." }],
+    ["Begun", { text: "Not shared: the line began before", tooltip: "Something typed stood there already. Enter or Ctrl+C starts a new line." }],
+    ["SigningIn", { text: "Not shared: signing in", tooltip: "What you type goes to the other terminals once this one is signed in." }],
+    ["NotConnected", { text: "Not shared: not connected", tooltip: "What you type goes to the other terminals once this one is connected." }]
+  ]);
+  public static readonly broadcastUnknownNote: BroadcastNote = { text: "Not shared: this can't be checked", tooltip: "It can't be seen whether this terminal asks for a password, so what you type stays in it." };
+  public static readonly broadcastWarning: BroadcastNote = {
+    text: "Don't type a secret that shows: each line goes to all at Enter",
+    tooltip: "Each line you type goes to all of these terminals when you press Enter. Don't type a secret where the terminal shows it."
+  };
+  public static readonly broadcastNoteItem: string = "terminal.broadcastNote";
+  public static readonly broadcastWarningMilliseconds: number = 10_000;
+  public static readonly broadcastLookMilliseconds: number = 250;
+  public static readonly inputSharedMethod: string = "terminal.inputShared";
+  public static readonly enterLineMethod: string = "terminal.enterLine";
+  public static readonly heldInput: EnteredInput = { line: null, held: "Unknown" };
+  /** Longer than the runtime waits for a line to show. */
+  public static readonly broadcastAnswerMilliseconds: number = 3_000;
+  /** How long another terminal may take to enter a line. Shorter than the wait for its answer, so that a line seldom comes after the person was told that no answer did. */
+  public static readonly broadcastEnterMilliseconds: number = 2_000;
+  public static readonly broadcastKeptReceivers: number = 8;
+  public static readonly broadcastHeldTitle: string = "Stop broadcasting. The last line may not have reached every terminal";
+  public static readonly broadcastHeldIcon: string = "error";
   public static readonly tabArgument: string = "tab";
   public static readonly tabKeySeparator: string = "/";
   public static readonly viewTabKind: string = "view";
+  public static readonly documentTabKind: string = "document";
   public static readonly startFolderName: string = "startFolder";
   public static readonly startFolderProvided: string = "This window already has a start folder provider; unregister it before providing another.";
   public static readonly toggleProvided: string = "This window already has a toggle provider; unregister it before providing another.";
@@ -135,6 +266,13 @@ export class Resources {
   public static readonly colorModeMask: number = 0x3000000;
   public static readonly rectangleAlphaIndex: number = 7;
   public static readonly defaultFontSize: number = 12;
+  public static readonly textStrengthSetting: string = "terminal.textStrength";
+  public static readonly thinTextStrength: string = "Thin";
+  public static readonly thinTextClass: string = "nol-terminal-pane-thin";
+  public static readonly strongFontWeight: "normal" = "normal";
+  public static readonly thinFontWeight: number = 400;
+  public static readonly rowHeightOptions: readonly string[] = ["fontSize", "fontFamily", "theme"];
+  public static readonly rowHeightRest: number = 0.01;
   public static readonly lineHeight: number = 1.3;
   public static readonly canvasLettersClass: string = "nol-terminal-canvas-letters";
   public static readonly letterBaselineProperty: string = "--terminal-pane-letter-baseline";
@@ -143,6 +281,9 @@ export class Resources {
   public static readonly devicePixelBox = "device-pixel-content-box";
   public static readonly measuredLetter: string = "W";
   public static readonly minimumContrastRatio: number = 4.5;
+  public static readonly firstDrawTurns: number = 200;
+  /** How much output of a tab that wasn't opened yet is held before its text is fetched anew, in characters. */
+  public static readonly preparedLength: number = 262_144;
   public static readonly scrollback: number = 10_000;
   public static readonly storedPageLines: number = 500;
   public static readonly modesTail: RegExp = /(?:\u001b\[\??\d+[hl])*$/u;
@@ -178,6 +319,10 @@ export class Resources {
   public static readonly escape: string = "\u001b";
   public static readonly copyKey: string = "c";
   public static readonly pasteKey: string = "v";
+  public static readonly undoKey: string = "z";
+  public static readonly olderBadgeKey: string = "ArrowUp";
+  public static readonly newerBadgeKey: string = "ArrowDown";
+  public static readonly leaveBadgeKey: string = "Escape";
   public static readonly contextLost: string = "The terminal's WebGL context was lost, so it draws with the DOM renderer until it is shown again.";
   public static readonly canvasTag = "canvas";
   public static readonly webglContext = "webgl2";
@@ -203,8 +348,12 @@ export class Resources {
   public static readonly computedColorPattern: RegExp = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/u;
   public static readonly themeObservedAttributes: readonly string[] = ["style", "class"];
   public static readonly pasteEvent: "paste" = "paste";
+  public static readonly inputEvent: "input" = "input";
+  public static readonly compositionEndEvent: "compositionend" = "compositionend";
   public static readonly focusInEvent: string = "focusin";
   public static readonly alternateBuffer: string = "alternate";
+  public static readonly contextMenuEvent: string = "contextmenu";
+  public static readonly paneSelector: string = "nol-terminal-pane";
   public static readonly xtermScreenSelector: string = ".xterm-screen";
   public static readonly embeddedTerminalTag: string = "nol-embedded-terminal";
   public static readonly terminalPaneTag: string = "nol-terminal-pane";
@@ -214,7 +363,7 @@ export class Resources {
   public static readonly hiddenVisibility: DocumentVisibilityState = "hidden";
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
   public static readonly forcedColorsQuery: string = "(forced-colors: active)";
-  public static readonly keyDownEvent: string = "keydown";
+  public static readonly keyDownEvent: "keydown" = "keydown";
   public static readonly suggestionKeys: readonly string[] = ["ArrowRight", "End"];
   public static readonly plainInput: RegExp = /^[^\u0000-\u001f\u007f]+$/u;
   public static readonly inputQuietMilliseconds: number = 100;
@@ -236,6 +385,7 @@ export class Resources {
   public static readonly commandColorsSetting: string = "terminal.commandColors";
   public static readonly windowCommandsSetting: string = "terminal.windowCommands";
   public static readonly escapeKey: string = "Escape";
+  public static readonly enterKey: string = "Enter";
   public static readonly completionListSetting: string = "terminal.completionList";
   public static readonly linkClickSetting: string = "terminal.linkClick";
   public static readonly restoreTerminalsSetting: string = "terminal.restoreTerminals";
@@ -255,6 +405,7 @@ export class Resources {
   public static readonly completionKindClass: string = "nol-completion-note";
   public static readonly completionListInputs: CompletionListInputs = new CompletionListInputs();
   public static readonly completionsLabel: string = "Completions";
+  public static readonly describedRows: number = 12;
   public static readonly activeDescendantAttribute: string = "aria-activedescendant";
   public static readonly controlsAttribute: string = "aria-controls";
   public static readonly expandedAttribute: string = "aria-expanded";
@@ -266,7 +417,10 @@ export class Resources {
     Command: "Command",
     Branch: "Branch",
     Script: "Script",
-    Option: "Option"
+    Option: "Option",
+    Remote: "Remote",
+    Container: "Container",
+    Image: "Image"
   };
   public static readonly commandColorTokens: Readonly<Record<CommandTokenKind, string>> = {
     Command: "--nol-code-function",
@@ -393,6 +547,108 @@ export class Resources {
   public static readonly probePosition: string = "absolute";
   public static readonly probeVisibility: string = "hidden";
   public static readonly opaqueAlpha: number = 1;
+  public static readonly changesMarkClass: string = "nol-terminal-changes-mark";
+  public static readonly changesMarkIncompleteClass: string = "nol-terminal-changes-mark-incomplete";
+  public static readonly symbolClass: string = "material-symbols-rounded";
+  public static readonly changesIcon: string = "edit_document";
+  public static readonly changesIncompleteIcon: string = "unknown_document";
+  public static readonly changesMarkAnchor: "right" = "right";
+  public static readonly changesMarkColumns: number = 2;
+  public static readonly changesMarkReservedColumns: number = 3;
+  public static readonly changesMarkLayer: "top" = "top";
+  public static readonly titleAttribute: string = "title";
+  public static readonly ariaLabelAttribute: string = "aria-label";
+  public static readonly eventsLostReason: string = "EventsLost";
+  public static readonly snapshotNotReadyReason: string = "SnapshotNotReady";
+  public static readonly folderNotRecordedReason: string = "FolderNotRecorded";
+  public static readonly folderTooLargeReason: string = "FolderTooLarge";
+  public static readonly ignoredFilesReason: string = "IgnoredFiles";
+  public static readonly fileTooLargeReason: string = "FileTooLarge";
+  public static readonly unreadableFilesReason: string = "UnreadableFiles";
+  public static readonly linksReason: string = "Links";
+  public static readonly elevatedReason: string = "Elevated";
+  public static readonly changedJustBeforeReason: string = "ChangedJustBefore";
+  public static readonly diskFullReason: string = "DiskFull";
+  public static readonly incompleteReasons: readonly string[] = [Resources.eventsLostReason, Resources.snapshotNotReadyReason, Resources.folderTooLargeReason,
+    Resources.ignoredFilesReason, Resources.fileTooLargeReason, Resources.unreadableFilesReason, Resources.linksReason, Resources.elevatedReason,
+    Resources.changedJustBeforeReason, Resources.diskFullReason];
+  public static readonly diskFullNote: string = "The disk was almost full, so undo kept no copies. Changes aren't listed and can't be undone.";
+  public static readonly notKeptReason: string = "NotKept";
+  public static readonly notKeptNote: string = "There was no room to keep copies of what this command changed, so it can't be undone. Settings, Undo history size, says how much room undo may take.";
+  public static readonly forgottenReason: string = "Forgotten";
+  public static readonly forgottenNote: string = "This command's changes are no longer kept, so it can't be undone. Undo was switched off, or the command was too old or took too much room.";
+  public static readonly otherShellWroteReason: string = "OtherShellWrote";
+  public static readonly changedJustBeforeNote: string = "Files also changed just as this command started, so it isn't clear which changes are its own. It can't be undone, and changes may be missing here.";
+  public static readonly otherShellWroteNote: string = "Another terminal ran a command in this folder at the same time, so it isn't clear which changes are whose. It can't be undone.";
+  public static readonly quietReasons: readonly string[] = [Resources.changedJustBeforeReason, Resources.folderTooLargeReason, Resources.ignoredFilesReason,
+    Resources.diskFullReason];
+  public static readonly folderNotRecordedNote: string = "Undo keeps no copies in this folder, so changes aren't listed and can't be undone. Settings, Undo what commands change, says which folders these are.";
+  public static readonly eventsLostNote: string = "Your system dropped some change notices during this command, so files may have changed that aren't listed.";
+  public static readonly snapshotNotReadyNote: string = "This command started before the folder's first scan finished, so its changes weren't tracked.";
+  public static readonly folderTooLargeNote: string = "This folder is too large for undo to keep copies of, so changes in it aren't listed and can't be undone.";
+  public static readonly ignoredFilesNote: string = "Ignored files changed too, from .gitignore, .git or node_modules. They aren't listed.";
+  public static readonly elevatedNote: string = "This command ran as root in an admin tab, so its changes weren't tracked and it can't be undone.";
+  public static readonly filesMayHaveChanged: string = "Files may have changed";
+  public static readonly buttonTag: "button" = "button";
+  public static readonly mouseDownEvent: string = "mousedown";
+  public static readonly clickEvent: string = "click";
+  public static readonly maximumCommandMarks: number = 64;
+  public static readonly changesTitle: string = "What changed";
+  public static readonly undoChangesLabel: string = "Undo these changes";
+  public static readonly undoLabel: string = "Undo";
+  public static readonly cancelLabel: string = "Cancel";
+  public static readonly undoAskDetail: string = "Each file goes back to how it was before the command. Files the command made go to the Trash.";
+  public static readonly staleRefusal: string = "These files changed after the command, so it can't be undone:";
+  public static readonly newerEntryRefusal: string = "A newer command changed files in this folder. Undo that one first.";
+  public static readonly unwritableRefusal: string = "These files can't be written, so nothing was undone:";
+  public static readonly unfinishedRefusal: string = "Undo stopped and couldn't give these files their names back yet. Press Undo again, or start the app again, to finish:";
+  public static readonly keptBesideNote: string = "Undo kept these files here:";
+  public static readonly leftBesideNote: string = "Undo couldn't clean up beside these files yet. The app does it at its next start:";
+  public static readonly otherFolderRefusal: string = "It isn't certain that this is still the folder the command ran in: it was replaced, or an earlier version of the app kept the command. Nothing was undone.";
+  public static readonly unreadRefusal: string = "Another kept command couldn't be read, and it may be a newer one in this folder. Nothing was undone. Start the app again, then undo.";
+  public static readonly alreadyUndoneRefusal: string = "Already undone.";
+  public static readonly notKeptRefusal: string = "This command's changes are no longer kept, so it can't be undone.";
+  public static readonly recordingRefusal: string = "Wait for the command to finish, then undo it.";
+  public static readonly notUndoableRefusal: string = "This command's changes can't be undone. Nothing was changed.";
+  public static readonly refusals: ReadonlyMap<string | null, string> = new Map<string | null, string>([
+    ["Stale", Resources.staleRefusal],
+    ["NewerEntry", Resources.newerEntryRefusal],
+    ["Unwritable", Resources.unwritableRefusal],
+    ["Unfinished", Resources.unfinishedRefusal],
+    ["OtherFolder", Resources.otherFolderRefusal],
+    ["Unread", Resources.unreadRefusal],
+    ["AlreadyUndone", Resources.alreadyUndoneRefusal],
+    ["Recording", Resources.recordingRefusal],
+    ["NotUndoable", Resources.notUndoableRefusal]
+  ]);
+  public static readonly changesInitialFocus: string = ".nol-terminal-command-changes";
+  public static readonly unknownChangesReasons: readonly string[] = [Resources.eventsLostReason, Resources.snapshotNotReadyReason,
+    Resources.folderTooLargeReason, Resources.folderNotRecordedReason, Resources.elevatedReason, Resources.diskFullReason];
+  public static readonly diffFileSelector: string = "nol-diff-view button[aria-expanded]";
+  public static readonly diffNotKept: string = "This file's contents weren't kept, since the command can't be undone.";
+  public static readonly diffTooLarge: string = "This file is too large to compare.";
+  public static readonly diffLineSeparator: string = "\n";
+  public static readonly diffTrailingCarriageReturn: RegExp = /\r$/u;
+  public static readonly diffContextLines: number = 3;
+  public static readonly pathSeparators: readonly string[] = ["/", "\\"];
+  public static readonly maximumDiffCells: number = 1_000_000;
+
+  public static formatBroadcastHeld(reason: string): BroadcastNote {
+    return Resources.broadcastHeldNotes.get(reason) ?? Resources.broadcastUnknownNote;
+  }
+
+  /** For a line that some terminals refused and that others gave no answer to, which may have run there. */
+  public static formatBroadcastMissed(count: number, unanswered: number): BroadcastNote {
+    if (unanswered > 0)
+      return {
+        text: `${count === 0 ? "No answer" : `Not shared with ${count}, no answer`} from ${unanswered === 1 ? "1 terminal" : `${unanswered} terminals`}`,
+        tooltip: "The line may have run there or not. Look there before you type it again."
+      };
+    return {
+      text: count === 1 ? "Not shared with 1 terminal" : `Not shared with ${count} terminals`,
+      tooltip: "It holds something typed, asks for a password, isn't connected, takes no paste of several lines, or was picked in the middle of the line."
+    };
+  }
 
   public static formatCanvasFont(weight: string | number | undefined, size: number, family: string | undefined): string {
     return `${weight} ${size}px ${family}`;
@@ -472,8 +728,29 @@ export class Resources {
     return `A terminal's tab closed by its owner could not be closed: ${Resources.describe(error)}`;
   }
 
+  public static formatOutputCopied(lines: number, isCut: boolean): string {
+    const copied: string = lines === 1 ? "Copied 1 line" : `Copied ${lines.toLocaleString("en-US")} lines`;
+    return isCut ? `${copied}. Earlier ones are no longer kept` : copied;
+  }
+
+  public static formatUndoNotProvided(error: unknown): string {
+    return `Edit → Undo doesn't undo terminal commands in this window, since it could not be given to the window: ${Resources.describe(error)}`;
+  }
+
   public static formatRenameFailed(error: unknown): string {
     return `A terminal could not be renamed: ${Resources.describe(error)}`;
+  }
+
+  public static formatAdminTitle(title: string): string {
+    return `${title} (Admin)`;
+  }
+
+  public static formatElevateFailed(error: unknown): string {
+    return `The terminal didn't become an admin shell: ${Resources.describe(error)}`;
+  }
+
+  public static formatRelabelFailed(error: unknown): string {
+    return `A restarted terminal's tab could not be retitled: ${Resources.describe(error)}`;
   }
 
   public static formatRetitleFailed(error: unknown): string {
@@ -498,6 +775,10 @@ export class Resources {
 
   public static formatDefaultShellRow(name: string): string {
     return `${name} (default)`;
+  }
+
+  public static formatSshCount(count: number): string {
+    return count === 1 ? "1 machine" : `${count} machines`;
   }
 
   public static formatSystemDefaultShell(name: string): string {
@@ -544,6 +825,10 @@ export class Resources {
     return `The terminal tabs show no shell names, since the terminals could not be listed: ${Resources.describe(error)}`;
   }
 
+  public static formatStartOpenFailed(error: unknown): string {
+    return `The window opened without a terminal, as its first terminal could not open: ${Resources.describe(error)}`;
+  }
+
   public static formatReopenFailed(error: unknown): string {
     return `The terminal tabs could not be reopened, so their shells keep running without a tab: ${Resources.describe(error)}`;
   }
@@ -568,8 +853,20 @@ export class Resources {
     return `The terminal's Completion list setting could not be read, so Tab opens the list: ${Resources.describe(error)}`;
   }
 
+  public static formatDescribeFailed(error: unknown): string {
+    return `The terminal could not look up the commands' descriptions, so the list shows none: ${Resources.describe(error)}`;
+  }
+
   public static formatCompletionFailed(error: unknown): string {
     return `The terminal could not list completions, so it sent Tab to the shell: ${Resources.describe(error)}`;
+  }
+
+  public static formatTextStrengthUnread(error: unknown): string {
+    return `The text strength could not be read, so terminals draw strong text: ${Resources.describe(error)}`;
+  }
+
+  public static formatRowHeightProbe(fontSize: number): string {
+    return `position: absolute; visibility: hidden; font-size: ${fontSize}px; line-height: var(--nol-code-editor-line-height, var(--nol-line-code));`;
   }
 
   public static formatCompletionRefreshFailed(error: unknown): string {
@@ -632,6 +929,10 @@ export class Resources {
     return `${size}px ${family}`;
   }
 
+  public static formatBoldFont(size: number, family: string): string {
+    return `bold ${size}px ${family}`;
+  }
+
   public static formatPixels(size: number): string {
     return `${size}px`;
   }
@@ -650,6 +951,107 @@ export class Resources {
 
   public static formatRgba(red: string | undefined, green: string | undefined, blue: string | undefined, alpha: number): string {
     return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+  }
+
+  public static formatRecentRow(command: string, state: string | null): string {
+    if (Object.isNull(state))
+      return command === "" ? Resources.recentNoChanges : command;
+    return command === "" ? state : `${command} — ${state}`;
+  }
+
+  public static isIncomplete(changeCount: number, reasons: readonly string[]): boolean {
+    return reasons.some(t => Resources.incompleteReasons.includes(t) && (changeCount > 0 || !Resources.quietReasons.includes(t)));
+  }
+
+  public static formatCommandEnded(command: string, exitCode: number | null): string {
+    const words: readonly string[] = command.trim().split(/\s+/u);
+    // The Mac keeps notifications and shows them on the lock screen, so nothing that can hold a password goes there.
+    const cut: number = words.findIndex(t => /^["'(]*-|=|:\/\/|:.*@/u.test(t));
+    const line: string = words.slice(0, cut < 0 ? words.length : cut).join(" ");
+    const isCut: boolean = cut >= 0 || line.length > Resources.closeRunningLength;
+    const name: string = line === "" ? "A command" : `${line.slice(0, Resources.closeRunningLength)}${isCut ? "…" : ""}`;
+    if (exitCode === Resources.interruptedExitCode)
+      return `${name} was stopped`;
+    return `${name} ${Object.isNull(exitCode) || Resources.stoppedExitCodes.includes(exitCode) ? "finished" : "failed"}`;
+  }
+
+  public static formatCommandTook(milliseconds: number, exitCode: number | null): string {
+    const seconds: number = Math.round(milliseconds / 1_000);
+    const minutes: number = Math.floor(seconds / 60);
+    const hours: number = Math.floor(minutes / 60);
+    const took: string = hours > 0 ? `${hours} h ${minutes % 60} min` : minutes > 0 ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
+    return Object.isNull(exitCode) ? `It took ${took}` : `It took ${took}, exit code ${exitCode}`;
+  }
+
+  public static formatNoticeFailed(error: unknown): string {
+    return `The notification of an ended command could not be shown: ${String(error)}`;
+  }
+
+  public static formatCloseRunning(command: string): string {
+    const line: string = command.trim().replaceAll(/\s+/gu, " ");
+    if (line === "")
+      return "A command is still running in it and will be stopped.";
+    return `${line.length > Resources.closeRunningLength ? `${line.slice(0, Resources.closeRunningLength)}…` : line} is still running and will be stopped.`;
+  }
+
+  public static formatFindState(index: number, count: number): string {
+    if (count === 0)
+      return Resources.findNoMatches;
+    const total: string = count >= Resources.findLimit ? `${Resources.findLimit.toLocaleString("en-US")}+` : count.toLocaleString("en-US");
+    return index < 0 ? total : `${(index + 1).toLocaleString("en-US")} of ${total}`;
+  }
+
+  public static formatFilesChanged(count: number, isIncomplete: boolean = false): string {
+    if (isIncomplete && count === 0)
+      return Resources.filesMayHaveChanged;
+    const changed: string = count === 1 ? "1 file changed" : `${count.toLocaleString("en-US")} files changed`;
+    return isIncomplete ? `${changed}, maybe more` : changed;
+  }
+
+  public static formatTooLargeNote(count: number, name: string): string {
+    return count === 1 ? `${name} was too large to keep, so it's listed without its contents from before and after.`
+      : `${count.toLocaleString("en-US")} files were too large to keep, so they're listed without their contents from before and after.`;
+  }
+
+  public static formatUnreadableNote(count: number, name: string): string {
+    return count === 1 ? `${name} couldn't be read before the command because it was locked, in use or there was no room for its copy, so a change to it may be missing or shown wrongly.`
+      : `${count.toLocaleString("en-US")} files couldn't be read before the command because they were locked, in use or there was no room for their copies, so changes to them may be missing or shown wrongly.`;
+  }
+
+  public static formatLinksNote(count: number, name: string): string {
+    return count === 1 ? `${name}, a symbolic link, changed. Links aren't listed.` : `${count.toLocaleString("en-US")} symbolic links changed. Links aren't listed.`;
+  }
+
+  public static formatFilesUndone(count: number): string {
+    return count === 1 ? "1 file changed, then undone" : `${count.toLocaleString("en-US")} files changed, then undone`;
+  }
+
+  public static formatUndoAsk(count: number, folder: string): string {
+    return count === 1 ? `Undo the changes to 1 file in ${folder}?` : `Undo the changes to ${count.toLocaleString("en-US")} files in ${folder}?`;
+  }
+
+  public static formatCutLeft(count: number): string {
+    return count === 1 ? "1 more file isn't listed." : `${count.toLocaleString("en-US")} more files aren't listed.`;
+  }
+
+  public static formatUndone(count: number): string {
+    return count === 1 ? "Undid the changes to 1 file." : `Undid the changes to ${count.toLocaleString("en-US")} files.`;
+  }
+
+  public static formatUndoFailed(error: unknown): string {
+    return `A command's changes could not be undone: ${Resources.describe(error)}`;
+  }
+
+  public static formatCutChanges(count: number): string {
+    return count === 1 ? "1 more changed file isn't listed." : `${count.toLocaleString("en-US")} more changed files aren't listed.`;
+  }
+
+  public static formatChangesFailed(error: unknown): string {
+    return `A command's changed files could not be read: ${Resources.describe(error)}`;
+  }
+
+  public static formatDiffHunkId(index: number): string {
+    return `h${index}`;
   }
 
   private static describe(error: unknown): string {

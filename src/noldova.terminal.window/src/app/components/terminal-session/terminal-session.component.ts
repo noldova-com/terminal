@@ -8,18 +8,23 @@
 
 import "@noldova/context.core";
 
-import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, input, signal, untracked, viewChild, type InputSignal, type Signal, type WritableSignal } from "@angular/core";
-import { DockSide, WindowPartTokens, type IWindowPartContext } from "@noldova/desktop.window";
+import { Component, computed, DestroyRef, effect, ElementRef, ErrorHandler, inject, Injector, input, signal, untracked, viewChild, type InputSignal, type Signal, type WritableSignal } from "@angular/core";
+import { AccentEdgeReach, DockSide, WindowPartTokens, type IWindowPartContext } from "@noldova/desktop.window";
 import { TerminalNames, type TerminalSize } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../../resources.ts";
+import type { ITerminalBroadcastTarget } from "../../interfaces/i-terminal-broadcast-target.ts";
 import type { ITerminalFocusTarget } from "../../interfaces/i-terminal-focus-target.ts";
 import type { ITerminalRestartTarget } from "../../interfaces/i-terminal-restart-target.ts";
+import { CommandNotices } from "../../services/command-notices.ts";
+import { TerminalBroadcast } from "../../services/terminal-broadcast.ts";
 import { TerminalDockGrowths } from "../../services/terminal-dock-growths.ts";
 import { TerminalFocus } from "../../services/terminal-focus.ts";
 import { TerminalRuntimeClient } from "../../services/terminal-runtime-client.ts";
 import { TerminalRestartTargets } from "../../services/terminal-restart-targets.ts";
 import { TerminalShownTabs } from "../../services/terminal-shown-tabs.ts";
+import { TerminalStart } from "../../services/terminal-start.ts";
+import { TerminalTabs } from "../../services/terminal-tabs.ts";
 import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.ts";
 
 @Component({
@@ -29,7 +34,9 @@ import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.
   imports: [TerminalPaneComponent],
   host: { "(focusin)": "enter($event)" }
 })
-export class TerminalSessionComponent implements ITerminalRestartTarget, ITerminalFocusTarget {
+export class TerminalSessionComponent implements ITerminalRestartTarget, ITerminalFocusTarget, ITerminalBroadcastTarget {
+  private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
+
   private readonly isOwnTerminal: WritableSignal<boolean> = signal<boolean>(false);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: TerminalRuntimeClient = new TerminalRuntimeClient(this.context);
@@ -40,11 +47,13 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   private isRestarting: boolean = false;
 
   protected readonly isRestartable: WritableSignal<boolean> = signal<boolean>(true);
-
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input<string>(Resources.panelTitle);
 
-  private readonly dock: Signal<Signal<DockSide | null>> = computed(() => this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
+  private readonly dock: Signal<Signal<DockSide | null>> = computed(() =>
+    TerminalStart.opensAsDocuments ? TerminalSessionComponent.noDock : this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
+  private readonly group: Signal<Signal<string | null>> = computed(() =>
+    TerminalStart.opensAsDocuments ? this.context.documentGroupOf(Resources.sessionDocument, this.instance()) : this.context.viewGroupOf(TerminalNames.sessionView, this.instance()));
 
   protected readonly isDockMaximized: Signal<boolean> = computed(() => {
     const side: DockSide | null = this.context.maximizedDock();
@@ -67,8 +76,21 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
         });
       });
     });
-    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalNames.sessionView, this.instance(), this)));
+    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalTabs.kind, this.instance(), this)));
+    effect(onCleanup => onCleanup(TerminalBroadcast.shared.addTab(TerminalTabs.kind, this.instance(), this)));
+    effect(() => {
+      this.group()();
+      untracked(() => TerminalBroadcast.shared.prune());
+    });
+    effect(onCleanup => {
+      const sessionId: string = this.instance();
+      if (TerminalBroadcast.shared.picked().has(sessionId))
+        onCleanup(untracked(() => TerminalStart.opensAsDocuments
+          ? this.context.showDocumentAccentEdge(Resources.sessionDocument, sessionId, TerminalBroadcast.edgeSides, AccentEdgeReach.Content)
+          : this.context.showViewAccentEdge(TerminalNames.sessionView, TerminalBroadcast.edgeSides, sessionId, AccentEdgeReach.Content)));
+    });
     effect(onCleanup => onCleanup(TerminalShownTabs.add(this.instance(), this.shown)));
+    inject(DestroyRef).onDestroy(CommandNotices.followTab(this.instance, this.shown, inject(Injector)));
     effect(() => {
       const sessionId: string = this.instance();
       const pane: TerminalPaneComponent | undefined = this.pane();
@@ -98,7 +120,16 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   }
 
   public hideDock(): void {
-    this.context.hideViewDock(TerminalNames.sessionView, untracked(this.instance));
+    if (!TerminalStart.opensAsDocuments)
+      this.context.hideViewDock(TerminalNames.sessionView, untracked(this.instance));
+  }
+
+  public broadcastSessionId(): string | null {
+    return untracked(this.instance);
+  }
+
+  public broadcastGroup(): string | null {
+    return this.group()();
   }
 
   public canRestart(): boolean {
@@ -113,8 +144,22 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
     this.pane()?.focus();
   }
 
+  public async elevateAsync(): Promise<void> {
+    const size: TerminalSize | null = this.pane()?.size ?? null;
+    if (Object.isNull(size))
+      return;
+    try {
+      await this.client.elevateAsync(this.instance(), size);
+    }
+    catch (error) {
+      this.context.log(Resources.formatElevateFailed(error));
+    }
+    this.pane()?.focus();
+  }
+
   protected enter(event: FocusEvent): void {
     TerminalFocus.enter(this, event.relatedTarget);
+    TerminalRestartTargets.use(this);
   }
 
   protected async restartAtAsync(size: TerminalSize): Promise<void> {

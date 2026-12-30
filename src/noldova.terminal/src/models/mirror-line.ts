@@ -31,6 +31,10 @@ export class MirrorLine {
     this.currentNumber = number;
   }
 
+  public onLost(lost: () => void): void {
+    this.marker?.onDispose(lost);
+  }
+
   public dispose(): void {
     this.marker?.dispose();
   }

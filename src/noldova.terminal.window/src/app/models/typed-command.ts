@@ -8,8 +8,10 @@
 
 import "@noldova/context.core";
 
+import { Resources as ProtocolResources } from "@noldova/terminal.protocol";
 import type { IMarker } from "@xterm/xterm";
 
+import { Resources } from "../../resources.ts";
 import type { CommandColorRun } from "./command-color-run.ts";
 import type { TypedPart } from "./typed-part.ts";
 
@@ -24,15 +26,22 @@ export class TypedCommand {
   public readonly columns: number;
   /** The text as it was entered, null until then. A row that says something else by now isn't this command's any more. */
   public text: string | null = null;
+  /** The first line of a command from before the pane was drawn. Only a row that says the same is this command's. */
+  public readonly firstLine: string | null;
   public runs: readonly CommandColorRun[] = [];
   /** For each name the runtime was asked about, whether the shell would find it nowhere. */
   public readonly missing: Map<string, boolean> = new Map<string, boolean>();
 
-  public constructor(marker: IMarker, parts: readonly TypedPart[], rightPrompt: number | null, columns: number) {
+  public constructor(marker: IMarker, parts: readonly TypedPart[], rightPrompt: number | null, columns: number, firstLine: string | null = null) {
     this.marker = marker;
     this.parts = [...parts];
     this.rightPrompt = rightPrompt;
     this.columns = columns;
+    this.firstLine = firstLine;
+  }
+
+  public isWrittenAs(text: string): boolean {
+    return (text.split(Resources.commandLineBreak, 1)[0] ?? String.empty).trim().slice(0, ProtocolResources.maximumSuggestionLength).trim() === this.firstLine;
   }
 
   /** Takes the colors off, but for the first `kept` ones. */

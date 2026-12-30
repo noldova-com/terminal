@@ -26,8 +26,8 @@ import type { ITerminalSessionEvents, TerminalFolderChanged, TerminalRunBusy, Te
 export type { ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.protocol";
 
 /**
- * The kinds of shell, re-exported from `@noldova/terminal.protocol`: `PowerShell`, `CommandPrompt`, `Bash`, `Zsh`, `Fish`, `Wsl` and
- * `Other`. {@link TerminalOwners.runAsync} takes a list of them.
+ * The kinds of shell, re-exported from `@noldova/terminal.protocol`: `PowerShell`, `CommandPrompt`, `Bash`, `Zsh`, `Fish`, `Wsl`, `Ssh`
+ * and `Other`. {@link TerminalOwners.runAsync} takes a list of them; a run never opens an SSH host, so `Ssh` alone finds no shell.
  */
 export { TerminalShellKind } from "@noldova/terminal.protocol";
 
@@ -72,16 +72,27 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * The terminal module's window part, which Noldova Desktop's window activates.
  *
  * @remarks
- * Activation registers the bottom panel `terminal.panel`, the bottom view `terminal.session` with a tab for each instance, a session's id, and
+ * Activation registers the bottom panel `terminal.panel`, the bottom view `terminal.session` with a tab for each instance, a session's id, or
+ * in its place the document `terminal.document` when the app asks with {@link TerminalStart}, and
  * the command `terminal.new`, which opens a terminal in a new tab: in the `folder` and with the `shellId` its arguments give, else in the app's
  * {@link TerminalStartFolder} with the default shell, in the `tabGroup` it gives, else where Noldova Desktop chooses, for the `owner` it gives, else
  * without one, or with `takesNewOwner: true` for the app's new owner ({@link TerminalOwners}); its key is Ctrl+Shift+\`, and the View menu has it. The command `terminal.toggle`, Toggle Terminal, on Ctrl+\` (Control on macOS), shows the terminal used last and gives it the
  * focus, else opens one, and from a terminal gives the focus back to where it was and hides the terminal's dock. The default shell is the
  * `terminal.defaultShell` setting's while the runtime finds it, else the runtime's. Every tab row that holds a terminal tab shows + and a menu of
- * the shells, which open a terminal in that group: the default shell's row runs `terminal.new` and shows its key, and the others run
+ * the local shells, then an SSH submenu of the person's SSH hosts while there is one, which open a terminal in that group: the default shell's row runs `terminal.new` and shows its key, and the others run
  * `terminal.newWithShell`, which has no key and stays out of command search; + takes the app's new owner, and the rows open a terminal without
  * one. The tab menu of a terminal tab, but an agent's, and of the panel offers Restart, the command
- * `terminal.restartShell`, which starts its shell again in place. A terminal tab is renamed in place, as Noldova Desktop edits a renamable tab's
+ * `terminal.restartShell`, which starts its shell again in place, Elevate, the command `terminal.elevateShell`, which the File menu also offers
+ * for the terminal last focused and which, on macOS and Linux, starts its shell again as root through `sudo` in its current folder, after a
+ * running command ends, marks its tab "(Admin)" with a shield, and goes back to the shell without admin rights, with one line saying why, when
+ * `sudo` ends before the admin shell's first prompt, and Broadcast Input, the command `terminal.broadcastInput`, checked while
+ * the person's typing in any picked terminal also goes to every other picked one, of its group while its group broadcasts;
+ * `terminal.broadcastInputToAll` picks every terminal the window shows and `terminal.stopBroadcastingInput` picks none. The setting
+ * `terminal.broadcastScope` sets the controls: Per group, the default, gives each Terminal tab-row menu a row, the command
+ * `terminal.broadcastInputToGroup`, which turns broadcasting on or off for that row's group, whatever terminal tabs it holds as they
+ * are added, closed or dragged; it is enabled while the group holds two or more terminals and checked, labelled Stop, while on. All
+ * terminals hides those rows and shows the top-bar action `terminal.broadcast`, which picks every terminal or, while on, stops.
+ * Changing the scope stops a broadcast, and so does one left with a single terminal. A terminal tab is renamed in place, as Noldova Desktop edits a renamable tab's
  * title, by a double-click, F2 or its own tab-menu Rename: Enter keeps the name, for its tabs in every window and across runs, Escape
  * cancels, and an empty title takes it away. The panel shows a terminal of its own, which no tab shows: the one the runtime lists as
  * the panel's, or the default shell it opens the first time it shows. xterm and the pane load with the first panel or tab that shows.
@@ -173,6 +184,94 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
    * ```
    */
   public constructor();
+}
+
+/**
+ * A feature of the terminal that a window has only when its app names it with {@link TerminalStart.offer}.
+ */
+export declare const TerminalFeature: {
+  /** Find in a terminal's text, and Clear terminal. */
+  readonly Find: "Find";
+  /** The Commands panel, going from command to command and copying a command's output. */
+  readonly Commands: "Commands";
+  /** New Terminal to the Right and New Terminal Below. */
+  readonly Splits: "Splits";
+  /** Typing into several terminals at once. */
+  readonly Broadcast: "Broadcast";
+  /** Elevate Terminal, on macOS and Linux. */
+  readonly Elevation: "Elevation";
+  /** What a command changed, undoing it, and the recent commands' menu. The runtime records changes only while `terminal.undoChanges` is on. */
+  readonly Undo: "Undo";
+  /** The Machines panel and the SSH hosts in the shell menu. */
+  readonly Machines: "Machines";
+  /** A notification when a long command ends. */
+  readonly Notices: "Notices";
+  /** The model that writes commands on this Mac, with its settings page. */
+  readonly LocalAi: "LocalAi";
+};
+
+/** One of the features {@link TerminalFeature} names. */
+export type TerminalFeature = typeof TerminalFeature[keyof typeof TerminalFeature];
+
+/**
+ * Whether a window shows its terminals as documents, filling the document area as an editor's tabs do, rather than as tabs of the bottom
+ * dock, as an app whose window is its terminals wants.
+ *
+ * @remarks
+ * Off until an app asks for it. When on, every terminal tab the module opens is a tab of the document `terminal.document`, registered in place of
+ * the view `terminal.session`, so a dock terminal tab a saved layout holds never shows; each has the same
+ * title, glyph, tab row, rename and Restart a dock tab has, and closing one ends its terminal as closing a dock tab does. Once the window's
+ * first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, opens the reopened terminals the layout didn't
+ * hold, and, when it reopened none, opens one as New Terminal does, with the default shell in the app's {@link TerminalStartFolder}; a
+ * terminal that can't open leaves the window without one, which the module's log says.
+ */
+export declare class TerminalStart {
+  /**
+   * Whether the window shows its terminals as documents.
+   */
+  public static get opensAsDocuments(): boolean;
+
+  /**
+   * Asks each window that starts from now on to show its terminals as documents and to open one when it reopens none. Call it before the
+   * window starts, such as in the window app's entry before `WindowApplication.startAsync`.
+   *
+   * @returns A function that takes the request back; calling it again does nothing.
+   *
+   * @example
+   * ```ts
+   * import { TerminalStart } from "@noldova/terminal/window";
+   *
+   * TerminalStart.openAsDocuments();
+   * console.log(TerminalStart.opensAsDocuments);
+   * ```
+   */
+  public static openAsDocuments(): () => void;
+
+  /**
+   * Names features the windows that start from now on have. An app that names none gets no view, command, menu row, key or status bar item of
+   * them. Call it before the window starts, as {@link openAsDocuments}. The features' settings are shown and turned on by the app's
+   * `desktop.settingDefaults`.
+   *
+   * @param features The features the app wants; naming one twice, also in another call, changes nothing.
+   * @returns A function that takes this call's names back; calling it again does nothing.
+   *
+   * @example
+   * ```ts
+   * import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+   *
+   * TerminalStart.offer(TerminalFeature.Find, TerminalFeature.Splits);
+   * console.log(TerminalStart.has(TerminalFeature.Find));
+   * ```
+   */
+  public static offer(...features: readonly TerminalFeature[]): () => void;
+
+  /**
+   * Whether the app named a feature.
+   *
+   * @param feature The feature.
+   * @returns Whether a call of {@link offer} that wasn't taken back names it.
+   */
+  public static has(feature: TerminalFeature): boolean;
 }
 
 /**

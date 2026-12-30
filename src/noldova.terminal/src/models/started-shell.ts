@@ -15,12 +15,18 @@ export class StartedShell {
   public readonly printsNote: boolean;
   public readonly deferred: DeferredPtyProcess | null;
   public readonly temporaryFolder: string | null;
+  public readonly replayLength: number;
+  /** Where in the replay the person cleared the terminal. */
+  public readonly clearedAt: number | null;
 
-  public constructor(process: IPtyProcess, nonce: string | null, printsNote: boolean, deferred: DeferredPtyProcess | null, temporaryFolder: string | null) {
+  public constructor(process: IPtyProcess, nonce: string | null, printsNote: boolean, deferred: DeferredPtyProcess | null, temporaryFolder: string | null,
+    replayLength: number = 0, clearedAt: number | null = null) {
     this.process = process;
     this.nonce = nonce;
     this.printsNote = printsNote;
     this.deferred = deferred;
     this.temporaryFolder = temporaryFolder;
+    this.replayLength = replayLength;
+    this.clearedAt = clearedAt;
   }
 }

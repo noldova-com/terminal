@@ -19,6 +19,9 @@ class FakeTarget implements ITerminalRestartTarget {
 
   public async restartAsync(): Promise<void> {
   }
+
+  public async elevateAsync(): Promise<void> {
+  }
 }
 
 function find(tab: string): ITerminalRestartTarget | undefined {
@@ -43,6 +46,23 @@ describe("TerminalRestartTargets", () => {
         remove();
     }
     expect([find("view/terminal.session/s1"), find("view/terminal.panel")]).toEqual([undefined, undefined]);
+  });
+
+  it("finds the target last used when the menu opened on no tab, while it is still added", () => {
+    const tab: FakeTarget = new FakeTarget();
+    const used: FakeTarget = new FakeTarget();
+    const removals: (() => void)[] = [TerminalRestartTargets.add("terminal.session", "s1", tab), TerminalRestartTargets.add("terminal.session", "s2", used)];
+    TerminalRestartTargets.use(used);
+
+    try {
+      expect([TerminalRestartTargets.findOrUsed(null), TerminalRestartTargets.findOrUsed(TerminalTabKey.fromArguments({ tab: "view/terminal.session/s1" })),
+        TerminalRestartTargets.findOrUsed(TerminalTabKey.fromArguments({ tab: "view/terminal.session/s3" }))]).toEqual([used, tab, undefined]);
+    }
+    finally {
+      for (const remove of removals)
+        remove();
+    }
+    expect(TerminalRestartTargets.findOrUsed(null)).toBeUndefined();
   });
 
   it("keeps a target that took another's place when the first is removed", () => {

@@ -13,8 +13,11 @@ import type { BinaryToTextEncoding } from "node:crypto";
 import { WorkKind } from "@noldova/desktop.protocol";
 import { Resources as ProtocolResources, TerminalShellKind } from "@noldova/terminal.protocol";
 
+import { HeldReason } from "./enums/held-reason.ts";
+import { InputState } from "./enums/input-state.ts";
 import { MarkKind } from "./enums/mark-kind.ts";
 import { SystemRequirement } from "./enums/system-requirement.ts";
+import { PatternToken } from "./models/pattern-token.ts";
 import { PowerShellCmdlet } from "./models/powershell-cmdlet.ts";
 import { PowerShellParameter } from "./models/powershell-parameter.ts";
 import { ToolCommand } from "./models/tool-command.ts";
@@ -39,6 +42,8 @@ export class Resources {
   public static readonly cursorRequestFrameMilliseconds: number = 100;
   public static readonly maximumKeptRuns: number = 100;
   public static readonly scrollback: number = 1_000;
+  public static readonly maximumMirrorCommands: number = 2_000;
+  public static readonly maximumListedCommands: number = 500;
   public static readonly terminalHistoryFlags: string = "w+";
   public static readonly terminalHistoryMode: number = 0o600;
   public static readonly terminalHistoryBlockLines: number = 64;
@@ -49,14 +54,24 @@ export class Resources {
   public static readonly lineFeedByte: number = 0x0a;
   public static readonly blankCell: string = " ";
   public static readonly eraseInDisplayFinal: string = "J";
+  public static readonly eraseInLineFinal: string = "K";
+  public static readonly cursorUp: string = "\u001b[A";
+  /** Stands for each sign that is drawn so that nobody sees it. It can't be typed into a line that is shared. */
+  public static readonly unseenSign: string = "\u0000";
+  /** How many rows that a line went on to are remembered. */
+  public static readonly wrappedRows: number = 64;
   public static readonly privatePrefix: string = "?";
   public static readonly fullResetFinal: string = "c";
   public static readonly eraseSavedLinesParameter: number = 3;
+  public static readonly endMarks: readonly string[] = ["%", "#"];
   public static readonly normalBufferType: string = "normal";
   public static readonly processAliveCode: string = "EPERM";
   public static readonly maximumPendingLength: number = 1_048_576;
   public static readonly defaultShellNotFound: string = "No default shell was found.";
   public static readonly markIntroducer: string = "\u001b]6973;";
+  public static readonly titleIntroducers: readonly string[] = ["\u001b]0;", "\u001b]2;"];
+  public static readonly titleIntroducerCarry: number = 3;
+  public static readonly titleAfterMark: number = 0.5;
   public static readonly eightBitMarkIntroducer: string = "\u009d6973;";
   public static readonly bell: string = "\u0007";
   public static readonly stringTerminator: string = "\u001b\\";
@@ -97,7 +112,33 @@ export class Resources {
   public static readonly suffixStart: string = ".";
   public static readonly commandProperty: string = "Cmd=";
   public static readonly maximumAgentTextLength: number = 2_097_152;
-  public static readonly secretPromptPattern: RegExp = /(?:password|passphrase|pin)[^\n]*:\s*$/iu;
+  /**
+   * A line that asks for a secret. The words for a password in other languages are those Linux-PAM asks with, and those of the systems' own sign-ins. The stars or dots
+   * that some programs draw for each character may come together with the prompt.
+   */
+  public static readonly secretPromptPattern: RegExp = new RegExp(`(?:password|passphrase|passcode|api ?key|${[
+    "парол|лозинка|passwort|kennwort|passord|adgangskode|lösenord|wachtwoord|mot de passe|contraseña|contrasenya|contrasigno",
+    "senha|palavra-passe|parola|parole|parool|heslo|geslo|hasło|jelszó|salasana|slaptažodis|şifr[eə]",
+    "pasahitza|pasvorto|kata sandi|mật khẩu|κωδικός|كلمة السر|كلمة المرور|ססמה|סיסמה|密碼|密码|パスワード",
+    "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
+    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់"
+  ].join("|")}|(?<![a-z])(?:pin|token|secret|code|key|2fa|otp)s?(?![a-z]))[^\\n]*[:?：？៖][\\s*•●]*$`, "iu");
+  public static readonly erasingKey: RegExp = /^[\b\u007f]$/u;
+  public static readonly plainText: RegExp = /^[^\u0000-\u001f\u007f-\u009f]+$/u;
+  public static readonly plainLines: RegExp = /^[^\u0000-\u000c\u000e-\u001f\u007f-\u009f]+$/u;
+  public static readonly bracketedPaste: RegExp = /^\u001b\[200~([^\u001b]*)\u001b\[201~$/u;
+  /** Input whose last key is Enter. */
+  public static readonly enteredLine: RegExp = /(?:^|[^\u001b])\r$/u;
+  /** One sign again and again that programs draw for what is typed: any but a letter or a digit, or an x. */
+  public static readonly coversOnly: RegExp = /^([^\p{L}\p{N}]|[xX])\1*$/u;
+  /** What a state other than Open says of a line typed there. */
+  public static readonly heldReasons: ReadonlyMap<InputState, HeldReason> = new Map<InputState, HeldReason>([
+    [InputState.Hidden, HeldReason.Secret],
+    [InputState.SigningIn, HeldReason.SigningIn],
+    [InputState.NotConnected, HeldReason.NotConnected]
+  ]);
+  public static readonly echoWaitMilliseconds: number = 1_000;
+  public static readonly maximumSecretPromptLength: number = 1_024;
   public static readonly agentColumns: number = 120;
   public static readonly agentRows: number = 30;
   public static readonly integrationWaitMilliseconds: number = 10_000;
@@ -191,6 +232,9 @@ export class Resources {
   public static readonly hiddenPrefix: string = ".";
   public static readonly gitBashDrivePath: RegExp = /^\/[A-Za-z](?:\/|$)/u;
   public static readonly gitBashTemporaryFolder: string = "/tmp";
+  public static readonly gitBashBinFolder: string = "/bin";
+  public static readonly gitBashBinTarget: readonly string[] = ["usr", "bin"];
+  public static readonly gitBashProgramFolders: readonly string[] = ["bin", "usr"];
   public static readonly temporaryFolderVariable: string = "TEMP";
   public static readonly sortLocale: string = "en";
   public static readonly posixEscape: string = "\\";
@@ -354,13 +398,41 @@ export class Resources {
     ], [new PowerShellParameter("olderthan", false), new PowerShellParameter("newerthan", false)])
   ];
   public static readonly gitCommand: string = "git";
-  public static readonly gitBranchCommands: readonly string[] = ["checkout", "switch", "merge", "rebase"];
+  public static readonly gitBranchCommands: readonly string[] = ["checkout", "switch", "merge", "rebase", "cherry-pick"];
+  public static readonly gitBranchOrPathCommands: readonly string[] = ["diff", "log", "reset", "show"];
+  public static readonly gitBranchCommand: string = "branch";
+  public static readonly gitBranchChangeOptions: readonly string[] = ["-d", "-D", "--delete", "-m", "-M", "--move"];
+  public static readonly gitRestoreCommand: string = "restore";
+  public static readonly gitSourceOptions: readonly string[] = ["-s", "--source"];
+  public static readonly gitPushCommand: string = "push";
+  public static readonly gitRemoteCommands: readonly string[] = ["push", "pull", "fetch"];
+  public static readonly gitRemoteArguments: readonly string[] = ["remote"];
   public static readonly gitBranchArguments: readonly string[] = ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"];
+  public static readonly gitLocalBranchArguments: readonly string[] = ["for-each-ref", "--format=%(refname)", "refs/heads"];
+  public static readonly gitRefsArguments: readonly string[] = ["for-each-ref", "--format=%(refname)"];
+  public static readonly optionPrefix: string = "-";
+  public static readonly scriptRunCommands: Readonly<Record<string, readonly string[]>> = {
+    npm: ["run", "run-script"],
+    yarn: ["run"],
+    pnpm: ["run", "run-script"],
+    bun: ["run"]
+  };
+  public static readonly bareScriptCommands: readonly string[] = ["yarn", "pnpm", "bun"];
+  public static readonly dockerCommand: string = "docker";
+  public static readonly dockerExecutableFile: string = "docker.exe";
+  public static readonly dockerRunningContainerCommands: readonly string[] = ["exec", "kill", "stop", "pause", "attach", "top"];
+  public static readonly dockerContainerCommands: readonly string[] = ["start", "restart", "rm", "logs", "inspect", "port", "unpause"];
+  public static readonly dockerImageCommands: readonly string[] = ["rmi", "run", "history"];
+  public static readonly dockerContainerArguments: readonly string[] = ["ps", "--format", "{{.Names}}"];
+  public static readonly dockerAllArgument: string = "--all";
+  public static readonly dockerImageArguments: readonly string[] = ["images", "--format", "{{.Repository}}:{{.Tag}}"];
+  public static readonly dockerNoName: string = "<none>";
+  public static formatRemoteRefs(remote: string): string {
+    return `refs/remotes/${remote}/`;
+  }
   public static readonly headsPrefix: string = "refs/heads/";
   public static readonly remotesPrefix: string = "refs/remotes/";
   public static readonly remoteHeadSuffix: string = "/HEAD";
-  public static readonly npmCommand: string = "npm";
-  public static readonly npmRunCommands: readonly string[] = ["run", "run-script"];
   public static readonly packageFile: string = "package.json";
   public static readonly toolCommands: readonly ToolCommand[] = [
     new ToolCommand("npm", [
@@ -423,10 +495,10 @@ export class Resources {
   public static readonly completionConcurrentReads: number = 2;
   public static readonly powerShellOptionsKeys: string = "\u001b[24~o";
   public static readonly zshOptionsKeys: string = "\u001b[24;7~";
+  public static readonly fishOptionsKeys: string = "\u001b[24;7~";
   public static readonly powerShellFolderKeys: string = "\u001b[24~d";
   public static readonly zshFolderKeys: string = "\u001b[23;7~";
   public static readonly folderEncoding: BufferEncoding = "hex";
-  public static readonly fishOptionsKeys: string = "\u001b[24;7~";
   public static readonly optionsMilliseconds: number = 500;
   public static readonly firstOptionsMilliseconds: number = 3_500;
   public static readonly powerShellLookupMilliseconds: number = 10_000;
@@ -461,11 +533,11 @@ export class Resources {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
   }
 
-  public static formatPowerShellDescribeScript(names: readonly string[]): string {
+  public static formatPowerShellDescribeScript(names: readonly string[], isProgramsOnly: boolean = false): string {
     return `$ErrorActionPreference = 'SilentlyContinue'
 $names = @(${names.map(t => `'${t}'`).join(", ")})
 for ($index = 0; $index -lt $names.Count; $index++) {
-  $command = Get-Command -Name $names[$index] | Select-Object -First 1
+  $command = Get-Command -Name $names[$index]${isProgramsOnly ? " -CommandType Application" : ""} | Select-Object -First 1
   if ($command.CommandType -eq 'Alias') { $command = $command.ResolvedCommand }
   if (-not $command) { continue }
   $text = if ($command.CommandType -eq 'Application') { $command.FileVersionInfo.FileDescription } else { (Get-Help -Name $command.Name).Synopsis }
@@ -535,6 +607,25 @@ for ($index = 0; $index -lt $names.Count; $index++) {
     ["type", "Read the content of a file"],
     ["md", "Create a folder"]
   ]);
+  public static readonly commandPromptDescriptions: ReadonlyMap<string, string> = new Map<string, string>([
+    ["assoc", "Show or change file extension associations"], ["break", "Set or clear extended Ctrl+C checking"],
+    ["call", "Call one batch program from another"], ["cd", "Show or change the current folder"], ["chdir", "Show or change the current folder"],
+    ["cls", "Clear the screen"], ["color", "Set the console's colors"], ["copy", "Copy one or more files"], ["date", "Show or set the date"],
+    ["del", "Delete one or more files"], ["dir", "List the files and folders in a folder"], ["dpath", "Set the search path for data files"],
+    ["echo", "Show a message, or turn command echoing on or off"], ["endlocal", "End the local scope of environment changes"],
+    ["erase", "Delete one or more files"], ["exit", "Quit Command Prompt or the current batch script"],
+    ["for", "Run a command for each item in a set"], ["ftype", "Show or change the program a file type opens with"],
+    ["goto", "Go to a labeled line in a batch program"], ["if", "Run a command when a condition holds"], ["md", "Create a folder"],
+    ["mkdir", "Create a folder"], ["mklink", "Create a symbolic or hard link"], ["move", "Move files and rename files and folders"],
+    ["path", "Show or set the search path for programs"], ["pause", "Wait for a key press"],
+    ["popd", "Return to the folder pushd saved"], ["prompt", "Change the command prompt"], ["pushd", "Save the current folder, then change it"],
+    ["rd", "Remove a folder"], ["rem", "Mark a comment in a batch file"], ["ren", "Rename a file or files"], ["rename", "Rename a file or files"],
+    ["rmdir", "Remove a folder"], ["set", "Show, set or remove environment variables"],
+    ["setlocal", "Begin the local scope of environment changes"], ["shift", "Shift the position of a batch file's parameters"],
+    ["start", "Start a program or command in a new window"], ["time", "Show or set the system time"], ["title", "Set the window's title"],
+    ["type", "Show the contents of a text file"], ["ver", "Show the Windows version"], ["verify", "Turn file write verification on or off"],
+    ["vol", "Show a disk's volume label and serial number"]
+  ]);
   public static readonly programFilesVariable: string = "ProgramFiles";
   public static readonly programFilesX86Variable: string = "ProgramFiles(x86)";
   public static readonly localAppDataVariable: string = "LOCALAPPDATA";
@@ -552,6 +643,19 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly unixShellKinds: ReadonlyMap<string, TerminalShellKind> = new Map([
     ["bash", TerminalShellKind.Bash], ["zsh", TerminalShellKind.Zsh], ["fish", TerminalShellKind.Fish], ["pwsh", TerminalShellKind.PowerShell]
   ]);
+  public static readonly elevatedShellKinds: readonly TerminalShellKind[] = [TerminalShellKind.Bash, TerminalShellKind.Zsh, TerminalShellKind.Fish,
+    TerminalShellKind.PowerShell];
+  public static readonly sudoProgram: string = "sudo";
+  public static readonly sudoPreserveOption: string = "--preserve-env=";
+  public static readonly sudoAlwaysPreserved: string = "TERM";
+  public static readonly sudoVariableSeparator: string = ",";
+  public static readonly sudoOptionsEnd: string = "--";
+  public static readonly elevationWaitsNote: string = "The running command stays unelevated; this tab becomes an admin shell when it ends.";
+  public static readonly elevationFailures: readonly (readonly [RegExp, string])[] = [
+    [/incorrect (?:password|authentication) attempts/iu, "the password was wrong three times"],
+    [/sudoers|not allowed to run sudo|may not run sudo|afraid I can't do that/iu, "this account can't use sudo"],
+    [/not allowed to execute/iu, "this account can't run this shell with sudo"]
+  ];
   public static readonly pwshId: string = "pwsh";
   public static readonly pwshName: string = "PowerShell";
   public static readonly pwshFile: string = "pwsh.exe";
@@ -573,7 +677,73 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly gitBashArguments: readonly string[] = ["--login", "-i"];
   public static readonly wslIdPrefix: string = "wsl-";
   public static readonly wslPath: readonly string[] = ["System32", "wsl.exe"];
+  public static readonly sshIdPrefix: string = "ssh-";
+  public static readonly sshWindowsPath: readonly string[] = ["System32", "OpenSSH", "ssh.exe"];
+  public static readonly sshWindowsFile: string = "ssh.exe";
+  public static readonly sshUnixFile: string = "ssh";
+  public static readonly sshFolder: string = ".ssh";
+  public static readonly sshConfigFile: string = "config";
+  public static readonly sshHostKeyword: string = "host";
+  public static readonly sshIncludeKeyword: string = "include";
+  public static readonly sshMaximumIncludeDepth: number = 16;
+  public static readonly sshMaximumAliasLength: number = ProtocolResources.maximumIdentifierLength - Resources.sshIdPrefix.length;
+  public static readonly sshRefusedStarts: readonly string[] = ["!", "-"];
+  public static readonly sshHomePrefix: string = "~/";
+  public static readonly sshComment: string = "#";
+  public static readonly sshEscape: string = "\\";
+  public static readonly sshEscaped: readonly string[] = ["\\", "\"", "'", " "];
+  public static readonly sshQuotes: readonly string[] = ["\"", "'"];
+  public static readonly sshSpace: RegExp = /\s/u;
+  public static readonly sshAfterKeyword: RegExp = /[\s=].*$/su;
+  public static readonly sshSeparator: RegExp = /^\s*=?\s*/u;
+  public static readonly sshWildcards: RegExp = /[*?]/u;
+  public static readonly sshGlobParts: ReadonlyMap<string, string> = new Map<string, string>([["*", ".*"], ["?", "."]]);
+  public static readonly sshRegExpSpecial: RegExp = /[.+^${}()|[\]\\]/u;
+  public static readonly sshRegExpEscaped: string = "\\$&";
+  public static readonly sshHiddenStart: string = ".";
+  public static readonly sshNotHidden: string = "(?!\\.)";
+  public static readonly sshMatcherFlags: string = "su";
+  public static readonly sshConfigPollMilliseconds: number = 1000;
+  public static readonly sshConfigSettleMilliseconds: number = 100;
   public static readonly wslDistributionArgument: string = "-d";
+  public static readonly wslFolderArgument: string = "--cd";
+  public static readonly wslHomeFolder: string = "~";
+  public static readonly shellDateFormatSetting: string = "terminal.shellDateFormat";
+  public static readonly undoSetting: string = "terminal.undoChanges";
+  public static readonly undoSizeSetting: string = "terminal.undoSize";
+  public static readonly undoIgnoreFilesSetting: string = "terminal.undoIgnoreFiles";
+  public static readonly undoDaysSetting: string = "terminal.undoDays";
+  public static readonly undoDays: number = 14;
+  public static readonly undoSizeUnit: number = 1_000_000_000;
+  public static readonly keepShellsSetting: string = "terminal.keepShells";
+  public static readonly keepOutputSetting: string = "terminal.keepOutput";
+  public static readonly keepSshOutputSetting: string = "terminal.keepSshOutput";
+  public static readonly notConnectedNote: string = "Not connected. Press Enter to connect.";
+  public static readonly restoreTerminalsSetting: string = "terminal.restoreTerminals";
+  public static readonly replayCutShortNote: string = "Only the latest part of this terminal's screen was kept while the app restarted.";
+  public static readonly fallbackDatePattern: string = "d MMM yyyy";
+  public static readonly patternQuote: string = "'";
+  public static readonly patternSpace: string = " ";
+  public static readonly dotNetEscape: string = "\\";
+  public static readonly strftimePercent: string = "%";
+  public static readonly strftimeEscapedPercent: string = "%%";
+  public static readonly timeStylePrefix: string = "+";
+  public static readonly timeStyleVariable: string = "TIME_STYLE";
+  public static readonly shortDateVariable: string = "NOLDOVA_TERMINAL_SHORT_DATE";
+  public static readonly longDateVariable: string = "NOLDOVA_TERMINAL_LONG_DATE";
+  public static readonly shortTimeVariable: string = "NOLDOVA_TERMINAL_SHORT_TIME";
+  public static readonly longTimeVariable: string = "NOLDOVA_TERMINAL_LONG_TIME";
+  public static readonly patternTokens: readonly PatternToken[] = [
+    new PatternToken("yyyy", "yyyy", "%Y", true), new PatternToken("yy", "yy", "%y", true),
+    new PatternToken("MMMM", "MMMM", "%B", true), new PatternToken("MMM", "MMM", "%b", true),
+    new PatternToken("MM", "MM", "%m", true), new PatternToken("M", "M", "%-m", true),
+    new PatternToken("dd", "dd", "%d", true), new PatternToken("d", "d", "%-d", true),
+    new PatternToken("EEEE", "dddd", "%A", true, true), new PatternToken("EEE", "ddd", "%a", true, true),
+    new PatternToken("HH", "HH", "%H", false), new PatternToken("H", "H", "%-H", false),
+    new PatternToken("hh", "hh", "%I", false), new PatternToken("h", "h", "%-I", false),
+    new PatternToken("mm", "mm", "%M", false), new PatternToken("ss", "ss", "%S", false),
+    new PatternToken("a", "tt", "%p", false)
+  ];
   public static readonly wslExecArgument: string = "--exec";
   public static readonly wslMissingScriptName: string = "missing";
   public static readonly wslMissingScript: string = [
@@ -622,6 +792,12 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly developerPowerShellSuffix: string = "-powershell";
   public static readonly keepOpenArgument: string = "/k";
   public static readonly cmdQuotedArgumentPattern: RegExp = /[\s&^|<>()]/u;
+  public static readonly cmdCommandBreaks: string = "|&<>()";
+  public static readonly cmdEscape: string = "^";
+  public static readonly cmdChangeFolder: string = "cd /d ";
+  public static readonly cmdBuiltins: readonly string[] = ["assoc", "break", "call", "cd", "chdir", "cls", "color", "copy", "date", "del", "dir", "dpath",
+    "echo", "endlocal", "erase", "exit", "for", "ftype", "goto", "if", "md", "mkdir", "mklink", "move", "path", "pause", "popd", "prompt", "pushd", "rd",
+    "rem", "ren", "rename", "rmdir", "set", "setlocal", "shift", "start", "time", "title", "type", "ver", "verify", "vol"];
   public static readonly noStartFolderArgument: string = "-startdir=none";
   public static readonly developerArchitectures: ReadonlyMap<string, string> = new Map([["x64", "amd64"], ["ia32", "x86"], ["arm64", "arm64"]]);
   public static readonly moduleId: string = "terminal";
@@ -856,6 +1032,11 @@ exit 0
   public static readonly decimalRadix: number = 10;
   public static readonly hexadecimalRadix: number = 16;
   public static readonly utf8Encoding: BufferEncoding = "utf8";
+  public static readonly undoFolder: string = "undo";
+  public static readonly undoHistoryFolder: string = "undo-commands";
+  /** Where versions kept the commands that couldn't tell which of them undo was switched off after. */
+  public static readonly earlierUndoHistoryFolder: string = "undo-history";
+  public static readonly removedFolder: string = "removed-by-undo";
   public static readonly utf16Encoding: BufferEncoding = "utf16le";
   public static readonly base64Encoding: BufferEncoding = "base64";
   public static readonly abortEvent: "abort" = "abort";
@@ -896,8 +1077,28 @@ exit 0
     return `No terminal has the session id ${sessionId}.`;
   }
 
+  public static formatRecordingNotFound(token: string): string {
+    return `No command is being recorded with the token ${token}.`;
+  }
+
   public static formatAgentTerminalRestart(sessionId: string): string {
     return `Terminal ${sessionId} belongs to an agent session, which starts and ends its shell.`;
+  }
+
+  public static formatElevationRefused(sessionId: string): string {
+    return `Terminal ${sessionId} can't become an admin shell: only a person's own bash, zsh, fish or PowerShell terminal on macOS or Linux can.`;
+  }
+
+  public static formatElevationNotStarted(sessionId: string, failure: string): string {
+    return `Terminal ${sessionId} didn't start its shell again for admin rights: ${failure}`;
+  }
+
+  public static formatElevationFailed(reason: string, shellName: string): string {
+    return `Not an admin shell: ${reason}, so this tab runs ${shellName} without admin rights again.`;
+  }
+
+  public static formatSudoEnded(exitCode: number | null): string {
+    return Object.isNull(exitCode) ? "sudo ended before the admin shell started" : `sudo ended with exit code ${exitCode} before the admin shell started`;
   }
 
   public static formatUtf8Locale(language: string, region: string): string {
@@ -1025,6 +1226,18 @@ exit 0
     return `Terminal ${sessionId} could not be opened again: ${message}`;
   }
 
+  public static formatAttachFailed(sessionId: string, message: string): string {
+    return `Terminal ${sessionId}'s kept shell could not be reached, so it starts a new one: ${message}`;
+  }
+
+  public static formatLastingForgetFailed(sessionId: string, message: string): string {
+    return `Terminal ${sessionId}'s kept shell could not be let go: ${message}`;
+  }
+
+  public static formatLastingListFailed(message: string): string {
+    return `The kept shells could not be listed, so none was let go: ${message}`;
+  }
+
   public static formatSavedTerminalsUnreadable(message: string): string {
     return `The terminals the last run left open could not be read: ${message}`;
   }
@@ -1148,8 +1361,20 @@ exit 0
     return `The command could not start: ${message}`;
   }
 
+  public static formatDatePatternRefused(name: string, value: string): string {
+    return `The ${name} setting is ${value}, not a date pattern, so new shells keep their own date and time formats.`;
+  }
+
+  public static formatShellDateFormatUnread(message: string): string {
+    return `New shells keep their own date and time formats, since the date format settings could not be read: ${message}`;
+  }
+
   public static formatSuggestionsUnread(message: string): string {
     return `The Suggest earlier commands setting could not be read, so a PowerShell starts with its own predictions off: ${message}`;
+  }
+
+  public static formatSshConfigUnread(message: string): string {
+    return `The SSH configuration could not be read, so the new-terminal menu shows no SSH hosts: ${message}`;
   }
 
   public static formatSuggestionsUnwatched(message: string): string {
@@ -1170,6 +1395,10 @@ exit 0
 
   public static formatNonceFileRemovalFailed(message: string): string {
     return `A shell's nonce file could not be removed: ${message}`;
+  }
+
+  public static formatUndoFailed(message: string): string {
+    return `A command's file changes could not be recorded: ${message}`;
   }
 
   public static formatIntegrationRemovalFailed(message: string): string {
@@ -1393,16 +1622,29 @@ exit 0
   public static readonly savedTerminalsAddOpensTabStatement: string = "ALTER TABLE terminals ADD COLUMN opens_tab INTEGER NOT NULL DEFAULT 1";
   public static readonly savedTerminalsAddNameMigration: string = "add-terminal-name";
   public static readonly savedTerminalsAddNameStatement: string = "ALTER TABLE terminals ADD COLUMN name TEXT";
+  public static readonly savedTerminalsAddNonceMigration: string = "add-terminal-nonce";
+  public static readonly savedTerminalsAddNonceStatement: string = "ALTER TABLE terminals ADD COLUMN nonce TEXT";
+  public static readonly savedTerminalsAddCommandsMigration: string = "add-terminal-commands";
+  public static readonly savedTerminalsAddCommandsStatement: string = "ALTER TABLE terminals ADD COLUMN commands TEXT";
   public static readonly savedTerminalsAddFolderReportedMigration: string = "add-terminal-folder-reported";
   public static readonly savedTerminalsAddFolderReportedStatement: string =
     "ALTER TABLE terminals ADD COLUMN is_folder_reported INTEGER NOT NULL DEFAULT 0";
+  public static readonly savedTerminalsAddWindowKeyMigration: string = "add-terminal-window-key";
+  public static readonly savedTerminalsAddWindowKeyStatement: string = "ALTER TABLE terminals ADD COLUMN window_key TEXT";
+  public static readonly savedTerminalsAddClearedMigration: string = "add-terminal-cleared";
+  public static readonly savedTerminalsAddClearedStatement: string = "ALTER TABLE terminals ADD COLUMN cleared TEXT";
+  public static readonly savedTerminalsKeepClearedStatement: string = "UPDATE terminals SET cleared = ? WHERE session_id = ?";
+  public static readonly savedTerminalsMoveToWindowStatement: string = "UPDATE terminals SET window_key = ? WHERE session_id = ?";
   public static readonly savedTerminalsListQuery: string =
-    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported FROM terminals ORDER BY position";
+    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, nonce, commands, window_key, cleared FROM terminals ORDER BY position";
   public static readonly savedTerminalsSaveStatement: string =
-    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, position) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
+    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, nonce, window_key, position) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
     "ON CONFLICT (session_id) DO UPDATE SET shell_id = excluded.shell_id, folder = excluded.folder, is_panel_terminal = excluded.is_panel_terminal, " +
-    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported";
+    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported, nonce = excluded.nonce, " +
+    "window_key = excluded.window_key";
+  public static readonly savedTerminalsKeepNonceStatement: string = "UPDATE terminals SET nonce = ? WHERE session_id = ?";
+  public static readonly savedTerminalsKeepCommandsStatement: string = "UPDATE terminals SET commands = ? WHERE session_id = ?";
   public static readonly savedTerminalsMoveStatement: string = "UPDATE terminals SET folder = ?, is_folder_reported = ? WHERE session_id = ?";
   public static readonly savedTerminalsRenameStatement: string = "UPDATE terminals SET name = ? WHERE session_id = ?";
   public static readonly savedTerminalsForgetStatement: string = "DELETE FROM terminals WHERE session_id = ?";
@@ -1414,7 +1656,11 @@ exit 0
   public static readonly savedTerminalsOwnerColumn: string = "owner";
   public static readonly savedTerminalsOpensTabColumn: string = "opens_tab";
   public static readonly savedTerminalsNameColumn: string = "name";
+  public static readonly savedTerminalsNonceColumn: string = "nonce";
+  public static readonly savedTerminalsCommandsColumn: string = "commands";
   public static readonly savedTerminalsIsFolderReportedColumn: string = "is_folder_reported";
+  public static readonly savedTerminalsClearedColumn: string = "cleared";
+  public static readonly savedTerminalsWindowKeyColumn: string = "window_key";
 
   public static readonly shellIntegrationLoginValue: string = "1";
   public static readonly hexEncoding: BinaryToTextEncoding = "hex";
@@ -1711,6 +1957,24 @@ fi
   public static readonly shellIntegrationPowerShellNote: string = `if ($env:NOLDOVA_TERMINAL_NOTE) {
   Write-Host -NoNewline -Object $env:NOLDOVA_TERMINAL_NOTE
   Remove-Item -Path Env:NOLDOVA_TERMINAL_NOTE
+}`;
+  public static readonly shellIntegrationPowerShellDates: string = `if ($env:NOLDOVA_TERMINAL_SHORT_DATE) {
+  try {
+    $__NoldovaCulture = [cultureinfo]::CurrentCulture
+    if ($__NoldovaCulture.IsReadOnly) {
+      $__NoldovaCulture = $__NoldovaCulture.Clone()
+    }
+    $__NoldovaCulture.DateTimeFormat.ShortDatePattern = $env:NOLDOVA_TERMINAL_SHORT_DATE
+    $__NoldovaCulture.DateTimeFormat.LongDatePattern = $env:NOLDOVA_TERMINAL_LONG_DATE
+    $__NoldovaCulture.DateTimeFormat.ShortTimePattern = $env:NOLDOVA_TERMINAL_SHORT_TIME
+    $__NoldovaCulture.DateTimeFormat.LongTimePattern = $env:NOLDOVA_TERMINAL_LONG_TIME
+    [cultureinfo]::DefaultThreadCurrentCulture = $__NoldovaCulture
+    [cultureinfo]::CurrentCulture = $__NoldovaCulture
+  }
+  catch {
+  }
+  Remove-Item -Path Env:NOLDOVA_TERMINAL_SHORT_DATE, Env:NOLDOVA_TERMINAL_LONG_DATE, Env:NOLDOVA_TERMINAL_SHORT_TIME, Env:NOLDOVA_TERMINAL_LONG_TIME -ErrorAction Ignore
+  Remove-Variable -Name __NoldovaCulture -ErrorAction Ignore
 }`;
   public static readonly shellIntegrationPowerShellProfiles: string = `foreach ($__NoldovaProfile in @(
   $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost)) {

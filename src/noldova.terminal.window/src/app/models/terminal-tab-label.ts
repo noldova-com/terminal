@@ -12,10 +12,12 @@ export class TerminalTabLabel {
   public readonly name: string | null;
   public readonly shellName: string | null;
   public readonly shellKind: TerminalShellKind;
+  public readonly isElevated: boolean;
 
-  public constructor(name: string | null, shellName: string | null, shellKind: TerminalShellKind) {
+  public constructor(name: string | null, shellName: string | null, shellKind: TerminalShellKind, isElevated: boolean = false) {
     this.name = name;
     this.shellName = shellName;
     this.shellKind = shellKind;
+    this.isElevated = isElevated;
   }
 }

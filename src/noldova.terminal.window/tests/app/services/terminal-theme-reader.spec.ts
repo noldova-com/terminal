@@ -221,6 +221,21 @@ describe("TerminalThemeReader", () => {
       .toBe("rgba(0, 0, 0, 0.5)");
   });
 
+  it("draws on the view surface token while the window is translucent, where nothing behind the pane is painted, and on the nearest painted background without it", () => {
+    const host: HTMLElement = ThemeHarness.create({ "background-color": "rgb(255, 255, 255)" });
+    const pane: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "rgb(10, 20, 30)" }, ThemeHarness.create({}, host));
+    const bare: HTMLElement = ThemeHarness.create({}, ThemeHarness.create({}, host));
+
+    expect([TerminalThemeReader.readBackground(pane, true), TerminalThemeReader.readBackground(pane), TerminalThemeReader.readBackground(bare, true),
+      TerminalThemeReader.read(pane, 13, true).theme.background]).toEqual(["rgb(10, 20, 30)", "rgb(255, 255, 255)", "rgb(255, 255, 255)", "rgba(10, 20, 30, 0)"]);
+  });
+
+  it("keeps the terminal's color as the one its text stands on when the view surface is fully clear and has lost its own", () => {
+    const pane: HTMLElement = ThemeHarness.create({ "--nol-view-surface": "color-mix(in srgb, #ffffff 0%, transparent)", "--nol-terminal-background": "#ffffff" });
+
+    expect(TerminalThemeReader.read(pane, 13, true).theme.background).toBe("rgba(255, 255, 255, 0)");
+  });
+
   it("gives xterm the kit's scrollbar size in pixels, 0 without the kit, and an overview ruler border and slider that paint nothing, since the pane draws the kit's scrollbar", () => {
     const rem: number = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const kit: TerminalAppearance = TerminalThemeReader.read(ThemeHarness.create({ "--nol-scrollbar-size": "0.375rem" }), 13);

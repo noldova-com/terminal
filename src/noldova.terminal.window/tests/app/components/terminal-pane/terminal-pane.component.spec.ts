@@ -11,21 +11,27 @@ import "@noldova/context.core";
 import { LiveAnnouncer } from "@angular/cdk/a11y";
 import { ErrorHandler, type Provider } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
+import type { JsonValue } from "@noldova/context.json";
 import type { SettingEntry } from "@noldova/desktop.protocol";
 import { LinkPlace, type IInAppBrowser, type ISelectionSource } from "@noldova/desktop.window";
 import {
-  EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind, TerminalExit, TerminalInputEdge, TerminalInputMark, TerminalInputStart,
-  TerminalLine, TerminalLineRange, TerminalMissingCommands, TerminalNames, TerminalPaneReference, TerminalResizeParams, TerminalShellKind, TerminalSize, TerminalTextRun,
-  TerminalVisibilityParams, WindowsPty
+  EndedBy, Resources as ProtocolResources, TerminalAckParams, TerminalChangeDiff, TerminalChangedPath, TerminalCommandChanges,
+  TerminalCommandDescription, TerminalCommandDescriptions, TerminalCommandRecorded, TerminalCommandRow, TerminalCompletion, TerminalCompletionItem,
+  TerminalCompletionKind, TerminalExit, TerminalInputEdge, TerminalInputMark, TerminalInputStart, TerminalLine,
+  TerminalLineRange, TerminalMissingCommands, TerminalNames, TerminalPaneReference, TerminalPathChange, TerminalResizeParams, TerminalShellKind,
+  TerminalSize, TerminalTextRun, TerminalUndoResult, TerminalVisibilityParams, WindowsPty
 } from "@noldova/terminal.protocol";
 import { LinkGesture } from "@noldova/ui.components.angular";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, type MockInstance, onTestFinished, vi } from "vitest";
 import { cdp } from "vitest/browser";
 
 import { TerminalPaneComponent } from "../../../../src/app/components/terminal-pane/terminal-pane.component.ts";
 import { CommandColoring } from "../../../../src/app/services/command-coloring.ts";
 import { CommandSuggestion } from "../../../../src/app/services/command-suggestion.ts";
+import { PreparedTerminal } from "../../../../src/app/services/prepared-terminal.ts";
+import { RecentCommands } from "../../../../src/app/services/recent-commands.ts";
 import { SessionSizing } from "../../../../src/app/services/session-sizing.ts";
+import { TerminalBroadcast } from "../../../../src/app/services/terminal-broadcast.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalConnection } from "../../../../src/app/services/terminal-connection.ts";
 import { TerminalPager } from "../../../../src/app/services/terminal-pager.ts";
@@ -158,6 +164,48 @@ function addField(): HTMLInputElement {
   return field;
 }
 
+class ChangesDialog {
+  public static badgeOf(element: HTMLElement): HTMLButtonElement | null {
+    return element.querySelector<HTMLButtonElement>(`.${Resources.changesMarkClass} > button`);
+  }
+
+  public static async recordAsync(host: PaneHost<TerminalPaneComponent>, changeCount: number, undo: (parameters: JsonValue) => Promise<JsonValue>,
+    isUndoable: boolean = true): Promise<void> {
+    host.runtime.context.handlers.set(TerminalNames.commandChangesMethod, async () => new TerminalCommandChanges("e1", "/work", [
+      new TerminalChangedPath("/work/a.txt", TerminalPathChange.Modified)], changeCount - 1).toJson());
+    host.runtime.context.handlers.set(TerminalNames.changeDiffMethod, async () => new TerminalChangeDiff("a\n", "b\n", false, false).toJson());
+    host.runtime.context.handlers.set(TerminalNames.undoMethod, undo);
+    await host.startAsync();
+    await host.attachedAsync();
+    host.runtime.output("s1", 0, "$ make\r\n", [new TerminalInputMark(2, TerminalInputEdge.Start), new TerminalInputMark(8, TerminalInputEdge.End)]);
+    host.runtime.context.emit(TerminalNames.commandRecordedEvent, new TerminalCommandRecorded("s1", 8, "e1", isUndoable, isUndoable ? [] : ["EventsLost"],
+      changeCount).toJson());
+    await vi.waitFor(() => expect(ChangesDialog.badgeOf(host.element)).not.toBeNull(), { timeout: SpecWait.milliseconds });
+  }
+
+  public static async openAsync(host: PaneHost<TerminalPaneComponent>, changeCount: number, undo: (parameters: JsonValue) => Promise<JsonValue>,
+    isUndoable: boolean = true): Promise<Element> {
+    await ChangesDialog.recordAsync(host, changeCount, undo, isUndoable);
+    ChangesDialog.badgeOf(host.element)?.click();
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(shown.textContent).toContain("a.txt"), { timeout: SpecWait.milliseconds });
+    return shown;
+  }
+
+  public static button(dialog: Element, name: string): HTMLButtonElement | null {
+    return dialog.querySelector<HTMLButtonElement>(`.nol-terminal-command-changes-${name}`);
+  }
+
+  public static outcomeOf(dialog: Element): string | null | undefined {
+    return dialog.querySelector(".nol-terminal-command-changes-outcome-text")?.textContent;
+  }
+
+  public static async closeAsync(dialog: Element): Promise<void> {
+    [...dialog.querySelectorAll("button")].find(t => t.getAttribute("aria-label") === "Close")?.click();
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false), { timeout: SpecWait.milliseconds });
+  }
+}
+
 class ShownCompletions {
   public static async openAsync(): Promise<PaneHost<TerminalPaneComponent>> {
     const style: HTMLStyleElement = document.createElement("style");
@@ -213,6 +261,358 @@ describe("TerminalPaneComponent", () => {
       { timeout: SpecWait.milliseconds });
   });
 
+  it("sends the line the person typed at its Enter, and Ctrl+C, to every picked terminal while it is picked, and marks itself only then", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    await host.attachedAsync();
+    const other: string[] = [];
+    onTestFinished(TerminalBroadcast.shared.join("s2", { enterLineAsync: (text, end) => Promise.resolve(other.push(text + end) > 0) }));
+    onTestFinished(() => TerminalBroadcast.shared.stop());
+    const isMarked = (): boolean => host.element.classList.contains("nol-terminal-pane-broadcast");
+    const before: boolean = isMarked();
+
+    TerminalBroadcast.shared.pickAll();
+    await host.settleAsync();
+    const marked: boolean = isMarked();
+    host.press({ key: "l", code: "KeyL", keyCode: 76 });
+    host.press({ key: "s", code: "KeyS", keyCode: 83 });
+    host.press({ key: "Enter", code: "Enter", keyCode: 13 });
+    host.press({ key: "c", code: "KeyC", keyCode: 67, ctrlKey: true });
+    await vi.waitFor(() => expect(other).toEqual(["ls\r", "\u0003"]), { timeout: SpecWait.milliseconds });
+    TerminalBroadcast.shared.stop();
+    await host.settleAsync();
+    host.press({ key: "Enter", code: "Enter", keyCode: 13 });
+
+    expect([before, marked, isMarked()]).toEqual([false, true, false]);
+    expect(host.inputs).toEqual(["l", "s", "\r", "\u0003", "\r"]);
+    expect(other).toEqual(["ls\r", "\u0003"]);
+  });
+
+  it("sends the picked terminals none of the replies and keys its terminal makes by itself: device and cursor reports, and wheel turns as arrows", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "\u001b[?1049h";
+    await host.attachedAsync();
+    const other: string[] = [];
+    onTestFinished(TerminalBroadcast.shared.join("s2", { enterLineAsync: (text, end) => Promise.resolve(other.push(text + end) > 0) }));
+    onTestFinished(() => TerminalBroadcast.shared.stop());
+    TerminalBroadcast.shared.pickAll();
+
+    const queries: string = "\u001b[c\u001b[>c\u001b[6n\u001b[14t";
+    host.runtime.output("s1", 0, queries);
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.ackMethod).map(t => TerminalAckParams.fromJson(t).offset)).toContain(queries.length),
+      { timeout: SpecWait.milliseconds });
+    host.screen.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 }));
+    await vi.waitFor(() => expect(host.inputs.length).toBeGreaterThan(0), { timeout: SpecWait.milliseconds });
+
+    expect([host.inputs.every(t => /^(\u001b[[O]B)+$/u.test(t)), other]).toEqual([true, []]);
+  });
+
+  it("pastes its own way, and gives the line with the paste to every picked terminal at its Enter", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.snapshot = "\u001b[?2004hready";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("ready"), { timeout: SpecWait.milliseconds });
+    const other: string[] = [];
+    onTestFinished(TerminalBroadcast.shared.join("s2", { enterLineAsync: (text, end) => Promise.resolve(other.push(text + end) > 0) }));
+    onTestFinished(() => TerminalBroadcast.shared.stop());
+    TerminalBroadcast.shared.pickAll();
+    const data: DataTransfer = new DataTransfer();
+    data.setData("text/plain", "echo hi");
+
+    host.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u001b[200~echo hi\u001b[201~"]), { timeout: SpecWait.milliseconds });
+    const before: readonly string[] = [...other];
+    host.press({ key: "Enter", code: "Enter", keyCode: 13 });
+    await vi.waitFor(() => expect(other).toEqual(["echo hi\r"]), { timeout: SpecWait.milliseconds });
+    expect(before).toEqual([]);
+  });
+
+  it("enters its line into another picked pane, which sends nothing back, and stops the broadcast once its session ends and leaves one terminal", async () => {
+    const first: PaneHost<TerminalPaneComponent> = createPane(true);
+    await first.attachedAsync();
+    const second: ComponentFixture<TerminalPaneComponent> = TestBed.createComponent(TerminalPaneComponent);
+    const secondElement: HTMLElement = PaneHost.hostOf(second);
+    second.componentRef.setInput("sessionId", "s2");
+    second.detectChanges();
+    await second.whenStable();
+    await PaneHost.untilAsync(secondElement, "textarea");
+    const inputsOf = (sessionId: string): string[] => first.inputsOf()
+      .filter(t => t.sessionId === sessionId).map(t => t.data);
+    onTestFinished(() => TerminalBroadcast.shared.stop());
+    await vi.waitFor(() => expect(TerminalBroadcast.shared.canPickAll).toBe(true), { timeout: SpecWait.milliseconds });
+    TerminalBroadcast.shared.pickAll();
+    await first.settleAsync();
+    const data: DataTransfer = new DataTransfer();
+    data.setData("text/plain", "echo hi");
+
+    first.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    first.press({ key: "Enter", code: "Enter", keyCode: 13 });
+    await vi.waitFor(() => expect(first.linesIn("s2")).toEqual(["echo hi\r"]), { timeout: SpecWait.milliseconds });
+    first.runtime.exitSession("s2", 0);
+    await vi.waitFor(() => expect(TerminalBroadcast.shared.isPicked("s2")).toBe(false), { timeout: SpecWait.milliseconds });
+    await first.settleAsync();
+    first.press({ key: "Enter", code: "Enter", keyCode: 13 });
+
+    expect([inputsOf("s1"), inputsOf("s2"), first.linesIn("s1")]).toEqual([["echo hi", "\r", "\r"], [], []]);
+    expect([secondElement.classList.contains("nol-terminal-pane-broadcast"), first.element.classList.contains("nol-terminal-pane-broadcast"),
+      TerminalBroadcast.shared.isOn]).toEqual([false, false, false]);
+  });
+
+  it("shows the badges of the commands an attachment recorded, on the rows they were typed on", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.snapshot = "$ make\r\nout\r\n$ ";
+    host.runtime.offset = 16;
+    host.runtime.commandRows = [new TerminalCommandRow(2, new TerminalCommandRecorded("s1", 8, "e1", true, [], 3))];
+
+    await host.startAsync();
+    await vi.waitFor(() => expect(ChangesDialog.badgeOf(host.element)).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    const badge: DOMRect = host.element.querySelector(`.${Resources.changesMarkClass}`)?.getBoundingClientRect() ?? new DOMRect();
+    const row: DOMRect = host.element.querySelector(".xterm-rows > div")?.getBoundingClientRect() ?? new DOMRect();
+
+    expect(host.element.querySelector(".xterm-rows > div")?.textContent).toContain("$ make");
+    expect(Math.abs(badge.top - row.top)).toBeLessThan(1);
+    expect(ChangesDialog.badgeOf(host.element)?.getAttribute("aria-label")).toContain("3 files");
+  });
+
+  it("opens the files a command changed from its mark, closes them when dismissed, and logs changes it could not read", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.context.handlers.set(TerminalNames.commandChangesMethod, async () => new TerminalCommandChanges("e1", "/work", [
+      new TerminalChangedPath("/work/a.txt", TerminalPathChange.Modified)], 0).toJson());
+    host.runtime.context.handlers.set(TerminalNames.changeDiffMethod, async () => new TerminalChangeDiff("a\n", "b\n", false, false).toJson());
+    await host.startAsync();
+    await host.attachedAsync();
+    host.runtime.output("s1", 0, "$ make\r\n", [new TerminalInputMark(2, TerminalInputEdge.Start), new TerminalInputMark(8, TerminalInputEdge.End)]);
+    host.runtime.record("s1", 8, 1);
+    await vi.waitFor(() => expect(ChangesDialog.badgeOf(host.element)?.title).toBe("1 file changed"), { timeout: SpecWait.milliseconds });
+
+    ChangesDialog.badgeOf(host.element)?.click();
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(shown.textContent).toContain("a.txt"), { timeout: SpecWait.milliseconds });
+    const folder: HTMLElement | null = shown.querySelector<HTMLElement>(".nol-terminal-command-changes-folder");
+    expect([folder?.textContent, folder?.title, shown.textContent?.includes("/work/a.txt")]).toEqual(["/work", "/work", false]);
+    await ChangesDialog.closeAsync(shown);
+    host.runtime.context.handlers.set(TerminalNames.commandChangesMethod, async () => {
+      throw new Error("gone");
+    });
+    ChangesDialog.badgeOf(host.element)?.click();
+    const failed: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(host.runtime.context.logs).toContain(Resources.formatChangesFailed(new Error("gone"))), { timeout: SpecWait.milliseconds });
+    await ChangesDialog.closeAsync(failed);
+  });
+
+  it("undoes a command's changes from What changed with a button in the dialog's actions, says how many files went back, and takes the button away", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const shown: Element = await ChangesDialog.openAsync(host, 2, async () => new TerminalUndoResult("e1", true, null, ["/work/a.txt", "/work/b.txt"], 0).toJson());
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "undo")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    const undo: HTMLButtonElement | null = ChangesDialog.button(shown, "undo");
+    expect([undo?.textContent?.trim(), Object.isNull(undo?.closest(".nol-dialog-actions") ?? null)]).toEqual(["Undo these changes", false]);
+
+    undo?.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(ChangesDialog.button(shown, "cancel")), { timeout: SpecWait.milliseconds });
+    expect([shown.querySelector(".nol-terminal-command-changes-ask")?.textContent, host.runtime.context.sent(TerminalNames.undoMethod)]).toEqual(["Undo the changes to 2 files in /work?", []]);
+    ChangesDialog.button(shown, "confirm")?.click();
+
+    await vi.waitFor(() => expect(ChangesDialog.outcomeOf(shown)).toBe("Undid the changes to 2 files."), { timeout: SpecWait.milliseconds });
+    expect([ChangesDialog.button(shown, "undo"), shown.querySelector(".nol-terminal-command-changes-outcome")?.getAttribute("role")]).toEqual([null, "status"]);
+    expect(host.runtime.context.sent(TerminalNames.undoMethod)).toEqual([{ sessionId: "s1", entryId: "e1" }]);
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("offers no second undo when the first one is done but left something, and names what it left", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const shown: Element = await ChangesDialog.openAsync(host, 2, async () => new TerminalUndoResult("e1", true, null, ["/work/a.txt", "/work/b.txt"], 0,
+      ["/work/kept-by-undo-a.txt"], ["/work/b.txt"], 2).toJson());
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "undo")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    ChangesDialog.button(shown, "undo")?.click();
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "confirm")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    ChangesDialog.button(shown, "confirm")?.click();
+
+    await vi.waitFor(() => expect(ChangesDialog.outcomeOf(shown)).toBe("Undid the changes to 2 files."), { timeout: SpecWait.milliseconds });
+    expect([ChangesDialog.button(shown, "undo"), shown.querySelector(".nol-terminal-command-changes-outcome-kept")?.textContent?.trim(),
+      shown.querySelector(".nol-terminal-command-changes-outcome-unfinished")?.textContent?.trim(),
+      [...shown.querySelectorAll(".nol-terminal-command-changes-outcome-note")].map(t => t.textContent)]).toEqual([null, "kept-by-undo-a.txt", "b.txt", [
+      "Undo kept these files here:",
+      "Undo couldn't clean up beside these files yet. The app does it at its next start:", "2 more files aren't listed."]]);
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("asks once before it undoes, undoing nothing on Cancel, and names the files a refusal gives", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const shown: Element = await ChangesDialog.openAsync(host, 24, async () => new TerminalUndoResult("e1", false, "Stale", ["/work/a.txt", "/work/src/b.txt"], 1).toJson());
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "undo")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+
+    ChangesDialog.button(shown, "undo")?.click();
+    await vi.waitFor(() => expect(shown.querySelector(".nol-terminal-command-changes-ask")?.textContent).toBe("Undo the changes to 24 files in /work?"),
+      { timeout: SpecWait.milliseconds });
+    expect([shown.querySelector(".nol-terminal-command-changes-ask-detail")?.textContent, ChangesDialog.button(shown, "undo"),
+      ChangesDialog.button(shown, "confirm")?.textContent?.trim(), ChangesDialog.button(shown, "cancel")?.textContent?.trim()])
+      .toEqual(["Each file goes back to how it was before the command. Files the command made go to the Trash.", null, "Undo", "Cancel"]);
+    ChangesDialog.button(shown, "cancel")?.click();
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "undo")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    expect([shown.querySelector(".nol-terminal-command-changes-ask"), host.runtime.context.sent(TerminalNames.undoMethod)]).toEqual([null, []]);
+    ChangesDialog.button(shown, "undo")?.click();
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "confirm")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    ChangesDialog.button(shown, "confirm")?.click();
+
+    await vi.waitFor(() => expect(ChangesDialog.outcomeOf(shown)).toBe("These files changed after the command, so it can't be undone:"),
+      { timeout: SpecWait.milliseconds });
+    expect([[...shown.querySelectorAll(".nol-terminal-command-changes-outcome-paths > li")].map(t => t.textContent),
+      shown.querySelector(".nol-terminal-command-changes-outcome-cut")?.textContent, ChangesDialog.button(shown, "undo")?.disabled])
+      .toEqual([["a.txt", "src/b.txt"], "1 more changed file isn't listed.", false]);
+    expect(host.runtime.context.sent(TerminalNames.undoMethod)).toHaveLength(1);
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it.skipIf(PaneHost.isMac)("opens What changed for the newest command with Undo focused on Ctrl+Z at an empty prompt, and sends the shell nothing", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+    host.runtime.output("s1", 8, "$ ", [new TerminalInputMark(10, TerminalInputEdge.Start)]);
+    await vi.waitFor(() => expect(host.text.split("$")).toHaveLength(3), { timeout: SpecWait.milliseconds });
+    host.textarea.focus();
+
+    host.press({ key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true });
+
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(document.activeElement).toBe(ChangesDialog.button(shown, "undo")), { timeout: SpecWait.milliseconds });
+    expect(host.inputs).toEqual([]);
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("sends Ctrl+Z to the shell while a command is typed at the prompt, and opens nothing", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+    host.runtime.output("s1", 8, "$ sleep 9", [new TerminalInputMark(10, TerminalInputEdge.Start)]);
+    await vi.waitFor(() => expect(host.text).toContain("sleep 9"), { timeout: SpecWait.milliseconds });
+    host.textarea.focus();
+
+    host.press({ key: "z", code: "KeyZ", keyCode: 90, ctrlKey: true });
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u001a"]), { timeout: SpecWait.milliseconds });
+    expect(document.querySelector("nol-terminal-command-changes")).toBeNull();
+  });
+
+  it.runIf(PaneHost.isMac)("opens What changed for the newest command with Undo focused on Cmd+Z, even while a command is typed, and sends the shell nothing", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+    host.runtime.output("s1", 8, "$ sleep 9", [new TerminalInputMark(10, TerminalInputEdge.Start)]);
+    await vi.waitFor(() => expect(host.text).toContain("sleep 9"), { timeout: SpecWait.milliseconds });
+    host.textarea.focus();
+
+    host.press({ key: "z", code: "KeyZ", keyCode: 90, metaKey: true });
+
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(document.activeElement).toBe(ChangesDialog.button(shown, "undo")), { timeout: SpecWait.milliseconds });
+    expect(host.inputs).toEqual([]);
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("opens What changed for the newest command with Undo focused on the window's Undo", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+
+    expect(RecentCommands.undo()).toBe(true);
+
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(document.activeElement).toBe(ChangesDialog.button(shown, "undo")), { timeout: SpecWait.milliseconds });
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("moves the focus to the newest command's mark on the newest-mark key, and sends the shell nothing", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+
+    host.textarea.focus();
+    host.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", code: "ArrowUp", keyCode: 38, ctrlKey: !PaneHost.isMac, metaKey: PaneHost.isMac, shiftKey: PaneHost.isMac, bubbles: true,
+      cancelable: true }));
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(ChangesDialog.badgeOf(host.element)), { timeout: SpecWait.milliseconds });
+    expect(host.inputs).toEqual([]);
+  });
+
+  it("lists a command under Recent commands at once when the runtime records it before the output that marks it", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    await host.attachedAsync();
+    host.runtime.context.emit(TerminalNames.commandRecordedEvent, new TerminalCommandRecorded("s1", 8, "e1", false, ["EventsLost"], 0, false, "make").toJson());
+    host.runtime.output("s1", 0, "$ make\r\n", [new TerminalInputMark(2, TerminalInputEdge.Start), new TerminalInputMark(8, TerminalInputEdge.End)]);
+
+    await vi.waitFor(() => expect(RecentCommands.rows().map(t => t.commandArguments)).toEqual([{ entryId: "e1" }]), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(ChangesDialog.badgeOf(host.element)).not.toBeNull(), { timeout: SpecWait.milliseconds });
+  });
+
+  it("lists no command under Recent commands that changed no file", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    await host.attachedAsync();
+    host.runtime.output("s1", 0, "$ ls\r\n", [new TerminalInputMark(2, TerminalInputEdge.Start), new TerminalInputMark(6, TerminalInputEdge.End)]);
+    host.runtime.context.emit(TerminalNames.commandRecordedEvent, new TerminalCommandRecorded("s1", 6, "e1", true, [], 0).toJson());
+    host.runtime.output("s1", 6, "$ ");
+
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.ackMethod).map(t => TerminalAckParams.fromJson(t).offset)).toContain(8), { timeout: SpecWait.milliseconds });
+    expect([RecentCommands.rows(), ChangesDialog.badgeOf(host.element)]).toEqual([[], null]);
+  });
+
+  it("leaves the focus where the person put it inside What changed while its files load", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+    const load: ((parameters: JsonValue) => Promise<JsonValue>) | undefined = host.runtime.context.handlers.get(TerminalNames.commandChangesMethod);
+    let answer: () => void = () => undefined;
+    const answered: Promise<void> = new Promise<void>(resolve => { answer = resolve; });
+    host.runtime.context.handlers.set(TerminalNames.commandChangesMethod, async t => {
+      await answered;
+      return load?.(t) ?? null;
+    });
+
+    expect(RecentCommands.open({ entryId: "e1" })).toBe(true);
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    const closeOf = (): HTMLButtonElement | undefined => [...shown.querySelectorAll("button")].find(t => t.getAttribute("aria-label") === "Close");
+    await vi.waitFor(() => expect(closeOf()).toBeInstanceOf(HTMLButtonElement), { timeout: SpecWait.milliseconds });
+    const close: HTMLButtonElement | undefined = closeOf();
+    close?.focus();
+    answer();
+
+    await vi.waitFor(() => expect(shown.textContent).toContain("a.txt"), { timeout: SpecWait.milliseconds });
+    await host.settleAsync();
+    expect([close instanceof HTMLButtonElement, document.activeElement === close]).toEqual([true, true]);
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("lists a command that changed files under Recent commands, opens its changes from there, and drops it when the pane goes", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    await ChangesDialog.recordAsync(host, 2, async () => null);
+
+    expect(RecentCommands.rows().map(t => [t.label, t.commandArguments])).toEqual([["2 files changed", { entryId: "e1" }]]);
+    expect(RecentCommands.open({ entryId: "e1" })).toBe(true);
+    const shown: Element = await PaneHost.untilAsync(document.body, "nol-terminal-command-changes");
+    await vi.waitFor(() => expect(shown.textContent).toContain("a.txt"), { timeout: SpecWait.milliseconds });
+    await ChangesDialog.closeAsync(shown);
+    host.fixture.destroy();
+    expect(RecentCommands.rows()).toEqual([]);
+  });
+
+  it("logs an undo the runtime fails and keeps the button", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const shown: Element = await ChangesDialog.openAsync(host, 1, async () => {
+      throw new Error("gone");
+    });
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "undo")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+
+    ChangesDialog.button(shown, "undo")?.click();
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "confirm")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    ChangesDialog.button(shown, "confirm")?.click();
+
+    await vi.waitFor(() => expect(host.runtime.context.logs).toContain(Resources.formatUndoFailed(new Error("gone"))), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(ChangesDialog.button(shown, "undo")?.disabled).toBe(false), { timeout: SpecWait.milliseconds });
+    expect(ChangesDialog.outcomeOf(shown)).toBeUndefined();
+    await ChangesDialog.closeAsync(shown);
+  });
+
+  it("offers no undo for a command that can't be undone", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    const shown: Element = await ChangesDialog.openAsync(host, 1, async () => null, false);
+
+    expect([ChangesDialog.button(shown, "undo"), ChangesDialog.button(shown, "confirm")]).toEqual([null, null]);
+    await ChangesDialog.closeAsync(shown);
+  });
+
   it("keeps the prompt on the cursor's row when a Windows pane grows after output, as ConPTY moves the cursor and repaints nothing", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.windowsPty = new WindowsPty(26_100);
@@ -236,7 +636,7 @@ describe("TerminalPaneComponent", () => {
     expect([rows.at(-2), rows.at(-1), rows.filter(t => t.startsWith("$")).length]).toEqual(["60", "$ ls", 1]);
   });
 
-  it("draws with WebGL and reports itself visible while shown, and gives both up while hidden", async () => {
+  it("draws with WebGL and reports itself visible while shown, and gives both up once hidden and off the screen", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.windowsPty = new WindowsPty(19_045);
 
@@ -244,11 +644,27 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
     host.shown.set(false);
     await host.settleAsync();
+    expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull();
+    host.element.style.visibility = "hidden";
 
-    expect(host.element.querySelector(".xterm-screen canvas")).toBeNull();
+    await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).toBeNull(), { timeout: SpecWait.milliseconds });
     await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.visibilityMethod).map(t => TerminalVisibilityParams.fromJson(t).isVisible))
       .toEqual([true, false]),
       { timeout: SpecWait.milliseconds });
+  });
+
+  it("shows a text that was prepared before it opened, and follows its terminal from there", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.snapshot = "prepared text";
+    await PreparedTerminal.prepareAsync(runtime.context, ["s1"]);
+
+    const host: PaneHost<TerminalPaneComponent> = createPane(false, runtime);
+    await host.startAsync();
+    await vi.waitFor(() => expect(host.text).toContain("prepared text"), { timeout: SpecWait.milliseconds });
+    runtime.output("s1", 0, " and more");
+
+    await vi.waitFor(() => expect(host.text).toContain("prepared text and more"), { timeout: SpecWait.milliseconds });
+    expect([runtime.attachCount, PreparedTerminal.take("s1")]).toEqual([1, null]);
   });
 
   it("draws with the DOM renderer and logs why when WebGL can't load", async () => {
@@ -1216,7 +1632,7 @@ describe("TerminalPaneComponent", () => {
     expect(host.inputs.at(-1)).toBe("atus");
   });
 
-  it("asks the runtime for the completions of its session for Tab, asking the shell too, and inserts the choice for Enter", async () => {
+  it("asks the runtime for the completions of its session for Tab, asking the shell too, and their commands' descriptions, and inserts the choice for Enter", async () => {
     const style: HTMLStyleElement = document.createElement("style");
     style.textContent = `.${Resources.completionListClass} { position: absolute; }`;
     document.head.append(style);
@@ -1225,16 +1641,19 @@ describe("TerminalPaneComponent", () => {
     host.runtime.context.handlers.set(TerminalNames.completeMethod, async () => new TerminalCompletion(4, [
       new TerminalCompletionItem("stash", "stash", TerminalCompletionKind.Command),
       new TerminalCompletionItem("status", "status", TerminalCompletionKind.Command)
-    ])
-      .toJson());
+    ]).toJson());
+    host.runtime.context.handlers.set(TerminalNames.describeMethod, async () =>
+      new TerminalCommandDescriptions([new TerminalCommandDescription("status", "Show the working tree status")]).toJson());
     await openTypedAsync(host);
 
     host.press({ key: "Tab", code: "Tab", keyCode: 9 });
-    await vi.waitFor(() => expect(host.element.querySelectorAll(`.${Resources.completionClass}`)).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect([...host.element.querySelectorAll(`.${Resources.completionClass}`)].map(t => t.textContent.includes("Show the working tree status")))
+      .toEqual([false, true]), { timeout: SpecWait.milliseconds });
     host.press({ key: "ArrowDown", code: "ArrowDown", keyCode: 40 });
     host.press({ key: "Enter", code: "Enter", keyCode: 13 });
 
     expect(host.runtime.context.sent(TerminalNames.completeMethod)).toEqual([{ sessionId: "s1", line: "git st", cursor: 6, asksShell: true }]);
+    expect(host.runtime.context.sent(TerminalNames.describeMethod)).toEqual([{ sessionId: "s1", names: ["stash", "status"] }]);
     expect(host.inputs.at(-1)).toBe("atus");
     expect(host.element.querySelector(`.${Resources.completionListClass}`)).toBeNull();
   });
@@ -1379,6 +1798,27 @@ describe("TerminalPaneComponent", () => {
     expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize).toBe("19px");
   });
 
+  it("clears its background at once while the window is see-through, keeps its text solid, and is as before once the window is solid again", async () => {
+    document.body.style.backgroundColor = "white";
+    onTestFinished(() => void document.body.style.removeProperty("background-color"));
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.snapshot = "$ ls";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("$ ls"), { timeout: SpecWait.milliseconds });
+    const drawn = (): readonly string[] => [".xterm-rows", ".xterm-scrollable-element"].map((t, index) => {
+      const style: CSSStyleDeclaration = getComputedStyle(host.element.querySelector(t) ?? host.element);
+      return index === 0 ? style.color : style.backgroundColor;
+    });
+    const [text, background] = drawn();
+
+    host.runtime.context.translucent.set(true);
+    await vi.waitFor(() => expect(drawn()).toEqual([text, expect.stringMatching(/, 0\)$/u)]), { timeout: SpecWait.milliseconds });
+    host.runtime.context.translucent.set(false);
+    await vi.waitFor(() => expect(drawn()).toEqual([text, background]), { timeout: SpecWait.milliseconds });
+
+    expect([text, background]).toEqual([expect.stringMatching(/^rgb\(/u), expect.stringMatching(/^rgb\(/u)]);
+  });
+
   it("logs a Font size setting it can't read, and draws at its default 12 pixels", async () => {
     document.documentElement.style.setProperty("--nol-text-terminal", "21px");
     const runtime: FakeRuntime = new FakeRuntime();
@@ -1390,19 +1830,60 @@ describe("TerminalPaneComponent", () => {
     expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize).toBe("12px");
   });
 
+  it("opens without waiting for a font that is already there", async () => {
+    vi.spyOn(document.fonts, "check").mockReturnValue(true);
+    const load: MockInstance<typeof document.fonts.load> = vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(() => undefined));
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+
+    await host.startAsync();
+
+    expect([Object.isNull(host.element.querySelector(".xterm-rows")), load.mock.calls]).toEqual([false, []]);
+  });
+
   it("follows a code font that changed while its font was loading", async () => {
     const loads: ((faces: FontFace[]) => void)[] = [];
     vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+    vi.spyOn(document.fonts, "check").mockReturnValue(false);
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.fixture.detectChanges();
-    await vi.waitFor(() => expect(loads).toHaveLength(1), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
 
+    expect(vi.mocked(document.fonts.load).mock.calls.map(t => t[0].startsWith("bold "))).toEqual([false, true]);
     document.documentElement.style.setProperty("--nol-font-mono", "\"Courier New\", monospace");
-    loads[0]?.([]);
+    for (const load of loads.splice(0))
+      load([]);
     await host.startAsync();
 
-    await vi.waitFor(() => expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontFamily).toBe("\"Courier New\", monospace"),
-      { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => {
+      for (const load of loads.splice(0))
+        load([]);
+      expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontFamily).toBe("\"Courier New\", monospace");
+    }, { timeout: SpecWait.milliseconds });
+  });
+
+  it("draws a code font chosen after it drew only once its regular and bold faces loaded, and keeps the newest of two choices", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.startAsync();
+    const rows: Element = host.element.querySelector(".xterm-rows") ?? host.element;
+    const drawn: string = getComputedStyle(rows).fontFamily;
+    const loads: ((faces: FontFace[]) => void)[] = [];
+    vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+
+    document.documentElement.style.setProperty("--nol-font-mono", "\"Courier New\", monospace");
+    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    const whileLoading: string = getComputedStyle(rows).fontFamily;
+    document.documentElement.style.setProperty("--nol-font-mono", "Consolas, monospace");
+    await vi.waitFor(() => expect(loads).toHaveLength(4), { timeout: SpecWait.milliseconds });
+    for (const load of loads.slice(2))
+      load([]);
+    await vi.waitFor(() => expect(getComputedStyle(rows).fontFamily).toBe("Consolas, monospace"), { timeout: SpecWait.milliseconds });
+    for (const load of loads.slice(0, 2))
+      load([]);
+    await host.settleAsync();
+
+    expect([whileLoading, getComputedStyle(rows).fontFamily]).toEqual([drawn, "Consolas, monospace"]);
+    expect(vi.mocked(document.fonts.load).mock.calls.map(t => t[0])).toEqual([Resources.formatFont(12, "\"Courier New\", monospace"),
+      Resources.formatBoldFont(12, "\"Courier New\", monospace"), Resources.formatFont(12, "Consolas, monospace"), Resources.formatBoldFont(12, "Consolas, monospace")]);
   });
 
   it("takes the focus when it opens in view", async () => {
@@ -1416,13 +1897,15 @@ describe("TerminalPaneComponent", () => {
   it("leaves the focus where the person put it while its font was loading", async () => {
     const loads: ((faces: FontFace[]) => void)[] = [];
     vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+    vi.spyOn(document.fonts, "check").mockReturnValue(false);
     const field: HTMLInputElement = addField();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.fixture.detectChanges();
-    await vi.waitFor(() => expect(loads).toHaveLength(1), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
 
     field.focus();
-    loads[0]?.([]);
+    for (const load of loads)
+      load([]);
     await host.startAsync();
 
     expect(document.activeElement).toBe(field);
@@ -1446,14 +1929,16 @@ describe("TerminalPaneComponent", () => {
   it("takes the focus when the focus fell back to the page while its font was loading", async () => {
     const loads: ((faces: FontFace[]) => void)[] = [];
     vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+    vi.spyOn(document.fonts, "check").mockReturnValue(false);
     const field: HTMLInputElement = addField();
     field.focus();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.fixture.detectChanges();
-    await vi.waitFor(() => expect(loads).toHaveLength(1), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
 
     field.remove();
-    loads[0]?.([]);
+    for (const load of loads)
+      load([]);
     await host.startAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), { timeout: SpecWait.milliseconds });
@@ -1493,14 +1978,16 @@ describe("TerminalPaneComponent", () => {
   it("takes the focus asked for while its font was loading, even when the person moved the focus meanwhile", async () => {
     const loads: ((faces: FontFace[]) => void)[] = [];
     vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+    vi.spyOn(document.fonts, "check").mockReturnValue(false);
     const field: HTMLInputElement = addField();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.fixture.detectChanges();
-    await vi.waitFor(() => expect(loads).toHaveLength(1), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
 
     field.focus();
     host.fixture.componentInstance.focusWhenShown();
-    loads[0]?.([]);
+    for (const load of loads)
+      load([]);
     await host.startAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), { timeout: SpecWait.milliseconds });
@@ -1670,13 +2157,14 @@ describe("TerminalPaneComponent", () => {
   it("does nothing when it is gone before its font loads", async () => {
     const loads: ((faces: FontFace[]) => void)[] = [];
     vi.spyOn(document.fonts, "load").mockImplementation(() => new Promise<FontFace[]>(resolve => loads.push(resolve)));
+    vi.spyOn(document.fonts, "check").mockReturnValue(false);
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.fixture.detectChanges();
-    await vi.waitFor(() => expect(loads).toHaveLength(1), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
     const later: ComponentFixture<TerminalPaneComponent> = TestBed.createComponent(TerminalPaneComponent);
     later.componentRef.setInput("sessionId", "s2");
     later.detectChanges();
-    await vi.waitFor(() => expect(loads).toHaveLength(2), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(loads).toHaveLength(4), { timeout: SpecWait.milliseconds });
 
     host.fixture.destroy();
     for (const load of loads)

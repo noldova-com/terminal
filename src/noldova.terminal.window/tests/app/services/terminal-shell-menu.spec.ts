@@ -70,6 +70,43 @@ describe("TerminalShellMenu", () => {
     expect(runtime.context.refreshedSettings).toEqual(["terminal.defaultShell"]);
   });
 
+  it("moves the SSH hosts out of the shell rows into rows of their own, in the config's order, with the host icon, and none of them as a Default shell option", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.shells.splice(1, 0, new TerminalShell("ssh-lab", "lab", TerminalShellKind.Ssh, false));
+    runtime.shells.push(new TerminalShell("ssh-build", "build", TerminalShellKind.Ssh, false));
+    const menu: TerminalShellMenu = new TerminalShellMenu(runtime.context);
+
+    await menu.loadAsync();
+
+    expect(menu.listRows().map(t => t.label)).toEqual(["Bash (default)", "Zsh"]);
+    expect(menu.sshRows().map(t => [t.command, t.commandArguments, t.label, t.icon])).toEqual([
+      ["terminal.newWithShell", { shellId: "ssh-lab" }, "lab", "dns"],
+      ["terminal.newWithShell", { shellId: "ssh-build" }, "build", "dns"]
+    ]);
+    expect(menu.listOptions()?.map(t => t.value)).toEqual(["", "bash", "zsh"]);
+    expect(menu.sshCount()).toBe("2 machines");
+  });
+
+  it("counts one SSH host as one machine", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.shells.push(new TerminalShell("ssh-lab", "lab", TerminalShellKind.Ssh, false));
+    const menu: TerminalShellMenu = new TerminalShellMenu(runtime.context);
+
+    await menu.loadAsync();
+
+    expect(menu.sshCount()).toBe("1 machine");
+  });
+
+  it("offers no SSH rows and no count when the config has no hosts, or before the shells are listed, so the SSH submenu stays out of the menu", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const menu: TerminalShellMenu = new TerminalShellMenu(runtime.context);
+    const before: [number, string | null] = [menu.sshRows().length, menu.sshCount()];
+
+    await menu.loadAsync();
+
+    expect([before, menu.sshRows(), menu.sshCount(), menu.listRows().length]).toEqual([[0, null], [], null, 2]);
+  });
+
   it("names no shell for the system default when the runtime marks none as its default", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.shells.splice(0, runtime.shells.length, new TerminalShell("zsh", "Zsh", TerminalShellKind.Zsh, false));

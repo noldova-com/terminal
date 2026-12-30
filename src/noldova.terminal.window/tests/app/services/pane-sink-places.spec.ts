@@ -9,12 +9,13 @@
 import { Directive, output, type OutputEmitterRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import "@noldova/context.core";
-import { TerminalAttachment, TerminalInputStart, TerminalLineRange, TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
+import { TerminalAttachment, TerminalCommandPlace, TerminalCommandRow, TerminalCommandRecorded, TerminalInputPart, TerminalInputStart, TerminalLineRange, TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type IDecoration, type IDecorationOptions } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandColors } from "../../../src/app/models/command-colors.ts";
+import { CommandBadges } from "../../../src/app/services/command-badges.ts";
 import { CommandColoring } from "../../../src/app/services/command-coloring.ts";
 import { CommandSuggestion } from "../../../src/app/services/command-suggestion.ts";
 import { PaneFitter } from "../../../src/app/services/pane-fitter.ts";
@@ -45,6 +46,7 @@ class DrawnPane {
 
   public readonly terminal: Terminal = new Terminal({ allowProposedApi: true, scrollback: Resources.scrollback });
   public readonly coloring: CommandColoring;
+  public readonly badges: CommandBadges;
   public readonly sink: PaneSink;
 
   public constructor() {
@@ -64,15 +66,17 @@ class DrawnPane {
     this.coloring.setColors(new CommandColors({ Command: "#ff0000", Option: "#00ff00", Path: "#0000ff" }));
     this.coloring.enable(true);
     this.suggestion = new CommandSuggestion(this.terminal);
+    this.badges = new CommandBadges(this.terminal, () => undefined, () => undefined);
     const outputs: PlaceOutputs = TestBed.runInInjectionContext(() => new PlaceOutputs());
-    const fitter: PaneFitter = new PaneFitter(this.terminal, this.fit, () => undefined, () => true, () => null, () => true);
-    this.sink = new PaneSink(this.terminal, new PaneInput(this.suggestion, this.coloring), () => pager, outputs.texts, outputs.texts, () => undefined, () => undefined,
+    const fitter: PaneFitter = new PaneFitter(this.terminal, this.fit, () => undefined, () => true, () => null, () => true, 0);
+    this.sink = new PaneSink(this.terminal, new PaneInput(this.suggestion, this.coloring), this.badges, () => pager, outputs.texts, outputs.texts, () => undefined, () => undefined,
       () => fitter.hold());
     const pager: TerminalPager = new TerminalPager(this.terminal, new TerminalConnection(new FakeRuntime().context, "s1", "p1", this.sink), size => {
       this.terminal.reset();
       this.terminal.resize(size.columns, size.rows);
       fitter.requestReport();
-    }, () => undefined, 1);
+      fitter.fitNow();
+    }, () => undefined, 1, this.coloring);
   }
 
   public get ownColumns(): number {
@@ -85,6 +89,12 @@ class DrawnPane {
       .map(t => this.terminal.buffer.active.getLine(t.options.marker.line)?.translateToString(false, t.options.x, (t.options.x ?? 0) + (t.options.width ?? 0)) ?? String.empty);
   }
 
+  /** How many of the commands before the last prompt still stand in the text with their start. */
+  public get keptCommands(): number {
+    const buffer = this.terminal.buffer.active;
+    return Array.from({ length: buffer.length }, (_, row) => buffer.getLine(row)).filter(t => t?.isWrapped === false && t.translateToString(true).startsWith(PROMPT)).length - 1;
+  }
+
   public dispose(): void {
     this.coloring.dispose();
     this.suggestion.dispose();
@@ -93,15 +103,35 @@ class DrawnPane {
   }
 }
 
-describe("PaneSink with a terminal that is drawn anew", () => {
+class OldOutput {
+  /** What the runtime answers for a terminal of that width: its text, and the rows of its commands counted up from the cursor. */
+  public static async attachAsync(columns: number, outputLines: number, command: (index: number) => string = () => COMMAND): Promise<TerminalAttachment> {
+    const lines: string[] = [];
+    for (let index: number = 0; index < 4; index++) {
+      lines.push(PROMPT + COMMAND);
+      for (let line: number = 0; line < outputLines; line++)
+        lines.push(`${line} ${"output that is long enough to wrap ".repeat(line % 6)}`);
+    }
+    const text: string = [...lines, "Closed. This is a new shell.", `${PROMPT}git status`].join("\r\n");
+    const mirror: Terminal = new Terminal({ cols: columns, rows: 24, scrollback: Resources.scrollback });
+    await new Promise<void>(resolve => mirror.write(text, resolve));
+    const buffer = mirror.buffer.active;
+    const cursor: number = buffer.baseY + buffer.cursorY;
+    const starts: readonly number[] = Array.from({ length: buffer.length }, (_, row) => row).filter(t => buffer.getLine(t)?.isWrapped === false &&
+      buffer.getLine(t)?.translateToString(true).startsWith(PROMPT.slice(0, columns)) === true);
+    mirror.dispose();
+    const places: readonly TerminalCommandPlace[] = starts.slice(0, -1).map((row, index) =>
+      new TerminalCommandPlace(index, cursor - row, true, 0, [new TerminalInputPart(0, PROMPT.length)], null, command(index)));
+    return new TerminalAttachment("s1", text, String.empty, text.length, new TerminalSize(columns, 24), "zsh", null, null, null, new TerminalLineRange(0, 0),
+      new TerminalInputStart(cursor - (starts.at(-1) ?? 0), PROMPT.length), [], TerminalShellKind.Zsh,
+      [new TerminalCommandRow(cursor - (starts[1] ?? 0), new TerminalCommandRecorded("s1", 7, "e1", true, [], 1))], places);
+  }
+}
+
+describe("PaneSink with a terminal brought back", () => {
   let pane: DrawnPane;
 
   beforeEach(() => {
-    // The frame with the pane's own size comes before xterm reads the text.
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
-      callback(0);
-      return 0;
-    });
     pane = new DrawnPane();
   });
 
@@ -110,17 +140,27 @@ describe("PaneSink with a terminal that is drawn anew", () => {
     vi.restoreAllMocks();
   });
 
-  it.each([["the same width", 0], ["a smaller width", 50], ["a larger width", -25]])("colors the line at the prompt and nothing else in a pane of %s", async (_name, wider) => {
-    const columns: number = pane.ownColumns + wider;
-    const output: string = Array.from({ length: 40 }, (_, line) => `${line} ${"output that is long enough to wrap ".repeat(line % 6)}`).join("\r\n");
-    const text: string = `${output}\r\n${PROMPT}${COMMAND}`;
-    const attachment: TerminalAttachment = new TerminalAttachment("s1", text, String.empty, text.length, new TerminalSize(columns, 24), "zsh", null, null, null,
-      new TerminalLineRange(0, 0), new TerminalInputStart(Math.ceil((PROMPT.length + COMMAND.length) / columns) - 1, PROMPT.length), [], TerminalShellKind.Zsh);
+  it.each([["the same width", 0, 12, false], ["a smaller width", 50, 12, false], ["a larger width", -25, 12, false], ["a smaller width that cuts rows from the top", 50, 2000, true]])(
+    "colors its commands and nothing else in a pane of %s", async (_name, wider, outputLines, isCut) => {
+      const attachment: TerminalAttachment = await OldOutput.attachAsync(pane.ownColumns + wider, outputLines);
+
+      await pane.sink.drawAsync(attachment, false);
+      await vi.waitFor(() => expect([pane.terminal.cols, pane.paintedText.at(-1)]).toEqual([pane.ownColumns, "git"]), { timeout: DrawnWait.milliseconds });
+
+      const painted: string = pane.paintedText.join(String.empty);
+      const words: string = "npm--prefix/work/a/folder/that/is/long/enough/to/wrap/around/here";
+      // How many are cut hangs on the width of the font's letters.
+      const { keptCommands } = pane;
+      expect([keptCommands > 0, keptCommands < 4]).toEqual([true, isCut]);
+      expect(painted).toBe(`${words.repeat(keptCommands)}git`);
+    });
+
+  it("colors nothing where another text stands than the command", async () => {
+    const attachment: TerminalAttachment = await OldOutput.attachAsync(pane.ownColumns, 3, index => index === 1 ? COMMAND : `${COMMAND}x`);
 
     await pane.sink.drawAsync(attachment, false);
+    await vi.waitFor(() => expect(pane.paintedText.at(-1)).toBe("git"), { timeout: DrawnWait.milliseconds });
 
-    // xterm leaves the line with the cursor as it is wrapped until the shell draws it again, so a part of it can be cut off.
-    await vi.waitFor(() => expect([pane.terminal.cols, pane.paintedText[0], pane.paintedText.filter(t => !COMMAND.includes(t))]).toEqual([pane.ownColumns, "npm", []]),
-      { timeout: DrawnWait.milliseconds });
+    expect(pane.paintedText.filter(t => t === "npm")).toHaveLength(1);
   });
 });

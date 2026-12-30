@@ -253,6 +253,58 @@ describe("TerminalMirror", () => {
     await recorder.history.closeAsync();
   });
 
+  it("gives each marked command's first row, counted above the cursor, the line it wrapped from included", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(20, 10);
+
+    mirror.write("$ ls\r\n");
+    mirror.markCommand(6);
+    mirror.write(`out\r\n$ ${"x".repeat(25)}`);
+    mirror.markCommand(40);
+    const snapshot: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\r\nend\r\n$ ");
+
+    assert.deepEqual(snapshot.commandRows.map(t => [t.offset, t.rowsAbove]), [[6, 5], [40, 3]]);
+    mirror.dispose();
+    await recorder.history.closeAsync();
+  });
+
+  it("marks no command on the alternate screen or below the cursor, and forgets marks on a reset or once their rows scroll out", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(20, 5);
+
+    mirror.write("a\r\nb\r\n$ ls\r\n");
+    mirror.markCommand(10);
+    const alternate: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\u001b[?1049h");
+    mirror.markCommand(20);
+    await MirrorSteps.writeAsync(mirror, "\u001b[?1049l");
+    const above: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\u001b[H");
+    const below: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\u001b[5H");
+    const flushed: MirrorSnapshot = await MirrorSteps.flushAsync(mirror);
+    mirror.write("$ ls\r\n");
+    mirror.markCommand(30);
+    const reset: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\u001bc");
+
+    assert.deepEqual([alternate.commandRows, above.commandRows, below.commandRows.map(t => [t.offset, t.rowsAbove]), flushed.commandRows, reset.commandRows],
+      [[], [], [[10, 2]], [], []]);
+    mirror.dispose();
+    await recorder.history.closeAsync();
+  });
+
+  it("keeps the latest marked commands, up to the protocol's limit", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(20, 5);
+
+    for (let offset: number = 0; offset < ProtocolResources.maximumCommandRows + 2; offset++) {
+      mirror.write("$ ls\r\n");
+      mirror.markCommand(offset);
+    }
+    const snapshot: MirrorSnapshot = await mirror.snapshotAsync();
+
+    assert.deepEqual(snapshot.commandRows.map(t => t.offset), Array.from({ length: ProtocolResources.maximumCommandRows }, (_, index) => index + 2));
+    mirror.dispose();
+    await recorder.history.closeAsync();
+  });
+
   it("keeps the latest rows when the screen shrinks and grows", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 5);
@@ -398,6 +450,86 @@ describe("TerminalMirror", () => {
     assert.deepEqual([wrapped?.text.trimEnd(), wrapped?.beforeCursor, wrapped?.title], ["a".repeat(25), "a".repeat(15), "Command Prompt"]);
     assert.equal(last?.isExactly("last>"), true);
     assert.deepEqual([alternate?.text, alternate?.beforeCursor, alternate?.title, await late], [String.empty, String.empty, "Command Prompt", null]);
+    await recorder.history.closeAsync();
+  });
+
+  it("gives the last lines up to the cursor, each over all its rows, and none of a full-screen program or once disposed", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(10, 5);
+    mirror.write(`above\r\n${"a".repeat(25)}\r\n> bcd\u001b[1D`);
+    const last: readonly string[] | null = await mirror.readLinesToCursorAsync(1);
+    const all: readonly string[] | null = await mirror.readLinesToCursorAsync(9);
+    mirror.write("\u001b[?1049h>");
+    const alternate: readonly string[] | null = await mirror.readLinesToCursorAsync(1);
+    const late: Promise<readonly string[] | null> = mirror.readLinesToCursorAsync(1);
+    mirror.dispose();
+
+    assert.deepEqual([last, all, alternate, await late], [["> bc"], ["above", "a".repeat(25), "> bc"], null, null]);
+    await recorder.history.closeAsync();
+  });
+
+  it("gives a line whole though the shell clears each row it goes on to, as zsh does, and ends it at a row that isn't full", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(10, 8);
+    mirror.write("short\r\n% abcdefgh \r\u001b[Kijklmnopqr \r\u001b[Kst");
+    const narrow: readonly string[] | null = await mirror.readLinesToCursorAsync(2);
+    mirror.write("\r\n% abcdef\u6f22 \r\u001b[Kgh");
+    const wide: readonly string[] | null = await mirror.readLinesToCursorAsync(1);
+    mirror.dispose();
+
+    assert.deepEqual([narrow, wide], [["short", "% abcdefghijklmnopqrst"], ["% abcdef\u6f22gh"]]);
+    await recorder.history.closeAsync();
+  });
+
+  it("ends a line at a line break also when its row is full", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(10, 8);
+    mirror.write("% abcdefgh\r\n\u001b[Kijkl");
+    const lines: readonly string[] | null = await mirror.readLinesToCursorAsync(2);
+    mirror.dispose();
+
+    assert.deepEqual(lines, ["% abcdefgh", "ijkl"]);
+    await recorder.history.closeAsync();
+  });
+
+  it.each([
+    ["the row above is erased and drawn again", "\u001b[1;1H\u001b[K% abcdefgh\r\n\u001b[Kij"],
+    ["a line break leads into it after the row above was drawn over", "\u001b[1;1H% abcdefgh\r\n\u001b[Kij"],
+    ["everything below the first row is erased", "\u001b[1;1H\u001b[J% abcdefgh\u001b[2;1Hij"],
+    ["the row above is drawn over and the next one is reached by Next Line", "\u001b[1;1H% abcdefgh\u001bE\u001b[Kij"],
+    ["the row above is drawn over and the cursor is set to the next one", "\u001b[1;1H% abcdefgh\u001b[2;1H\u001b[Kij"]
+  ])("forgets that a line went on to a row once %s", async (_, drawn) => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(10, 8);
+    mirror.write("0123456789 \r\u001b[Kold");
+    const before: readonly string[] | null = await mirror.readLinesToCursorAsync(2);
+    mirror.write(drawn);
+    const after: readonly string[] | null = await mirror.readLinesToCursorAsync(2);
+    mirror.dispose();
+
+    assert.deepEqual([before, after], [["0123456789old"], ["% abcdefgh", "ij"]]);
+    await recorder.history.closeAsync();
+  });
+
+  it("remembers no row that a line went on to, nor the text above it, once the saved lines are erased", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(10, 8);
+    mirror.write("0123456789 \r\u001b[Kold\u001b[3J");
+    const lines: readonly string[] | null = await mirror.readLinesToCursorAsync(2);
+    mirror.dispose();
+
+    assert.deepEqual(lines, ["0123456789", "old"]);
+    await recorder.history.closeAsync();
+  });
+
+  it("gives another sign for each that is drawn so that nobody sees it, and leaves blanks", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(40, 8);
+    mirror.write("> a\u001b[8mb c\u001b[0md\u001b[44;34me\u001b[0m\u001b[41;38;5;1mg\u001b[0m\u001b[7mf\u001b[0m");
+    const lines: readonly string[] | null = await mirror.readLinesToCursorAsync(1);
+    mirror.dispose();
+
+    assert.deepEqual(lines, ["> a\u0000 \u0000d\u0000\u0000f"]);
     await recorder.history.closeAsync();
   });
 

@@ -13,6 +13,7 @@ export const TerminalShellKind = {
   Zsh: "Zsh",
   Fish: "Fish",
   Wsl: "Wsl",
+  Ssh: "Ssh",
   Other: "Other"
 } as const;
 

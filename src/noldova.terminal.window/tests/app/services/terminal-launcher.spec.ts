@@ -696,6 +696,16 @@ describe("TerminalLauncher", () => {
     expect(app.sessions.map(t => t.sessionId)).toEqual(["launched-2"]);
   });
 
+  it("closes a launched terminal's session without its tab once the terminal part stopped serving", async () => {
+    const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
+    stopServing();
+    stopServing = () => undefined;
+
+    await launched.closeAsync();
+
+    expect([part.context.closed, app.context.sent(TerminalNames.closeMethod)]).toEqual([[], [{ sessionId: "launched-1" }]]);
+  });
+
   it("closes nothing for a launched terminal that already ended, nor for one made without a close", async () => {
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
     app.exitSession("launched-1", 0);
@@ -839,7 +849,7 @@ describe("TerminalLauncher", () => {
     new RefusalCase("minimum rows without a tab", LaunchRowsWithoutTabException, new TerminalLaunch("/work", {}, null, null, null, false, 16), "minimumRows",
       "minimumRows needs the launch's tab; an embedded terminal takes its rows from EmbeddedTerminal.open."),
     new RefusalCase("a shell kind that isn't one", LaunchArgumentRefusedException, new TerminalLaunch("/work", {}, null, null, null, true, null, [TerminalShellKind.Bash, UNKNOWN_SHELL_KIND]),
-      "shellKinds.1", "shellKinds.1 must be one of PowerShell, CommandPrompt, Bash, Zsh, Fish, Wsl, Other.")
+      "shellKinds.1", "shellKinds.1 must be one of PowerShell, CommandPrompt, Bash, Zsh, Fish, Wsl, Ssh, Other.")
   ])
     it(`refuses ${what} before anything opens, never naming a value`, async () => {
       const refusal: TerminalLaunchRefusedException = await rejectionAsync(TerminalLauncher.openAsync(app.context, launch), type);

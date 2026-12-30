@@ -13,6 +13,7 @@ import type { TerminalTabKey } from "../models/terminal-tab-key.ts";
 
 export class TerminalRestartTargets {
   private static readonly targets: Map<string, ITerminalRestartTarget> = new Map<string, ITerminalRestartTarget>();
+  private static used: ITerminalRestartTarget | null = null;
 
   public static add(view: string, instance: string | null, target: ITerminalRestartTarget): () => void {
     const key: string = TerminalRestartTargets.keyOf(view, instance);
@@ -29,6 +30,27 @@ export class TerminalRestartTargets {
 
   public static find(tab: TerminalTabKey | null): ITerminalRestartTarget | undefined {
     return Object.isNull(tab) ? undefined : TerminalRestartTargets.targets.get(TerminalRestartTargets.keyOf(tab.view, tab.instance));
+  }
+
+  public static use(target: ITerminalRestartTarget): void {
+    TerminalRestartTargets.used = target;
+  }
+
+  /** The tab of the terminal used last, or null when it's closed or in no tab of the given kind. */
+  public static usedInstance(view: string): string | null {
+    for (const [key, target] of TerminalRestartTargets.targets) {
+      const [targetView, instance] = JSON.parse(key) as [string, string | null];
+      if (target === TerminalRestartTargets.used && targetView === view)
+        return instance;
+    }
+    return null;
+  }
+
+  public static findOrUsed(tab: TerminalTabKey | null): ITerminalRestartTarget | undefined {
+    const used: ITerminalRestartTarget | null = TerminalRestartTargets.used;
+    if (!Object.isNull(tab) || Object.isNull(used))
+      return TerminalRestartTargets.find(tab);
+    return [...TerminalRestartTargets.targets.values()].includes(used) ? used : undefined;
   }
 
   private static keyOf(view: string, instance: string | null): string {

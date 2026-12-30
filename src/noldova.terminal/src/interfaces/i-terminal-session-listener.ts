@@ -6,9 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ITerminalSessionEvents, TerminalOutput, TerminalPaneReference, TerminalTitle } from "@noldova/terminal.protocol";
+import type { ITerminalSessionEvents, TerminalCommandStart, TerminalOutput, TerminalPaneReference, TerminalTitle } from "@noldova/terminal.protocol";
 
-export interface ITerminalSessionListener extends Required<ITerminalSessionEvents> {
+export interface ITerminalSessionListener extends Required<Omit<ITerminalSessionEvents, "onOutputStarted">> {
+  /** `isHidden` tells that the line was typed with a space before it, so its text is kept nowhere. */
+  onOutputStarted(start: TerminalCommandStart, startedAt: number, isHidden: boolean): void;
+
   onOutput(output: TerminalOutput): void;
 
   onTitleChanged(title: TerminalTitle): void;
@@ -20,6 +23,8 @@ export interface ITerminalSessionListener extends Required<ITerminalSessionEvent
   onLineEntered(command: string): void;
 
   onResizeUnasked(sessionId: string): void;
+
+  onReplayRead(sessionId: string, commandOffsets: readonly number[]): void;
 
   onEndFailed(sessionId: string, message: string): void;
 }

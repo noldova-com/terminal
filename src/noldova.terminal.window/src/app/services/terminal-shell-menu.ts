@@ -12,7 +12,7 @@ import { signal, type WritableSignal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { SettingOption } from "@noldova/desktop.protocol";
 import { MenuRowContribution, type IWindowPartContext } from "@noldova/desktop.window";
-import { TerminalNames, TerminalShells, type TerminalShell } from "@noldova/terminal.protocol";
+import { TerminalNames, TerminalShellKind, TerminalShells, type TerminalShell } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 
@@ -37,11 +37,21 @@ export class TerminalShellMenu {
 
   public listRows(): readonly MenuRowContribution[] {
     const chosen: TerminalShell | undefined = this.findDefault();
-    return (this.shells() ?? []).map(t => t === chosen
+    return (this.shells() ?? []).filter(t => t.kind !== TerminalShellKind.Ssh).map(t => t === chosen
       ? new MenuRowContribution(Resources.newCommand, {}, Resources.formatDefaultShellRow(t.name),
         Resources.shellKindIcons[t.kind])
       : new MenuRowContribution(Resources.newWithShellCommand, { [Resources.shellIdArgument]: t.id }, t.name,
         Resources.shellKindIcons[t.kind]));
+  }
+
+  public sshRows(): readonly MenuRowContribution[] {
+    return (this.shells() ?? []).filter(t => t.kind === TerminalShellKind.Ssh)
+      .map(t => new MenuRowContribution(Resources.newWithShellCommand, { [Resources.shellIdArgument]: t.id }, t.name, Resources.shellKindIcons[t.kind]));
+  }
+
+  public sshCount(): string | null {
+    const count: number = (this.shells() ?? []).filter(t => t.kind === TerminalShellKind.Ssh).length;
+    return count === 0 ? null : Resources.formatSshCount(count);
   }
 
   public listOptions(): readonly SettingOption[] | null {
@@ -51,7 +61,7 @@ export class TerminalShellMenu {
     const systemDefault: TerminalShell | undefined = shells.find(t => t.isDefault);
     return [
       new SettingOption(String.empty, Object.isUndefined(systemDefault) ? Resources.systemDefaultShell : Resources.formatSystemDefaultShell(systemDefault.name)),
-      ...shells.map(t => new SettingOption(t.id, t.name))
+      ...shells.filter(t => t.kind !== TerminalShellKind.Ssh).map(t => new SettingOption(t.id, t.name))
     ];
   }
 

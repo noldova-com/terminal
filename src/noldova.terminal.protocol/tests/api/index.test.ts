@@ -15,15 +15,15 @@ export class TerminalProtocolApiTests {
   public exportsTheCompleteCatalog(): void {
     const exportNames: readonly string[] = [
       "ArgumentProblem", "ArgumentValidator", "EndedBy", "PackageCopiesException", "ProtocolReader", "Resources", "RuntimeTerminalOwners", "TerminalAckParams",
-      "TerminalAttachment", "TerminalChangeFolderParams", "TerminalCommandAdded", "TerminalCommandDescription", "TerminalCommandDescriptions", "TerminalCommandEnded", "TerminalCommandStart", "TerminalCommandStarted", "TerminalCompleteParams",
-      "TerminalCompletion", "TerminalCompletionItem", "TerminalCompletionKind", "TerminalCwd", "TerminalDescribeParams", "TerminalExit", "TerminalExited",
-      "TerminalFindCommandsParams", "TerminalFolderChanged", "TerminalInputEdge", "TerminalInputMark",
-      "TerminalInputParams", "TerminalInputStart", "TerminalLaunchParams", "TerminalLaunched", "TerminalLine", "TerminalLinePage", "TerminalLineRange",
+      "TerminalAttachment", "TerminalChangeDiff", "TerminalChangeDiffParams", "TerminalChangedPath", "TerminalChangeFolderParams", "TerminalCommandAdded", "TerminalCommandChanges", "TerminalCommandDescription", "TerminalCommandDescriptions",
+      "TerminalCommandPlace", "TerminalCommandRecorded", "TerminalCommandReference", "TerminalCommandRow", "TerminalCommandStep", "TerminalCommandEnded", "TerminalCommandStart", "TerminalCommandStarted", "TerminalCompleteParams", "TerminalCompletion", "TerminalCompletionItem",
+      "TerminalCompletionKind", "TerminalCwd", "TerminalDescribeParams", "TerminalExit", "TerminalExited", "TerminalFindCommandsParams", "TerminalFolderChanged", "TerminalInputEdge", "TerminalInputMark",
+      "TerminalInputParams", "TerminalInputPart", "TerminalInputStart", "TerminalLaunchParams", "TerminalLaunched", "TerminalLine", "TerminalLinePage", "TerminalLineRange",
       "TerminalLinesParams", "TerminalMissingCommands", "TerminalName", "TerminalNames", "TerminalOpenParams", "TerminalOutput", "TerminalOwnerReference",
-      "TerminalPaneReference", "TerminalProtocolException", "TerminalReference", "TerminalResizeParams", "TerminalRestartParams", "TerminalRestoreParams",
+      "TerminalPaneReference", "TerminalPathChange", "TerminalPathGroup", "TerminalProtocolException", "TerminalReference", "TerminalResizeParams", "TerminalRestartParams", "TerminalRestoreParams",
       "TerminalRunBusy", "TerminalRunEnded", "TerminalRunEndedBy", "TerminalRunOutcome", "TerminalRunOutput", "TerminalRunOutputParams", "TerminalRunParams",
       "TerminalRunResult", "TerminalScreen", "TerminalSessions", "TerminalShell", "TerminalShellKind", "TerminalShells", "TerminalShowOwnerParams", "TerminalSize",
-      "TerminalSummary", "TerminalTextRun", "TerminalTextStyle", "TerminalTitle", "TerminalVisibilityParams", "TerminalWriteParams", "WindowsPty"
+      "TerminalSummary", "TerminalTextRun", "TerminalTextStyle", "TerminalTitle", "TerminalUndoResult", "TerminalVisibilityParams", "TerminalWriteParams", "WindowsPty"
     ];
 
     Assert.areEqual([...exportNames].sort().join(","), Object.keys(api).sort().join(","));

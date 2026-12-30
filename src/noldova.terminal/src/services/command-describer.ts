@@ -8,13 +8,17 @@
 
 import "@noldova/context.core";
 
+import path from "node:path";
+
 import type { IModuleLog } from "@noldova/desktop.runtime";
 import { TerminalCommandDescription, TerminalCommandDescriptions, TerminalShellKind } from "@noldova/terminal.protocol";
 
 import { CommandFailedException } from "../exceptions/command-failed.exception.ts";
 import type { ICommandRunner } from "../interfaces/i-command-runner.ts";
+import type { IShellAdapter } from "../interfaces/i-shell-adapter.ts";
 import { DescribeGroup } from "../models/describe-group.ts";
 import { KnownDescription } from "../models/known-description.ts";
+import type { ProgramCall } from "../models/program-call.ts";
 import { Resources } from "../resources.ts";
 
 export class CommandDescriber {
@@ -28,10 +32,11 @@ export class CommandDescriber {
   }
 
   public async describeAsync(kind: TerminalShellKind, program: string, names: readonly string[],
-    environment: Readonly<Record<string, string>>): Promise<TerminalCommandDescriptions> {
+    environment: Readonly<Record<string, string>>, adapter: IShellAdapter | null = null): Promise<TerminalCommandDescriptions> {
     const asked: readonly string[] = [...new Set(names)].filter(t => Resources.describedNamePattern.test(t));
-    const isPowerShell: boolean = kind === TerminalShellKind.PowerShell;
-    if (!isPowerShell && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh && kind !== TerminalShellKind.Fish)
+    const isWindowsShell: boolean = kind === TerminalShellKind.PowerShell || kind === TerminalShellKind.CommandPrompt;
+    const isWsl: boolean = kind === TerminalShellKind.Wsl && !Object.isNull(adapter);
+    if (!isWindowsShell && !isWsl && kind !== TerminalShellKind.Bash && kind !== TerminalShellKind.Zsh && kind !== TerminalShellKind.Fish)
       return new TerminalCommandDescriptions([]);
     const now: number = Date.now();
     const groups: DescribeGroup[] = [];
@@ -42,18 +47,21 @@ export class CommandDescriber {
     const shellEnvironment: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(environment)
       .filter(([t]) => t !== Resources.bashStartupVariable));
     for (let lane: number = 0; lane < Resources.whatisRuns; lane++)
-      void this.runAsync(groups.filter((_t, i) => i % Resources.whatisRuns === lane), kind, program, shellEnvironment);
+      void this.runAsync(groups.filter((_t, i) => i % Resources.whatisRuns === lane), kind, program, shellEnvironment, isWsl ? adapter : null);
     const items: readonly (TerminalCommandDescription | null)[] = await Promise.all(pending);
     return new TerminalCommandDescriptions(items.flatMap(t => Object.isNull(t) ? [] : [t]));
   }
 
   private describeOneAsync(kind: TerminalShellKind, program: string, now: number, groups: DescribeGroup[], name: string): Promise<string | null> {
-    const isPowerShell: boolean = kind === TerminalShellKind.PowerShell;
-    const perRun: number = isPowerShell ? Number.POSITIVE_INFINITY : Resources.whatisNamesPerRun;
-    const own: string | undefined = isPowerShell ? Resources.powerShellDescriptions.get(name.toLowerCase()) : undefined;
+    const isWindowsShell: boolean = kind === TerminalShellKind.PowerShell || kind === TerminalShellKind.CommandPrompt;
+    const perRun: number = isWindowsShell ? Number.POSITIVE_INFINITY : Resources.whatisNamesPerRun;
+    const owned: ReadonlyMap<string, string> | null = kind === TerminalShellKind.PowerShell
+      ? Resources.powerShellDescriptions
+      : kind === TerminalShellKind.CommandPrompt ? Resources.commandPromptDescriptions : null;
+    const own: string | undefined = owned?.get(name.toLowerCase());
     if (!Object.isUndefined(own))
       return Promise.resolve(own);
-    const key: string = JSON.stringify([kind, program, isPowerShell ? name.toLowerCase() : name]);
+    const key: string = JSON.stringify([kind, program, isWindowsShell ? name.toLowerCase() : name]);
     const known: KnownDescription | undefined = this.known.get(key);
     if (!Object.isUndefined(known) && known.isFresh(now))
       return known.description;
@@ -77,10 +85,10 @@ export class CommandDescriber {
   }
 
   private async runAsync(groups: readonly DescribeGroup[], kind: TerminalShellKind, program: string,
-    environment: Readonly<Record<string, string>>): Promise<void> {
+    environment: Readonly<Record<string, string>>, wsl: IShellAdapter | null): Promise<void> {
     for (const group of groups) {
       try {
-        group.answer.resolve(await this.lookUpAsync(kind, program, group.names, environment));
+        group.answer.resolve(await this.lookUpAsync(kind, program, group.names, environment, wsl));
       }
       catch (error: unknown) {
         group.answer.reject(error);
@@ -89,17 +97,25 @@ export class CommandDescriber {
   }
 
   private async lookUpAsync(kind: TerminalShellKind, program: string, names: readonly string[],
-    environment: Readonly<Record<string, string>>): Promise<ReadonlyMap<string, string> | null> {
+    environment: Readonly<Record<string, string>>, wsl: IShellAdapter | null): Promise<ReadonlyMap<string, string> | null> {
     try {
-      if (kind === TerminalShellKind.PowerShell) {
-        const output: string = await this.runner.runAsync(program, [...Resources.environmentReadArguments,
-          Buffer.from(Resources.formatPowerShellDescribeScript(names), Resources.utf16Encoding).toString(Resources.base64Encoding)],
-        Resources.describeMilliseconds, environment);
-        return CommandDescriber.readPowerShell(output, names);
+      if (kind === TerminalShellKind.PowerShell || kind === TerminalShellKind.CommandPrompt) {
+        const isCommandPrompt: boolean = kind === TerminalShellKind.CommandPrompt;
+        return await this.lookUpWindowsAsync(isCommandPrompt ? CommandDescriber.findWindowsPowerShell(environment) : program, names, isCommandPrompt, environment);
+      }
+      if (!Object.isNull(wsl)) {
+        const call: ProgramCall = wsl.toProgramCall(Resources.describeShellProgram, [...Resources.posixOneShotArguments, Resources.whatisScript,
+          Resources.whatisScriptName, ...names]);
+        return CommandDescriber.readWhatis(await this.runner.runAsync(call.file, call.args, Resources.describeMilliseconds, environment), names);
       }
       const output: string = await this.runner.runAsync(kind === TerminalShellKind.Fish ? Resources.describeShellProgram : program, [...kind === TerminalShellKind.Zsh ? [Resources.zshNoStartupArgument] : [],
         ...Resources.posixOneShotArguments, Resources.whatisScript, Resources.whatisScriptName, ...names], Resources.describeMilliseconds, environment);
-      return CommandDescriber.readWhatis(output, names);
+      const found: ReadonlyMap<string, string> = CommandDescriber.readWhatis(output, names);
+      const missing: readonly string[] = names.filter(t => !found.has(t));
+      if (kind !== TerminalShellKind.Bash || !CommandDescriber.isWindowsProgram(program) || missing.length === 0)
+        return found;
+      const windows: ReadonlyMap<string, string> | null = await this.lookUpWindowsAsync(CommandDescriber.findWindowsPowerShell(environment), missing, true, environment);
+      return new Map<string, string>([...found, ...windows ?? []]);
     }
     catch (error: unknown) {
       if (!(error instanceof CommandFailedException))
@@ -107,6 +123,25 @@ export class CommandDescriber {
       this.log.write(Resources.formatDescribeFailed(names.length, error.message));
       return null;
     }
+  }
+
+  private async lookUpWindowsAsync(powerShell: string | null, names: readonly string[], isProgramsOnly: boolean,
+    environment: Readonly<Record<string, string>>): Promise<ReadonlyMap<string, string> | null> {
+    if (Object.isNull(powerShell))
+      return null;
+    const output: string = await this.runner.runAsync(powerShell, [...Resources.environmentReadArguments,
+      Buffer.from(Resources.formatPowerShellDescribeScript(names, isProgramsOnly), Resources.utf16Encoding).toString(Resources.base64Encoding)],
+    Resources.describeMilliseconds, environment);
+    return CommandDescriber.readPowerShell(output, names);
+  }
+
+  private static isWindowsProgram(program: string): boolean {
+    return path.win32.isAbsolute(program) && path.win32.parse(program).root.length > 1;
+  }
+
+  private static findWindowsPowerShell(environment: Readonly<Record<string, string>>): string | null {
+    const root: string | undefined = Object.entries(environment).find(([t]) => t.toLowerCase() === Resources.systemRootVariable.toLowerCase())?.[1];
+    return Object.isUndefined(root) || root === String.empty ? null : path.win32.join(root, ...Resources.windowsPowerShellPath);
   }
 
   private static readPowerShell(output: string, names: readonly string[]): ReadonlyMap<string, string> {

@@ -13,11 +13,15 @@ import { ErrorHandler } from "@angular/core";
 import { TestBed, type ComponentFixture } from "@angular/core/testing";
 import { JsonException } from "@noldova/context.json";
 import { DockSide } from "@noldova/desktop.window";
-import { EndedBy, TerminalExit, TerminalNames, TerminalResizeParams, TerminalRestartParams } from "@noldova/terminal.protocol";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { EndedBy, TerminalExit, TerminalNames, TerminalResizeParams, TerminalRestartParams, type TerminalSize } from "@noldova/terminal.protocol";
+import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
+import { TerminalPaneComponent } from "../../../../src/app/components/terminal-pane/terminal-pane.component.ts";
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
+import { TerminalTabKey } from "../../../../src/app/models/terminal-tab-key.ts";
+import { TerminalBroadcast } from "../../../../src/app/services/terminal-broadcast.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
+import { TerminalRestartTargets } from "../../../../src/app/services/terminal-restart-targets.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
@@ -159,12 +163,34 @@ describe("TerminalPanelComponent", () => {
     expect([host.runtime.context.logs, host.element.querySelector(".ended")]).toEqual([[], null]);
   });
 
+  it("asks for an accent edge on the panel's sides and bottom while its terminal is picked, until it's dropped", async () => {
+    const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
+    await host.startAsync();
+    await vi.waitFor(() => expect(TerminalBroadcast.shared.sessionOf(TerminalTabKey.fromArguments({ tab: "view/terminal.panel" }))).toBe("mine"),
+      { timeout: SpecWait.milliseconds });
+    const edges = (): readonly unknown[] => host.runtime.context.activeCallsOf("showViewAccentEdge");
+
+    try {
+      TerminalBroadcast.shared.toggle("mine");
+      await host.settleAsync();
+      const shown: readonly unknown[] = edges();
+      TerminalBroadcast.shared.stop();
+      await host.settleAsync();
+
+      expect([shown, edges()]).toEqual([[["terminal.panel", ["Start", "End", "Bottom"], undefined, "Content"]], []]);
+    }
+    finally {
+      TerminalBroadcast.shared.stop();
+    }
+  });
+
   it("starts its running shell again in place from the tab menu, at the pane's size, and gives the pane the focus", async () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
     host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
     await host.startAsync();
     await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: SpecWait.milliseconds });
-    expect(PanelHost.tabMenuTarget()?.canRestart()).toBe(true);
+    expect([PanelHost.tabMenuTarget()?.canRestart(), TerminalBroadcast.shared.sessionOf(TerminalTabKey.fromArguments({ tab: "view/terminal.panel" }))]).toEqual([true, "mine"]);
     host.textarea.blur();
 
     await PanelHost.tabMenuTarget()?.restartAsync();
@@ -174,6 +200,44 @@ describe("TerminalPanelComponent", () => {
       .toEqual([new TerminalRestartParams("mine", TerminalResizeParams.fromJson(resized).size)]);
     expect(document.activeElement).toBe(host.textarea);
     expect([PanelHost.attachedSessions(host), host.runtime.context.sent(TerminalNames.openMethod)]).toEqual([["mine"], []]);
+  });
+
+  it("elevates its terminal from the tab menu at the pane's size, gives the pane the focus, logs a refusal, and is the terminal File's Elevate uses once focused", async () => {
+    const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host.runtime.addSession("mine", "zsh", "/work/project", null, false, true);
+    await host.startAsync();
+    await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.resizeMethod)).not.toHaveLength(0), { timeout: SpecWait.milliseconds });
+    host.textarea.blur();
+
+    await PanelHost.tabMenuTarget()?.elevateAsync();
+    host.runtime.elevateFailure = FakeRuntime.refusal("only a person's own shell can");
+    await PanelHost.tabMenuTarget()?.elevateAsync();
+    host.runtime.elevateFailure = null;
+    const unsized: MockInstance<() => TerminalSize | null> = vi.spyOn(TerminalPaneComponent.prototype, "size", "get").mockReturnValue(null);
+    try {
+      await PanelHost.tabMenuTarget()?.elevateAsync();
+    }
+    finally {
+      unsized.mockRestore();
+    }
+
+    const size: unknown = TerminalResizeParams.fromJson(host.runtime.context.sent(TerminalNames.resizeMethod).at(-1)).size.toJson();
+    expect(host.runtime.context.sent(TerminalNames.elevateMethod)).toEqual([{ sessionId: "mine", size }, { sessionId: "mine", size },
+      { sessionId: "mine", size: { cols: 80, rows: 24 } }]);
+    expect(document.activeElement).toBe(host.textarea);
+    expect(host.runtime.context.logs).toContain("The terminal didn't become an admin shell: only a person's own shell can");
+    expect(TerminalRestartTargets.findOrUsed(null)).toBe(PanelHost.tabMenuTarget());
+  });
+
+  it("elevates no terminal before its shell has started", async () => {
+    const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host.runtime.openFailure = FakeRuntime.refusal("no shell found");
+    host.fixture.detectChanges();
+    await vi.waitFor(() => expect(host.element.querySelector(".ended")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+
+    await PanelHost.tabMenuTarget()?.elevateAsync();
+
+    expect(host.runtime.context.sent(TerminalNames.elevateMethod)).toEqual([]);
   });
 
   it("starts a shell from the tab menu after its shell could not start, as Start again does", async () => {
@@ -190,13 +254,14 @@ describe("TerminalPanelComponent", () => {
     expect(host.runtime.context.sent(TerminalNames.restartMethod)).toEqual([]);
   });
 
-  it("offers no Restart in the tab menu before its pane has loaded, or once it is gone", async () => {
+  it("offers no Restart or Broadcast Input in the tab menu before its pane has loaded, or once it is gone", async () => {
     const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, false);
+    const tab: TerminalTabKey | null = TerminalTabKey.fromArguments({ tab: "view/terminal.panel" });
     host.fixture.detectChanges();
 
-    expect(PanelHost.tabMenuTarget()?.canRestart()).toBe(false);
+    expect([PanelHost.tabMenuTarget()?.canRestart(), TerminalBroadcast.shared.sessionOf(tab)]).toEqual([false, null]);
     host.fixture.destroy();
-    expect(PanelHost.tabMenuTarget()).toBeUndefined();
+    expect([PanelHost.tabMenuTarget(), TerminalBroadcast.shared.sessionOf(tab)]).toEqual([undefined, null]);
   });
 
   it("gives its pane the focus from Toggle Terminal, and from its pane gives the focus back and hides its dock", async () => {

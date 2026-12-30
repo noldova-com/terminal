@@ -9,4 +9,5 @@
 export interface ITerminalRestartTarget {
   canRestart(): boolean;
   restartAsync(): Promise<void>;
+  elevateAsync(): Promise<void>;
 }

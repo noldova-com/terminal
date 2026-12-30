@@ -69,7 +69,7 @@ export declare const TerminalCompletionKind: {
   readonly Branch: "Branch";
 
   /**
-   * A script of the nearest `package.json`, wire value `"Script"`.
+   * A script of the nearest `package.json`, for npm, yarn, pnpm or bun, wire value `"Script"`.
    */
   readonly Script: "Script";
 
@@ -77,10 +77,26 @@ export declare const TerminalCompletionKind: {
    * One of the command's options, as the shell's own completers give it, wire value `"Option"`.
    */
   readonly Option: "Option";
+
+  /**
+   * A git remote, wire value `"Remote"`.
+   */
+  readonly Remote: "Remote";
+
+  /**
+   * A Docker container's name, wire value `"Container"`.
+   */
+  readonly Container: "Container";
+
+  /**
+   * A Docker image as repository:tag, wire value `"Image"`.
+   */
+  readonly Image: "Image";
 };
 
 /**
- * One of {@link TerminalCompletionKind}'s wire values: `"File"`, `"Folder"`, `"Command"`, `"Branch"`, `"Script"` or `"Option"`.
+ * One of {@link TerminalCompletionKind}'s wire values: `"File"`, `"Folder"`, `"Command"`, `"Branch"`, `"Script"`, `"Option"`, `"Remote"`,
+ * `"Container"` or `"Image"`.
  */
 export type TerminalCompletionKind = (typeof TerminalCompletionKind)[keyof typeof TerminalCompletionKind];
 
@@ -122,6 +138,65 @@ export declare const TerminalInputEdge: {
  * One of {@link TerminalInputEdge}'s wire values: `"Start"`, `"End"`, `"RightPrompt"` or `"Continuation"`.
  */
 export type TerminalInputEdge = (typeof TerminalInputEdge)[keyof typeof TerminalInputEdge];
+
+/**
+ * What a {@link TerminalInputMark} at the line's end says about a command.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandStep, TerminalInputEdge, TerminalInputMark } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalInputMark(9, TerminalInputEdge.End, null, TerminalCommandStep.End, 1).exitCode);
+ * ```
+ */
+export declare const TerminalCommandStep: {
+  /**
+   * The command on the line starts and its output begins here, wire value `"Start"`.
+   */
+  readonly Start: "Start";
+
+  /**
+   * The running command ended here, wire value `"End"`.
+   */
+  readonly End: "End";
+};
+
+/**
+ * One of {@link TerminalCommandStep}'s wire values: `"Start"` or `"End"`.
+ */
+export type TerminalCommandStep = (typeof TerminalCommandStep)[keyof typeof TerminalCommandStep];
+
+/**
+ * How a command changed a file, as a {@link TerminalChangedPath} in a {@link TerminalCommandChanges} gives it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalChangedPath, TerminalPathChange } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalChangedPath("/home/ada/notes.txt", TerminalPathChange.Modified).toJson());
+ * ```
+ */
+export declare const TerminalPathChange: {
+  /**
+   * The command created the file, which didn't exist before it: wire value `"Created"`.
+   */
+  readonly Created: "Created";
+
+  /**
+   * The command changed the file's content: wire value `"Modified"`.
+   */
+  readonly Modified: "Modified";
+
+  /**
+   * The command deleted the file, which existed before it: wire value `"Deleted"`.
+   */
+  readonly Deleted: "Deleted";
+};
+
+/**
+ * One of {@link TerminalPathChange}'s wire values: `"Created"`, `"Modified"` or `"Deleted"`.
+ */
+export type TerminalPathChange = (typeof TerminalPathChange)[keyof typeof TerminalPathChange];
 
 /**
  * What a run into a given terminal, a {@link TerminalRunParams} with a session ID, does when that terminal's shell is busy: running a
@@ -280,13 +355,18 @@ export declare const TerminalShellKind: {
   readonly Wsl: "Wsl";
 
   /**
+   * A host from the person's SSH configuration, which opens `ssh` with the host's name, wire value `"Ssh"`.
+   */
+  readonly Ssh: "Ssh";
+
+  /**
    * Any other shell, wire value `"Other"`.
    */
   readonly Other: "Other";
 };
 
 /**
- * One of {@link TerminalShellKind}'s wire values: `"PowerShell"`, `"CommandPrompt"`, `"Bash"`, `"Zsh"`, `"Fish"`, `"Wsl"` or `"Other"`.
+ * One of {@link TerminalShellKind}'s wire values: `"PowerShell"`, `"CommandPrompt"`, `"Bash"`, `"Zsh"`, `"Fish"`, `"Wsl"`, `"Ssh"` or `"Other"`.
  */
 export type TerminalShellKind = (typeof TerminalShellKind)[keyof typeof TerminalShellKind];
 
@@ -719,6 +799,16 @@ export declare class Resources {
   public static readonly commandsTooMany: string;
 
   /**
+   * The most rows of recorded commands an attachment marks, `64`.
+   */
+  public static readonly maximumCommandRows: number;
+
+  /**
+   * The message when an attachment marks more than {@link Resources.maximumCommandRows} rows of recorded commands.
+   */
+  public static readonly commandRowsTooMany: string;
+
+  /**
    * The most command names one {@link TerminalFindCommandsParams} asks about, `64`.
    */
   public static readonly maximumLookedUpCommands: number;
@@ -737,6 +827,21 @@ export declare class Resources {
    * The message when a batch's input marks lie outside its output or out of order.
    */
   public static readonly inputOutsideOutput: string;
+
+  /**
+   * The most reasons a {@link TerminalCommandRecorded} gives why its command can't be undone, `32`.
+   */
+  public static readonly maximumReasons: number;
+
+  /**
+   * The most changed files one {@link TerminalCommandChanges} holds, `1000`.
+   */
+  public static readonly maximumCommandChanges: number;
+
+  /**
+   * The longest text a {@link TerminalChangeDiff} gives of a file before or after a command, 1,048,576 UTF-16 code units.
+   */
+  public static readonly maximumDiffLength: number;
 
   /**
    * The message when a page's lines lie outside the stored range it gives.
@@ -774,6 +879,21 @@ export declare class Resources {
    * ```
    */
   public static formatIndexPath(path: string, index: number): string;
+
+  /**
+   * The name of a message's `count` field.
+   */
+  public static readonly countField: string;
+
+  /**
+   * The name of a message's `links` field.
+   */
+  public static readonly linksField: string;
+
+  /**
+   * The name of a message's `tooLarge` field.
+   */
+  public static readonly tooLargeField: string;
 
   /**
    * The {@link ProtocolReader}'s text for a field the message doesn't know, without the path, which {@link JsonException} puts first.
@@ -1222,6 +1342,11 @@ export declare class Resources {
   public static readonly ackMethod: string;
 
   /**
+   * The name of a message's `after` field.
+   */
+  public static readonly afterField: string;
+
+  /**
    * The name of a message's `asksShell` field.
    */
   public static readonly asksShellField: string;
@@ -1242,9 +1367,79 @@ export declare class Resources {
   public static readonly backgroundField: string;
 
   /**
+   * The name of a message's `before` field.
+   */
+  public static readonly beforeField: string;
+
+  /**
    * The name of a message's `buildNumber` field.
    */
   public static readonly buildNumberField: string;
+
+  /**
+   * The name of a message's `changeCount` field.
+   */
+  public static readonly changeCountField: string;
+
+  /**
+   * The name of the `terminal.changeDiff` method.
+   */
+  public static readonly changeDiffMethod: string;
+
+  /**
+   * The name of the `terminal.undo` method.
+   */
+  public static readonly undoMethod: string;
+
+  /**
+   * The name of a message's `isUndone` field.
+   */
+  public static readonly isUndoneField: string;
+
+  /**
+   * The name of a message's `undone` field.
+   */
+  public static readonly undoneField: string;
+
+  /**
+   * The name of a message's `refusal` field.
+   */
+  public static readonly refusalField: string;
+
+  /**
+   * The name of a message's `paths` field.
+   */
+  public static readonly pathsField: string;
+
+  /**
+   * The name of a message's `cutPaths` field.
+   */
+  public static readonly cutPathsField: string;
+
+  /**
+   * The name of a message's `keptPaths` field.
+   */
+  public static readonly keptPathsField: string;
+
+  /**
+   * The name of a message's `unfinishedPaths` field.
+   */
+  public static readonly unfinishedPathsField: string;
+
+  /**
+   * The name of a message's `cutLeftPaths` field.
+   */
+  public static readonly cutLeftPathsField: string;
+
+  /**
+   * The name of a message's `change` field.
+   */
+  public static readonly changeField: string;
+
+  /**
+   * The name of a message's `changes` field.
+   */
+  public static readonly changesField: string;
 
   /**
    * The name of the `terminal.close` method.
@@ -1282,9 +1477,54 @@ export declare class Resources {
   public static readonly commandAddedEvent: string;
 
   /**
+   * The name of the `terminal.commandChanges` method.
+   */
+  public static readonly commandChangesMethod: string;
+
+  /**
    * The name of a message's `command` field.
    */
   public static readonly commandField: string;
+
+  /**
+   * The name of a message's `commandId` field.
+   */
+  public static readonly commandIdField: string;
+
+  /**
+   * The name of a message's `places` field.
+   */
+  public static readonly placesField: string;
+
+  /**
+   * The name of a place's `parts` field.
+   */
+  public static readonly partsField: string;
+
+  /**
+   * The name of a message's `row` field.
+   */
+  public static readonly rowField: string;
+
+  /**
+   * The name of a message's `hasEnded` field.
+   */
+  public static readonly hasEndedField: string;
+
+  /**
+   * The name of a message's `step` field.
+   */
+  public static readonly stepField: string;
+
+  /**
+   * The name of a message's `windowKey` field.
+   */
+  public static readonly windowKeyField: string;
+
+  /**
+   * The name of the `terminal.commandRecorded` event.
+   */
+  public static readonly commandRecordedEvent: string;
 
   /**
    * The name of the `terminal.commandStarted` event.
@@ -1317,6 +1557,11 @@ export declare class Resources {
   public static readonly screenChangedEvent: string;
 
   /**
+   * The name of the `terminal.shellsChanged` event.
+   */
+  public static readonly shellsChangedEvent: string;
+
+  /**
    * The name of the `terminal.session` view.
    */
   public static readonly sessionView: string;
@@ -1327,6 +1572,16 @@ export declare class Resources {
   public static readonly commandsField: string;
 
   /**
+   * The name of a message's `commandRows` field.
+   */
+  public static readonly commandRowsField: string;
+
+  /**
+   * The name of a message's `recorded` field.
+   */
+  public static readonly recordedField: string;
+
+  /**
    * The name of the `terminal.complete` method.
    */
   public static readonly completeMethod: string;
@@ -1335,6 +1590,11 @@ export declare class Resources {
    * The name of a message's `cursor` field.
    */
   public static readonly cursorField: string;
+
+  /**
+   * The name of a message's `cutChanges` field.
+   */
+  public static readonly cutChangesField: string;
 
   /**
    * The name of a message's `cutLines` field.
@@ -1395,6 +1655,11 @@ export declare class Resources {
    * The name of a message's `endedRuns` field.
    */
   public static readonly endedRunsField: string;
+
+  /**
+   * The name of a message's `entryId` field.
+   */
+  public static readonly entryIdField: string;
 
   /**
    * The name of a message's `environment` field.
@@ -1472,6 +1737,11 @@ export declare class Resources {
   public static readonly isAgentTerminalField: string;
 
   /**
+   * The name of a message's `isBinary` field.
+   */
+  public static readonly isBinaryField: string;
+
+  /**
    * The name of a message's `isDefault` field.
    */
   public static readonly isDefaultField: string;
@@ -1490,6 +1760,16 @@ export declare class Resources {
    * The name of a message's `isShellTab` field.
    */
   public static readonly isShellTabField: string;
+
+  /**
+   * The name of a message's `isTooLarge` field.
+   */
+  public static readonly isTooLargeField: string;
+
+  /**
+   * The name of a message's `isUndoable` field.
+   */
+  public static readonly isUndoableField: string;
 
   /**
    * The name of a message's `isCutShort` field.
@@ -1643,9 +1923,19 @@ export declare class Resources {
   public static readonly panelTerminalOwned: string;
 
   /**
+   * The name of a message's `path` field.
+   */
+  public static readonly pathField: string;
+
+  /**
    * The name of a message's `pending` field.
    */
   public static readonly pendingField: string;
+
+  /**
+   * The name of a message's `reasons` field.
+   */
+  public static readonly reasonsField: string;
 
   /**
    * The name of the `terminal.rename` method.
@@ -1656,6 +1946,7 @@ export declare class Resources {
    * The name of the `terminal.renamed` event.
    */
   public static readonly renamedEvent: string;
+  public static readonly movedEvent: string;
 
   /**
    * The name of a message's `replaceFrom` field.
@@ -1671,6 +1962,11 @@ export declare class Resources {
    * The name of the `terminal.restart` method.
    */
   public static readonly restartMethod: string;
+
+  /**
+   * The name of the `terminal.elevate` method.
+   */
+  public static readonly elevateMethod: string;
 
   /**
    * The name of the `terminal.restarted` event.
@@ -1763,6 +2059,11 @@ export declare class Resources {
   public static readonly hasPromptedField: string;
 
   /**
+   * The name of a message's `isElevated` field.
+   */
+  public static readonly isElevatedField: string;
+
+  /**
    * The name of a message's `shellKinds` field.
    */
   public static readonly shellKindsField: string;
@@ -1853,6 +2154,11 @@ export declare class Resources {
   public static readonly visibilityMethod: string;
 
   /**
+   * The name of a message's `unreadable` field.
+   */
+  public static readonly unreadableField: string;
+
+  /**
    * The name of a message's `visible` field.
    */
   public static readonly visibleField: string;
@@ -1886,6 +2192,79 @@ export declare class Resources {
    * The message for a run result at `path` that gives `endedRuns` when its outcome isn't `Typed`.
    */
   public static formatRunEndsUntyped(path: string): string;
+
+  /**
+   * Formats the refusal of too many reasons why a command can't be undone.
+   *
+   * @param path The field's path.
+   * @param maximum The most allowed.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatTooManyReasons("reasons", Resources.maximumReasons));
+   * ```
+   */
+  public static formatTooManyReasons(path: string, maximum: number): string;
+
+  /**
+   * The message for a recorded command at `path` that gives reasons why it can't be undone when `isUndoable` is true.
+   */
+  public static formatUndoableWithReasons(path: string): string;
+
+  /**
+   * The message for a recorded command at `path` that is undoable or gives reasons when `isUndone` is true.
+   */
+  public static formatUndoneUndoable(path: string): string;
+
+  /**
+   * The message for an undo's result at `path` that gives a refusal when it undid the command, or none when it didn't.
+   */
+  public static formatRefusalExactlyWhenNotUndone(path: string): string;
+
+  /**
+   * Formats the refusal of too many paths.
+   *
+   * @param path The field's path.
+   * @param maximum The most allowed.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatTooManyPaths("paths", Resources.maximumCommandChanges));
+   * ```
+   */
+  public static formatTooManyPaths(path: string, maximum: number): string;
+
+  /**
+   * Formats the refusal of too many changed files.
+   *
+   * @param path The field's path.
+   * @param maximum The most allowed.
+   * @returns The message.
+   *
+   * @example
+   * ```ts
+   * import { Resources } from "@noldova/terminal.protocol";
+   *
+   * console.log(Resources.formatTooManyChanges("changes", Resources.maximumCommandChanges));
+   * ```
+   */
+  public static formatTooManyChanges(path: string, maximum: number): string;
+
+  /**
+   * The message for a group of files at `path` that names a path when its count is `0`, or names none when its count isn't.
+   */
+  public static formatGroupPath(path: string): string;
+
+  /**
+   * The message for a file's change at `path` that gives text before or after the command when `isBinary` or `isTooLarge` is true.
+   */
+  public static formatDiffTextNotShown(path: string): string;
 }
 
 /**
@@ -2781,6 +3160,22 @@ export declare class ProtocolReader {
   public readObjectArray(name: string): readonly ProtocolReader[];
 
   /**
+   * Reads an array of objects that the wire form may leave out.
+   *
+   * @param name The field's name.
+   * @returns A new reader of each item, in the array's order; empty for a missing field.
+   * @throws {@link JsonException} Synchronously, when the field isn't a JSON array, or has an item that isn't a JSON object.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader } from "@noldova/terminal.protocol";
+   *
+   * console.log(ProtocolReader.fromValue({}).readOptionalObjectArray("places").length);
+   * ```
+   */
+  public readOptionalObjectArray(name: string): readonly ProtocolReader[];
+
+  /**
    * Reads a required field that is an array of strings, none blank.
    *
    * @param name The field's name.
@@ -2798,6 +3193,25 @@ export declare class ProtocolReader {
    * ```
    */
   public readNonBlankStringArray(name: string, maximumLength: number, maximumCount: number): readonly string[];
+
+  /**
+   * Reads an optional field that is an array of strings, none blank, as {@link ProtocolReader.readNonBlankStringArray} does.
+   *
+   * @param name The field's name.
+   * @param maximumLength The most UTF-16 code units an item may have.
+   * @param maximumCount The most items the array may have.
+   * @returns The items, in the array's order, or an empty array when the field is absent.
+   * @throws {@link JsonException} Synchronously, when the field isn't a JSON array, has more items than allowed, or has an item that isn't a
+   * string, is blank or is too long; the exception's path names the field or the item, such as `"$.keptPaths.2"`.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader } from "@noldova/terminal.protocol";
+   *
+   * console.log(ProtocolReader.fromValue({}).readOptionalNonBlankStringArray("keptPaths", 4096, 1000).length);
+   * ```
+   */
+  public readOptionalNonBlankStringArray(name: string, maximumLength: number, maximumCount: number): readonly string[];
 }
 
 /**
@@ -3088,6 +3502,16 @@ export declare class TerminalAttachment {
   public readonly shellKind: TerminalShellKind;
 
   /**
+   * The rows of the snapshot's recorded commands, oldest first, which its panes mark and show badges on; empty for an agent's terminal.
+   */
+  public readonly commandRows: readonly TerminalCommandRow[];
+
+  /**
+   * Where the snapshot's commands start, oldest first, with each row counted up from the cursor's.
+   */
+  public readonly places: readonly TerminalCommandPlace[];
+
+  /**
    * Creates an attachment.
    *
    * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -3104,8 +3528,11 @@ export declare class TerminalAttachment {
    * @param commands The earlier commands, newest first: at most {@link Resources.maximumSuggestedCommands}, each not blank and at most
    * {@link Resources.maximumSuggestionLength} UTF-16 code units; the attachment keeps its own copy.
    * @param shellKind The kind of shell the terminal runs.
+   * @param commandRows The rows of recorded commands, oldest first: at most {@link Resources.maximumCommandRows}, empty by default; the
+   * attachment keeps its own copy.
+   * @param places Where the snapshot's commands start, oldest first; empty by default.
    * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, a string is longer than its limit, the
-   * working folder or a command is blank, the offset isn't an integer in its range, or there are too many commands.
+   * working folder or a command is blank, the offset isn't an integer in its range, or there are too many commands or command rows.
    *
    * @example
    * ```ts
@@ -3136,18 +3563,21 @@ export declare class TerminalAttachment {
     stored: TerminalLineRange,
     input: TerminalInputStart | null,
     commands: readonly string[],
-    shellKind: TerminalShellKind);
+    shellKind: TerminalShellKind,
+    commandRows?: readonly TerminalCommandRow[],
+    places?: readonly TerminalCommandPlace[]);
 
   /**
    * Reads an attachment from its wire form.
    *
    * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `snapshot`, `pending`, `offset`, `size`,
-   * `title`, `cwd`, `exit`, `windowsPty`, `stored`, `input`, `commands` and `shellKind`, where `cwd`, `exit`, `windowsPty` and `input` may
-   * be `null`.
+   * `title`, `cwd`, `exit`, `windowsPty`, `stored`, `input`, `commands`, `shellKind` and `commandRows`, where `cwd`, `exit`, `windowsPty`
+   * and `input` may be `null`, and `places`, which may be missing.
    * @returns The attachment.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size`, `exit`,
-   * `windowsPty`, `stored` or `input`, or a command or the shell's kind, is missing, unknown, of the wrong type or out of its range, or
-   * when `stored` ends before it starts or counts more dropped lines than lie before its start; the exception's path names the field.
+   * `windowsPty`, `stored`, `input` or a command row, or a command or the shell's kind, is missing, unknown, of the wrong type or out of
+   * its range, when there are more than {@link Resources.maximumCommandRows} command rows, or when `stored` ends before it starts or counts
+   * more dropped lines than lie before its start; the exception's path names the field.
    *
    * @example
    * ```ts
@@ -3166,7 +3596,8 @@ export declare class TerminalAttachment {
    *   stored: { start: 0, end: 0, dropped: 0 },
    *   input: { rowsAbove: 0, column: 2, rightPrompt: null },
    *   commands: ["npm test"],
-   *   shellKind: "Bash"
+   *   shellKind: "Bash",
+   *   commandRows: []
    * });
    * console.log(attachment.windowsPty?.buildNumber);
    * ```
@@ -3339,6 +3770,1045 @@ export declare class TerminalCommandEnded {
    * import { TerminalCommandEnded } from "@noldova/terminal.protocol";
    *
    * console.log(new TerminalCommandEnded("session-1", 0).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the runtime answers {@link TerminalNames.undoMethod} with: whether it put back the files a recorded command changed, why not when it
+ * didn't, and the paths: the ones it wrote, or the ones a refusal names, such as files changed again since the command.
+ *
+ * @example
+ * ```ts
+ * import { TerminalUndoResult } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalUndoResult("entry-1", false, "Stale", ["/home/ada/notes.txt"], 0).toJson());
+ * ```
+ */
+export declare class TerminalUndoResult {
+  /**
+   * The ID of the command's entry.
+   */
+  public readonly entryId: string;
+
+  /**
+   * Whether the runtime put the files back; it writes every file or none.
+   */
+  public readonly isUndone: boolean;
+
+  /**
+   * Why it didn't, as one of the journal's refusals, such as `"Stale"`, `"NewerEntry"`, `"NotUndoable"`, `"AlreadyUndone"`, `"Unwritable"` or
+   * `"Unknown"`; `null` when it did.
+   */
+  public readonly refusal: string | null;
+
+  /**
+   * The absolute paths it wrote, or the ones its refusal names, at most {@link Resources.maximumCommandChanges}.
+   */
+  public readonly paths: readonly string[];
+
+  /**
+   * How many more paths there were than {@link TerminalUndoResult.paths} holds.
+   */
+  public readonly cutPaths: number;
+
+  /**
+   * Where the versions are that a program saved while the undo ran and that couldn't have their file's name back, as absolute paths, at most
+   * {@link Resources.maximumCommandChanges}. It says nothing about whether the undo itself was done.
+   */
+  public readonly keptPaths: readonly string[];
+
+  /**
+   * The absolute paths of the files that are undone but still have something of the undo beside them, which the runtime cleans up at its next start, at
+   * most {@link Resources.maximumCommandChanges}.
+   */
+  public readonly unfinishedPaths: readonly string[];
+
+  /**
+   * How many more paths there were than {@link TerminalUndoResult.keptPaths} and {@link TerminalUndoResult.unfinishedPaths} hold.
+   */
+  public readonly cutLeftPaths: number;
+
+  /**
+   * Creates the result.
+   *
+   * @param entryId The entry's ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param isUndone Whether the files were put back.
+   * @param refusal Why not: `null` exactly when they were, else not blank and at most {@link Resources.maximumIdentifierLength} UTF-16 code
+   * units.
+   * @param paths The paths, copied into a new array: at most {@link Resources.maximumCommandChanges}, each not blank and at most
+   * {@link Resources.maximumPathLength} UTF-16 code units.
+   * @param cutPaths The paths left out: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param keptPaths Where newer versions are kept, with the limits of `paths`; none by default.
+   * @param unfinishedPaths The undone files that still have something of the undo beside them, with the limits of `paths`; none by default.
+   * @param cutLeftPaths The paths left out of those two: an integer from `0` to {@link Resources.maximumOffset}, `0` by default.
+   * @throws {@link ArgumentException} Synchronously, when the ID, the refusal or a path is blank or too long, a refusal is given with an undo
+   * or missing without one, there are too many paths, or a count isn't an integer in its range.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalUndoResult } from "@noldova/terminal.protocol";
+   *
+   * const result = new TerminalUndoResult("entry-1", true, null, ["/home/ada/notes.txt"], 0);
+   * try {
+   *   new TerminalUndoResult("entry-1", true, "Stale", [], 0);
+   * }
+   * catch (error) {
+   *   console.log(result.isUndone, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(entryId: string, isUndone: boolean, refusal: string | null, paths: readonly string[], cutPaths: number, keptPaths?: readonly string[],
+    unfinishedPaths?: readonly string[], cutLeftPaths?: number);
+
+  /**
+   * Reads the result from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with the fields `entryId`, `undone`, `refusal`, `paths` and `cutPaths`,
+   * and any of `keptPaths`, `unfinishedPaths` and `cutLeftPaths`, but no others.
+   * @returns The result.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field or a path is missing, unknown, of the wrong type,
+   * blank, too long or out of its range, or there are more than {@link Resources.maximumCommandChanges} paths; the exception's path names the
+   * field.
+   * @throws {@link JsonException} Synchronously, also when a refusal is given with an undo or missing without one, at the field's path, with
+   * the constructor's `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { TerminalUndoResult } from "@noldova/terminal.protocol";
+   *
+   * const result = TerminalUndoResult.fromJson({ entryId: "entry-1", undone: false, refusal: "NewerEntry", paths: [], cutPaths: 0 });
+   * console.log(result.refusal);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalUndoResult;
+
+  /**
+   * Gives the result's wire form.
+   *
+   * @returns A new plain object that {@link TerminalUndoResult.fromJson} reads back to an equal result.
+   *
+   * @example
+   * ```ts
+   * import { TerminalUndoResult } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalUndoResult("entry-1", true, null, ["/home/ada/a.txt"], 0).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A recorded command's row on an attachment's snapshot, so a pane that attaches marks the command where it was typed and shows its badge.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandRecorded, TerminalCommandRow } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalCommandRow(3, new TerminalCommandRecorded("session-1", 120, "entry-1", true, [], 2)).toJson());
+ * ```
+ */
+export declare class TerminalCommandRow {
+  /**
+   * How many rows above the cursor's row the command's line starts; `0` on the cursor's row.
+   */
+  public readonly rowsAbove: number;
+
+  /**
+   * The command's latest recorded entry.
+   */
+  public readonly recorded: TerminalCommandRecorded;
+
+  /**
+   * Creates a row.
+   *
+   * @param rowsAbove The rows above: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param recorded The command's latest recorded entry.
+   * @throws {@link ArgumentException} Synchronously, when the rows above aren't an integer in their range.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandRecorded, TerminalCommandRow } from "@noldova/terminal.protocol";
+   *
+   * const recorded = new TerminalCommandRecorded("session-1", 120, "entry-1", true, [], 2);
+   * try {
+   *   new TerminalCommandRow(-1, recorded);
+   * }
+   * catch (error) {
+   *   console.log(new TerminalCommandRow(0, recorded).rowsAbove, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(rowsAbove: number, recorded: TerminalCommandRecorded);
+
+  /**
+   * Reads a row from a reader of its wire form, as an attachment does.
+   *
+   * @param reader A reader of the wire form: an object with exactly the fields `rowsAbove` and `recorded`, which is a
+   * {@link TerminalCommandRecorded}'s wire form.
+   * @returns The row.
+   * @throws {@link JsonException} Synchronously, when a field, or a field of `recorded`, is missing, unknown, of the wrong type or out of its
+   * range; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, TerminalCommandRow } from "@noldova/terminal.protocol";
+   *
+   * const row = TerminalCommandRow.fromReader(ProtocolReader.fromValue({ rowsAbove: 2, recorded: { sessionId: "session-1", offset: 64,
+   *   entryId: "entry-1", isUndoable: true, reasons: [], changeCount: 3, isUndone: false, command: "npm run format" } }));
+   * console.log(row.recorded.changeCount);
+   * ```
+   */
+  public static fromReader(reader: ProtocolReader): TerminalCommandRow;
+
+  /**
+   * Gives the row's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandRow.fromReader} reads back to an equal row.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandRecorded, TerminalCommandRow } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandRow(1, new TerminalCommandRecorded("session-1", 8, "entry-1", false, ["outside"], 0)).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Where one line of a typed command starts, after the prompt that the shell drew before it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalInputPart } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalInputPart(0, 2).toJson());
+ * ```
+ */
+export declare class TerminalInputPart {
+  /**
+   * The line, counted from the one the command starts on; the rows a long line wraps to belong to it.
+   */
+  public readonly line: number;
+
+  /**
+   * The column the typed text starts at.
+   */
+  public readonly column: number;
+
+  /**
+   * Creates a part.
+   *
+   * @param line The line: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param column The column: an integer from `0` to {@link Resources.maximumColumns}.
+   * @throws {@link ArgumentException} Synchronously, when a number isn't an integer in its range.
+   */
+  public constructor(line: number, column: number);
+
+  /**
+   * Reads a part from a reader of its wire form.
+   *
+   * @param reader A reader of an object with exactly the fields `line` and `column`.
+   * @returns The part.
+   * @throws {@link JsonException} Synchronously, when a field is missing, unknown, of the wrong type or out of its range.
+   */
+  public static fromReader(reader: ProtocolReader): TerminalInputPart;
+
+  /**
+   * Gives the part's wire form.
+   *
+   * @returns A new plain object that {@link TerminalInputPart.fromReader} reads back to an equal part.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Where a command starts among a terminal's lines, and how it ended, so a pane can go from command to command.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandPlace } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalCommandPlace(120, 3, true, 0).toJson());
+ * ```
+ */
+export declare class TerminalCommandPlace {
+  /**
+   * The command's ID in its terminal: the output offset where its output starts.
+   */
+  public readonly commandId: number;
+
+  /**
+   * The row its line starts on, counted as the message that holds the place says.
+   */
+  public readonly row: number;
+
+  /**
+   * Whether the command ended.
+   */
+  public readonly hasEnded: boolean;
+
+  /**
+   * The ended command's exit code; null while it runs, and when the shell gave none.
+   */
+  public readonly exitCode: number | null;
+
+  /**
+   * Where each line of what was typed starts after its prompt, in order; empty when that isn't known.
+   */
+  public readonly parts: readonly TerminalInputPart[];
+
+  /**
+   * The column where the shell's right prompt starts on the first row; null when there is none.
+   */
+  public readonly rightPrompt: number | null;
+
+  /**
+   * The first line of what was typed, without the prompt and the spaces around it; null when it isn't known.
+   */
+  public readonly text: string | null;
+
+  /**
+   * Creates a place.
+   *
+   * @param commandId The command's ID: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param row The row: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param hasEnded Whether the command ended.
+   * @param exitCode Its exit code, or null.
+   * @param parts Where each line of what was typed starts; none by default.
+   * @param rightPrompt The right prompt's column: an integer from `0` to {@link Resources.maximumColumns}, or null, the default.
+   * @param text The first line of what was typed, of at most {@link Resources.maximumSuggestionLength} characters, or null, the default.
+   * @throws {@link ArgumentException} Synchronously, when a number isn't an integer in its range or the text is too long.
+   */
+  public constructor(commandId: number, row: number, hasEnded: boolean, exitCode: number | null, parts?: readonly TerminalInputPart[], rightPrompt?: number | null,
+    text?: string | null);
+
+  /**
+   * Reads a place from a reader of its wire form.
+   *
+   * @param reader A reader of an object with the fields `commandId`, `row`, `hasEnded` and `exitCode`, and with `parts`, `rightPrompt` and `text` when they are known.
+   * @returns The place.
+   * @throws {@link JsonException} Synchronously, when a field is missing, unknown, of the wrong type or out of its range.
+   */
+  public static fromReader(reader: ProtocolReader): TerminalCommandPlace;
+
+  /**
+   * Reads the places of a message, which leaves its field `places` out when there are none.
+   *
+   * @param reader A reader of the message.
+   * @returns The places, in order.
+   * @throws {@link JsonException} Synchronously, when `places` isn't an array of places.
+   */
+  public static listFrom(reader: ProtocolReader): readonly TerminalCommandPlace[];
+
+  /**
+   * Gives the field `places` of a message.
+   *
+   * @param places The places.
+   * @returns An object with `places`, or an empty one when there are none.
+   */
+  public static listToJson(places: readonly TerminalCommandPlace[]): JsonObject;
+
+  /**
+   * Gives the place's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandPlace.fromReader} reads back to an equal place.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's event that a command in a terminal ended and the runtime recorded the files it changed, as one entry of the terminal's
+ * history: whether the command can be undone, why not when it can't, and how many files it changed. The runtime sends it again for the same
+ * entry when the entry changes later: once it is undone, or when it can no longer be undone, such as after the folder's events were lost.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandRecorded, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.commandRecordedEvent, new TerminalCommandRecorded("session-1", 120, "entry-1", true, [], 2).toJson());
+ * ```
+ */
+export declare class TerminalCommandRecorded {
+  /**
+   * The session ID of the terminal the command ran in.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The output stream offset of the command's start mark: the offset the window sees for the input's `End` edge in a
+   * {@link TerminalOutput}.
+   */
+  public readonly offset: number;
+
+  /**
+   * The ID of the command's entry, which {@link TerminalCommandReference} and {@link TerminalChangeDiffParams} name.
+   */
+  public readonly entryId: string;
+
+  /**
+   * Whether the command's changes can be undone.
+   */
+  public readonly isUndoable: boolean;
+
+  /**
+   * Why the command can't be undone, for a person to read; empty when it can be.
+   */
+  public readonly reasons: readonly string[];
+
+  /**
+   * How many files the command changed.
+   */
+  public readonly changeCount: number;
+
+  /**
+   * Whether the command's changes were undone; then it is neither undoable nor gives reasons.
+   */
+  public readonly isUndone: boolean;
+
+  /**
+   * The command line as the shell's integration reported it, or empty when it reported none.
+   */
+  public readonly command: string;
+
+  /**
+   * Creates the event.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param offset The start mark's output offset: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param entryId The entry's ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param isUndoable Whether the command can be undone.
+   * @param reasons Why it can't be, copied into a new array: at most {@link Resources.maximumReasons}, each not blank and at most
+   * {@link Resources.maximumIdentifierLength} UTF-16 code units, and none when it can be.
+   * @param changeCount The files changed: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param isUndone Whether the changes were undone, for a command neither undoable nor with reasons; `false` when left out.
+   * @param command The command line: at most {@link Resources.maximumInputLength} UTF-16 code units; empty when left out.
+   * @throws {@link ArgumentException} Synchronously, when an ID or a reason is blank or too long, there are too many reasons, an undoable
+   * command gives reasons, an undone one is undoable or gives reasons, the command is too long, or the offset or the count isn't an integer
+   * in its range.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandRecorded } from "@noldova/terminal.protocol";
+   *
+   * const recorded = new TerminalCommandRecorded("session-1", 0, "entry-1", false, ["The command ran outside the project."], 0);
+   * try {
+   *   new TerminalCommandRecorded("session-1", 0, "entry-2", true, ["The command ran outside the project."], 0);
+   * }
+   * catch (error) {
+   *   console.log(recorded.reasons.length, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, offset: number, entryId: string, isUndoable: boolean, reasons: readonly string[], changeCount: number,
+    isUndone?: boolean, command?: string);
+
+  /**
+   * Reads the event from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `offset`, `entryId`, `isUndoable`, `reasons`,
+   * `changeCount`, `isUndone` and `command`.
+   * @returns The event.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field or a reason is missing, unknown, of the wrong
+   * type, blank, too long or out of its range, or there are more than {@link Resources.maximumReasons} reasons; the exception's path names
+   * the field.
+   * @throws {@link JsonException} Synchronously, also when an undoable command gives reasons, or an undone one is undoable or gives reasons,
+   * at the field's path, with the constructor's `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandRecorded } from "@noldova/terminal.protocol";
+   *
+   * const recorded = TerminalCommandRecorded.fromJson({ sessionId: "session-1", offset: 64, entryId: "entry-1", isUndoable: true, reasons: [],
+   *   changeCount: 3, isUndone: false, command: "npm run format" });
+   * console.log(recorded.changeCount);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalCommandRecorded;
+
+  /**
+   * Reads the event from a reader of its wire form, as a {@link TerminalCommandRow} does.
+   *
+   * @param reader A reader of the wire form, with the fields {@link TerminalCommandRecorded.fromJson} reads.
+   * @returns The event.
+   * @throws {@link JsonException} Synchronously, as {@link TerminalCommandRecorded.fromJson} does, with paths under the reader's path.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, TerminalCommandRecorded } from "@noldova/terminal.protocol";
+   *
+   * const recorded = TerminalCommandRecorded.fromReader(ProtocolReader.fromValue({ sessionId: "session-1", offset: 64, entryId: "entry-1",
+   *   isUndoable: false, reasons: ["outside"], changeCount: 0, isUndone: false, command: "rm notes.txt" }));
+   * console.log(recorded.reasons);
+   * ```
+   */
+  public static fromReader(reader: ProtocolReader): TerminalCommandRecorded;
+
+  /**
+   * Gives the event's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandRecorded.fromJson} reads back to an equal event.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandRecorded } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandRecorded("session-1", 8, "entry-1", true, [], 1).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The window part's request for the files a recorded command changed; the runtime answers with a {@link TerminalCommandChanges}.
+ *
+ * @example
+ * ```ts
+ * import { TerminalCommandReference, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.commandChangesMethod, new TerminalCommandReference("session-1", "entry-1").toJson());
+ * ```
+ */
+export declare class TerminalCommandReference {
+  /**
+   * The session ID of the terminal the command ran in.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The ID of the command's entry, from its {@link TerminalCommandRecorded}.
+   */
+  public readonly entryId: string;
+
+  /**
+   * Creates the request.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param entryId The entry's ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @throws {@link ArgumentException} Synchronously, when an ID is blank or too long.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandReference } from "@noldova/terminal.protocol";
+   *
+   * const reference = new TerminalCommandReference("session-1", "entry-1");
+   * try {
+   *   new TerminalCommandReference("session-1", " ");
+   * }
+   * catch (error) {
+   *   console.log(reference.entryId, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, entryId: string);
+
+  /**
+   * Reads the request from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId` and `entryId`.
+   * @returns The request.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type,
+   * blank or too long; the exception's path names the field.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandReference } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalCommandReference.fromJson({ sessionId: "session-1", entryId: "entry-1" }).sessionId);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalCommandReference;
+
+  /**
+   * Gives the request's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandReference.fromJson} reads back to an equal request.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandReference } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandReference("session-1", "entry-2").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One file a recorded command changed, and how, as a {@link TerminalCommandChanges} lists it.
+ *
+ * @example
+ * ```ts
+ * import { TerminalChangedPath, TerminalPathChange } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalChangedPath("/home/ada/build.log", TerminalPathChange.Created).toJson());
+ * ```
+ */
+export declare class TerminalChangedPath {
+  /**
+   * The file's absolute path.
+   */
+  public readonly path: string;
+
+  /**
+   * How the command changed the file.
+   */
+  public readonly change: TerminalPathChange;
+
+  /**
+   * Creates a changed file.
+   *
+   * @param path The file's path: absolute, not blank, at most {@link Resources.maximumPathLength} UTF-16 code units.
+   * @param change How the command changed it: one of {@link TerminalPathChange}'s values.
+   * @throws {@link ArgumentException} Synchronously, when the path is blank, too long or relative, or the change isn't one of the values.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalChangedPath, TerminalPathChange } from "@noldova/terminal.protocol";
+   *
+   * const changed = new TerminalChangedPath("/tmp/out.txt", TerminalPathChange.Deleted);
+   * try {
+   *   new TerminalChangedPath("out.txt", TerminalPathChange.Deleted);
+   * }
+   * catch (error) {
+   *   console.log(changed.change, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(path: string, change: TerminalPathChange);
+
+  /**
+   * Reads a changed file from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `path` and `change`.
+   * @returns The changed file.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type, blank,
+   * too long or not one of the values; the exception's path names the field.
+   * @throws {@link JsonException} Synchronously, also when the path is relative, at the field's path, with the constructor's
+   * `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangedPath } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalChangedPath.fromJson({ path: "/tmp/out.txt", change: "Modified" }).change);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalChangedPath;
+
+  /**
+   * Reads a changed file from a reader of its wire form, as a message that holds one does.
+   *
+   * @param reader A reader of the wire form, which {@link TerminalChangedPath.fromJson} describes.
+   * @returns The changed file.
+   * @throws {@link JsonException} Synchronously, as {@link TerminalChangedPath.fromJson} does, with paths under the reader's path.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, TerminalChangedPath } from "@noldova/terminal.protocol";
+   *
+   * const reader = ProtocolReader.fromValue({ path: "/tmp/new.txt", change: "Created" });
+   * console.log(TerminalChangedPath.fromReader(reader).path);
+   * ```
+   */
+  public static fromReader(reader: ProtocolReader): TerminalChangedPath;
+
+  /**
+   * Gives the changed file's wire form.
+   *
+   * @returns A new plain object that {@link TerminalChangedPath.fromJson} reads back to an equal changed file.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangedPath, TerminalPathChange } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalChangedPath("/tmp/a.txt", TerminalPathChange.Modified).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A group of files a recorded command changed that the runtime couldn't list fully, as a {@link TerminalCommandChanges} gives it:
+ * how many there are and the first one's path, so a window can name a single file or count several.
+ *
+ * @example
+ * ```ts
+ * import { TerminalPathGroup } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalPathGroup(3, "/home/ada/video.mp4").toJson());
+ * ```
+ */
+export declare class TerminalPathGroup {
+  /**
+   * The empty group: no files, and no path.
+   */
+  public static readonly none: TerminalPathGroup;
+
+  /**
+   * How many files the group holds.
+   */
+  public readonly count: number;
+
+  /**
+   * The first file's absolute path, or `null` when the group is empty.
+   */
+  public readonly path: string | null;
+
+  /**
+   * Creates a group.
+   *
+   * @param count How many files: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param path The first file's path, absolute and at most {@link Resources.maximumPathLength} UTF-16 code units, or `null` exactly when
+   * the count is `0`.
+   * @throws {@link ArgumentException} Synchronously, when the count isn't an integer in its range, the path is blank, too long or
+   * relative, or the path is `null` for a count that isn't `0`, or given for a count of `0`.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalPathGroup } from "@noldova/terminal.protocol";
+   *
+   * try {
+   *   new TerminalPathGroup(2, null);
+   * }
+   * catch (error) {
+   *   console.log(error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(count: number, path: string | null);
+
+  /**
+   * Reads a group from a reader of its wire form, as a message that holds one does.
+   *
+   * @param reader A reader of the wire form, untrusted: an object with exactly the fields `count` and `path`.
+   * @returns The group.
+   * @throws {@link JsonException} Synchronously, when a field is missing, unknown, of the wrong type, blank, too long or out of its range,
+   * with paths under the reader's path; and when the path is relative or doesn't match the count, at the field's path, with the
+   * constructor's `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { ProtocolReader, TerminalPathGroup } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalPathGroup.fromReader(ProtocolReader.fromValue({ count: 1, path: "/tmp/big.bin" })).path);
+   * ```
+   */
+  public static fromReader(reader: ProtocolReader): TerminalPathGroup;
+
+  /**
+   * Gives the group's wire form.
+   *
+   * @returns A new plain object that {@link TerminalPathGroup.fromReader} reads back to an equal group.
+   *
+   * @example
+   * ```ts
+   * import { TerminalPathGroup } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalPathGroup.none.toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's answer to a {@link TerminalCommandReference}: the files a recorded command changed, the folder it ran in, up
+ * to {@link Resources.maximumCommandChanges} changed files, and how many more it left out.
+ *
+ * @example
+ * ```ts
+ * import { TerminalChangedPath, TerminalCommandChanges, TerminalPathChange } from "@noldova/terminal.protocol";
+ *
+ * const changed = new TerminalChangedPath("/home/ada/notes.txt", TerminalPathChange.Modified);
+ * console.log(new TerminalCommandChanges("entry-1", "/home/ada", [changed], 0).toJson());
+ * ```
+ */
+export declare class TerminalCommandChanges {
+  /**
+   * The ID of the command's entry.
+   */
+  public readonly entryId: string;
+
+  /**
+   * The absolute path of the folder the command ran in, which a window shows the changed files' paths relative to.
+   */
+  public readonly folder: string;
+
+  /**
+   * The changed files, in the runtime's order.
+   */
+  public readonly changes: readonly TerminalChangedPath[];
+
+  /**
+   * How many more changed files the answer leaves out.
+   */
+  public readonly cutChanges: number;
+
+  /**
+   * The changed files that were too large to keep, which the answer lists without their contents from before and after.
+   */
+  public readonly tooLarge: TerminalPathGroup;
+
+  /**
+   * The files the runtime couldn't read before the command, because they were locked or in use, so a change to them may be missing
+   * or shown wrongly.
+   */
+  public readonly unreadable: TerminalPathGroup;
+
+  /**
+   * The symbolic links that changed, which the answer doesn't list.
+   */
+  public readonly links: TerminalPathGroup;
+
+  /**
+   * Creates the answer.
+   *
+   * @param entryId The entry's ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param folder The folder the command ran in: an absolute path of at most {@link Resources.maximumPathLength} UTF-16 code units.
+   * @param changes The changed files, copied into a new array: at most {@link Resources.maximumCommandChanges}.
+   * @param cutChanges The changed files left out: an integer from `0` to {@link Resources.maximumOffset}.
+   * @param tooLarge The changed files too large to keep; {@link TerminalPathGroup.none} when left out.
+   * @param unreadable The files that couldn't be read before the command; {@link TerminalPathGroup.none} when left out.
+   * @param links The symbolic links that changed; {@link TerminalPathGroup.none} when left out.
+   * @throws {@link ArgumentException} Synchronously, when the ID is blank or too long, the folder isn't an absolute path, there are too
+   * many changed files, or the count left out isn't an integer in its range.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalCommandChanges } from "@noldova/terminal.protocol";
+   *
+   * const changes = new TerminalCommandChanges("entry-1", "/home/ada", [], 4);
+   * try {
+   *   new TerminalCommandChanges("entry-1", "/home/ada", [], -1);
+   * }
+   * catch (error) {
+   *   console.log(changes.cutChanges, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(entryId: string, folder: string, changes: readonly TerminalChangedPath[], cutChanges: number, tooLarge?: TerminalPathGroup,
+    unreadable?: TerminalPathGroup, links?: TerminalPathGroup);
+
+  /**
+   * Reads the answer from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `entryId`, `folder`, `changes`, an array of
+   * {@link TerminalChangedPath}'s wire forms, `cutChanges`, and `tooLarge`, `unreadable` and `links`, each a {@link TerminalPathGroup}'s
+   * wire form.
+   * @returns The answer.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of a changed file, is missing,
+   * unknown, of the wrong type, blank, too long or out of its range; the exception's path names the field.
+   * @throws {@link JsonException} Synchronously, at `changes` before it reads any changed file, when there are more than
+   * {@link Resources.maximumCommandChanges}; and when the folder or a changed file's path is relative, at the field's path, with the
+   * constructor's `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandChanges } from "@noldova/terminal.protocol";
+   *
+   * const none = { count: 0, path: null };
+   * const changes = TerminalCommandChanges.fromJson({ entryId: "entry-1", folder: "/tmp", changes: [{ path: "/tmp/a.txt", change: "Deleted" }], cutChanges: 0,
+   *   tooLarge: none, unreadable: none, links: { count: 2, path: "/tmp/latest" } });
+   * console.log(changes.changes.length);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalCommandChanges;
+
+  /**
+   * Gives the answer's wire form.
+   *
+   * @returns A new plain object that {@link TerminalCommandChanges.fromJson} reads back to an equal answer.
+   *
+   * @example
+   * ```ts
+   * import { TerminalCommandChanges } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalCommandChanges("entry-1", "/tmp", [], 0).toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The window part's request for one changed file's text before and after a recorded command; the runtime answers with a
+ * {@link TerminalChangeDiff}.
+ *
+ * @example
+ * ```ts
+ * import { TerminalChangeDiffParams, TerminalNames } from "@noldova/terminal.protocol";
+ *
+ * console.log(TerminalNames.changeDiffMethod, new TerminalChangeDiffParams("session-1", "entry-1", "/home/ada/notes.txt").toJson());
+ * ```
+ */
+export declare class TerminalChangeDiffParams {
+  /**
+   * The session ID of the terminal the command ran in.
+   */
+  public readonly sessionId: string;
+
+  /**
+   * The ID of the command's entry, from its {@link TerminalCommandRecorded}.
+   */
+  public readonly entryId: string;
+
+  /**
+   * The changed file's absolute path, from a {@link TerminalChangedPath}.
+   */
+  public readonly path: string;
+
+  /**
+   * Creates the request.
+   *
+   * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param entryId The entry's ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
+   * @param path The file's path: absolute, not blank, at most {@link Resources.maximumPathLength} UTF-16 code units.
+   * @throws {@link ArgumentException} Synchronously, when an ID is blank or too long, or the path is blank, too long or relative.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalChangeDiffParams } from "@noldova/terminal.protocol";
+   *
+   * const request = new TerminalChangeDiffParams("session-1", "entry-1", "/tmp/a.txt");
+   * try {
+   *   new TerminalChangeDiffParams("session-1", "entry-1", "a.txt");
+   * }
+   * catch (error) {
+   *   console.log(request.path, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(sessionId: string, entryId: string, path: string);
+
+  /**
+   * Reads the request from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `entryId` and `path`.
+   * @returns The request.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type,
+   * blank or too long; the exception's path names the field.
+   * @throws {@link JsonException} Synchronously, also when the path is relative, at the field's path, with the constructor's
+   * `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangeDiffParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalChangeDiffParams.fromJson({ sessionId: "session-1", entryId: "entry-1", path: "/tmp/a.txt" }).entryId);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalChangeDiffParams;
+
+  /**
+   * Gives the request's wire form.
+   *
+   * @returns A new plain object that {@link TerminalChangeDiffParams.fromJson} reads back to an equal request.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangeDiffParams } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalChangeDiffParams("session-1", "entry-1", "/tmp/b.txt").toJson());
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The runtime's answer to a {@link TerminalChangeDiffParams}: a changed file's text before and after the command, or neither when the file
+ * is binary or too large to show.
+ *
+ * @example
+ * ```ts
+ * import { TerminalChangeDiff } from "@noldova/terminal.protocol";
+ *
+ * console.log(new TerminalChangeDiff("one", "one two", false, false).toJson());
+ * ```
+ */
+export declare class TerminalChangeDiff {
+  /**
+   * The file's text before the command; `null` when the file didn't exist then, or is binary or too large.
+   */
+  public readonly before: string | null;
+
+  /**
+   * The file's text after the command; `null` when the file didn't exist then, or is binary or too large.
+   */
+  public readonly after: string | null;
+
+  /**
+   * Whether the file is binary, so its text isn't given.
+   */
+  public readonly isBinary: boolean;
+
+  /**
+   * Whether the file is too large to show, so its text isn't given.
+   */
+  public readonly isTooLarge: boolean;
+
+  /**
+   * Creates the answer.
+   *
+   * @param before The text before: `null`, or at most {@link Resources.maximumDiffLength} UTF-16 code units, and may be empty.
+   * @param after The text after: `null`, or at most {@link Resources.maximumDiffLength} UTF-16 code units, and may be empty.
+   * @param isBinary Whether the file is binary.
+   * @param isTooLarge Whether the file is too large to show.
+   * @throws {@link ArgumentException} Synchronously, when a text is too long, or a binary or too large file gives a text.
+   *
+   * @example
+   * ```ts
+   * import { ArgumentException } from "@noldova/context.exceptions";
+   * import { TerminalChangeDiff } from "@noldova/terminal.protocol";
+   *
+   * const diff = new TerminalChangeDiff(null, null, true, false);
+   * try {
+   *   new TerminalChangeDiff("text", null, true, false);
+   * }
+   * catch (error) {
+   *   console.log(diff.isBinary, error instanceof ArgumentException);
+   * }
+   * ```
+   */
+  public constructor(before: string | null, after: string | null, isBinary: boolean, isTooLarge: boolean);
+
+  /**
+   * Reads the answer from its wire form.
+   *
+   * @param value The wire form, untrusted: an object with exactly the fields `before`, `after`, `isBinary` and `isTooLarge`.
+   * @returns The answer.
+   * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or too
+   * long; the exception's path names the field.
+   * @throws {@link JsonException} Synchronously, also when a binary or too large file gives a text, at the field's path, with the
+   * constructor's `ArgumentException` as its cause.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangeDiff } from "@noldova/terminal.protocol";
+   *
+   * console.log(TerminalChangeDiff.fromJson({ before: null, after: "new", isBinary: false, isTooLarge: false }).after);
+   * ```
+   */
+  public static fromJson(value: unknown): TerminalChangeDiff;
+
+  /**
+   * Gives the answer's wire form.
+   *
+   * @returns A new plain object that {@link TerminalChangeDiff.fromJson} reads back to an equal answer.
+   *
+   * @example
+   * ```ts
+   * import { TerminalChangeDiff } from "@noldova/terminal.protocol";
+   *
+   * console.log(new TerminalChangeDiff(null, null, false, true).toJson());
    * ```
    */
   public toJson(): JsonObject;
@@ -4647,11 +6117,23 @@ export declare class TerminalInputMark {
   public readonly start: TerminalInputStart | null;
 
   /**
+   * Whether a command starts or ends there; null for neither.
+   */
+  public readonly step: TerminalCommandStep | null;
+
+  /**
+   * The exit code of a command that ends there; null when it's unknown.
+   */
+  public readonly exitCode: number | null;
+
+  /**
    * Creates a mark.
    *
    * @param offset The edge's offset: an integer from `0` to {@link Resources.maximumOffset}.
    * @param edge Whether the line starts or ends there.
    * @param start Where the line starts, seen from the cursor at the offset; null, the default, when it starts at the cursor.
+   * @param step Whether a command starts or ends there; null, the default, for neither.
+   * @param exitCode The exit code of a command that ends there; null, the default, when it's unknown.
    * @throws {@link ArgumentException} Synchronously, when the offset isn't an integer in its range.
    *
    * @example
@@ -4668,13 +6150,14 @@ export declare class TerminalInputMark {
    * }
    * ```
    */
-  public constructor(offset: number, edge: TerminalInputEdge, start?: TerminalInputStart | null);
+  public constructor(offset: number, edge: TerminalInputEdge, start?: TerminalInputStart | null, step?: TerminalCommandStep | null,
+    exitCode?: number | null);
 
   /**
    * Reads a mark from a reader of its wire form, as a batch does.
    *
    * @param reader A reader of the wire form: an object with the fields `offset` and `edge`, and for a line that doesn't start at the cursor
-   * `rowsAbove` and `column`.
+   * `rowsAbove` and `column`, and for a command that starts or ends there `step` and `exitCode`.
    * @returns The mark.
    * @throws {@link JsonException} Synchronously, when a field is missing or unknown, `offset` isn't an integer from `0` to
    * {@link Resources.maximumOffset}, `edge` isn't one of {@link TerminalInputEdge}'s wire values, or `rowsAbove` or `column` isn't an integer
@@ -5050,11 +6533,17 @@ export declare class TerminalLinePage {
   public readonly stored: TerminalLineRange;
 
   /**
+   * Where commands start on the page, oldest first, with each row counted from the page's first line.
+   */
+  public readonly places: readonly TerminalCommandPlace[];
+
+  /**
    * Creates a page.
    *
    * @param start The number of the first line: an integer from `0` to {@link Resources.maximumOffset}.
    * @param lines The lines from the start, at most {@link Resources.maximumPageLines}, copied into a new array.
    * @param stored The stored range: it starts no later than the page and ends no earlier than the page's last line.
+   * @param places Where commands start on the page; empty by default.
    * @throws {@link ArgumentException} Synchronously, when the start isn't an integer in its range, there are too many lines, or the lines
    * lie outside the stored range.
    *
@@ -5072,12 +6561,12 @@ export declare class TerminalLinePage {
    * }
    * ```
    */
-  public constructor(start: number, lines: readonly TerminalLine[], stored: TerminalLineRange);
+  public constructor(start: number, lines: readonly TerminalLine[], stored: TerminalLineRange, places?: readonly TerminalCommandPlace[]);
 
   /**
    * Reads a page from its wire form.
    *
-   * @param value The wire form, untrusted: an object with exactly the fields `start`, `lines` and `stored`.
+   * @param value The wire form, untrusted: an object with the fields `start`, `lines` and `stored`, and `places`, which may be missing.
    * @returns The page.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of a line, a run or `stored`,
    * is missing, unknown, of the wrong type or out of its range; the exception's path names the field.
@@ -5497,6 +6986,12 @@ export declare class TerminalNames {
   public static readonly restartMethod: string;
 
   /**
+   * `"terminal.elevate"`, which takes a {@link TerminalRestartParams} and starts the terminal's shell again as root through `sudo`, in its
+   * current folder, on macOS and Linux. A command that is running keeps running unelevated, and the shell starts again as root once it ends.
+   */
+  public static readonly elevateMethod: string;
+
+  /**
    * `"terminal.sessions"`, which answers with the {@link TerminalSessions} the runtime runs.
    */
   public static readonly sessionsMethod: string;
@@ -5660,6 +7155,25 @@ export declare class TerminalNames {
   public static readonly writeMethod: string;
 
   /**
+   * `"terminal.commandChanges"`, which takes a {@link TerminalCommandReference} and answers with a {@link TerminalCommandChanges}: the files a
+   * recorded command of the terminal changed. A terminal the asking connection doesn't reach is refused as missing.
+   */
+  public static readonly commandChangesMethod: string;
+
+  /**
+   * `"terminal.changeDiff"`, which takes a {@link TerminalChangeDiffParams} and answers with a {@link TerminalChangeDiff}: one changed file's
+   * text before and after a recorded command. A terminal the asking connection doesn't reach is refused as missing.
+   */
+  public static readonly changeDiffMethod: string;
+
+  /**
+   * `"terminal.undo"`, which takes a {@link TerminalCommandReference} and answers with a {@link TerminalUndoResult}: it puts back the files a
+   * recorded command changed, all or none, or refuses, or `null` when the runtime records no commands. A terminal the asking connection
+   * doesn't reach is refused as missing.
+   */
+  public static readonly undoMethod: string;
+
+  /**
    * `"terminal.changeFolder"`, which takes a {@link TerminalChangeFolderParams}, types the shell's own command for moving to the folder,
    * quoted for that shell, and answers with a {@link TerminalFolderChanged} once the shell's next prompt reports its folder. A terminal the
    * asking connection doesn't reach, or one that ends first, is refused as missing.
@@ -5703,10 +7217,22 @@ export declare class TerminalNames {
   public static readonly renamedEvent: string;
 
   /**
+   * The event that a terminal now belongs to another window, since its own closed while a command ran in it; its
+   * payload is a {@link TerminalSummary}, whose `windowKey` names the window that opens its tab.
+   */
+  public static readonly movedEvent: string;
+
+  /**
    * `"terminal.commandAdded"`, which carries a {@link TerminalCommandAdded} to every window that reaches a terminal of the same shell as the
    * one where the person started the command, for each such terminal a person types in.
    */
   public static readonly commandAddedEvent: string;
+
+  /**
+   * `"terminal.commandRecorded"`, which carries a {@link TerminalCommandRecorded} to every window that reaches a terminal, once a command in
+   * it ended and the runtime recorded the files it changed.
+   */
+  public static readonly commandRecordedEvent: string;
 
   /**
    * `"terminal.commandStarted"`, which carries a {@link TerminalCommandStarted} to every window that reaches a terminal, when the person or an
@@ -5744,6 +7270,12 @@ export declare class TerminalNames {
    * switches to the alternate screen, as full-screen programs such as `vim`, `less` and `top` do, or back to the normal one.
    */
   public static readonly screenChangedEvent: string;
+
+  /**
+   * `"terminal.shellsChanged"`, which carries the new {@link TerminalShells} to every connection when the list the person can open changes,
+   * such as when a host is added to or removed from the person's SSH configuration.
+   */
+  public static readonly shellsChangedEvent: string;
 
   /**
    * `"terminal.session"`, the view whose tab shows one terminal; the view's instance is the terminal's session ID.
@@ -7492,6 +9024,16 @@ export declare class TerminalSummary {
   public readonly hasPrompted: boolean;
 
   /**
+   * Whether the terminal's shell runs as root, started through `sudo` by `terminal.elevate`.
+   */
+  public readonly isElevated: boolean;
+
+  /**
+   * The key of the window that shows the terminal's tab, or `null` when no window is known.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates a summary.
    *
    * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -7508,6 +9050,8 @@ export declare class TerminalSummary {
    * @param shellKind The shell's kind.
    * @param marksPrompts Whether the shell marks its prompts; `false` when left out.
    * @param hasPrompted Whether the shell has marked a prompt since it started; `false` when left out.
+   * @param isElevated Whether the shell runs as root; `false` when left out.
+   * @param windowKey The key of the window that shows the terminal's tab; `null` when left out.
    * @throws {@link ArgumentException} Synchronously, when an ID, the folder, the owner, the name or the shell's name is blank or too long, or
    * the title is too long.
    *
@@ -7528,14 +9072,14 @@ export declare class TerminalSummary {
    */
   public constructor(sessionId: string, shellId: string, folder: string, title: string, exit: TerminalExit | null, isAgentTerminal: boolean,
     isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind,
-    marksPrompts?: boolean, hasPrompted?: boolean);
+    marksPrompts?: boolean, hasPrompted?: boolean, isElevated?: boolean, windowKey?: string | null);
 
   /**
    * Reads a summary from its wire form.
    *
    * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `shellId`, `folder`, `title`, `exit`, which may
    * be `null`, `isAgentTerminal`, `isPanelTerminal`, `owner`, which may be `null`, `opensTab`, `name` and `shellName`, which may be `null`,
-   * and `shellKind`, and the booleans `marksPrompts` and `hasPrompted`, which may be absent and then read as `false`.
+   * and `shellKind`, and the booleans `marksPrompts`, `hasPrompted` and `isElevated`, which may be absent and then read as `false`, and `windowKey`, which may be absent.
    * @returns The summary.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `exit`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.

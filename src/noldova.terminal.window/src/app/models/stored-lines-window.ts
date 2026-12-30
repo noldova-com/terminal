@@ -17,10 +17,13 @@ export class StoredLinesWindow {
   private readonly capacity: number;
   private loaded: TerminalLinePage[] = [];
   private range: TerminalLineRange;
+  /** The line the terminal's own lines started at when it was drawn: it keeps what is printed after that, also once the runtime stored it. */
+  private drawnFrom: number;
 
   public constructor(capacity: number, stored: TerminalLineRange) {
     this.capacity = capacity;
     this.range = stored;
+    this.drawnFrom = stored.end;
   }
 
   public get pages(): readonly TerminalLinePage[] {
@@ -32,12 +35,12 @@ export class StoredLinesWindow {
   }
 
   public get first(): number {
-    return this.loaded[0]?.start ?? this.range.end;
+    return this.loaded[0]?.start ?? this.start;
   }
 
   public get last(): number {
     const last: TerminalLinePage | undefined = this.loaded.at(-1);
-    return Object.isUndefined(last) ? this.range.end : last.start + last.lines.length;
+    return Object.isUndefined(last) ? this.start : last.start + last.lines.length;
   }
 
   public get hasOlder(): boolean {
@@ -51,11 +54,23 @@ export class StoredLinesWindow {
   public reset(stored: TerminalLineRange): void {
     this.loaded = [];
     this.range = stored;
+    this.drawnFrom = stored.end;
+  }
+
+  /** Drops the pages and goes on from a line inside the stored ones. */
+  public startAt(line: number, stored: TerminalLineRange): void {
+    this.reset(stored);
+    this.drawnFrom = line;
   }
 
   public follow(stored: TerminalLineRange): void {
     this.range = stored;
     this.loaded = this.loaded.filter(t => t.start >= stored.start);
+  }
+
+  public show(page: TerminalLinePage): void {
+    this.loaded = [page];
+    this.range = page.stored;
   }
 
   public prepend(page: TerminalLinePage): boolean {
@@ -82,5 +97,9 @@ export class StoredLinesWindow {
 
     this.loaded.shift();
     return true;
+  }
+
+  private get start(): number {
+    return Math.min(Math.max(this.drawnFrom, this.range.start), this.range.end);
   }
 }

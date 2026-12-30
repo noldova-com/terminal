@@ -25,6 +25,11 @@ describe("StartedShell", () => {
     assert.equal(shell.printsNote, true);
     assert.equal(shell.deferred, null);
     assert.equal(shell.temporaryFolder, "/tmp");
+    assert.equal(shell.replayLength, 0);
+  });
+
+  it("holds the length of the replay an attached shell gave", () => {
+    assert.equal(new StartedShell(new FakePtyProcess(), "n1", false, null, null, 42).replayLength, 42);
   });
 
   it("holds the deferred start it was given, with no nonce and no TEMP", () => {

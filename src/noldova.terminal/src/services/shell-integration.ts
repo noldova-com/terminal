@@ -11,7 +11,9 @@ import "@noldova/context.core";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 
-import type { IModuleLog, IModuleSettings } from "@noldova/desktop.runtime";
+import type { JsonValue } from "@noldova/context.json";
+import type { QualifiedName } from "@noldova/desktop.protocol";
+import { type IModuleLog, type IModuleSettings, ShellSettings } from "@noldova/desktop.runtime";
 import { Resources as ProtocolResources } from "@noldova/terminal.protocol";
 
 import { ShellFamily } from "../enums/shell-family.ts";
@@ -21,6 +23,7 @@ import type { IFolderAccess } from "../interfaces/i-folder-access.ts";
 import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
 import { IntegrationScript } from "../models/integration-script.ts";
 import type { Shell } from "../models/shell.ts";
+import { ShellDateFormats } from "../models/shell-date-formats.ts";
 import { ShellLaunch } from "../models/shell-launch.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
@@ -101,6 +104,24 @@ export class ShellIntegration {
     }
   }
 
+  private readDateFormats(): ShellDateFormats | null {
+    try {
+      if (this.settings.read(Resources.shellDateFormatSetting) !== true)
+        return null;
+      const time: string | null = this.patternOf(ShellSettings.timeFormat);
+      const dateTime: string | null = this.patternOf(ShellSettings.dateTimeFormat);
+      return Object.isNull(time) || Object.isNull(dateTime) ? null : ShellDateFormats.create(time, dateTime);
+    }
+    catch (error: unknown) {
+      this.log.write(Resources.formatShellDateFormatUnread(FailureText.read(error)));
+      return null;
+    }
+  }
+
+  private timeStyleOf(dates: ShellDateFormats | null): Readonly<Record<string, string>> {
+    return Object.isNull(dates) || this.platform !== Resources.linuxPlatform ? {} : { [Resources.timeStyleVariable]: dates.timeStyle };
+  }
+
   private endWatch(watchers: readonly IDisposable[], nonceFile: string): void {
     for (const watcher of watchers)
       watcher.dispose();
@@ -121,6 +142,7 @@ export class ShellIntegration {
     if (Object.isNull(folder) || Object.isNull(nonceFile))
       return ShellIntegration.toPlainLaunch(shell, family);
     const noteVariables: Readonly<Record<string, string>> = Object.isNull(note) ? {} : { [Resources.noteVariable]: note };
+    const dates: ShellDateFormats | null = this.readDateFormats();
     if (family === ShellFamily.Wsl)
       return new ShellLaunch(shell.file, [...shell.args, Resources.wslExecArgument, Resources.wslStartShell, Resources.wslStartArgument,
         Resources.shellIntegrationWslStart], {
@@ -132,12 +154,14 @@ export class ShellIntegration {
       }, nonce, nonceFile, !Object.isNull(note));
     if (family === ShellFamily.PowerShell)
       return new ShellLaunch(shell.file, [...shell.args, ...Resources.powerShellIntegrationArguments, ShellIntegration.encode(
-        [Resources.shellIntegrationPowerShellNonce, Resources.shellIntegrationPowerShellNote, Resources.shellIntegrationPowerShellProfiles, shell.startCommand,
+        [Resources.shellIntegrationPowerShellNonce, Resources.shellIntegrationPowerShellNote, Resources.shellIntegrationPowerShellDates,
+          Resources.shellIntegrationPowerShellProfiles, shell.startCommand,
           Resources.shellIntegrationPowerShellScript]
           .filter(t => !Object.isNull(t))
           .join(Resources.lineFeed))], {
         [Resources.nonceFileVariable]: nonceFile,
-        ...noteVariables
+        ...noteVariables,
+        ...ShellIntegration.dateVariablesOf(dates)
       }, nonce, nonceFile, !Object.isNull(note));
     if (family === ShellFamily.Bash) {
       const bashScript: string = path.join(folder, Resources.bashScriptFile).replaceAll(Resources.windowsSeparator, Resources.posixSeparator);
@@ -145,7 +169,8 @@ export class ShellIntegration {
       return new ShellLaunch(shell.file, [Resources.initFileArgument, bashScript, Resources.interactiveArgument], {
         [Resources.nonceFileVariable]: nonceFile.replaceAll(Resources.windowsSeparator, Resources.posixSeparator),
         ...(isLogin ? { [Resources.loginVariable]: Resources.shellIntegrationLoginValue } : {}),
-        ...noteVariables
+        ...noteVariables,
+        ...this.timeStyleOf(dates)
       }, nonce, nonceFile, !Object.isNull(note));
     }
     if (family === ShellFamily.Fish) {
@@ -154,7 +179,8 @@ export class ShellIntegration {
         [Resources.nonceFileVariable]: nonceFile,
         [Resources.dataFoldersVariable]: [folder, dataFolders === String.empty ? Resources.defaultDataFolders : dataFolders].join(path.posix.delimiter),
         [Resources.userDataFoldersVariable]: dataFolders,
-        ...noteVariables
+        ...noteVariables,
+        ...this.timeStyleOf(dates)
       }, nonce, nonceFile, !Object.isNull(note));
     }
     const userFolder: string | undefined = environment[Resources.zdotdirVariable];
@@ -162,7 +188,8 @@ export class ShellIntegration {
       [Resources.nonceFileVariable]: nonceFile,
       [Resources.zdotdirVariable]: folder,
       ...(Object.isUndefined(userFolder) ? {} : { [Resources.userZdotdirVariable]: userFolder }),
-      ...noteVariables
+      ...noteVariables,
+      ...this.timeStyleOf(dates)
     }, nonce, nonceFile, !Object.isNull(note));
   }
 
@@ -234,6 +261,23 @@ export class ShellIntegration {
       throw error;
     }
     return folder;
+  }
+
+  private static dateVariablesOf(dates: ShellDateFormats | null): Readonly<Record<string, string>> {
+    return Object.isNull(dates) ? {} : {
+      [Resources.shortDateVariable]: dates.shortDate,
+      [Resources.longDateVariable]: dates.longDate,
+      [Resources.shortTimeVariable]: dates.shortTime,
+      [Resources.longTimeVariable]: dates.longTime
+    };
+  }
+
+  private patternOf(name: QualifiedName): string | null {
+    const value: JsonValue = this.settings.read(name.text);
+    if (Object.isString(value) && value.trim().length > 0)
+      return value;
+    this.log.write(Resources.formatDatePatternRefused(name.text, JSON.stringify(value)));
+    return null;
   }
 
   private static toCommandPromptLaunch(shell: Shell, note: string | null): ShellLaunch {

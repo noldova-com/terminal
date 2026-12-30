@@ -147,7 +147,7 @@ describe("ShellAdapters", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 
     assert.deepEqual(Object.values(TerminalShellKind).filter(t => Object.isNull(adapters.of(ShellFixture.ofKind(t)))),
-      [TerminalShellKind.Other]);
+      [TerminalShellKind.Ssh, TerminalShellKind.Other]);
     assert.deepEqual([...SHELLS.map(t => t.kind), TerminalShellKind.Fish, TerminalShellKind.CommandPrompt].sort(), Object.values(TerminalShellKind)
       .filter(t => !Object.isNull(adapters.of(ShellFixture.ofKind(t))))
       .sort());

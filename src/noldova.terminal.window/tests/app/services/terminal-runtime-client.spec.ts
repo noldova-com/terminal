@@ -321,7 +321,8 @@ describe("TerminalRuntimeClient", () => {
       ["terminal.session", "s3", "Zsh shell", { icon: "percent", tabGroup: "g2" }],
       ["terminal.session", "s4", "Fish shell", { icon: "set_meal", tabGroup: "g2" }],
       ["terminal.session", "s5", "Wsl shell", { icon: "deployed_code", tabGroup: "g2" }],
-      ["terminal.session", "s6", "Other shell", { icon: "terminal", tabGroup: "g2" }]
+      ["terminal.session", "s6", "Ssh shell", { icon: "dns", tabGroup: "g2" }],
+      ["terminal.session", "s7", "Other shell", { icon: "terminal", tabGroup: "g2" }]
     ]);
   });
 
@@ -530,6 +531,41 @@ describe("TerminalRuntimeClient", () => {
     expect(runtime.context.updates)
       .toEqual([new UpdatedView("s1", { title: "Terminal", icon: "terminal" }), new UpdatedView("s1", { title: "Bash", icon: "attach_money" })]);
     expect(runtime.context.logs).toEqual(["The terminal tabs show no shell names, since the terminals could not be listed: The runtime is busy."]);
+  });
+
+  it("asks the runtime to elevate a terminal, and marks an admin terminal's tab with a shield and (Admin) after its title, its name or its app's title, until it restarts", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+    runtime.addSession("s1", "bash", "/work");
+    runtime.addSession("s2", "bash", "/work");
+    await client.openTabsAsync(["s2"], null, () => true, true, "Sign in");
+
+    await client.elevateAsync("s1", new TerminalSize(120, 40));
+    await client.elevateAsync("s2", new TerminalSize(80, 24));
+    await client.retitleAsync(new TerminalName("s1", null), true);
+    await client.retitleAsync(new TerminalName("s2", null), true);
+    await client.retitleAsync(new TerminalName("s1", "Server"));
+    await client.retitleAsync(new TerminalName("s2", null));
+    await client.restartAsync("s1", new TerminalSize(120, 40));
+    await client.retitleAsync(new TerminalName("s1", null), true);
+    await client.retitleAsync(new TerminalName("s1", "Server"));
+
+    expect(runtime.context.sent(TerminalNames.elevateMethod)).toEqual([{ sessionId: "s1", size: { cols: 120, rows: 40 } }, { sessionId: "s2", size: { cols: 80, rows: 24 } }]);
+    expect(runtime.context.updates).toEqual([
+      new UpdatedView("s1", { title: "Bash (Admin)", icon: "shield_person" }), new UpdatedView("s2", { title: "Sign in (Admin)", icon: "shield_person" }),
+      new UpdatedView("s1", { title: "Server (Admin)" }), new UpdatedView("s2", { title: "Sign in (Admin)" }),
+      new UpdatedView("s1", { title: "Bash", icon: "attach_money" }), new UpdatedView("s1", { title: "Server" })
+    ]);
+  });
+
+  it("names the tabs of admin terminals with (Admin) and a shield", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+    runtime.addSession("s1", "bash", "/work");
+    await client.elevateAsync("s1", new TerminalSize(80, 24));
+    await client.openTabsAsync(["s1"], null, () => true, true);
+
+    expect(runtime.context.opened.map(t => [t.instance, t.title, t.options])).toEqual([["s1", "Bash (Admin)", { icon: "shield_person" }]]);
   });
 
   it("keeps a later rename's title over a cleared one still waiting for the terminals to be listed", async () => {

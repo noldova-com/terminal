@@ -887,13 +887,13 @@ describe("CompletionSource", () => {
   describe("for git", () => {
     const environment: Readonly<Record<string, string>> = { PATH: "/usr/bin" };
 
-    it("lists the local and remote branches, without the remotes' HEAD, after checkout, switch, merge and rebase", async () => {
+    it("lists the local and remote branches, without the remotes' HEAD, after checkout, switch, merge, rebase and cherry-pick", async () => {
       const fixture: SourceFixture = new SourceFixture();
       fixture.fileSystem.files.set("/usr/bin/git", String.empty);
       fixture.runner.answers.set("/usr/bin/git",
         "refs/heads/main\nrefs/heads/feature/x\nrefs/remotes/origin/HEAD\nrefs/remotes/origin/main\nrefs/stash\n");
 
-      for (const command of ["checkout", "switch", "merge", "rebase"])
+      for (const command of ["checkout", "switch", "merge", "rebase", "cherry-pick"])
         assert.deepEqual(await fixture.choicesAsync(`git ${command} `, "/work", environment), [
           new Choice("feature/x", "feature/x", "Branch"),
           new Choice("main", "main", "Branch"),
@@ -913,7 +913,7 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.choicesAsync("git checkout ma", "/work", environment), []);
       assert.equal(fixture.runner.runs.length, 1);
       fixture.runner.answers.set("/usr/bin/git", "refs/heads/main\n");
-      assert.deepEqual(await fixture.choicesAsync("git log ma", "/work", environment), [new Choice("main.c", "main.c", "File")]);
+      assert.deepEqual(await fixture.choicesAsync("git add ma", "/work", environment), [new Choice("main.c", "main.c", "File")]);
       assert.deepEqual(await fixture.choicesAsync("git checkout main ma", "/work", environment), [new Choice("main.c", "main.c", "File")]);
     });
 
@@ -934,6 +934,70 @@ describe("CompletionSource", () => {
       fixture.runner.answers.set("/usr/bin/git", new RangeError("broken"));
 
       await assert.rejects(fixture.choicesAsync("git checkout ", "/work", environment), RangeError);
+      await assert.rejects(fixture.choicesAsync("git push ", "/work", environment), RangeError);
+    });
+
+    it("lists the branches first, then paths, after diff, log, reset and show, also past their options, and only paths past a branch", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/work/main.c", "");
+      fixture.runner.answers.set("/usr/bin/git", "refs/heads/main\nrefs/remotes/origin/main\n");
+
+      for (const command of ["diff", "log", "reset", "show"])
+        assert.deepEqual(await fixture.choicesAsync(`git ${command} ma`, "/work", environment), [new Choice("main", "main", "Branch"), new Choice("main.c", "main.c", "File")]);
+      assert.deepEqual((await fixture.choicesAsync("git diff --cached ", "/work", environment)).map(t => t.label), ["main", "origin/main", "main.c"]);
+      assert.deepEqual(await fixture.choicesAsync("git diff main ma", "/work", environment), [new Choice("main.c", "main.c", "File")]);
+    });
+
+    it("lists only the local branches after branch -d, -D, --delete, -m, -M and --move, and paths after branch alone or past a branch", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/work/notes.md", "");
+      fixture.runner.answers.set("/usr/bin/git", "refs/heads/main\nrefs/heads/old\n");
+
+      for (const option of ["-d", "-D", "--delete", "-m", "-M", "--move"])
+        assert.deepEqual(await fixture.choicesAsync(`git branch ${option} `, "/work", environment), [new Choice("main", "main", "Branch"), new Choice("old", "old", "Branch")]);
+      assert.deepEqual(fixture.runner.runs[0], new RecordedRun("/usr/bin/git", ["-C", "/work", "for-each-ref", "--format=%(refname)", "refs/heads"], 2_000));
+      assert.deepEqual(await fixture.choicesAsync("git branch ", "/work", environment), [new Choice("notes.md", "notes.md", "File")]);
+      assert.deepEqual(await fixture.choicesAsync("git branch -d old ", "/work", environment), [new Choice("notes.md", "notes.md", "File")]);
+    });
+
+    it("lists the branches after restore's --source or -s, and paths after restore's other words", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/work/notes.md", "");
+      fixture.runner.answers.set("/usr/bin/git", "refs/heads/main\n");
+
+      assert.deepEqual(await fixture.choicesAsync("git restore --source ", "/work", environment), [new Choice("main", "main", "Branch")]);
+      assert.deepEqual(await fixture.choicesAsync("git restore --staged -s ", "/work", environment), [new Choice("main", "main", "Branch")]);
+      assert.deepEqual(await fixture.choicesAsync("git restore ", "/work", environment), [new Choice("notes.md", "notes.md", "File")]);
+      assert.deepEqual(await fixture.choicesAsync("git restore --source main ", "/work", environment), [new Choice("notes.md", "notes.md", "File")]);
+    });
+
+    it("lists the remotes after push, pull and fetch, also past their options, then push's local branches or the remote's own branches", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/git", "");
+      fixture.fileSystem.files.set("/work/notes.md", "");
+      fixture.runner.answersByLastArgument.set("remote", "origin\nupstream\n");
+      fixture.runner.answersByLastArgument.set("refs/heads", "refs/heads/main\nrefs/heads/topic\n");
+      fixture.runner.answersByLastArgument.set("refs/remotes/upstream/", "refs/remotes/upstream/HEAD\nrefs/remotes/upstream/main\nrefs/remotes/upstream/release/1\nrefs/remotes/other/main\n");
+
+      for (const line of ["git push ", "git pull ", "git fetch ", "git push -u ", "git pull --rebase "])
+        assert.deepEqual(await fixture.choicesAsync(line, "/work", environment), [new Choice("origin", "origin", "Remote"), new Choice("upstream", "upstream", "Remote")], line);
+      assert.deepEqual(fixture.runner.runs[0], new RecordedRun("/usr/bin/git", ["-C", "/work", "remote"], 2_000));
+      assert.deepEqual(await fixture.choicesAsync("git push --set-upstream origin t", "/work", environment), [new Choice("topic", "topic", "Branch")]);
+      assert.deepEqual(await fixture.choicesAsync("git pull upstream ", "/work", environment), [new Choice("main", "main", "Branch"), new Choice("release/1", "release/1", "Branch")]);
+      assert.deepEqual(fixture.runner.runs.at(-1), new RecordedRun("/usr/bin/git", ["-C", "/work", "for-each-ref", "--format=%(refname)", "refs/remotes/upstream/"], 2_000));
+      assert.deepEqual(await fixture.choicesAsync("git push origin main ", "/work", environment), [new Choice("notes.md", "notes.md", "File")]);
+    });
+
+    it("lists no remotes where git isn't on PATH or fails", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+
+      assert.deepEqual(await fixture.choicesAsync("git push ", "/work", environment), []);
+      fixture.fileSystem.files.set("/usr/bin/git", "");
+      assert.deepEqual(await fixture.choicesAsync("git push ", "/work", environment), []);
+      assert.equal(fixture.runner.runs.length, 1);
     });
   });
 
@@ -1133,6 +1197,74 @@ describe("CompletionSource", () => {
       finally {
         parse.mockRestore();
       }
+    });
+
+    it("lists the scripts after yarn run, pnpm run and run-script, and bun run, and first, before paths, after yarn, pnpm or bun alone", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/work/package.json", JSON.stringify({ scripts: { test: "vitest", build: "tsc" } }));
+      fixture.fileSystem.files.set("/work/tsconfig.json", "");
+
+      for (const line of ["yarn run ", "pnpm run ", "pnpm run-script ", "bun run "])
+        assert.deepEqual(await fixture.choicesAsync(line, "/work"), [new Choice("build", "build", "Script"), new Choice("test", "test", "Script")], line);
+      for (const command of ["yarn", "pnpm", "bun"])
+        assert.deepEqual(await fixture.choicesAsync(`${command} t`, "/work"), [new Choice("test", "test", "Script"), new Choice("tsconfig.json", "tsconfig.json", "File")], command);
+      assert.deepEqual(await fixture.choicesAsync("yarn run test t", "/work"), [new Choice("tsconfig.json", "tsconfig.json", "File")]);
+      assert.deepEqual(await fixture.choicesAsync("yarn add t", "/work"), [new Choice("tsconfig.json", "tsconfig.json", "File")]);
+    });
+  });
+
+  describe("for docker", () => {
+    const environment: Readonly<Record<string, string>> = { PATH: "/usr/bin" };
+
+    it("lists the running containers after exec, kill, stop, pause, attach and top, also past their options, and paths past a container", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/docker", "");
+      fixture.fileSystem.files.set("/work/web.txt", "");
+      fixture.runner.answers.set("/usr/bin/docker", "web\nworker\n");
+
+      for (const command of ["exec", "kill", "stop", "pause", "attach", "top"])
+        assert.deepEqual(await fixture.choicesAsync(`docker ${command} w`, "/work", environment),
+          [new Choice("web", "web", "Container"), new Choice("worker", "worker", "Container")], command);
+      assert.deepEqual(fixture.runner.runs[0], new RecordedRun("/usr/bin/docker", ["ps", "--format", "{{.Names}}"], 2_000));
+      assert.deepEqual((await fixture.choicesAsync("docker exec -it ", "/work", environment)).map(t => t.label), ["web", "worker"]);
+      assert.deepEqual(await fixture.choicesAsync("docker exec web w", "/work", environment), [new Choice("web.txt", "web.txt", "File")]);
+    });
+
+    it("lists every container, stopped ones too, after start, restart, rm, logs, inspect, port and unpause", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/docker", "");
+      fixture.runner.answers.set("/usr/bin/docker", "old\n");
+
+      for (const command of ["start", "restart", "rm", "logs", "inspect", "port", "unpause"])
+        assert.deepEqual(await fixture.choicesAsync(`docker ${command} `, "/work", environment), [new Choice("old", "old", "Container")], command);
+      assert.deepEqual(fixture.runner.runs[0], new RecordedRun("/usr/bin/docker", ["ps", "--format", "{{.Names}}", "--all"], 2_000));
+    });
+
+    it("lists the images as repository:tag after rmi, run and history, without untagged ones, and none after another command", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      fixture.fileSystem.files.set("/usr/bin/docker", "");
+      fixture.runner.answers.set("/usr/bin/docker", "node:22\n<none>:<none>\nredis:<none>\nnginx:latest\n");
+
+      for (const command of ["rmi", "run", "history"])
+        assert.deepEqual(await fixture.choicesAsync(`docker ${command} n`, "/work", environment),
+          [new Choice("nginx:latest", "nginx:latest", "Image"), new Choice("node:22", "node:22", "Image")], command);
+      assert.deepEqual(fixture.runner.runs[0], new RecordedRun("/usr/bin/docker", ["images", "--format", "{{.Repository}}:{{.Tag}}"], 2_000));
+      const runs: number = fixture.runner.runs.length;
+      assert.deepEqual([await fixture.choicesAsync("docker build n", "/work", environment), fixture.runner.runs.length], [[], runs]);
+    });
+
+    it("lists none where docker isn't on PATH or its daemon doesn't answer, finds docker.exe on Windows, and passes on another failure", async () => {
+      const fixture: SourceFixture = new SourceFixture();
+      const windows: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      windows.fileSystem.files.set("C:\\Docker\\docker.exe", "");
+      windows.runner.answers.set("C:\\Docker\\docker.exe", "web\n");
+
+      assert.deepEqual(await fixture.choicesAsync("docker stop ", "/work", environment), []);
+      fixture.fileSystem.files.set("/usr/bin/docker", "");
+      assert.deepEqual(await fixture.choicesAsync("docker stop ", "/work", environment), []);
+      assert.deepEqual(await windows.choicesAsync("docker stop ", "C:\\work", { Path: "C:\\Docker" }, TerminalShellKind.PowerShell), [new Choice("web", "web", "Container")]);
+      fixture.runner.answers.set("/usr/bin/docker", new RangeError("broken"));
+      await assert.rejects(fixture.choicesAsync("docker stop ", "/work", environment), RangeError);
     });
   });
 

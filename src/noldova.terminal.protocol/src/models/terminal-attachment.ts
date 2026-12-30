@@ -15,6 +15,8 @@ import { TerminalShellKind } from "../enums/terminal-shell-kind.ts";
 import { Resources } from "../resources.ts";
 import { ArgumentValidator } from "../services/argument.validator.ts";
 import { ProtocolReader } from "../services/protocol.reader.ts";
+import { TerminalCommandPlace } from "./terminal-command-place.ts";
+import { TerminalCommandRow } from "./terminal-command-row.ts";
 import { TerminalExit } from "./terminal-exit.ts";
 import { TerminalInputStart } from "./terminal-input-start.ts";
 import { TerminalLineRange } from "./terminal-line-range.ts";
@@ -35,6 +37,8 @@ export class TerminalAttachment {
   public readonly input: TerminalInputStart | null;
   public readonly commands: readonly string[];
   public readonly shellKind: TerminalShellKind;
+  public readonly commandRows: readonly TerminalCommandRow[];
+  public readonly places: readonly TerminalCommandPlace[];
 
   public constructor(
     sessionId: string,
@@ -49,7 +53,9 @@ export class TerminalAttachment {
     stored: TerminalLineRange,
     input: TerminalInputStart | null,
     commands: readonly string[],
-    shellKind: TerminalShellKind) {
+    shellKind: TerminalShellKind,
+    commandRows: readonly TerminalCommandRow[] = [],
+    places: readonly TerminalCommandPlace[] = []) {
     ArgumentValidator.requireIdentifier(Resources.sessionIdField, sessionId);
     ArgumentValidator.requireMaximumLength(Resources.snapshotField, snapshot, Resources.maximumSnapshotLength);
     ArgumentValidator.requireMaximumLength(Resources.pendingField, pending, Resources.maximumOutputLength);
@@ -61,6 +67,8 @@ export class TerminalAttachment {
       throw new ArgumentException(Resources.commandsTooMany, Resources.commandsField);
     for (const command of commands)
       ArgumentValidator.requireNonBlank(Resources.commandsField, command, Resources.maximumSuggestionLength);
+    if (commandRows.length > Resources.maximumCommandRows)
+      throw new ArgumentException(Resources.commandRowsTooMany, Resources.commandRowsField);
 
     this.sessionId = sessionId;
     this.snapshot = snapshot;
@@ -75,6 +83,8 @@ export class TerminalAttachment {
     this.input = input;
     this.commands = [...commands];
     this.shellKind = shellKind;
+    this.commandRows = [...commandRows];
+    this.places = [...places];
   }
 
   public static fromJson(value: unknown): TerminalAttachment {
@@ -92,7 +102,9 @@ export class TerminalAttachment {
       Resources.storedField,
       Resources.inputField,
       Resources.commandsField,
-      Resources.shellKindField
+      Resources.shellKindField,
+      Resources.commandRowsField,
+      Resources.placesField
     ]);
     const exit: ProtocolReader | null = reader.readNullableObject(Resources.exitField);
     const windowsPty: ProtocolReader | null = reader.readNullableObject(Resources.windowsPtyField);
@@ -110,7 +122,9 @@ export class TerminalAttachment {
       TerminalLineRange.fromReader(reader.readObject(Resources.storedField)),
       Object.isNull(input) ? null : TerminalInputStart.fromReader(input),
       reader.readNonBlankStringArray(Resources.commandsField, Resources.maximumSuggestionLength, Resources.maximumSuggestedCommands),
-      reader.readOneOf(Resources.shellKindField, Object.values(TerminalShellKind))));
+      reader.readOneOf(Resources.shellKindField, Object.values(TerminalShellKind)),
+      reader.readObjectArray(Resources.commandRowsField).map(t => TerminalCommandRow.fromReader(t)),
+      TerminalCommandPlace.listFrom(reader)));
   }
 
   public toJson(): JsonObject {
@@ -127,7 +141,9 @@ export class TerminalAttachment {
       stored: this.stored.toJson(),
       input: Object.isNull(this.input) ? null : this.input.toJson(),
       commands: [...this.commands],
-      shellKind: this.shellKind
+      shellKind: this.shellKind,
+      commandRows: this.commandRows.map(t => t.toJson()),
+      ...TerminalCommandPlace.listToJson(this.places)
     };
   }
 }

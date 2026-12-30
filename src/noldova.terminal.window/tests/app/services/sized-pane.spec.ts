@@ -19,7 +19,7 @@ class SizedHarness {
   public readonly host: HTMLElement = document.createElement("div");
   public readonly field: HTMLInputElement = document.createElement("input");
   public readonly terminal: Terminal = new Terminal({ cols: 80, rows: 24 });
-  public readonly fitter: PaneFitter = new PaneFitter(this.terminal, new FitAddon(), () => undefined, () => true, () => null, () => true);
+  public readonly fitter: PaneFitter = new PaneFitter(this.terminal, new FitAddon(), () => undefined, () => true, () => null, () => true, 0);
   public readonly shown: WritableSignal<boolean> = signal<boolean>(true);
   public readonly pane: SizedPane = new SizedPane(this.host, this.shown, () => this.fitter);
 

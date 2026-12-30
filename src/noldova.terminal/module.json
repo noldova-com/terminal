@@ -9,21 +9,30 @@
   "noldovaDesktop": ">=0.0.99 <0.1.0",
   "contributes": {
     "methods": [
-      "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.sessions", "terminal.attach", "terminal.input", "terminal.resize",
+      "terminal.machineList", "terminal.machineUser", "terminal.machineSave", "terminal.machineRemove", "terminal.machineSection",
+      "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.elevate", "terminal.sessions", "terminal.attach", "terminal.input", "terminal.resize",
       "terminal.ack", "terminal.visibility", "terminal.detach", "terminal.lines", "terminal.restore", "terminal.closeOwner", "terminal.launch",
       "terminal.run", "terminal.runOutput", "terminal.windowStarted", "terminal.showOwner", "terminal.rename",
-      "terminal.complete", "terminal.findCommands", "terminal.describe", "terminal.write", "terminal.changeFolder"
+      "terminal.complete", "terminal.findCommands", "terminal.describe", "terminal.commandChanges", "terminal.changeDiff",
+      "terminal.write", "terminal.undo", "terminal.changeFolder", "terminal.commandOutput", "terminal.findCommand", "terminal.clearText", "terminal.commandList", "terminal.currentFolder", "terminal.machinesOpen", "terminal.machineSettings",
+      "terminal.aiState", "terminal.aiGet", "terminal.aiStopGetting", "terminal.aiRemove", "terminal.aiAsk", "terminal.diskRoom", "terminal.inputStates", "terminal.inputShared", "terminal.enterLine"
     ],
     "events": [
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached",
       "terminal.closed", "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded",
-      "terminal.renamed", "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted",
-      "terminal.commandEnded", "terminal.promptStarted", "terminal.screenChanged"
+      "terminal.renamed", "terminal.moved", "terminal.commandAdded", "terminal.commandRecorded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted",
+      "terminal.commandEnded", "terminal.promptStarted", "terminal.screenChanged", "terminal.shellsChanged", "terminal.aiChanged", "terminal.diskRoomChanged"
     ],
-    "commands": ["terminal.new", "terminal.newWithShell", "terminal.toggle", "terminal.restartShell"],
-    "menus": ["terminal.tabRow", "terminal.shellMenu"],
-    "settings": ["terminal.defaultShell", "terminal.outputLimit", "terminal.fontSize", "terminal.suggestions", "terminal.commandColors", "terminal.completionList", "terminal.linkClick", "terminal.restoreTerminals", "terminal.windowCommands"],
-    "views": ["terminal.panel", "terminal.session"],
+    "commands": ["terminal.new", "terminal.newWithShell", "terminal.toggle", "terminal.restartShell", "terminal.elevateShell", "terminal.showChanges", "terminal.showRecentChanges", "terminal.find", "terminal.findNext", "terminal.findPrevious", "terminal.clear", "terminal.previousCommand", "terminal.nextCommand", "terminal.copyOutput", "terminal.showTab", "terminal.saveMachine", "terminal.splitRight", "terminal.splitDown",
+      "terminal.broadcastInput", "terminal.broadcastInputToAll", "terminal.stopBroadcastingInput", "terminal.broadcastInputToGroup"],
+    "notifications": ["terminal.longCommandEnded"],
+    "menus": ["terminal.tabRow", "terminal.shellMenu", "terminal.sshMenu", "terminal.recentMenu"],
+    "topBarActions": ["terminal.broadcast"],
+    "settings": ["terminal.defaultShell", "terminal.outputLimit", "terminal.fontSize", "terminal.textStrength", "terminal.suggestions", "terminal.commandColors", "terminal.shellDateFormat", "terminal.completionList", "terminal.linkClick", "terminal.broadcastScope", "terminal.restoreTerminals", "terminal.keepOutput", "terminal.keepSshOutput", "terminal.keepShells", "terminal.undoChanges", "terminal.undoSize", "terminal.undoDays", "terminal.undoIgnoreFiles", "terminal.windowCommands", "terminal.commandNotices", "terminal.commandNoticeSeconds"],
+    "settingsPages": ["terminal.localAi"],
+    "statusBarItems": ["terminal.broadcastNote", "terminal.diskNote"],
+    "views": ["terminal.panel", "terminal.machines", "terminal.session", "terminal.commands"],
+    "documents": ["terminal.document"],
     "tools": ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write", "terminal_interrupt", "terminal_close"]
   }
 }

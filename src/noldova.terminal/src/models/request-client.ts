@@ -14,15 +14,17 @@ export class RequestClient {
   public readonly window: number | null;
   public readonly isApp: boolean;
   public readonly page: number | null;
+  public readonly windowKey: string | null;
 
-  public constructor(connection: number, window: number | null, isApp: boolean, page: number | null = null) {
+  public constructor(connection: number, window: number | null, isApp: boolean, page: number | null = null, windowKey: string | null = null) {
     this.connection = connection;
     this.window = window;
     this.isApp = isApp;
     this.page = page;
+    this.windowKey = windowKey;
   }
 
   public static fromContext(context: RequestContext): RequestClient {
-    return new RequestClient(context.connection, context.window, context.client === ShellClients.mainProcess, context.page);
+    return new RequestClient(context.connection, context.window, context.client === ShellClients.mainProcess, context.page, context.windowKey);
   }
 }

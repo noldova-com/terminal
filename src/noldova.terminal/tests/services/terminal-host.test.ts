@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { removedFilesIn } from "../fixtures/removed-files.fixture.ts";
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -18,12 +20,13 @@ import { JsonException, type JsonValue } from "@noldova/context.json";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { ForegroundProcess, MethodFailureException, PseudoTerminalStopOutcome, WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
-import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
-import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
+import { TerminalAttachment, TerminalChangeDiff, TerminalCommandChanges, TerminalCommandDescriptions, TerminalCommandRecorded, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalShells, TerminalSize, TerminalSummary, TerminalUndoResult } from "@noldova/terminal.protocol";
+import { afterEach, beforeEach, describe, it, type MockInstance, onTestFinished, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
 import { ConnectionClosingException } from "../../src/exceptions/connection-closing.exception.ts";
 import { DefaultShellNotFoundException } from "../../src/exceptions/default-shell-not-found.exception.ts";
+import { ElevationRefusedException } from "../../src/exceptions/elevation-refused.exception.ts";
 import { FolderNotFoundException } from "../../src/exceptions/folder-not-found.exception.ts";
 import { HostEndedException } from "../../src/exceptions/host-ended.exception.ts";
 import { SessionNotFoundException } from "../../src/exceptions/session-not-found.exception.ts";
@@ -33,9 +36,14 @@ import { UnknownMethodException } from "../../src/exceptions/unknown-method.exce
 import { UnsupportedSystemException } from "../../src/exceptions/unsupported-system.exception.ts";
 import type { IEnvironmentSource } from "../../src/interfaces/i-environment-source.ts";
 import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
+import { HeldReason } from "../../src/enums/held-reason.ts";
+import { InputState } from "../../src/enums/input-state.ts";
+import type { EnteredInput } from "../../src/models/entered-input.ts";
 import { RequestClient } from "../../src/models/request-client.ts";
+import { KeptCommand } from "../../src/models/kept-command.ts";
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
 import { TerminalEvents } from "../../src/models/terminal-events.ts";
+import { TerminalInputState } from "../../src/models/terminal-input-state.ts";
 import { Resources } from "../../src/resources.ts";
 import { AgentTerminals } from "../../src/services/agent-terminals.ts";
 import { CommandDescriber } from "../../src/services/command-describer.ts";
@@ -45,14 +53,19 @@ import { FileSystemWriter } from "../../src/services/file-system-writer.ts";
 import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 import { FlowController } from "../../src/services/flow-controller.ts";
 import { InheritedEnvironment } from "../../src/services/inherited-environment.ts";
+import { KeptOutputFolder } from "../../src/services/kept-output-folder.ts";
 import { LatestEnvironment } from "../../src/services/latest-environment.ts";
 import { ProcessSignaller } from "../../src/services/process-signaller.ts";
+import { DatabaseSteps } from "../../src/services/database-steps.ts";
 import { SavedTerminals } from "../../src/services/saved-terminals.ts";
 import { ShellIntegration } from "../../src/services/shell-integration.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SshHosts } from "../../src/services/ssh-hosts.ts";
 import { TerminalHistoryFolder } from "../../src/services/terminal-history-folder.ts";
 import { TerminalHost } from "../../src/services/terminal-host.ts";
 import { TerminalSession } from "../../src/services/terminal-session.ts";
+import { SnapshotJournal } from "../../src/undo/services/snapshot-journal.ts";
+import { UndoFolders } from "../../src/undo/services/undo-folders.ts";
 import type { IAgentTerminal } from "../../src/tools/interfaces/i-agent-terminal.ts";
 import type { ITerminalPrompt } from "../../src/tools/interfaces/i-terminal-prompt.ts";
 import { CodedError } from "../fixtures/coded-error.fixture.ts";
@@ -63,7 +76,7 @@ import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixtur
 import { FakeFileSystemWriter } from "../fixtures/fake-file-system-writer.fixture.ts";
 import { FakeFolderAccess } from "../fixtures/fake-folder-access.fixture.ts";
 import { FakeProcessSignaller } from "../fixtures/fake-process-signaller.fixture.ts";
-import type { FakePtyProcess } from "../fixtures/fake-pty-process.fixture.ts";
+import { FakePtyProcess } from "../fixtures/fake-pty-process.fixture.ts";
 import { FakePtySpawner } from "../fixtures/fake-pty-spawner.fixture.ts";
 import { FakeEventChannel, FakeModuleLog, FakeModuleSettings } from "../fixtures/fake-runtime-part-context.fixture.ts";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.ts";
@@ -183,7 +196,9 @@ class HostFixture {
   public readonly runOpened: FakeEventChannel = new FakeEventChannel();
   public readonly runEnded: FakeEventChannel = new FakeEventChannel();
   public readonly renamed: FakeEventChannel = new FakeEventChannel();
+  public readonly moved: FakeEventChannel = new FakeEventChannel();
   public readonly commandAdded: FakeEventChannel = new FakeEventChannel();
+  public readonly commandRecorded: FakeEventChannel = new FakeEventChannel();
   public readonly commandStarted: FakeEventChannel = new FakeEventChannel();
   public readonly outputStarted: FakeEventChannel = new FakeEventChannel();
   public readonly outputPrinted: FakeEventChannel = new FakeEventChannel();
@@ -193,6 +208,7 @@ class HostFixture {
   public readonly work: WorkTracker = new WorkTracker(() => this.reports.push([...this.work.descriptions]));
   public readonly context: FakeRuntimePartContext = new FakeRuntimePartContext();
   public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
+  public readonly shellsChanged: FakeEventChannel = new FakeEventChannel();
   public readonly database: MemoryModuleDatabase;
   public readonly saved: SavedTerminals;
   public readonly drives: FakeDriveReader = new FakeDriveReader();
@@ -201,32 +217,36 @@ class HostFixture {
 
   public constructor(platform: string = "linux", osRelease: string = "6.8.0", environment: Readonly<Record<string, string | undefined>> = { SHELL: "/bin/bash" },
     environmentSource: IEnvironmentSource = new InheritedEnvironment(environment), historyFolder: TerminalHistoryFolder | null = null,
-    database: MemoryModuleDatabase = new MemoryModuleDatabase(SavedTerminals.migrations)) {
+    database: MemoryModuleDatabase = new MemoryModuleDatabase(DatabaseSteps.all), journal: SnapshotJournal | null = null,
+    outputs: KeptOutputFolder | null = null) {
     this.database = database;
     this.saved = new SavedTerminals(database, this.log);
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("C:\\Windows\\System32\\cmd.exe", String.empty);
     this.fileSystem.folders.add("/work");
+    this.context.settings.answer("read", t => this.settings.read(t));
     this.context.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
     this.host = new TerminalHost(
       this.spawner,
       this.fileSystem,
       new ShellIntegration(this.writer, "/tmp", this.log, null, this.settings, platform),
       historyFolder ?? new TerminalHistoryFolder(this.historyWriter, this.fileSystem, this.signaller, "/tmp", 400, this.log),
-      new ShellLocator(platform, "x64", environment, null, this.fileSystem, this.runner, this.log),
+      new ShellLocator(platform, "x64", environment, null, this.fileSystem, this.runner, this.log, new SshHosts(this.fileSystem, "/home/test", this.log)),
       platform,
       osRelease,
       new LatestEnvironment(environmentSource, environment),
-      "/home/a",
+      // Undo looks at the home folder's disk.
+      Object.isNull(journal) ? "/home/a" : realpathSync(tmpdir()),
       this.log,
       new TerminalEvents(this.output, this.exited, this.restarted, this.titleChanged, this.cwdChanged, this.detached, this.closed, this.opened,
-        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
-        this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
+        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.moved, this.commandAdded, this.commandRecorded, this.commandStarted, this.outputStarted,
+        this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged, this.shellsChanged),
       this.saved,
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log, this.drives),
+      journal,
       new CommandDescriber(this.runner, this.log),
       this.context,
-      new CommandPromptFolders(this.fileSystem, this.drives, this.runner, environment["SystemRoot"]));
+      new CommandPromptFolders(this.fileSystem, this.drives, this.runner, environment["SystemRoot"]), outputs);
     HostFixture.created.push(this);
   }
 
@@ -494,6 +514,359 @@ describe("TerminalHost", () => {
     await HostFixture.endLeftAsync();
   });
 
+  describe("SSH hosts", () => {
+    const sshEnvironment: Readonly<Record<string, string>> = { SHELL: "/bin/bash", PATH: "/usr/bin" };
+    const sshOpen: JsonValue = { shellId: "ssh-lab", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 };
+
+    const configure = (fixture: HostFixture, config: string): void => {
+      fixture.fileSystem.files.set("/usr/bin/ssh", "");
+      fixture.fileSystem.files.set(path.join("/home/test", ".ssh", "config"), config);
+    };
+
+    it("opens a host of the person's SSH config with ssh and the host's name, and never records its commands", async () => {
+      const journal: SnapshotJournal = new SnapshotJournal(path.join(tmpdir(), "terminal-host-ssh-unused"), "linux", removedFilesIn(tmpdir()));
+      const prepare: MockInstance<(folder: string) => Promise<void>> = vi.spyOn(journal, "prepareAsync").mockResolvedValue(undefined);
+      const keeps: MockInstance<(folder: string) => boolean> = vi.spyOn(UndoFolders.prototype, "keeps").mockReturnValue(true);
+      onTestFinished(() => keeps.mockRestore());
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", sshEnvironment, undefined, undefined, undefined, journal);
+      configure(fixture, "Host lab\n");
+
+      await fixture.openAsync(sshOpen);
+      await fixture.openAsync();
+
+      assert.equal(fixture.spawner.calls[0], "/usr/bin/ssh [lab] in /work at 80x24");
+      assert.deepEqual(prepare.mock.calls, [["/work"]]);
+    });
+
+    it("answers that an SSH host follows no folders, typing nothing", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", sshEnvironment);
+      configure(fixture, "Host lab\n");
+      const sessionId: string = await fixture.openAsync(sshOpen);
+
+      const changed: JsonValue = await fixture.host.handleAsync("terminal.changeFolder", { sessionId, folder: "/work" }, APP);
+
+      assert.deepEqual([TerminalFolderChanged.fromJson(changed).toJson(), fixture.process.writes], [{ cwd: null, followsFolders: false, notTyped: null }, []]);
+      await fixture.endAllAsync();
+    });
+
+    it("never opens a host of the SSH config for an agent", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", sshEnvironment);
+      configure(fixture, "Host lab\n");
+
+      await assert.rejects(fixture.host.openTerminalAsync("ssh-lab", "/work", new TerminalSize(80, 24), "agent-session"), ShellNotFoundException);
+      assert.deepEqual(fixture.spawner.calls, []);
+    });
+
+    it("sends every connection the new shells when the SSH config's hosts change", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", sshEnvironment);
+      configure(fixture, "Host lab\n");
+      const idsAsync = async (): Promise<string[]> => TerminalShells.fromJson(await fixture.host.handleAsync("terminal.shells", null, APP)).shells.map(t => t.id);
+      assert.deepEqual(await idsAsync(), ["bash", "ssh-lab"]);
+
+      configure(fixture, "Host lab\nHost box\n");
+
+      assert.deepEqual(await idsAsync(), ["bash", "ssh-lab", "ssh-box"]);
+      await vi.waitFor(() => assert.equal(fixture.shellsChanged.published.length, 1));
+      assert.deepEqual(TerminalShells.fromJson(fixture.shellsChanged.published[0]).shells.map(t => t.id), ["bash", "ssh-lab", "ssh-box"]);
+    });
+
+    const restoreHostAsync = async (outputs: KeptOutputFolder | null = null): Promise<HostFixture> => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", sshEnvironment, undefined, undefined, undefined, null, outputs);
+      configure(fixture, "Host lab\n");
+      fixture.saved.save(new SavedTerminal("s1", "ssh-lab", "/work", false, null, true, null));
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      return fixture;
+    };
+    const attachAsync = async (fixture: HostFixture): Promise<string> =>
+      TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId: "s1", paneId: "p1" }, APP)).snapshot;
+
+    it("brings a tab back without a connection, and connects once, only on the person's Enter, at the tab's size", async () => {
+      const fixture: HostFixture = await restoreHostAsync();
+
+      const screen: string = await attachAsync(fixture);
+      await fixture.host.handleAsync("terminal.resize", { sessionId: "s1", size: { cols: 100, rows: 30 } }, APP);
+      for (const data of ["l", "ls\r", "\u001b[A", "\u001b[0n"])
+        await fixture.host.handleAsync("terminal.input", { sessionId: "s1", data }, APP);
+      await fixture.host.handleAsync("terminal.write", { sessionId: "s1", text: "ls", enter: true }, APP);
+      const before: readonly string[] = [...fixture.spawner.calls];
+      await fixture.host.handleAsync("terminal.input", { sessionId: "s1", data: "\r" }, APP);
+      await vi.waitFor(() => assert.notEqual(fixture.host.openedTerminals(APP)[0]?.pid ?? null, null));
+      await fixture.host.handleAsync("terminal.input", { sessionId: "s1", data: "\r" }, APP);
+
+      assert.ok(screen.includes(Resources.notConnectedNote), screen);
+      assert.deepEqual([before, fixture.spawner.calls], [[], ["/usr/bin/ssh [lab] in /work at 100x30"]]);
+      assert.deepEqual(fixture.process.writes, ["\r"]);
+      await fixture.endAllAsync();
+    });
+
+    it("says that a tab isn't connected, among others in the order asked, until it connects", async () => {
+      const fixture: HostFixture = await restoreHostAsync();
+      const statesAsync = async (): Promise<readonly string[]> => (await fixture.host.readInputStatesAsync(["gone", "s1", "gone"], APP)).map(t => t.state);
+
+      const before: readonly string[] = await statesAsync();
+      await fixture.host.handleAsync("terminal.input", { sessionId: "s1", data: "\r" }, APP);
+
+      assert.deepEqual([before, (await statesAsync()).includes("NotConnected")], [["Unknown", "NotConnected", "Unknown"], false]);
+      await fixture.endAllAsync();
+    });
+
+    it("shares nothing from or to a tab that isn't connected", async () => {
+      const fixture: HostFixture = await restoreHostAsync();
+
+      const taken: boolean = await fixture.host.enterLineAsync("s1", "ls", "\r", Infinity, APP);
+      const given: EnteredInput = await fixture.host.inputSharedAsync("s1", "l", 1, APP);
+
+      assert.deepEqual([taken, given, fixture.spawner.calls], [false, { line: null, held: HeldReason.NotConnected }, []]);
+      await fixture.endAllAsync();
+    });
+
+    it("closes a tab that was never connected, and starts nothing for it", async () => {
+      const fixture: HostFixture = await restoreHostAsync();
+
+      await fixture.host.handleAsync("terminal.close", { sessionId: "s1" }, APP);
+
+      assert.deepEqual([fixture.spawner.calls, fixture.saved.list(), fixture.host.findTerminal("s1")], [[], [], undefined]);
+      await fixture.endAllAsync();
+    });
+
+    it("never keeps a connection running without the app", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", sshEnvironment);
+      configure(fixture, "Host lab\n");
+      fixture.settings.values.set("terminal.keepShells", true);
+      const sessionId: string = await fixture.openAsync(sshOpen);
+      const { process } = fixture;
+
+      await fixture.host.closeConnectionAsync(1, null);
+
+      assert.deepEqual([process.ends, fixture.host.findTerminal(sessionId)], [1, undefined]);
+    });
+
+    it("shows a tab's old text above the note when the person keeps it", async () => {
+      const root: string = await mkdtemp(path.join(tmpdir(), "terminal-host-ssh-"));
+      try {
+        const startAsync = async (): Promise<KeptOutputFolder> => {
+          const outputs: KeptOutputFolder = new KeptOutputFolder(root, null, new FakeCommandRunner(), "linux", () => true, t => assert.fail(t), () => true, () => true);
+          await outputs.startAsync();
+          return outputs;
+        };
+        const first: HostFixture = await restoreHostAsync(await startAsync());
+        await first.host.handleAsync("terminal.input", { sessionId: "s1", data: "\r" }, APP);
+        // The shell counts as there only once the tab listens to it.
+        await vi.waitFor(() => assert.notEqual(first.host.openedTerminals(APP)[0]?.pid ?? null, null));
+        first.process.emitData("from the other machine\r\n");
+        await first.endAllAsync();
+
+        const screen: string = await attachAsync(await restoreHostAsync(await startAsync()));
+
+        assert.ok(screen.indexOf("from the other machine") >= 0, screen);
+        assert.ok(screen.lastIndexOf(Resources.notConnectedNote) > screen.indexOf("from the other machine"), screen);
+        await HostFixture.endLeftAsync();
+      }
+      finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe("typing into several terminals", () => {
+    /** On Windows, where the last line alone tells of hidden input, so that no process is asked. */
+    const openTypedAsync = async (output: string = "PS> "): Promise<readonly [fixture: HostFixture, sessionId: string]> => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", String.empty);
+      fixture.fileSystem.folders.add("C:\\work");
+      const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+      fixture.process.emitData(output);
+      return [fixture, sessionId];
+    };
+    const typedInto = (fixture: HostFixture): string => fixture.process.writes.join(String.empty);
+
+    it("gives out a line that its terminal showed at its Enter, and keeps back one it didn't show", async () => {
+      const [fixture, sessionId] = await openTypedAsync();
+
+      const first: EnteredInput = await fixture.host.inputSharedAsync(sessionId, "ls", 1, APP);
+      fixture.process.emitData("ls");
+      const shown: EnteredInput = await fixture.host.inputSharedAsync(sessionId, "\r", 1, APP);
+      fixture.process.emitData("\r\n> ");
+      await fixture.host.inputSharedAsync(sessionId, "word", 1, APP);
+      const answer: Promise<EnteredInput> = fixture.host.inputSharedAsync(sessionId, "\r", 1, APP);
+      fixture.process.emitData("\r\n> word");
+
+      assert.deepEqual([first, shown, await answer],
+        [{ line: null, held: null }, { line: { text: "ls", end: "\r", receivers: 1 }, held: null }, { line: null, held: HeldReason.Unseen }]);
+      assert.equal(typedInto(fixture), "ls\rword\r");
+      await fixture.endAllAsync();
+    });
+
+    it("sees a line whose end comes in one piece with what follows it", async () => {
+      const [fixture, sessionId] = await openTypedAsync();
+      await fixture.host.inputSharedAsync(sessionId, "ls", 1, APP);
+
+      const answer: Promise<EnteredInput> = fixture.host.inputSharedAsync(sessionId, "\r", 1, APP);
+      fixture.process.emitData("ls\r\nfile\r\nPS> ");
+
+      assert.deepEqual(await answer, { line: { text: "ls", end: "\r", receivers: 1 }, held: null });
+      await fixture.endAllAsync();
+    });
+
+    it("sees a paste that the shell draws and leaves again in one piece, as bash does when Enter comes right after it", async () => {
+      const [fixture, sessionId] = await openTypedAsync();
+
+      const answers: readonly Promise<EnteredInput>[] = ["\u001b[200~echo one\recho two\u001b[201~", "\r"].map(t => fixture.host.inputSharedAsync(sessionId, t, 1, APP));
+      fixture.process.emitData("\u001b[7mecho one\u001b[27m\r\n\r\u001b[7mecho two\u001b[27m\u001b[A\rPS> echo one\r\n\recho two\r\n\u001b[?2004l\rone\r\ntwo\r\nPS> ");
+
+      assert.deepEqual(await Promise.all(answers), [{ line: null, held: null }, { line: { text: "echo one\recho two", end: "\r", receivers: 1 }, held: null }]);
+      await fixture.endAllAsync();
+    });
+
+    it.each([
+      ["concealed and gone in one piece", "\u001b[8mword\u001b[0m\r\u001b[K"],
+      ["concealed and still there", "\u001b[8mword\u001b[0m"],
+      ["in the color of its ground", "\u001b[31;41mword\u001b[0m"],
+      ["partly concealed", "wo\u001b[8mr\u001b[0md"],
+      ["shown and gone in one piece before the cursor goes up", "\u001b[8mword\u001b[0m\u001b[A"]
+    ])("keeps back a line that nobody saw: %s", async (_, drawn) => {
+      const [fixture, sessionId] = await openTypedAsync("Say it> ");
+      await fixture.host.inputSharedAsync(sessionId, "word", 1, APP);
+
+      const answer: Promise<EnteredInput> = fixture.host.inputSharedAsync(sessionId, "\r", 1, APP);
+      fixture.process.emitData(`${drawn}\r\ndone\r\n`);
+
+      assert.deepEqual(await answer, { line: null, held: HeldReason.Unseen });
+      await fixture.endAllAsync();
+    });
+
+    it("enters no line once its time is over, also when what the terminal waits for was told too late", async () => {
+      const [fixture, sessionId] = await openTypedAsync();
+      const until: number = Date.now() + 60_000;
+      const clock = vi.spyOn(Date, "now");
+      const states = vi.spyOn(fixture.host, "readInputStatesAsync").mockImplementation(() => {
+        clock.mockReturnValue(until + 1);
+        return Promise.resolve([new TerminalInputState(InputState.Open)]);
+      });
+
+      const isEntered: boolean = await fixture.host.enterLineAsync(sessionId, "ls", "\r", until, APP);
+      clock.mockRestore();
+      states.mockRestore();
+
+      assert.deepEqual([isEntered, typedInto(fixture)], [false, String.empty]);
+      await fixture.endAllAsync();
+    });
+
+    it("gives out nothing while the last line asks for a secret, though the shell said it was at its prompt, and though the program shows it", async () => {
+      const [fixture, sessionId] = await openTypedAsync(String.empty);
+      const nonce: string = fixture.reportOptions(fixture.process, false);
+      fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007PS> \u001b]6973;B;${nonce}\u0007\r\nPassword: `);
+
+      const first: EnteredInput = await fixture.host.inputSharedAsync(sessionId, "word", 1, APP);
+      fixture.process.emitData("word");
+      const last: EnteredInput = await fixture.host.inputSharedAsync(sessionId, "\r", 1, APP);
+
+      assert.deepEqual([first, last], [{ line: null, held: HeldReason.Secret }, { line: null, held: HeldReason.Secret }]);
+      await fixture.endAllAsync();
+    });
+
+    it("enters another terminal's line, but not where something typed stands, nor where a secret is asked for, nor in a terminal that is gone", async () => {
+      const [fixture, sessionId] = await openTypedAsync();
+      const enterAsync = (text: string, end: string = "\r", id: string = sessionId): Promise<boolean> => fixture.host.enterLineAsync(id, text, end, Infinity, APP);
+
+      const entered: boolean[] = [await enterAsync("ls")];
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "rm " }, APP);
+      entered.push(await enterAsync("pwd"), await enterAsync(String.empty, "\u0003"), await enterAsync("pwd"));
+      fixture.process.emitData("\r\nPassword: ");
+      entered.push(await enterAsync("id"), await enterAsync("id", "\r", "gone"));
+
+      assert.deepEqual(entered, [true, false, true, true, false, false]);
+      assert.equal(typedInto(fixture), "ls\rrm \u0003pwd\r");
+      await fixture.endAllAsync();
+    });
+
+    it("enters a text of several lines only where a paste is taken as text, and as one", async () => {
+      const [fixture, sessionId] = await openTypedAsync();
+
+      const without: boolean = await fixture.host.enterLineAsync(sessionId, "one\rtwo", "\r", Infinity, APP);
+      fixture.process.emitData("\u001b[?2004h");
+      const taken: boolean = await fixture.host.enterLineAsync(sessionId, "one\rtwo", "\r", Infinity, APP);
+
+      assert.deepEqual([without, taken, typedInto(fixture)], [false, true, "\u001b[200~one\rtwo\u001b[201~\r"]);
+      await fixture.endAllAsync();
+    });
+
+    it("neither gives out nor enters anything when the system can't tell what a terminal waits for", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      vi.spyOn(fixture.host, "readInputStatesAsync").mockResolvedValue([new TerminalInputState(InputState.Unknown)]);
+      const sessionId: string = await fixture.openAsync();
+      fixture.process.emitData("$ ");
+
+      await fixture.host.inputSharedAsync(sessionId, "ls", 1, APP);
+      fixture.process.emitData("ls");
+      const answer: EnteredInput = await fixture.host.inputSharedAsync(sessionId, "\r", 1, APP);
+
+      assert.deepEqual([answer, await fixture.host.enterLineAsync(sessionId, "ls", "\r", Infinity, APP)], [{ line: null, held: HeldReason.Unknown }, false]);
+      await fixture.endAllAsync();
+    });
+  });
+
+  it("records a shell's commands in its folder, gives their changes and diffs to a client that reaches it, and sends none for a closed shell", async () => {
+    const root: string = await mkdtemp(path.join(tmpdir(), "terminal-host-undo-"));
+    const folder: string = path.join(root, "work");
+    await mkdir(folder);
+    await writeFile(path.join(folder, "a.txt"), "a");
+    const journal: SnapshotJournal = new SnapshotJournal(path.join(root, "store"), process.platform, removedFilesIn(root));
+    const isWindows: boolean = process.platform === "win32";
+    const fixture: HostFixture = await HostFixture.createAsync(isWindows ? "win32" : "linux", isWindows ? "10.0.26100" : "6.8.0",
+      isWindows ? { SystemRoot: "C:\\Windows" } : { SHELL: "/bin/bash" }, undefined, undefined, undefined, journal);
+    fixture.fileSystem.folders.add(folder);
+    fixture.fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "");
+    try {
+      const sessionId: string = await fixture.openAsync({ shellId: isWindows ? "powershell" : "bash", folder, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
+      await journal.prepareAsync(folder);
+      const nonce: string = fixture.reportOptions(fixture.process, false);
+      const later: Date = new Date(Date.now() + 60_000);
+
+      fixture.process.emitData(`\u001b]6973;C;${nonce}\u0007`);
+      await writeFile(path.join(folder, "a.txt"), "a2");
+      await utimes(path.join(folder, "a.txt"), later, later);
+      fixture.process.emitData(`\u001b]6973;D;${nonce};0\u0007`);
+      await vi.waitFor(() => assert.equal(fixture.commandRecorded.published.length, 1), { timeout: 10_000 });
+      const recorded: TerminalCommandRecorded = TerminalCommandRecorded.fromJson(fixture.commandRecorded.published[0]);
+      const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+      const command: JsonValue = { sessionId, entryId: recorded.entryId };
+      const changes: TerminalCommandChanges = TerminalCommandChanges.fromJson(await fixture.host.handleAsync("terminal.commandChanges", command, APP));
+      const diff: TerminalChangeDiff = TerminalChangeDiff.fromJson(await fixture.host.handleAsync("terminal.changeDiff",
+        { ...command, path: path.join(folder, "a.txt") }, APP));
+      const undone: TerminalUndoResult = TerminalUndoResult.fromJson(await fixture.host.handleAsync("terminal.undo", command, APP));
+      await vi.waitFor(() => assert.equal(fixture.commandRecorded.published.length, 2), { timeout: 10_000 });
+      fixture.process.emitData(`\u001b]6973;C;${nonce}\u0007`);
+      await writeFile(path.join(folder, "b.txt"), "b");
+      await fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      await vi.waitFor(async () => assert.equal((await journal.listAsync()).filter(t => t.state !== "Recording").length, 2), { timeout: 10_000 });
+
+      assert.deepEqual([recorded.sessionId, recorded.isUndoable, recorded.changeCount], [sessionId, true, 1]);
+      assert.deepEqual(attachment.commandRows.map(t => [t.rowsAbove, t.recorded.entryId]), [[0, recorded.entryId]]);
+      assert.deepEqual(changes.changes.map(t => [t.change, t.path]), [["Modified", path.join(folder, "a.txt")]]);
+      assert.deepEqual([diff.before, diff.after], ["a", "a2"]);
+      assert.deepEqual([undone.isUndone, undone.paths, await readFile(path.join(folder, "a.txt"), "utf8")], [true, [path.join(folder, "a.txt")], "a"]);
+      assert.deepEqual([fixture.commandRecorded.published.length, TerminalCommandRecorded.fromJson(fixture.commandRecorded.published[1]).isUndone], [2, true]);
+      await assert.rejects(fixture.host.handleAsync("terminal.commandChanges", command, APP), SessionNotFoundException);
+      await assert.rejects(fixture.host.handleAsync("terminal.undo", command, APP), SessionNotFoundException);
+    }
+    finally {
+      await fixture.host.endAllAsync();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("gives no changes, diffs or undo when it records no commands", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+
+    const changes: JsonValue = await fixture.host.handleAsync("terminal.commandChanges", { sessionId, entryId: "e1" }, APP);
+    const diff: JsonValue = await fixture.host.handleAsync("terminal.changeDiff", { sessionId, entryId: "e1", path: "/work/a.txt" }, APP);
+    const undone: JsonValue = await fixture.host.handleAsync("terminal.undo", { sessionId, entryId: "e1" }, APP);
+
+    assert.deepEqual([changes, diff, undone], [null, null, null]);
+  });
+
   it("lists the shells it finds", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
 
@@ -520,7 +893,7 @@ describe("TerminalHost", () => {
     assert.match(fixture.writer.nonceFor(fixture.spawner.environments[0]), /^[\da-f]{32}$/u);
     assert.deepEqual(shellEnvironment, { SHELL: "/bin/bash", HOME: "/home/a", TERM: "xterm-256color", COLORTERM: "truecolor", NOLDOVA_TERMINAL_LOGIN: "1" });
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
-      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
+      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }]
     });
   });
 
@@ -531,7 +904,7 @@ describe("TerminalHost", () => {
 
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
       sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false, isPanelTerminal: false,
-        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
+        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }]
     });
   });
 
@@ -541,7 +914,7 @@ describe("TerminalHost", () => {
     const sessionId: string = await fixture.openAsync({ shellId: null, folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true });
 
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
-      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
+      sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false, isPanelTerminal: true, owner: null, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }]
     });
   });
 
@@ -599,7 +972,7 @@ describe("TerminalHost", () => {
 
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
       sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: true, isPanelTerminal: false,
-        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
+        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }]
     });
   });
 
@@ -1892,7 +2265,7 @@ describe("TerminalHost", () => {
       ["example.chat/42", "example.chat/42", null]);
     assert.deepEqual(await fixture.host.handleAsync("terminal.sessions", null, APP), {
       sessions: [{ sessionId, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: true, isPanelTerminal: false,
-        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]
+        owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }]
     });
     assert.deepEqual(fixture.saved.list(), []);
     fixture.host.unbindAgentSession("agent-1");
@@ -1934,7 +2307,7 @@ describe("TerminalHost", () => {
     await fixture.host.handleAsync("terminal.close", { sessionId: persons }, APP);
 
     assert.deepEqual(fixture.opened.published, [
-      { sessionId: owned, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }
+      { sessionId: owned, shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: true, isPanelTerminal: false, owner: "example.chat/42", opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }
     ]);
     assert.deepEqual(fixture.closed.published, [{ sessionId: owned }, { sessionId: persons }]);
   });
@@ -2076,6 +2449,152 @@ describe("TerminalHost", () => {
       assert.deepEqual(fixture.restarted.published, []);
     });
   }
+
+  async function elevatedAsync(fixture: HostFixture, sessionId: string): Promise<FakePtyProcess> {
+    assert.equal(await fixture.host.handleAsync("terminal.elevate", { sessionId, size: { cols: 100, rows: 30 } }, APP), null);
+    return fixture.process;
+  }
+
+  function markOf(fixture: HostFixture, process: FakePtyProcess): string {
+    return fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(process)]);
+  }
+
+  it("elevates a terminal at its prompt in place: sudo keeps the integration's variables and starts the shell as root in the current folder", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    fixture.fileSystem.folders.add("/work/sub");
+    const sessionId: string = await fixture.openAsync();
+    fixture.reportCwd(fixture.process, "/work/sub");
+    await vi.waitFor(() => assert.equal(fixture.cwdChanged.published.length, 1));
+
+    const root: FakePtyProcess = await elevatedAsync(fixture, sessionId);
+
+    const kept: readonly string[] = Object.keys(fixture.spawner.environments[1] ?? {}).filter(t => t.startsWith("NOLDOVA_"));
+    assert.ok(kept.length > 0);
+    assert.match(fixture.spawner.calls[1] ?? "", /^sudo \[--preserve-env=TERM,\S+ -- \/bin\/bash --init-file \S+ -i\] in \/work\/sub at 100x30$/u);
+    for (const name of kept)
+      assert.match(fixture.spawner.calls[1] ?? "", new RegExp(`[=,]${name}[, ]`, "u"));
+    assert.deepEqual(fixture.restarted.published, [{ sessionId }]);
+    assert.deepEqual((await fixture.listAsync()).map(t => [t.sessionId, t.isElevated]), [[sessionId, true]]);
+    assert.equal(await fixture.host.handleAsync("terminal.elevate", { sessionId, size: SIZE }, APP), null);
+    assert.equal(fixture.spawner.spawned.length, 2);
+    root.emitData(`\u001b]6973;A;${markOf(fixture, root)}\u0007# `);
+    await vi.waitFor(() => assert.equal(fixture.promptStarted.published.length, 1));
+    root.exit(0);
+    await vi.waitFor(() => assert.deepEqual(fixture.exited.published, [{ sessionId, exit: { exitCode: 0, endedBy: "Exit" } }]));
+    assert.equal(fixture.spawner.spawned.length, 2);
+    await fixture.endAllAsync();
+  });
+
+  it("leaves a running command unelevated, says so once, and elevates the shell when the command ends", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = markOf(fixture, fixture.process);
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007sleep 9\r\n\u001b]6973;C;${nonce}\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.outputStarted.published.length, 1));
+
+    assert.equal(await fixture.host.handleAsync("terminal.elevate", { sessionId, size: SIZE }, APP), null);
+    assert.equal(await fixture.host.handleAsync("terminal.elevate", { sessionId, size: { cols: 90, rows: 20 } }, APP), null);
+
+    assert.deepEqual([fixture.spawner.spawned.length, fixture.process.ends], [1, 0]);
+    await vi.waitFor(() => assert.equal(fixture.outputData().join("").split("The running command stays unelevated; this tab becomes an admin shell when it ends.")
+      .length, 2));
+    fixture.process.emitData(`\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+    await vi.waitFor(() => assert.equal(fixture.spawner.spawned.length, 2));
+    assert.match(fixture.spawner.calls[1] ?? "", /^sudo \[.* -- \/bin\/bash .*\] in \/work at 90x20$/u);
+    await vi.waitFor(() => assert.deepEqual(fixture.restarted.published, [{ sessionId }]));
+    await fixture.endAllAsync();
+  });
+
+  it("forgets a waiting elevation when the terminal restarts unelevated, and restarts an admin shell without admin rights", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = markOf(fixture, fixture.process);
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007sleep 9\r\n\u001b]6973;C;${nonce}\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.outputStarted.published.length, 1));
+    await fixture.host.handleAsync("terminal.elevate", { sessionId, size: SIZE }, APP);
+
+    await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+    const second: FakePtyProcess = fixture.process;
+    second.emitData(`\u001b]6973;D;${markOf(fixture, second)};0\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.commandEnded.published.length, 1));
+    assert.equal(fixture.spawner.spawned.length, 2);
+    await elevatedAsync(fixture, sessionId);
+    await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+
+    assert.deepEqual(fixture.spawner.calls.map(t => t.split(" ")[0]), ["/bin/bash", "/bin/bash", "sudo", "/bin/bash"]);
+    assert.deepEqual((await fixture.listAsync()).map(t => t.isElevated), [false]);
+    await fixture.endAllAsync();
+  });
+
+  for (const [output, exit, reason] of [
+    ["sudo: 3 incorrect password attempts\r\n", 1, "the password was wrong three times"],
+    ["sudo: maximum 3 incorrect authentication attempts\r\n", 1, "the password was wrong three times"],
+    ["a is not in the sudoers file.\r\n", 1, "this account can't use sudo"],
+    ["sudo: I'm sorry a. I'm afraid I can't do that\r\n", 1, "this account can't use sudo"],
+    ["Sorry, user a is not allowed to execute '/bin/bash' as root on h.\r\n", 1, "this account can't run this shell with sudo"],
+    ["Password:", 1, "sudo ended with exit code 1 before the admin shell started"],
+    ["", undefined, "sudo ended before the admin shell started"]
+  ] as const)
+    it(`goes back to the shell without admin rights in the same folder when sudo ends before a prompt: ${reason} after ${JSON.stringify(output)}`, async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.fileSystem.folders.add("/work/sub");
+      const sessionId: string = await fixture.openAsync();
+      fixture.reportCwd(fixture.process, "/work/sub");
+      await vi.waitFor(() => assert.equal(fixture.cwdChanged.published.length, 1));
+      const root: FakePtyProcess = await elevatedAsync(fixture, sessionId);
+
+      root.emitData(output);
+      root.exit(exit, Object.isUndefined(exit) ? 9 : undefined);
+
+      await vi.waitFor(() => assert.equal(fixture.spawner.spawned.length, 3));
+      assert.match(fixture.spawner.calls[2] ?? "", /^\/bin\/bash \[--init-file \S+ -i\] in \/work\/sub at 100x30$/u);
+      await vi.waitFor(() => assert.match(fixture.outputData().join(""),
+        new RegExp(`Not an admin shell: ${reason}, so this tab runs bash without admin rights again\\.`, "u")));
+      assert.deepEqual([fixture.exited.published, (await fixture.listAsync()).map(t => t.isElevated)], [[], [false]]);
+      await fixture.endAllAsync();
+    });
+
+  it("logs an elevation that could not start its shell, both when a command ended and when sudo did", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const nonce: string = markOf(fixture, fixture.process);
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007sleep 9\r\n\u001b]6973;C;${nonce}\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.outputStarted.published.length, 1));
+    await fixture.host.handleAsync("terminal.elevate", { sessionId, size: SIZE }, APP);
+    fixture.spawner.failure = "no pty";
+    fixture.process.emitData(`\u001b]6973;D;${nonce};0\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.log.messages.length, 1));
+    assert.match(fixture.log.messages[0] ?? "", new RegExp(`^Terminal ${sessionId} didn't start its shell again for admin rights: .*no pty`, "u"));
+
+    fixture.spawner.failure = null;
+    const root: FakePtyProcess = await elevatedAsync(fixture, sessionId);
+    fixture.spawner.failure = "no pty";
+    root.exit(1);
+    await vi.waitFor(() => assert.equal(fixture.log.messages.length, 2));
+    assert.match(fixture.log.messages[1] ?? "", /didn't start its shell again for admin rights: .*no pty/u);
+    await fixture.endAllAsync();
+  });
+
+  it("refuses to elevate an agent's terminal, a shell it can't elevate, a Windows terminal and a session it does not have", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const agent: string = (await fixture.host.openTerminalAsync(null, "/work", new TerminalSize(80, 24), "agent-1", 104_857_600, null, false,
+      "example.chat/42")).session.sessionId;
+    await assert.rejects(fixture.host.handleAsync("terminal.elevate", { sessionId: agent, size: SIZE }, APP), ElevationRefusedException);
+    await assert.rejects(fixture.host.handleAsync("terminal.elevate", { sessionId: "s9", size: SIZE }, APP), SessionNotFoundException);
+    const plain: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/sh" });
+    plain.fileSystem.files.set("/bin/sh", "");
+    const sh: string = await plain.openAsync({ shellId: "sh", folder: "/work", size: SIZE, storedLimit: 104_857_600 });
+    await assert.rejects(plain.host.handleAsync("terminal.elevate", { sessionId: sh, size: SIZE }, APP),
+      { message: `Terminal ${sh} can't become an admin shell: only a person's own bash, zsh, fish or PowerShell terminal on macOS or Linux can.` });
+    const windows: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+    windows.fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "");
+    windows.fileSystem.folders.add("C:\\work");
+    const powershell: string = await windows.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+    await assert.rejects(windows.host.handleAsync("terminal.elevate", { sessionId: powershell, size: SIZE }, APP), ElevationRefusedException);
+
+    assert.deepEqual([fixture.spawner.spawned.length, plain.spawner.spawned.length, windows.spawner.spawned.length], [1, 1, 1]);
+    await Promise.all([fixture.endAllAsync(), plain.endAllAsync(), windows.endAllAsync()]);
+  });
 
   it("starts no shell for a restart that waited while its terminal closed", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
@@ -2654,6 +3173,462 @@ describe("TerminalHost", () => {
       ]);
     });
 
+    it("starts a kept terminal's shell as a lasting one under its session id and keeps its nonce with terminal.keepShells on, and neither with it off", async () => {
+      const kept: HostFixture = await HostFixture.createAsync();
+      kept.settings.values.set("terminal.keepShells", true);
+      const plain: HostFixture = await HostFixture.createAsync();
+
+      const lasting: string = await kept.openAsync();
+      const ordinary: string = await plain.openAsync();
+
+      assert.deepEqual([kept.spawner.lastingKeys, plain.spawner.lastingKeys], [[lasting], [null]]);
+      assert.deepEqual(kept.saved.list().map(t => [t.sessionId, t.nonce]), [[lasting, kept.writer.nonceFor(kept.spawner.environments[0])]]);
+      assert.deepEqual(plain.saved.list().map(t => [t.sessionId, t.nonce]), [[ordinary, null]]);
+      await kept.endAllAsync();
+      await plain.endAllAsync();
+      assert.deepEqual([kept.process.ends, plain.process.ends], [0, 1]);
+    });
+
+    it("attaches a kept shell again when the runtime starts again, shows what it kept, reads its marks by the kept nonce and starts no shell", async () => {
+      const last: HostFixture = await HostFixture.createAsync();
+      last.settings.values.set("terminal.keepShells", true);
+      last.fileSystem.folders.add("/work/src");
+      const sessionId: string = await last.openAsync();
+      await last.endAllAsync();
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash" }, undefined, null, last.database);
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.fileSystem.folders.add("/work/src");
+      const shell: FakePtyProcess = new FakePtyProcess(77);
+      fixture.spawner.lasting.set(sessionId, shell);
+      fixture.spawner.replay = "kept line\r\n";
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      await vi.waitFor(() => assert.match(fixture.outputData().join(""), /kept line/u));
+      shell.emitData(`\u001b]6973;P;${fixture.saved.list()[0]?.nonce ?? ""};Cwd=/work/src\u0007$ `);
+
+      assert.deepEqual([fixture.spawner.calls, fixture.spawner.attached], [[], [sessionId]]);
+      await vi.waitFor(() => assert.deepEqual(fixture.cwdChanged.published, [{ sessionId, cwd: "/work/src" }]));
+      assert.deepEqual(fixture.saved.list().map(t => [t.sessionId, t.nonce]), [[sessionId, last.writer.nonceFor(last.spawner.environments[0])]]);
+      assert.deepEqual(fixture.log.messages, []);
+    });
+
+    it("gives a kept shell's commands still on its screen their badges again after a restart, with their changes, and begins no journal entry for them",
+      async () => {
+        const root: string = await mkdtemp(path.join(tmpdir(), "terminal-host-kept-"));
+        const folder: string = path.join(root, "work");
+        await mkdir(folder);
+        await writeFile(path.join(folder, "a.txt"), "a");
+        const journal: SnapshotJournal = new SnapshotJournal(path.join(root, "store"), process.platform, removedFilesIn(root));
+        const isWindows: boolean = process.platform === "win32";
+        const system: readonly [string, string, Readonly<Record<string, string | undefined>>] = [isWindows ? "win32" : "linux", isWindows ? "10.0.26100" : "6.8.0",
+          isWindows ? { SystemRoot: "C:\\Windows" } : { SHELL: "/bin/bash" }];
+        const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+        const last: HostFixture = await HostFixture.createAsync(...system, undefined, undefined, undefined, journal);
+        last.settings.values.set("terminal.keepShells", true);
+        last.fileSystem.folders.add(folder);
+        last.fileSystem.files.set(powerShell, "");
+        const sessionId: string = await last.openAsync({ shellId: isWindows ? "powershell" : "bash", folder, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
+        await journal.prepareAsync(folder);
+        const nonce: string = last.reportOptions(last.process, false);
+        last.process.emitData(`echo a2 > a.txt\r\n\u001b]6973;C;${nonce}\u0007`);
+        await writeFile(path.join(folder, "a.txt"), "a2");
+        await utimes(path.join(folder, "a.txt"), new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+        last.process.emitData(`\u001b]6973;D;${nonce};0\u0007`);
+        await vi.waitFor(() => assert.equal(last.commandRecorded.published.length, 1), { timeout: 10_000 });
+        const before: TerminalCommandRecorded = TerminalCommandRecorded.fromJson(last.commandRecorded.published[0]);
+        const kept: readonly (readonly [string, string | null])[] = last.saved.list().flatMap(t => t.commands.map(c => [c.recorded.entryId, c.folder] as const));
+        await last.endAllAsync();
+        const fixture: HostFixture = await HostFixture.createAsync(...system, undefined, null, last.database, journal);
+        fixture.settings.values.set("terminal.keepShells", true);
+        fixture.fileSystem.folders.add(folder);
+        fixture.fileSystem.files.set(powerShell, "");
+        fixture.spawner.lasting.set(sessionId, new FakePtyProcess(77));
+        fixture.spawner.replay = `old line\r\n\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007echo a2 > a.txt\r\n\u001b]6973;C;${nonce}\u0007` +
+          `\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007`;
+        try {
+          await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+          await vi.waitFor(() => assert.equal(fixture.commandRecorded.published.length, 1), { timeout: 10_000 });
+          const after: TerminalCommandRecorded = TerminalCommandRecorded.fromJson(fixture.commandRecorded.published[0]);
+          const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+          const changes: TerminalCommandChanges = TerminalCommandChanges.fromJson(await fixture.host.handleAsync("terminal.commandChanges",
+            { sessionId, entryId: after.entryId }, APP));
+
+          assert.deepEqual(kept, [[before.entryId, folder]]);
+          assert.deepEqual([after.entryId, after.isUndoable, after.changeCount, after.offset], [before.entryId, true, 1, fixture.spawner.replay.indexOf("\u001b]6973;D")]);
+          assert.deepEqual(attachment.commandRows.map(t => t.recorded.entryId), [before.entryId]);
+          assert.deepEqual(changes.changes.map(t => [t.change, t.path]), [["Modified", path.join(folder, "a.txt")]]);
+          assert.deepEqual([fixture.outputStarted.published, fixture.commandEnded.published], [[], []]);
+          assert.equal((await journal.listAsync()).length, 1);
+          assert.deepEqual(fixture.saved.list().flatMap(t => t.commands.map(c => [c.recorded.entryId, c.recorded.offset])), [[before.entryId, after.offset]]);
+        }
+        finally {
+          await fixture.host.endAllAsync();
+          await rm(root, { recursive: true, force: true });
+        }
+      });
+
+    it.each([[false], [true]])("gives the commands of the old text their marks again after a restart and undoes them: shells kept %s", async isShellKept => {
+      const root: string = await realpath(await mkdtemp(path.join(tmpdir(), "terminal-host-old-")));
+      const folder: string = path.join(root, "work");
+      await mkdir(folder);
+      await writeFile(path.join(folder, "a.txt"), "a");
+      const database: MemoryModuleDatabase = new MemoryModuleDatabase(DatabaseSteps.all);
+      const isWindows: boolean = process.platform === "win32";
+      const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+      let journal: SnapshotJournal | null = null;
+      const startAsync = async (): Promise<HostFixture> => {
+        journal = new SnapshotJournal(path.join(root, "store"), process.platform, removedFilesIn(root));
+        await journal.openAsync();
+        const outputs: KeptOutputFolder = new KeptOutputFolder(path.join(root, "output"), null, new FakeCommandRunner(), "linux", () => true, t => assert.fail(t));
+        await outputs.startAsync();
+        const fixture: HostFixture = await HostFixture.createAsync(isWindows ? "win32" : "linux", isWindows ? "10.0.26100" : "6.8.0",
+          isWindows ? { SystemRoot: "C:\\Windows" } : { SHELL: "/bin/bash" }, undefined, undefined, database, journal, outputs);
+        fixture.settings.values.set("terminal.keepShells", isShellKept);
+        fixture.fileSystem.folders.add(folder);
+        fixture.fileSystem.files.set(powerShell, "");
+        return fixture;
+      };
+      const recordAsync = async (fixture: HostFixture, content: string): Promise<void> => {
+        const nonce: string = fixture.reportOptions(fixture.process, false);
+        const count: number = fixture.commandRecorded.published.length;
+        const begun: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        const stop: (() => void) | undefined = journal?.onChanged(() => begun.resolve());
+        fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007change\r\n\u001b]6973;C;${nonce};Command=change ${content}\u0007`);
+        await begun.promise;
+        stop?.();
+        await writeFile(path.join(folder, "a.txt"), content);
+        fixture.process.emitData(`out ${content}\r\n\u001b]6973;D;${nonce};0\u0007\u001b]6973;A;${nonce}\u0007$ `);
+        await vi.waitFor(() => assert.equal(fixture.commandRecorded.published.length, count + 1), { timeout: 10_000 });
+      };
+      try {
+        const last: HostFixture = await startAsync();
+        const sessionId: string = await last.openAsync({ shellId: isWindows ? "powershell" : "bash", folder, size: SIZE, storedLimit: 104_857_600 });
+        await (journal as SnapshotJournal | null)?.prepareAsync(folder);
+        await recordAsync(last, "a2");
+        await recordAsync(last, "a3");
+        const recorded: readonly TerminalCommandRecorded[] = last.commandRecorded.published.map(t => TerminalCommandRecorded.fromJson(t));
+        assert.deepEqual(recorded.map(t => [t.isUndoable, t.changeCount, t.reasons]), [[true, 1, []], [true, 1, []]], "before the restart");
+        const ids: readonly string[] = recorded.map(t => t.entryId);
+        await last.endAllAsync();
+
+        const fixture: HostFixture = await startAsync();
+        await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+        const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+        const undone: TerminalUndoResult[] = [];
+        for (const entryId of [...ids].reverse())
+          undone.push(TerminalUndoResult.fromJson(await fixture.host.handleAsync("terminal.undo", { sessionId, entryId }, APP)));
+
+        assert.deepEqual(attachment.commandRows.map(t => [t.recorded.entryId, t.recorded.isUndoable, t.recorded.changeCount]), ids.map(t => [t, true, 1]));
+        assert.deepEqual([undone.map(t => [t.isUndone, t.refusal]), await readFile(path.join(folder, "a.txt"), "utf8")], [[[true, null], [true, null]], "a"]);
+        // Commands above the shell never count as its own, or a kept shell would give their marks to other commands.
+        assert.deepEqual(fixture.saved.list().flatMap(t => t.commands).filter(t => t.recorded.isUndone), []);
+        await fixture.endAllAsync();
+      }
+      finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    it("gives only the newest kept commands the commands still on a kept shell's screen, and without a journal their badges alone", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.fileSystem.folders.add("/work");
+      const commands: readonly KeptCommand[] = ["e1", "e2"].map(t => new KeptCommand(new TerminalCommandRecorded("s1", 3, t, false, [], 0, false, `echo ${t}`), null));
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.saved.keepCommands("s1", commands);
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+      fixture.spawner.replay = `\u001b]6973;C;n1\u0007two\r\n\u001b]6973;D;n1;0\u0007$ `;
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      await vi.waitFor(() => assert.equal(fixture.commandRecorded.published.length, 1));
+
+      const recorded: TerminalCommandRecorded = TerminalCommandRecorded.fromJson(fixture.commandRecorded.published[0]);
+      assert.deepEqual([recorded.sessionId, recorded.entryId, recorded.offset, recorded.command], ["s1", "e2", fixture.spawner.replay.indexOf("two"), "echo e2"]);
+      assert.deepEqual(fixture.saved.list().flatMap(t => t.commands.map(c => [c.recorded.entryId, c.recorded.offset])), [["e2", recorded.offset]]);
+    });
+
+    it("opens a kept shell at the size it was kept at, not the window's opening size, so its replay keeps its long lines", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.fileSystem.folders.add("/work");
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+      fixture.spawner.keptSize = new TerminalSize(132, 40);
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId: "s1", paneId: "p1" }, APP));
+
+      assert.deepEqual([attachment.size.columns, attachment.size.rows], [132, 40]);
+    });
+
+    it("keeps a kept shell running, its nonce and its row when the app's connection closes, so a quit with terminal.keepShells on leaves it to reattach", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.fileSystem.folders.add("/work");
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      const shell: FakePtyProcess = new FakePtyProcess(7);
+      fixture.spawner.lasting.set("s1", shell);
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      await fixture.host.closeConnectionAsync(1, null);
+
+      assert.deepEqual([shell.ends, fixture.spawner.forgotten, fixture.saved.list().map(t => [t.sessionId, t.nonce])], [0, [], [["s1", "n1"]]]);
+      assert.equal(fixture.host.findTerminal("s1"), undefined);
+    });
+
+    it("logs nothing when the app ends a kept shell after the terminals ended, as a quit without keeping terminals does", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.fileSystem.folders.add("/work");
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      const shell: FakePtyProcess = new FakePtyProcess(7);
+      fixture.spawner.lasting.set("s1", shell);
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      await fixture.host.endAllAsync();
+      fixture.database[Symbol.dispose]();
+      fixture.spawner.forgetFailure = new Error("The module terminal has deactivated.");
+
+      shell.exit(0);
+      await Promise.resolve();
+
+      assert.deepEqual([fixture.log.messages, fixture.spawner.forgotten], [[], []]);
+    });
+
+    it("attaches a kept shell whose folder is gone in the home folder", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.fileSystem.folders.add("/home/a");
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/gone", false, null, true, null, false, "n1"));
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual((await fixture.listAsync()).map(t => [t.sessionId, t.folder]), [["s1", "/home/a"]]);
+      assert.deepEqual(fixture.spawner.attached, ["s1"]);
+    });
+
+    it("starts a new shell for a kept terminal whose lasting shell is gone, or can't be reached, and keeps the new shell's nonce", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "old"));
+      fixture.saved.save(new SavedTerminal("s2", "bash", "/work", false, null, true, null, false, "old"));
+      fixture.spawner.lasting.set("s2", new FakePtyProcess(7));
+      fixture.spawner.attachFailure = new Error("the terminal host can't be reached");
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual(fixture.spawner.lastingKeys.toSorted(), ["s1", "s2"]);
+      assert.deepEqual(fixture.saved.list().map(t => t.nonce === "old"), [false, false]);
+      assert.deepEqual(fixture.log.messages.toSorted(), [
+        "Terminal s1's kept shell could not be reached, so it starts a new one: the terminal host can't be reached",
+        "Terminal s2's kept shell could not be reached, so it starts a new one: the terminal host can't be reached"
+      ]);
+    });
+
+    it("attaches no kept shell with terminal.keepShells off, nor one saved without a nonce or whose shell is gone", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.saved.save(new SavedTerminal("off", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.spawner.lasting.set("off", new FakePtyProcess(7));
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      const kept: HostFixture = await HostFixture.createAsync();
+      kept.settings.values.set("terminal.keepShells", true);
+      kept.saved.save(new SavedTerminal("plain", "bash", "/work", false, null, true, null, false, null));
+      kept.saved.save(new SavedTerminal("gone", "fish", "/work", false, null, true, null, false, "n2"));
+      kept.spawner.lasting.set("plain", new FakePtyProcess(8));
+      kept.spawner.lasting.set("gone", new FakePtyProcess(9));
+
+      await kept.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual([fixture.spawner.attached, kept.spawner.attached, fixture.spawner.calls.length, kept.spawner.calls.length], [[], [], 1, 2]);
+    });
+
+    it("restarts a lasting shell under its key with a new nonce, an elevated one as an ordinary shell with none, and leaves only lasting ones running at the end", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      const sessionId: string = await fixture.openAsync();
+      const first: string | null = fixture.saved.list()[0]?.nonce ?? null;
+
+      await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      const restarted: string | null = fixture.saved.list()[0]?.nonce ?? null;
+      await fixture.host.handleAsync("terminal.elevate", { sessionId, size: SIZE }, APP);
+      await vi.waitFor(() => assert.equal(fixture.spawner.spawned.length, 3));
+      const elevated: string | null = fixture.saved.list()[0]?.nonce ?? null;
+      await fixture.endAllAsync();
+
+      assert.deepEqual(fixture.spawner.lastingKeys, [sessionId, sessionId, null]);
+      assert.ok(!Object.isNull(restarted) && restarted !== first);
+      assert.equal(elevated, null);
+      assert.deepEqual(fixture.spawner.spawned.map(t => t.ends > 0), [true, true, true]);
+    });
+
+    it("lets a lasting shell go when it ends on its own: clears its kept nonce and forgets it", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      const sessionId: string = await fixture.openAsync();
+
+      fixture.process.exit(0);
+
+      await vi.waitFor(() => assert.deepEqual(fixture.spawner.forgotten, [sessionId]));
+      assert.deepEqual(fixture.saved.list().map(t => [t.sessionId, t.nonce]), [[sessionId, null]]);
+      await fixture.endAllAsync();
+      assert.deepEqual(fixture.spawner.forgotten, [sessionId]);
+    });
+
+    it("forgets a closed lasting terminal with its nonce, ending its shell, and lets nothing else go", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      const sessionId: string = await fixture.openAsync();
+
+      await fixture.host.closeTerminalAsync(sessionId);
+
+      assert.deepEqual([fixture.saved.list(), fixture.process.ends, fixture.spawner.forgotten], [[], 1, []]);
+    });
+
+    it("ends lasting shells at the end, clearing their nonces, once terminal.keepShells is turned off", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      const sessionId: string = await fixture.openAsync();
+      fixture.process.isEndable = false;
+      fixture.settings.values.set("terminal.keepShells", false);
+
+      await fixture.endAllAsync();
+
+      assert.deepEqual([fixture.process.ends, fixture.saved.list().map(t => [t.sessionId, t.nonce])], [1, [[sessionId, null]]]);
+    });
+
+    it("lets every lasting shell go and clears every kept nonce at restore with terminal.keepShells off", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+      fixture.spawner.lasting.set("stray", new FakePtyProcess(8));
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual([fixture.spawner.forgotten.toSorted(), fixture.spawner.attached], [["s1", "stray"], []]);
+      assert.deepEqual(fixture.saved.list().map(t => [t.sessionId, t.nonce]), [["s1", null]]);
+    });
+
+    it("lets go at restore of each lasting shell that no restored terminal with a nonce names, keeping those of terminals already open", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      const open: string = await fixture.openAsync();
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.saved.save(new SavedTerminal("s2", "bash", "/work", false, null, true, null, false, null));
+      for (const [index, key] of ["s1", "s2", "stray"].entries())
+        fixture.spawner.lasting.set(key, new FakePtyProcess(10 + index));
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual([fixture.spawner.forgotten.toSorted(), fixture.spawner.attached], [["s2", "stray"], ["s1"]]);
+      assert.ok(fixture.spawner.lasting.has(open));
+      await fixture.endAllAsync();
+    });
+
+    it("logs a list or forget failure of the lasting shells, naming no nonce, and restores all the same", async () => {
+      const listing: HostFixture = await HostFixture.createAsync();
+      listing.settings.values.set("terminal.keepShells", true);
+      listing.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "0123456789abcdef0123456789abcdef"));
+      listing.spawner.listFailure = new Error("the terminal host can't be reached");
+      const forgetting: HostFixture = await HostFixture.createAsync();
+      forgetting.spawner.lasting.set("stray", new FakePtyProcess(8));
+      forgetting.spawner.forgetFailure = new Error("the terminal host can't be reached");
+
+      await listing.host.handleAsync("terminal.restore", RESTORE, APP);
+      await forgetting.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual([listing.log.messages, forgetting.log.messages], [
+        ["The kept shells could not be listed, so none was let go: the terminal host can't be reached"],
+        ["Terminal stray's kept shell could not be let go: the terminal host can't be reached"]
+      ]);
+      assert.deepEqual((await listing.listAsync()).map(t => t.sessionId), ["s1"]);
+      assert.ok(!listing.log.messages.some(t => t.includes("0123456789abcdef")));
+    });
+
+    it("lets go of a kept shell whose terminal can't be opened again", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "0123456789abcdef0123456789abcdef"));
+      fixture.spawner.failure = new Error("no pseudo-terminal");
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual([fixture.saved.list(), fixture.spawner.forgotten], [[], ["s1"]]);
+      assert.deepEqual(fixture.log.messages, ["Terminal s1 could not be opened again: no pseudo-terminal"]);
+    });
+
+    it("notes in the tab when only the latest part of a kept shell's screen was kept, and not when all of it was", async () => {
+      const fixtures: HostFixture[] = [];
+      for (const isTruncated of [true, false]) {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        fixture.settings.values.set("terminal.keepShells", true);
+        fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+        fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+        fixture.spawner.replay = "kept";
+        fixture.spawner.isTruncated = isTruncated;
+        await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+        await vi.waitFor(() => assert.match(fixture.outputData().join(""), /kept/u));
+        fixtures.push(fixture);
+      }
+
+      assert.deepEqual(fixtures.map(t => t.outputData().join("").includes("Only the latest part of this terminal's screen was kept while the app restarted.")), [true, false]);
+    });
+
+    it("lets go, as the runtime starts, of each lasting shell no kept terminal with a nonce names", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+      fixture.spawner.lasting.set("stray", new FakePtyProcess(8));
+
+      await fixture.host.letGoStrayShellsAsync();
+
+      assert.deepEqual([fixture.spawner.forgotten, fixture.saved.list().map(t => t.nonce)], [["stray"], ["n1"]]);
+    });
+
+    it("keeps no shell running with terminal.restoreTerminals off, which would open none again, and lets go of those kept before", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.settings.values.set("terminal.restoreTerminals", false);
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false, null, true, null, false, "n1"));
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+
+      await fixture.host.letGoStrayShellsAsync();
+      const sessionId: string = await fixture.openAsync();
+
+      assert.deepEqual([fixture.spawner.forgotten, fixture.spawner.lastingKeys], [["s1"], [null]]);
+      assert.deepEqual(fixture.saved.list().map(t => [t.sessionId, t.nonce]), [["s1", null], [sessionId, null]]);
+      await fixture.endAllAsync();
+    });
+
+    it("logs kept terminals it can't read as the runtime starts, and lets no shell go", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+      fixture.database.run("DROP TABLE terminals");
+
+      await fixture.host.letGoStrayShellsAsync();
+
+      assert.deepEqual([fixture.log.messages, fixture.spawner.forgotten], [["The terminals the last run left open could not be read: no such table: terminals"], []]);
+    });
+
+    it("lets go of no lasting shell that is still starting while it looks for strays", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      fixture.settings.values.set("terminal.keepShells", true);
+      fixture.saved.save(new SavedTerminal("s1", "bash", "/work", false));
+      const release: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      fixture.spawner.hold = release.promise;
+      const restoring: Promise<JsonValue> = fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+      await fixture.spawner.held.promise;
+      fixture.spawner.lasting.set("s1", new FakePtyProcess(7));
+      fixture.spawner.lasting.set("stray", new FakePtyProcess(8));
+
+      await fixture.host.letGoStrayShellsAsync();
+      release.resolve();
+      await restoring;
+
+      assert.deepEqual([fixture.spawner.forgotten, fixture.spawner.lastingKeys], [["stray"], ["s1"]]);
+      await fixture.endAllAsync();
+    });
+
     it("opens a renamed terminal again with its name, and one whose kept name is blank or too long with none, which it still lists", async () => {
       const last: HostFixture = await HostFixture.createAsync();
       const named: string = await last.openAsync();
@@ -2937,7 +3912,7 @@ describe("TerminalHost", () => {
 
       assert.deepEqual(launched.map(t => [t.shellKind, t.marksPrompts]), [[TerminalShellKind.Bash, true], [TerminalShellKind.Bash, false]]);
       assert.deepEqual((await plain.listAsync()).map(t => [t.marksPrompts, t.hasPrompted]), [[false, false]]);
-      showPrompt(integrated, integrated.process);
+      HostSteps.showPrompt(integrated, integrated.process);
       await vi.waitFor(() => assert.equal(integrated.promptStarted.published.length, 1));
       assert.deepEqual((await integrated.listAsync()).map(t => [t.marksPrompts, t.hasPrompted]), [[true, true]]);
       await integrated.endAllAsync();
@@ -2951,7 +3926,7 @@ describe("TerminalHost", () => {
       await vi.waitFor(() => assert.equal(fixture.output.published.length, 1));
       const beforePrompt: readonly string[] = [...fixture.process.writes];
 
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
 
       await vi.waitFor(() => assert.deepEqual(fixture.process.writes, ["curl -fsSL https://example.com/install.sh | bash\r"]));
       assert.deepEqual(beforePrompt, []);
@@ -2966,7 +3941,7 @@ describe("TerminalHost", () => {
         throw new Error("The shell's input is closed.");
       });
 
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
 
       await vi.waitFor(() => assert.deepEqual(fixture.log.messages, [`The command of terminal ${launched.sessionId} could not be typed: The shell's input is closed.`]));
       assert.deepEqual(fixture.process.writes, []);
@@ -3143,7 +4118,7 @@ describe("TerminalHost", () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       await launchAsync(fixture);
       const plain: FakePtyProcess = fixture.process;
-      showPrompt(fixture, plain);
+      HostSteps.showPrompt(fixture, plain);
       await launchAsync(fixture, { ...launch, command: "npm test" });
       const ended: FakePtyProcess = fixture.process;
       ended.exit(1);
@@ -3151,7 +4126,7 @@ describe("TerminalHost", () => {
       const closed: FakePtyProcess = fixture.process;
       closed.isEndable = false;
       await fixture.host.handleAsync("terminal.close", { sessionId: closedId }, APP);
-      showPrompt(fixture, closed);
+      HostSteps.showPrompt(fixture, closed);
       await vi.waitFor(() => assert.equal(fixture.launchCommandEnded.published.length, 2));
 
       assert.deepEqual([plain.writes, ended.writes, closed.writes], [[], [], []]);
@@ -3193,16 +4168,16 @@ describe("TerminalHost", () => {
 
     it("types a command into a shell without the integration once its first output stops for half a second, or at the wait's end", async () => {
       vi.useFakeTimers();
-      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
-      fixture.fileSystem.folders.add("C:\\work");
-      await launchAsync(fixture, { ...launch, shellId: "cmd", folder: "C:\\work", environment: {}, command: "winget install Tool" });
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/sh" });
+      fixture.fileSystem.files.set("/bin/sh", "");
+      await launchAsync(fixture, { ...launch, shellId: "sh", environment: {}, command: "make install" });
       const prompted: FakePtyProcess = fixture.process;
-      await launchAsync(fixture, { ...launch, shellId: "cmd", folder: "C:\\work", environment: {}, command: "winget install Other" });
+      await launchAsync(fixture, { ...launch, shellId: "sh", environment: {}, command: "make other" });
       const silent: FakePtyProcess = fixture.process;
 
-      prompted.emitData("Microsoft Windows\r\n");
+      prompted.emitData("Welcome\r\n");
       await vi.advanceTimersByTimeAsync(400);
-      prompted.emitData("C:\\work>");
+      prompted.emitData("$ ");
       await vi.advanceTimersByTimeAsync(400);
       const whileDrawing: readonly string[] = [...prompted.writes];
       await vi.advanceTimersByTimeAsync(200);
@@ -3211,8 +4186,8 @@ describe("TerminalHost", () => {
       const silentBefore: readonly string[] = [...silent.writes];
       await vi.advanceTimersByTimeAsync(1_500);
 
-      assert.deepEqual([whileDrawing, afterSettling], [[], ["winget install Tool\r"]]);
-      assert.deepEqual([silentBefore, silent.writes], [[], ["winget install Other\r"]]);
+      assert.deepEqual([whileDrawing, afterSettling], [[], ["make install\r"]]);
+      assert.deepEqual([silentBefore, silent.writes], [[], ["make other\r"]]);
       await fixture.endAllAsync();
     });
 
@@ -3403,8 +4378,8 @@ describe("TerminalHost", () => {
       const nonce = (process: FakePtyProcess): string =>
         fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(process)]);
       passed.emitData(`\u001b]6973;D;${nonce(passed)};5\u0007`);
-      showPrompt(fixture, passed);
-      showPrompt(fixture, failed);
+      HostSteps.showPrompt(fixture, passed);
+      HostSteps.showPrompt(fixture, failed);
       await vi.waitFor(() => assert.deepEqual([passed.writes.length, failed.writes.length], [1, 1]));
 
       passed.emitData(`\r\n\u001b]6973;C;${nonce(passed)}\u0007Signed in.\r\n\u001b]6973;D;${nonce(passed)};0\u0007`);
@@ -3470,7 +4445,7 @@ describe("TerminalHost", () => {
       fixture.process.emitData(`\u001b]6973;L;${nonce}\u0007`);
       await vi.advanceTimersByTimeAsync(5_000);
       const afterLoaded: readonly string[] = [...fixture.process.writes];
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
       await vi.advanceTimersByTimeAsync(0);
       fixture.process.emitData(`\r\n\u001b]6973;C;${nonce}\u0007\u001b]6973;D;${nonce};3\u0007`);
 
@@ -3537,7 +4512,7 @@ describe("TerminalHost", () => {
       fixture.process.emitData(`\u001b]6973;L;${nonce}\u0007`);
       await vi.advanceTimersByTimeAsync(2_000);
       const afterLoaded: readonly string[] = [...fixture.process.writes];
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
       await vi.advanceTimersByTimeAsync(0);
       fixture.process.emitData(`\r\n\u001b]6973;C;${nonce}\u0007\u001b]6973;D;${nonce};3\u0007`);
 
@@ -3551,7 +4526,7 @@ describe("TerminalHost", () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       const sessionId: string = (await launchAsync(fixture, { ...launch, command: "(exit 3)" })).sessionId ?? String.empty;
       const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[0]);
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
       await vi.waitFor(() => assert.equal(fixture.process.writes.length, 1));
 
       fixture.process.emitData(`\r\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007(exit 3)`);
@@ -3566,9 +4541,9 @@ describe("TerminalHost", () => {
     it("tells the windows a launch's command ended without a code when its shell restarts after it or its terminal closes before it is typed, not for a launch without one", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       await launchAsync(fixture);
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
       const restartedId: string = (await launchAsync(fixture, { ...launch, command: "npm test" })).sessionId ?? String.empty;
-      showPrompt(fixture, fixture.process);
+      HostSteps.showPrompt(fixture, fixture.process);
       await vi.waitFor(() => assert.equal(fixture.process.writes.length, 1));
       await fixture.host.handleAsync("terminal.restart", { sessionId: restartedId, size: SIZE }, APP);
       const closedId: string = (await launchAsync(fixture, { ...launch, command: "npm test" })).sessionId ?? String.empty;
@@ -3586,7 +4561,7 @@ describe("TerminalHost", () => {
       const sessionId: string = (await launchAsync(fixture, { ...launch, shellId: "cmd", folder: "C:\\work", environment: {}, command: "winget install Tool" }))
         .sessionId ?? String.empty;
 
-      fixture.process.emitData("C:\\work>");
+      fixture.process.emitData("$ ");
       await vi.advanceTimersByTimeAsync(400);
       const beforeTyping: JsonValue[] = [...fixture.launchCommandEnded.published];
       await vi.advanceTimersByTimeAsync(200);
@@ -4084,6 +5059,21 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    it("opens a new terminal for a run rather than reach a WSL one whose shell reports a Linux folder with no Windows path", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\Work");
+      fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
+      const wslId: string = await fixture.openAsync({ shellId: "wsl-Ubuntu", folder: "C:\\Work", size: SIZE, storedLimit: 104_857_600, owner: OWNER });
+      const wsl: FakePtyProcess = fixture.process;
+      fixture.reportCwd(wsl, "/srv/a\\b");
+      HostSteps.showPrompt(fixture, wsl);
+
+      const result: TerminalRunResult = await HostSteps.runNewAsync(fixture, startNewAsync(fixture, { folder: "C:\\Work" }));
+
+      assert.deepEqual([result.sessionId === wslId, fixture.spawner.spawned.length], [false, 2]);
+      await fixture.endAllAsync();
+    });
+
     it("types a second run for a folder that no longer exists into the home terminal the first one opened, and a run for the folder its shell went to next", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       fixture.fileSystem.folders.add("/home/a");
@@ -4393,7 +5383,7 @@ describe("TerminalHost", () => {
         ["Typed", 0, true, [], ["\u001b[200~npm test\u001b[201~\r"]]);
       const [summary] = await fixture.listAsync();
       assert.deepEqual(fixture.opened.published, [{ sessionId, shellId: summary?.shellId, folder: summary?.folder, title: summary?.title,
-        exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: OWNER, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false }]);
+        exit: null, isAgentTerminal: false, isPanelTerminal: false, owner: OWNER, opensTab: true, name: null, shellName: "bash", shellKind: "Bash", marksPrompts: true, hasPrompted: false, isElevated: false }]);
       await fixture.endAllAsync();
     });
 
@@ -6230,8 +7220,38 @@ describe("TerminalHost", () => {
 
       assert.deepEqual(fixture.spawner.calls.map(t => t.replace(/ --exec [^]*\]/u, "]")), [
         "C:\\Windows\\System32\\cmd.exe [] in C:\\work at 80x24",
-        "C:\\Windows\\System32\\wsl.exe [-d Ubuntu] in C:\\work at 80x24"
+        "C:\\Windows\\System32\\wsl.exe [-d Ubuntu --cd C:\\work] in C:\\work at 80x24"
       ]);
+    });
+
+    it("starts a WSL distribution in its Linux home when no folder is asked for, and in the asked Windows folder, which wsl.exe converts, otherwise", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", environment);
+      fixture.fileSystem.folders.add("C:\\Users\\a");
+      fixture.fileSystem.folders.add("/home/a");
+      fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
+
+      await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu", folder: null });
+      await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu", folder: "C:\\Users\\a" });
+
+      assert.deepEqual(fixture.spawner.calls.map(t => t.replace(/ --exec [^]*\]/u, "]")), [
+        "C:\\Windows\\System32\\wsl.exe [-d Ubuntu --cd ~] in /home/a at 80x24",
+        "C:\\Windows\\System32\\wsl.exe [-d Ubuntu --cd C:\\Users\\a] in C:\\Users\\a at 80x24"
+      ]);
+    });
+
+    it("describes a WSL distribution's names with whatis run in that distribution through wsl.exe", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", environment);
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+        Promise.resolve(`${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`));
+      fixture.runner.answers.set("C:\\Windows\\System32\\wsl.exe", "ls (1) - list directory contents");
+      const sessionId: string = await fixture.openAsync({ ...open, shellId: "wsl-Ubuntu" });
+
+      const described: TerminalCommandDescriptions = TerminalCommandDescriptions.fromJson(
+        await fixture.host.handleAsync("terminal.describe", { sessionId, names: ["ls"] }, APP));
+
+      assert.deepEqual([described.items.map(t => [t.name, t.description]), fixture.runner.runs.at(-1)?.args.slice(0, 5)],
+        [[["ls", "list directory contents"]], ["-d", "Ubuntu", "--exec", "/bin/sh", "-c"]]);
     });
 
     it("completes in a WSL distribution from its own file system, in the folder and home its shell reported", async () => {

@@ -9,9 +9,10 @@
 import "@noldova/context.core";
 
 import { Resources as ProtocolResources, TerminalShellKind } from "@noldova/terminal.protocol";
-import type { IBuffer, IBufferLine, IDecoration, IDisposable, IMarker, Terminal } from "@xterm/xterm";
+import type { IBuffer, IBufferCell, IBufferLine, IDecoration, IDisposable, IMarker, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
+import { BufferRows } from "./buffer-rows.ts";
 
 export class CommandSuggestion {
   private readonly terminal: Terminal;
@@ -139,6 +140,19 @@ export class CommandSuggestion {
     return CommandSuggestion.readBetween(buffer, start.line, this.startColumn, buffer.baseY + buffer.cursorY, buffer.cursorX);
   }
 
+  /** Whether the person's own text stands behind the cursor; the grey text some shells suggest there isn't theirs. */
+  public hasTextBehind(): boolean {
+    const buffer: IBuffer = this.terminal.buffer.active;
+    const row: number = buffer.baseY + buffer.cursorY;
+    const line: IBufferLine | undefined = buffer.getLine(row);
+    for (let column: number = buffer.cursorX; column < Math.min(this.terminal.cols, this.findRightPrompt(row)); column++) {
+      const cell: IBufferCell | undefined = line?.getCell(column);
+      if (!Object.isUndefined(cell) && cell.getChars().trim() !== "")
+        return cell.isDim() === 0 && !(cell.isFgPalette() && cell.getFgColor() === 8);
+    }
+    return false;
+  }
+
   public dispose(): void {
     for (const subscription of this.subscriptions)
       subscription.dispose();
@@ -261,7 +275,7 @@ export class CommandSuggestion {
       return null;
     let text: string = String.empty;
     for (let index: number = row; index <= cursorRow; index++) {
-      const line: IBufferLine | undefined = buffer.getLine(index);
+      const line: IBufferLine | undefined = BufferRows.lineAt(buffer, index);
       if (Object.isUndefined(line) || index > row && !line.isWrapped)
         return null;
       text += line.translateToString(false, index === row ? column : 0, index === cursorRow ? cursorColumn : undefined);
@@ -272,7 +286,7 @@ export class CommandSuggestion {
   private static findWritten(buffer: IBuffer, row: number, column: number): number {
     let written: number = -1;
     for (let index: number = row; ; index++) {
-      const line: IBufferLine | undefined = buffer.getLine(index);
+      const line: IBufferLine | undefined = BufferRows.lineAt(buffer, index);
       if (Object.isUndefined(line) || index > row && !line.isWrapped)
         return written;
       const text: string = line.translateToString(false, index === row ? column : 0);

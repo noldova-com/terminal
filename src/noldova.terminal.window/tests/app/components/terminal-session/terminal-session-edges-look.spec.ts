@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 
 import { TerminalSessionComponent } from "../../../../src/app/components/terminal-session/terminal-session.component.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { DrawnWait } from "../../../fixtures/drawn-wait.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
 
@@ -83,7 +84,7 @@ describe("TerminalSessionComponent edges", () => {
   };
 
   for (const { place, mode } of cases)
-    it(`starts its text where the tab's label starts, the kit's content inset in from its edge, and ends it no nearer the other edge, ${place.name}, in ${mode} mode`, async () => {
+    it(`starts its text where the tab's label starts, the kit's content inset in from its edge, and ends it that inset and the two columns kept for the changes mark from the other edge, ${place.name}, in ${mode} mode`, async () => {
       await KitStylesheetFixture.ensureAsync();
       const shown: PaneHost<TerminalSessionComponent> = new PaneHost(TerminalSessionComponent, true, { instance: "s1", title: "PowerShell" });
       host = shown;
@@ -102,7 +103,8 @@ describe("TerminalSessionComponent edges", () => {
       const edges: Edges = edgesOf(shown);
 
       expect(edges.start).toBeCloseTo(inset, 1);
-      expect(edges.end).toBeGreaterThanOrEqual(inset - 0.05);
-      expect(edges.end).toBeLessThan(inset + edges.column);
+      const reserved: number = inset + Resources.changesMarkReservedColumns * edges.column;
+      expect(edges.end).toBeGreaterThanOrEqual(reserved - 0.05);
+      expect(edges.end).toBeLessThan(reserved + edges.column);
     });
 });

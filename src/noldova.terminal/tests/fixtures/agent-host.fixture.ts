@@ -21,9 +21,11 @@ import { CommandPromptFolders } from "../../src/services/command-prompt-folders.
 import { CompletionSource } from "../../src/services/completion-source.ts";
 import { InheritedEnvironment } from "../../src/services/inherited-environment.ts";
 import { LatestEnvironment } from "../../src/services/latest-environment.ts";
+import { DatabaseSteps } from "../../src/services/database-steps.ts";
 import { SavedTerminals } from "../../src/services/saved-terminals.ts";
 import { ShellIntegration } from "../../src/services/shell-integration.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SshHosts } from "../../src/services/ssh-hosts.ts";
 import { TerminalHistoryFolder } from "../../src/services/terminal-history-folder.ts";
 import { TerminalHost } from "../../src/services/terminal-host.ts";
 import { FakeCommandRunner } from "./fake-command-runner.fixture.ts";
@@ -56,13 +58,15 @@ export class AgentHostFixture {
     this.fileSystem.files.set("/bin/bash", String.empty);
     this.fileSystem.files.set("/usr/bin/fish", String.empty);
     this.fileSystem.folders.add("/work");
+    this.context.settings.answer("read", t => this.settings.read(t));
     this.context.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
     this.host = new TerminalHost(
       spawner ?? this.spawner,
       this.fileSystem,
       new ShellIntegration(this.writer, "/tmp", this.log, null, this.settings, "linux"),
       new TerminalHistoryFolder(this.historyWriter, this.fileSystem, this.signaller, "/tmp", 400, this.log),
-      new ShellLocator("linux", "x64", { SHELL: "/bin/bash" }, null, this.fileSystem, new FakeCommandRunner(), this.log),
+      new ShellLocator("linux", "x64", { SHELL: "/bin/bash" }, null, this.fileSystem, new FakeCommandRunner(), this.log,
+        new SshHosts(this.fileSystem, "/home/agent", this.log)),
       platform,
       "6.8.0",
       new LatestEnvironment(new InheritedEnvironment({ SHELL: "/bin/bash" }), { SHELL: "/bin/bash" }),
@@ -70,10 +74,11 @@ export class AgentHostFixture {
       this.log,
       new TerminalEvents(new FakeEventChannel(), this.exited, new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
         new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
-        this.commandAdded, new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
-        new FakeEventChannel()),
-      new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
+        new FakeEventChannel(), this.commandAdded, new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
+        new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel()),
+      new SavedTerminals(new MemoryModuleDatabase(DatabaseSteps.all), this.log),
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log, new FakeDriveReader()),
+      null,
       new CommandDescriber(new FakeCommandRunner(), this.log),
       this.context,
       new CommandPromptFolders(this.fileSystem, new FakeDriveReader(), new FakeCommandRunner(), undefined));

@@ -28,8 +28,9 @@ export class PosixShellAdapter implements IShellAdapter {
 
   private readonly isGitBash: boolean;
   private readonly paths: typeof path;
+  private readonly rootFolder: string | null;
 
-  public constructor(isWindows: boolean, optionsKeys: string | null, folderKeys: string | null, isBash: boolean) {
+  public constructor(isWindows: boolean, optionsKeys: string | null, folderKeys: string | null, isBash: boolean, rootFolder: string | null = null) {
     this.ignoresCase = isWindows;
     this.optionsKeys = optionsKeys;
     this.folderKeys = folderKeys;
@@ -38,6 +39,7 @@ export class PosixShellAdapter implements IShellAdapter {
     this.followsLinks = !isWindows;
     this.paths = isWindows ? path.win32 : path.posix;
     this.takesBareNames = this.isGitBash;
+    this.rootFolder = rootFolder;
   }
 
   public readWords(line: string): ShellLine {
@@ -70,9 +72,18 @@ export class PosixShellAdapter implements IShellAdapter {
       (value === temporary || value.startsWith(`${temporary}${Resources.posixSeparator}`)))
       return path.win32.join(temporaryFolder, value.slice(temporary.length));
     if (!Resources.gitBashDrivePath.test(value))
-      return null;
+      return this.toRootPath(value);
     return Resources.formatCompletionSourceWindowsDrivePath(value.charAt(1).toUpperCase(),
       value.slice(Resources.completionSourceGitBashDrivePrefixLength).replaceAll(Resources.posixSeparator, Resources.windowsSeparator));
+  }
+
+  private toRootPath(value: string): string | null {
+    if (Object.isNull(this.rootFolder))
+      return null;
+    const bin: string = Resources.gitBashBinFolder;
+    const isBin: boolean = value === bin || value.startsWith(`${bin}${Resources.posixSeparator}`);
+    const rest: string[] = (isBin ? value.slice(bin.length) : value).split(Resources.posixSeparator).filter(t => t !== "");
+    return path.win32.join(this.rootFolder, ...isBin ? Resources.gitBashBinTarget : [], ...rest);
   }
 
   public readSearchFolders(value: string): readonly string[] {

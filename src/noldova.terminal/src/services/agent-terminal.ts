@@ -105,7 +105,7 @@ export class AgentTerminal implements IAgentTerminal {
   public get isAwaitingSecret(): boolean {
     if (this.oneShot?.isRunning === true)
       return this.oneShot.status === CommandStatus.AwaitingInput;
-    return this.isRunning && !this.session.commands.isAtPrompt && this.session.text.isAwaitingSecret;
+    return this.isRunning && this.session.isAwaitingSecret;
   }
 
   public get hasPersonInput(): boolean {

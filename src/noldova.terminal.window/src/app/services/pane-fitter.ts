@@ -12,6 +12,8 @@ import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.
 import type { FitAddon, ITerminalDimensions } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 
+import { RendererSwitch } from "./renderer-switch.ts";
+
 export class PaneFitter {
   private readonly terminal: Terminal;
   private readonly fit: FitAddon;
@@ -19,6 +21,7 @@ export class PaneFitter {
   private readonly isSizing: () => boolean;
   private readonly fixedRows: () => number | null;
   private readonly isShown: () => boolean;
+  private readonly reservedColumns: number;
   private frame: number | null = null;
   private hasReported: boolean = false;
   private isAsked: boolean = false;
@@ -26,13 +29,14 @@ export class PaneFitter {
   private readonly holds: Set<object> = new Set<object>();
 
   public constructor(terminal: Terminal, fit: FitAddon, resized: (size: TerminalSize) => void, isSizing: () => boolean, fixedRows: () => number | null,
-    isShown: () => boolean) {
+    isShown: () => boolean, reservedColumns: number) {
     this.terminal = terminal;
     this.fit = fit;
     this.resized = resized;
     this.isSizing = isSizing;
     this.fixedRows = fixedRows;
     this.isShown = isShown;
+    this.reservedColumns = reservedColumns;
   }
 
   public request(): void {
@@ -47,7 +51,7 @@ export class PaneFitter {
 
   /** Takes the size another pane gave the same terminal. */
   public follow(size: TerminalSize): void {
-    if (this.holds.size > 0)
+    if (this.isHeld)
       this.followed = size;
     else
       this.resize(size);
@@ -69,15 +73,20 @@ export class PaneFitter {
     this.fitHeld();
   }
 
+  public get isHeld(): boolean {
+    return this.holds.size > 0;
+  }
+
   public dispose(): void {
     if (!Object.isNull(this.frame))
       cancelAnimationFrame(this.frame);
     this.frame = null;
   }
 
-  private fitNow(): void {
-    this.frame = null;
-    this.isAsked = this.holds.size > 0;
+  /** Fits at once, where request() waits for the next frame. */
+  public fitNow(): void {
+    this.dispose();
+    this.isAsked = this.isHeld;
     if (this.isAsked || !this.isSizing())
       return;
     const proposed: ITerminalDimensions | undefined = this.fit.proposeDimensions();
@@ -87,7 +96,7 @@ export class PaneFitter {
         this.report(new TerminalSize(this.terminal.cols, this.terminal.rows));
       return;
     }
-    const size: TerminalSize = new TerminalSize(PaneFitter.clamp(proposed.cols, ProtocolResources.minimumColumns, ProtocolResources.maximumColumns),
+    const size: TerminalSize = new TerminalSize(PaneFitter.clamp(proposed.cols - this.reservedColumns, ProtocolResources.minimumColumns, ProtocolResources.maximumColumns),
       PaneFitter.clamp(rows, ProtocolResources.minimumRows, ProtocolResources.maximumRows));
     if (size.columns === this.terminal.cols && size.rows === this.terminal.rows && this.hasReported)
       return;
@@ -95,7 +104,7 @@ export class PaneFitter {
   }
 
   private fitHeld(): void {
-    if (this.holds.size > 0)
+    if (this.isHeld)
       return;
     const followed: TerminalSize | null = this.followed;
     this.followed = null;
@@ -112,6 +121,8 @@ export class PaneFitter {
   private report(size: TerminalSize): void {
     this.hasReported = true;
     this.resize(size);
+    // A canvas that got another size is empty until it is drawn again, which would show for one frame.
+    RendererSwitch.drawNow(this.terminal);
     this.resized(size);
   }
 

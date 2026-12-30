@@ -123,6 +123,10 @@ export class ProtocolReader {
     return items;
   }
 
+  public readOptionalNonBlankStringArray(name: string, maximumLength: number, maximumCount: number): readonly string[] {
+    return this.reader.hasField(name) ? this.readNonBlankStringArray(name, maximumLength, maximumCount) : [];
+  }
+
   public readOptionalOneOfArray<T extends string>(name: string, values: readonly T[]): readonly T[] {
     return this.reader.hasField(name) ? this.readOneOfArray(name, values) : [];
   }
@@ -142,6 +146,10 @@ export class ProtocolReader {
 
   public readObjectArray(name: string): readonly ProtocolReader[] {
     return this.reader.readObjectArray(name).map(t => new ProtocolReader(t));
+  }
+
+  public readOptionalObjectArray(name: string): readonly ProtocolReader[] {
+    return this.reader.hasField(name) ? this.readObjectArray(name) : [];
   }
 
   private requireMaximumLength(name: string, value: string, maximumLength: number): string {

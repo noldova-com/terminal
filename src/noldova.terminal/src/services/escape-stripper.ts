@@ -14,6 +14,12 @@ import { Resources } from "../resources.ts";
 export class EscapeStripper {
   private state: EscapeStripperState = EscapeStripperState.Ground;
   private hasCarriageReturn: boolean = false;
+  private feeds: number = 0;
+
+  /** How many line feeds came so far. A carriage return alone isn't one, though the text shows a line end for it. */
+  public get lineFeeds(): number {
+    return this.feeds;
+  }
 
   public strip(data: string): string {
     let text: string = String.empty;
@@ -76,6 +82,7 @@ export class EscapeStripper {
       return String.empty;
     }
     this.hasCarriageReturn = false;
+    this.feeds++;
     return Resources.lineFeed;
   }
 

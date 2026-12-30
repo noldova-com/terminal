@@ -1,0 +1,36 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="isNew() ? 'Save a machine' : 'Change the machine'" (dismissed)="dismissed.emit()">
+  <form id="nol-terminal-machine" class="fields" autocomplete="off" (submit)="save($event)">
+    <label for="nol-terminal-machine-name">Name</label>
+    <input nol-text-field id="nol-terminal-machine-name" type="text" spellcheck="false" maxlength="200" placeholder="The address, when empty" [value]="draft().name" (input)="type('name', $event)" />
+    <label for="nol-terminal-machine-address">Address</label>
+    <input nol-text-field id="nol-terminal-machine-address" type="text" spellcheck="false" autocapitalize="off" maxlength="200" [value]="draft().address" (input)="type('address', $event)" />
+    <label for="nol-terminal-machine-port">Port</label>
+    <input nol-text-field id="nol-terminal-machine-port" type="text" inputmode="numeric" maxlength="5" placeholder="22" [value]="draft().port" (input)="type('port', $event)" />
+    <label for="nol-terminal-machine-user">User name</label>
+    <input nol-text-field id="nol-terminal-machine-user" type="text" spellcheck="false" autocapitalize="off" maxlength="200" placeholder="Your name on this computer, when empty" [value]="draft().userName" (input)="type('userName', $event)" />
+    <button type="submit" hidden></button>
+  </form>
+  @if (isUserLost()) {
+    <p>The saved user name couldn't be read. Type it again.</p>
+  }
+  @if (leftOut() !== "") {
+    <p>Not saved: <code>{{ leftOut() }}</code>. A machine that needs it belongs in your SSH settings.</p>
+  }
+  @if (hostName(); as name) {
+    <p>This address is a name from your SSH settings and stands for <code>{{ name }}</code>. Its key and other settings there still count.</p>
+  }
+  <p>The user name is stored encrypted. Sign in with a key, or type the password in the terminal when the machine asks for it.</p>
+  @if (failure(); as text) {
+    <nol-field-message role="alert" [kind]="errorKind">{{ text }}</nol-field-message>
+  }
+  <button nol-button nolDialogAction="cancel" type="button" [variant]="secondary" (click)="dismissed.emit()">Cancel</button>
+  <button nol-button nolDialogAction type="submit" form="nol-terminal-machine" [disabled]="isSaving()">Save</button>
+</nol-dialog>

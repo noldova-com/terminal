@@ -14,6 +14,7 @@ import { EndedBy, TerminalAttachment, TerminalExit, TerminalInputEdge, TerminalI
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CommandBadges } from "../../../src/app/services/command-badges.ts";
 import { CommandColoring } from "../../../src/app/services/command-coloring.ts";
 import { CommandSuggestion } from "../../../src/app/services/command-suggestion.ts";
 import { PaneInput } from "../../../src/app/services/pane-input.ts";
@@ -37,6 +38,7 @@ class SinkHarness {
 
   public readonly calls: string[] = [];
   public readonly input: PaneInput = new PaneInput(this.suggestion, this.coloring);
+  public readonly badges: CommandBadges = new CommandBadges(this.terminal, () => undefined, () => undefined);
   public readonly pager: TerminalPager;
   public readonly sink: PaneSink;
 
@@ -44,7 +46,7 @@ class SinkHarness {
     const outputs: SinkOutputs = TestBed.runInInjectionContext(() => new SinkOutputs());
     outputs.titles.subscribe(t => this.calls.push(`title ${t}`));
     outputs.folders.subscribe(t => this.calls.push(`folder ${t}`));
-    this.sink = new PaneSink(this.terminal, this.input, () => this.pager, outputs.titles, outputs.folders, t => this.calls.push(`end ${t}`),
+    this.sink = new PaneSink(this.terminal, this.input, this.badges, () => this.pager, outputs.titles, outputs.folders, t => this.calls.push(`end ${t}`),
       () => this.calls.push("run"), () => {
         this.calls.push("hold");
         return () => this.calls.push("release");
@@ -112,9 +114,9 @@ describe("PaneSink", () => {
     harness.sink.write("ls", written);
     harness.sink.follow(stored);
     harness.sink.addCommand("git status");
-    harness.sink.markInput(TerminalInputEdge.Start, null);
+    harness.sink.markInput(TerminalInputEdge.Start, null, 2);
     vi.spyOn(harness.pager, "isLive", "get").mockReturnValue(false);
-    harness.sink.markInput(TerminalInputEdge.End, null);
+    harness.sink.markInput(TerminalInputEdge.End, null, 8);
 
     expect([write.mock.calls, follow.mock.calls, remember.mock.calls]).toEqual([[["ls", written]], [[stored]], [["git status"]]]);
     expect(mark.mock.calls).toEqual([[TerminalInputEdge.Start, null, true], [TerminalInputEdge.End, null, false]]);

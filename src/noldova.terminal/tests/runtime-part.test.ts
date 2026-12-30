@@ -9,6 +9,8 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
+import { chmod, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { release, tmpdir } from "node:os";
 
 import { ArgumentException } from "@noldova/context.exceptions";
@@ -21,6 +23,7 @@ import { RuntimePart, SystemRequirement, UnsupportedSystemException } from "../s
 import { HostEndedException } from "../src/exceptions/host-ended.exception.ts";
 import { SystemShortfall } from "../src/models/system-shortfall.ts";
 import { AgentTerminals } from "../src/services/agent-terminals.ts";
+import { DatabaseSteps } from "../src/services/database-steps.ts";
 import { InheritedEnvironment } from "../src/services/inherited-environment.ts";
 import { MacEnvironment } from "../src/services/mac-environment.ts";
 import { ShellEnvironment } from "../src/services/shell-environment.ts";
@@ -29,6 +32,7 @@ import { TerminalHistoryFolder } from "../src/services/terminal-history-folder.t
 import { TerminalOwnerService } from "../src/services/terminal-owner.service.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
+import { ModuleDeclarations } from "./fixtures/module-declarations.fixture.ts";
 import { type IModuleFile, type ISettingsFile, ModuleFiles } from "./fixtures/module-files.fixture.ts";
 import { RuntimePartContexts } from "./fixtures/runtime-part-contexts.fixture.ts";
 import { createBindings, SCOPE } from "./fixtures/tool-call-contexts.fixture.ts";
@@ -48,16 +52,18 @@ describe("RuntimePart", () => {
     await part.activateAsync(context);
 
     assert.deepEqual([...context.methods.keys()], [
-      "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.sessions", "terminal.attach",
+      "terminal.machineList", "terminal.machineUser", "terminal.machineSave", "terminal.machineRemove", "terminal.machineSection", "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.elevate", "terminal.sessions", "terminal.attach",
       "terminal.input", "terminal.resize", "terminal.ack", "terminal.visibility", "terminal.detach", "terminal.lines",
       "terminal.restore", "terminal.closeOwner", "terminal.launch", "terminal.run", "terminal.runOutput", "terminal.windowStarted",
-      "terminal.showOwner", "terminal.rename", "terminal.complete", "terminal.findCommands", "terminal.describe", "terminal.write", "terminal.changeFolder"
+      "terminal.showOwner", "terminal.rename", "terminal.complete", "terminal.findCommands", "terminal.describe",
+      "terminal.commandChanges", "terminal.changeDiff", "terminal.write", "terminal.undo", "terminal.changeFolder",
+      "terminal.commandOutput", "terminal.findCommand", "terminal.clearText", "terminal.commandList", "terminal.currentFolder", "terminal.machinesOpen", "terminal.machineSettings", "terminal.aiState", "terminal.aiGet", "terminal.aiStopGetting", "terminal.aiRemove", "terminal.aiAsk", "terminal.diskRoom", "terminal.inputStates", "terminal.inputShared", "terminal.enterLine"
     ]);
     assert.deepEqual([...context.events.keys()], [
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached", "terminal.closed",
-      "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded", "terminal.renamed",
-      "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted", "terminal.commandEnded",
-      "terminal.promptStarted", "terminal.screenChanged"
+      "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded", "terminal.renamed", "terminal.moved",
+      "terminal.commandAdded", "terminal.commandRecorded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted", "terminal.commandEnded",
+      "terminal.promptStarted", "terminal.screenChanged", "terminal.shellsChanged", "terminal.aiChanged", "terminal.diskRoomChanged"
     ]);
     await part.deactivateAsync();
   });
@@ -66,14 +72,13 @@ describe("RuntimePart", () => {
     const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
-    const declaration: IModuleFile = ModuleFiles.readModule();
 
-    assert.equal(declaration.pseudoTerminals, true);
+    assert.equal(ModuleDeclarations.moduleFieldOf("pseudoTerminals"), true);
 
-    assert.deepEqual(declaration.contributes.methods, [...context.methods.keys()]);
-    assert.deepEqual([...context.events.keys()].sort(), [...declaration.contributes.events].sort());
-    assert.deepEqual([...context.events.keys()].sort(), [...TerminalNames.events].sort());
-    assert.deepEqual(context.tools.openSession(SCOPE, createBindings()).listTools().map(t => t.name), declaration.contributes.tools);
+    assert.deepEqual(ModuleDeclarations.contributedOf("methods"), [...context.methods.keys()]);
+    assert.deepEqual([...context.events.keys()].sort(), [...ModuleDeclarations.contributedOf("events")].sort());
+    assert.deepEqual([...context.events.keys()].sort(), [...TerminalNames.events, "terminal.aiChanged", "terminal.diskRoomChanged"].sort());
+    assert.deepEqual(context.tools.openSession(SCOPE, createBindings()).listTools().map(t => t.name), ModuleDeclarations.contributedOf("tools"));
     await part.deactivateAsync();
     assert.deepEqual(context.tools.openSession(SCOPE, createBindings()).listTools(), []);
   });
@@ -97,9 +102,7 @@ describe("RuntimePart", () => {
   });
 
   it("declares Font size in settings.json: 12 pixels by default, from 8 to 32 in steps of 1, for this device, on the Terminal page", () => {
-    const declaration: ISettingsFile = ModuleFiles.readSettings();
-
-    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.fontSize"), {
+    assert.deepEqual(ModuleDeclarations.settingOf("terminal.fontSize"), {
       name: "terminal.fontSize",
       title: "Font size",
       description: "The size of the text in every terminal, in pixels. No text size under Appearance changes it.",
@@ -112,7 +115,7 @@ describe("RuntimePart", () => {
     });
   });
 
-  it("declares Window commands in settings.json: none by default, a list of names, shared, on the Terminal page", () => {
+  it("declares Window commands in settings.json: none by default, a list of names, shared, on the Terminal page, only in an app that names it", () => {
     const declaration: ISettingsFile = ModuleFiles.readSettings();
     const module: IModuleFile = ModuleFiles.readModule();
 
@@ -125,15 +128,14 @@ describe("RuntimePart", () => {
       locality: "Shared",
       scopes: [],
       page: "Terminal",
-      group: "Terminal"
+      group: "Terminal",
+      shownWith: "SettingDefault"
     }, true]);
   });
 
   it("declares Suggest earlier commands in settings.json: on by default, shared, since the runtime reads it, on the Terminal page", () => {
-    const declaration: ISettingsFile = ModuleFiles.readSettings();
-    const module: IModuleFile = ModuleFiles.readModule();
 
-    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.suggestions"), {
+    assert.deepEqual(ModuleDeclarations.settingOf("terminal.suggestions"), {
       name: "terminal.suggestions",
       title: "Suggest earlier commands",
       description: "Whether a terminal shows the rest of an earlier command in grey as you type at a bash, zsh or PowerShell prompt. \u2192 or End at the line's end takes it.",
@@ -144,14 +146,12 @@ describe("RuntimePart", () => {
       page: "Terminal",
       group: "Terminal"
     });
-    assert.ok(module.contributes.settings.includes("terminal.suggestions"));
+    assert.ok(ModuleDeclarations.contributedOf("settings").includes("terminal.suggestions"));
   });
 
   it("declares Color typed commands in settings.json: on by default, shared, on the Terminal page", () => {
-    const declaration: ISettingsFile = ModuleFiles.readSettings();
-    const module: IModuleFile = ModuleFiles.readModule();
 
-    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.commandColors"), {
+    assert.deepEqual(ModuleDeclarations.settingOf("terminal.commandColors"), {
       name: "terminal.commandColors",
       title: "Color typed commands",
       description: "Whether a terminal colors the command you type at a bash, zsh or PowerShell prompt: its name, options, strings, paths, variables, operators, keywords and comments. Text the shell colors itself keeps its own colors.",
@@ -162,14 +162,28 @@ describe("RuntimePart", () => {
       page: "Terminal",
       group: "Terminal"
     });
-    assert.ok(module.contributes.settings.includes("terminal.commandColors"));
+    assert.ok(ModuleDeclarations.contributedOf("settings").includes("terminal.commandColors"));
+  });
+
+  it("declares Use Noldova's date and time format in the shell in settings.json: off by default, shared, on the Terminal page", () => {
+
+    assert.deepEqual(ModuleDeclarations.settingOf("terminal.shellDateFormat"), {
+      name: "terminal.shellDateFormat",
+      title: "Use Noldova's date and time format in the shell",
+      description: "New PowerShell tabs show dates, as in ls and Get-Date, in your date and time formats, and so does ls -l in bash and zsh on Linux. It doesn't cover cmd's dir, ls on macOS, or programs that format dates themselves. Scripts that read dates as text, such as with [datetime]::Parse, may read them differently than in other terminals. Tabs already open keep their format.",
+      type: { kind: "Boolean" },
+      default: false,
+      locality: "Shared",
+      scopes: [],
+      page: "Terminal",
+      group: "Terminal"
+    });
+    assert.ok(ModuleDeclarations.contributedOf("settings").includes("terminal.shellDateFormat"));
   });
 
   it("declares Complete with a list in settings.json: on by default, shared, on the Terminal page", () => {
-    const declaration: ISettingsFile = ModuleFiles.readSettings();
-    const module: IModuleFile = ModuleFiles.readModule();
 
-    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.completionList"), {
+    assert.deepEqual(ModuleDeclarations.settingOf("terminal.completionList"), {
       name: "terminal.completionList",
       title: "Complete with a list",
       description: "Whether Tab at a bash, zsh or PowerShell prompt opens a list of what can follow: files, folders, commands, branches, scripts and a command's options. Turned off, Tab goes to the shell, which completes as it does on its own.",
@@ -180,14 +194,12 @@ describe("RuntimePart", () => {
       page: "Terminal",
       group: "Terminal"
     });
-    assert.ok(module.contributes.settings.includes("terminal.completionList"));
+    assert.ok(ModuleDeclarations.contributedOf("settings").includes("terminal.completionList"));
   });
 
   it("declares Open clicked links in settings.json: in the person's own browser by default, shared, on the Terminal page", () => {
-    const declaration: ISettingsFile = ModuleFiles.readSettings();
-    const module: IModuleFile = ModuleFiles.readModule();
 
-    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.linkClick"), {
+    assert.deepEqual(ModuleDeclarations.settingOf("terminal.linkClick"), {
       name: "terminal.linkClick",
       title: "Open clicked links",
       description: "Where a link you Ctrl+click in a terminal opens, Cmd+click on macOS. Sign-in links that tools print need your own browser, where you're signed in.",
@@ -196,9 +208,10 @@ describe("RuntimePart", () => {
       locality: "Shared",
       scopes: [],
       page: "Terminal",
-      group: "Terminal"
+      group: "Terminal",
+      shownWith: "BrowserModule"
     });
-    assert.ok(module.contributes.settings.includes("terminal.linkClick"));
+    assert.ok(ModuleDeclarations.contributedOf("settings").includes("terminal.linkClick"));
   });
 
   it("declares Restore terminals at start in settings.json: on by default, shared, on the Terminal page", () => {
@@ -219,14 +232,86 @@ describe("RuntimePart", () => {
     assert.ok(module.contributes.settings.includes("terminal.restoreTerminals"));
   });
 
+  it("declares Keep shells running in settings.json: off by default, on this device only, on the Terminal page", () => {
+    const declaration: ISettingsFile = ModuleFiles.readSettings();
+    const module: IModuleFile = ModuleFiles.readModule();
+
+    assert.deepEqual(declaration.settings.find(t => t.name === "terminal.keepShells"), {
+      name: "terminal.keepShells",
+      title: "Keep shells running through a restart",
+      description: "While the app or its window restarts, each terminal's shell keeps running, and its tab comes back with what's on its screen. Quitting the app ends them.",
+      type: { kind: "Boolean" },
+      default: false,
+      locality: "Device",
+      scopes: [],
+      page: "Terminal",
+      group: "Terminal"
+    });
+    assert.ok(module.contributes.settings.includes("terminal.keepShells"));
+  });
+
+  it("keeps nothing in the module's folder with the module's own settings, and makes a private folder once one of them asks for it", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    for (const { name, default: value } of ModuleFiles.readSettings().settings)
+      context.settings.values.set(name, value);
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(context);
+    const before: readonly string[] = await readdir(context.moduleFolder);
+    context.settings.change("terminal.keepOutput", true);
+    await vi.waitFor(async () => assert.deepEqual(await readdir(context.moduleFolder), ["output"]));
+
+    assert.deepEqual(before, []);
+    await part.deactivateAsync();
+  });
+
+  it.skipIf(process.platform === "win32")("closes the module's folder, where its database is, to the computer's other users", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    await chmod(context.moduleFolder, 0o755);
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(context);
+
+    assert.equal((await stat(context.moduleFolder)).mode & 0o777, 0o700);
+    await part.deactivateAsync();
+  });
+
+  it.each([true, false])("keeps the period of undo's commands at a start with undo on, and begins a new one with it off: %s", async isOn => {
+    const context: FakeRuntimePartContext = contexts.create();
+    const folder: string = path.join(context.moduleFolder, "undo-commands");
+    const file: string = path.join(folder, "period");
+    const id: string = "11111111-1111-4111-8111-111111111111";
+    const kept: string = JSON.stringify({ id, takesOlder: false, cutoff: "2026-01-01T00:00:00.000Z", days: 14 });
+    await mkdir(folder, { recursive: true });
+    await writeFile(file, kept);
+    context.settings.values.set("terminal.undoChanges", isOn);
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(context);
+    const now: string = await readFile(file, "utf8");
+    await part.deactivateAsync();
+
+    assert.equal((JSON.parse(now) as { id: string }).id === id, isOn);
+  });
+
+  it("lets go, as it starts, of the shells an earlier run kept that no kept terminal names", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    context.lastingKeys.push("stray");
+    const part: RuntimePart = new RuntimePart();
+
+    await part.activateAsync(context);
+
+    await vi.waitFor(() => assert.deepEqual(context.forgottenKeys, ["stray"]));
+    await part.deactivateAsync();
+  });
+
   it("keeps the person's terminals in the module's database for the next run", async () => {
     const context: FakeRuntimePartContext = contexts.create();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
     const handler: IMethodHandler | undefined = context.methods.get("terminal.restore");
 
-    assert.deepEqual(part.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
-      "add-terminal-folder-reported"]);
+    assert.equal(part.migrations, DatabaseSteps.all);
     assert.ok(!Object.isUndefined(handler));
     assert.equal(await handler.handleAsync(new RequestContext(ShellClients.mainProcess, { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600 }, new AbortController().signal, 1, 1)), null);
     assert.deepEqual(context.database.statements, []);

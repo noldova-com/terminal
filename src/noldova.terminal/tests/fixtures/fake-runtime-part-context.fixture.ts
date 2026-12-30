@@ -10,18 +10,19 @@ import "@noldova/context.core";
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { addAbortListener, once } from "node:events";
+import { mkdtempSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingChange, SettingKey } from "@noldova/desktop.protocol";
-import { ClientClosure, EventChannel, type IMethodHandler, OwnedProcess, PermissionCenter, ProcessExit, type ProcessRequest, type ToolRegistry, WorkTracker }
+import { ClientClosure, EventChannel, type IMethodHandler, LastingPseudoTerminalRecord, OwnedProcess, PermissionCenter, ProcessExit, type ProcessRequest, type ToolRegistry, WorkTracker }
   from "@noldova/desktop.runtime";
 import { FakeModuleLog as DesktopModuleLog, FakeModuleSettings as DesktopModuleSettings,
   FakeRuntimePartContext as DesktopRuntimePartContext } from "@noldova/desktop.runtime/testing";
 
-import { SavedTerminals } from "../../src/services/saved-terminals.ts";
+import { DatabaseSteps } from "../../src/services/database-steps.ts";
 import { MemoryModuleDatabase } from "./memory-module-database.fixture.ts";
 import { RegistryToolsContext } from "./registry-tools-context.fixture.ts";
 
@@ -106,7 +107,7 @@ export class FakeModuleSettings extends DesktopModuleSettings {
 }
 
 export class FakeRuntimePartContext extends DesktopRuntimePartContext {
-  public override readonly database: MemoryModuleDatabase = new MemoryModuleDatabase(SavedTerminals.migrations);
+  public override readonly database: MemoryModuleDatabase = new MemoryModuleDatabase(DatabaseSteps.all);
   public override readonly settings: FakeModuleSettings = new FakeModuleSettings();
   public readonly registry: ToolRegistry = new RegistryToolsContext(this.tools, this.log, new PermissionCenter("app")).registry;
   public readonly methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
@@ -117,7 +118,10 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
   public readonly work: WorkTracker = new WorkTracker(() => undefined);
   public exit: Promise<ProcessExit> | null = null;
   public failure: Error | string | null = null;
+  public readonly lastingKeys: string[] = [];
+  public readonly forgottenKeys: string[] = [];
   private workFolder: Promise<string> | null = null;
+  private readonly ownFolder: string = mkdtempSync(path.join(tmpdir(), "noldova-terminal-module-"));
 
   public constructor() {
     super();
@@ -129,6 +133,12 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
     });
     this.answer("publishService", (name, service) => void this.services.set(name, service));
     this.answer("startProcessAsync", request => this.startAsync(request));
+    this.answer("listLastingPseudoTerminalsAsync", () => Promise.resolve(this.lastingKeys.map(t => new LastingPseudoTerminalRecord(t, "/bin/bash", 7, new Date(), 80, 24, null))));
+    this.answer("forgetPseudoTerminalAsync", key => {
+      this.forgottenKeys.push(key);
+      return Promise.resolve();
+    });
+    this.answer("moduleFolder", this.ownFolder);
     this.answer("getWorkFolderAsync", () => this.workFolder ??= mkdtemp(path.join(tmpdir(), "noldova-terminal-work-")));
     this.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
   }
@@ -143,6 +153,7 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
 
   public async endAsync(): Promise<void> {
     await this.endProgramsAsync();
+    await rm(this.ownFolder, { force: true, recursive: true });
     const folder: Promise<string> | null = this.workFolder;
     this.workFolder = null;
     if (!Object.isNull(folder))

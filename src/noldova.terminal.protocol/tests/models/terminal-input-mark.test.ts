@@ -8,7 +8,7 @@
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { Assert, TestClass, TestMethod } from "@noldova/context.testing";
-import { ProtocolReader, TerminalInputEdge, TerminalInputMark, TerminalInputStart } from "@noldova/terminal.protocol";
+import { ProtocolReader, TerminalCommandStep, TerminalInputEdge, TerminalInputMark, TerminalInputStart } from "@noldova/terminal.protocol";
 
 import { Expect } from "../support/expect.ts";
 
@@ -33,6 +33,21 @@ export class TerminalInputMarkTests {
     Expect.same(wire, new TerminalInputMark(7, TerminalInputEdge.Start, new TerminalInputStart(1, 12)).toJson());
     Expect.throwsMatching(() => TerminalInputMark.fromReader(ProtocolReader.fromValue({ offset: 7, edge: "Start", rowsAbove: 1 })), { name: "JsonException", path: "$.column" });
     Expect.throwsMatching(() => TerminalInputMark.fromReader(ProtocolReader.fromValue({ offset: 7, edge: "Start", column: 1 })), { name: "JsonException", path: "$.column" });
+  }
+
+  @TestMethod
+  public writesAndReadsWhatACommandDidThereAndRefusesAnExitCodeWithoutItOrOutOfRange(): void {
+    for (const step of Object.values(TerminalCommandStep))
+      for (const exitCode of [null, 0, 130]) {
+        const wire: Record<string, unknown> = { offset: 7, edge: "End", step, exitCode };
+        const mark: TerminalInputMark = TerminalInputMark.fromReader(ProtocolReader.fromValue(wire));
+
+        Expect.same([step, exitCode], [mark.step, mark.exitCode]);
+        Expect.same(wire, new TerminalInputMark(7, TerminalInputEdge.End, null, step, exitCode).toJson());
+      }
+    Expect.throwsMatching(() => TerminalInputMark.fromReader(ProtocolReader.fromValue({ offset: 7, edge: "End", exitCode: 1 })), { name: "JsonException", path: "$.exitCode" });
+    Expect.throwsMatching(() => TerminalInputMark.fromReader(ProtocolReader.fromValue({ offset: 7, edge: "End", step: "other", exitCode: 1 })), { name: "JsonException", path: "$.step" });
+    Expect.throwsMatching(() => new TerminalInputMark(7, TerminalInputEdge.End, null, null, 0.5), { name: "ArgumentOutOfRangeException", parameterName: "exitCode" });
   }
 
   @TestMethod

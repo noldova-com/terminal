@@ -1,0 +1,71 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="resources.changesTitle" [size]="size" (dismissed)="dismissed.emit()">
+  <div #panel class="nol-terminal-command-changes" tabindex="-1">
+    <p class="nol-terminal-command-changes-folder" [title]="folder()">{{ folder() }}</p>
+    @for (note of notes(); track $index) {
+      <p class="nol-terminal-command-changes-note">{{ note }}</p>
+    }
+    @if (cutChanges() > 0) {
+      <p class="nol-terminal-command-changes-cut">{{ resources.formatCutChanges(cutChanges()) }}</p>
+    }
+    @if (isAsking()) {
+      <p class="nol-terminal-command-changes-ask">{{ resources.formatUndoAsk(changeCount(), folder()) }}</p>
+    }
+    @if (canUndo()) {
+      <p class="nol-terminal-command-changes-ask-detail">{{ resources.undoAskDetail }}</p>
+    }
+    <div class="nol-terminal-command-changes-outcome" role="status">
+      @if (outcome(); as shown) {
+        <p class="nol-terminal-command-changes-outcome-text">{{ shown.text }}</p>
+        @if (shown.paths.length > 0) {
+          <ul class="nol-terminal-command-changes-outcome-paths">
+            @for (path of shown.paths; track path) {
+              <li [title]="path">{{ path }}</li>
+            }
+          </ul>
+        }
+        @if (shown.cutPaths > 0) {
+          <p class="nol-terminal-command-changes-outcome-cut">{{ resources.formatCutChanges(shown.cutPaths) }}</p>
+        }
+        @if (shown.keptPaths.length > 0) {
+          <p class="nol-terminal-command-changes-outcome-note">{{ resources.keptBesideNote }}</p>
+          <ul class="nol-terminal-command-changes-outcome-paths nol-terminal-command-changes-outcome-kept">
+            @for (path of shown.keptPaths; track path) {
+              <li [title]="path">{{ path }}</li>
+            }
+          </ul>
+        }
+        @if (shown.unfinishedPaths.length > 0) {
+          <p class="nol-terminal-command-changes-outcome-note">{{ resources.leftBesideNote }}</p>
+          <ul class="nol-terminal-command-changes-outcome-paths nol-terminal-command-changes-outcome-unfinished">
+            @for (path of shown.unfinishedPaths; track path) {
+              <li [title]="path">{{ path }}</li>
+            }
+          </ul>
+        }
+        @if (shown.cutLeftPaths > 0) {
+          <p class="nol-terminal-command-changes-outcome-note">{{ resources.formatCutLeft(shown.cutLeftPaths) }}</p>
+        }
+      }
+    </div>
+    @if (isListed()) {
+      <nol-diff-view class="nol-terminal-command-changes-diff" [label]="resources.changesTitle" [files]="files()" [readOnly]="true" [canOpenFiles]="false" />
+    }
+  </div>
+  @if (isAsking()) {
+    <button nol-button nolDialogAction type="button" class="nol-terminal-command-changes-confirm" (click)="answer(true)">{{ resources.undoLabel }}</button>
+  }
+  @if (isAsking()) {
+    <button #cancelButton nol-button nolDialogAction type="button" class="nol-terminal-command-changes-cancel" [variant]="secondary" (click)="answer(false)">{{ resources.cancelLabel }}</button>
+  }
+  @if (!isAsking() && canUndo()) {
+    <button #undoButton nol-button nolDialogAction type="button" class="nol-terminal-command-changes-undo" [disabled]="isUndoing()" (click)="requestUndo()">{{ resources.undoChangesLabel }}</button>
+  }
+</nol-dialog>

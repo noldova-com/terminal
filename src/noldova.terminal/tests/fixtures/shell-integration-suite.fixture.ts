@@ -33,6 +33,7 @@ import { FileSystemReader } from "../../src/services/file-system.reader.ts";
 import { FolderAccess } from "../../src/services/folder-access.ts";
 import { ShellIntegration } from "../../src/services/shell-integration.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SshHosts } from "../../src/services/ssh-hosts.ts";
 import { FakeRuntimePartContext } from "./fake-runtime-part-context.fixture.ts";
 import { PrivateFolder } from "./private-folder.fixture.ts";
 import { SupervisedTerminals } from "./supervised-terminals.fixture.ts";
@@ -272,6 +273,26 @@ class RuntimeFixture {
     await this.waitForAsync(sessionId, () => this.kinds(sessionId).length > marked && this.kinds(sessionId).endsWith("B"), description);
   }
 
+  public async showGetDateAsync(shellId: string, folder: string, isOn: boolean): Promise<readonly string[]> {
+    this.context.settings.values.set("terminal.shellDateFormat", isOn);
+    this.context.settings.values.set("desktop.timeFormat", "HH:mm");
+    this.context.settings.values.set("desktop.dateTimeFormat", "d MMM yyyy, HH:mm");
+    try {
+      const sessionId: string = await this.openAsync(shellId, folder);
+      await this.waitForAsync(sessionId, () => this.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      await this.typeAsync(sessionId, "$d = Get-Date -Date '2026-01-02T13:05:00'\r");
+      await this.typeAsync(sessionId, "'[[' + ($d | Get-Date -DisplayHint Time | Out-String).Trim() + '|' + $d.ToLongTimeString() + ']]'\r");
+      const shown: RegExp = /\[\[([^|\]'+]+)\|([^|\]'+]+)\]\]/u;
+      await this.waitForAsync(sessionId, t => shown.test(t), "Get-Date's time never showed.", 2 * WAIT_MS);
+      await this.callAsync("terminal.close", { sessionId });
+      return (shown.exec(this.text(sessionId)) ?? []).slice(1);
+    }
+    finally {
+      for (const name of ["terminal.shellDateFormat", "desktop.timeFormat", "desktop.dateTimeFormat"])
+        this.context.settings.values.delete(name);
+    }
+  }
+
   public async waitForQuietAsync(sessionId: string): Promise<void> {
     let length: number = -1;
     let since: number = 0;
@@ -464,7 +485,7 @@ function defineRealShellTests(covered: readonly string[]): void {
     await fixture.part.activateAsync(fixture.context);
     shellIds = await fixture.shellIdsAsync();
     const located: readonly Shell[] = await new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(),
-      new CommandRunner(fixture.context), new FakeModuleLog())
+      new CommandRunner(fixture.context), new FakeModuleLog(), new SshHosts(new FileSystemReader(), join(tmpdir(), "terminal-no-ssh"), new FakeModuleLog()))
       .locateAsync();
     for (const shell of located)
       SHELL_FILES.set(shell.id, shell.file);
@@ -646,6 +667,18 @@ function defineRealShellTests(covered: readonly string[]): void {
       await fixture.waitForAsync(sessionId, t => t.includes("[nonce-]"), "The nonce file's path stayed set.");
       await fixture.callAsync("terminal.close", { sessionId });
     });
+
+  for (const shellId of powerShells)
+    it(`[${shellId}] shows Get-Date's time in the app's HH:mm format with the shell date setting on, on a later command line, and in its own culture's with it off`,
+      async context => {
+        context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+        const [onShown, onCulture] = await fixture.showGetDateAsync(shellId, workFolder, true);
+        const [offShown, offCulture] = await fixture.showGetDateAsync(shellId, workFolder, false);
+
+        assert.deepEqual([onShown, onCulture], ["13:05", "13:05"]);
+        assert.equal(offShown, offCulture);
+        assert.notEqual(offShown, "13:05");
+      });
 
   for (const shellId of powerShells)
     it(`[${shellId}] runs ${shellId}'s profiles in order, at the global scope, after reading its nonce file`, async context => {

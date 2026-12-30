@@ -647,17 +647,17 @@ describe("the runtime part with real shells", () => {
         await fixture.part.deactivateAsync();
       });
 
-  it("answers a run into a new Command Prompt with its own end as NoIntegration, and tells no end later", async context => {
+  it("types a run into a new Command Prompt and answers at once that its end can't be told, since cmd has no integration", async context => {
     context.skip(!IS_WINDOWS, "Command Prompt exists only on Windows.");
     const fixture: RuntimeFixture = new RuntimeFixture();
     await fixture.part.activateAsync(fixture.context);
 
     const result: TerminalRunResult = await fixture.runAsync({ owner: OWNER, command: "echo done", folder,
       shellKinds: [], shellId: "cmd", size: { cols: 120, rows: 30 }, storedLimit: 104_857_600, sessionId: null, whenBusy: "Refuse", opensTab: true });
-    await fixture.waitForTextAsync(result.sessionId ?? String.empty, "done");
+    await fixture.waitForMatchAsync(result.sessionId ?? String.empty, /echo done[^]*\bdone\b/u);
 
-    assert.deepEqual([result.outcome, result.endedRuns.map(t => t.toJson()), fixture.published("terminal.runEnded")],
-      ["Typed", [{ sessionId: result.sessionId, runId: result.runId, endedBy: "NoIntegration", exitCode: null }], []]);
+    assert.deepEqual([result.outcome, result.endedRuns.map(t => [t.runId, t.endedBy, t.exitCode])], ["Typed", [[result.runId, "NoIntegration", null]]]);
+    assert.deepEqual(fixture.published("terminal.runEnded"), []);
     await fixture.part.deactivateAsync();
   });
 

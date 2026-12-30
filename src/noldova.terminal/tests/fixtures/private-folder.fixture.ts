@@ -14,6 +14,11 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
+import { CommandRunner } from "../../src/services/command-runner.ts";
+import { FolderAccess } from "../../src/services/folder-access.ts";
+import { PrivateFolder as AppFolder } from "../../src/services/private-folder.ts";
+import { RuntimePartContexts } from "./runtime-part-contexts.fixture.ts";
+
 export class PrivateFolder {
   private static readonly waitMilliseconds: number = 20_000;
   private static readonly windowsReaders: readonly string[] = ["S-1-3-4", "S-1-5-18", "S-1-5-32-544"];
@@ -26,6 +31,18 @@ export class PrivateFolder {
   public static readonly linuxAclMissing: string | null = process.platform === "linux" && !(PrivateFolder.has("setfacl") && PrivateFolder.has("getfacl"))
     ? "setfacl and getfacl are not installed."
     : null;
+
+  /** Makes a folder private as the app does. */
+  public static async makeAsync(folder: string): Promise<void> {
+    const contexts: RuntimePartContexts = new RuntimePartContexts();
+    try {
+      const runner: CommandRunner = new CommandRunner(contexts.create());
+      await AppFolder.prepareAsync(folder, FolderAccess.create(process.platform, runner, process.env), runner, process.platform, () => undefined);
+    }
+    finally {
+      await contexts.endAsync();
+    }
+  }
 
   public static passOnRead(folder: string): void {
     if (process.platform === "win32")

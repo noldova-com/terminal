@@ -1,0 +1,52 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-section-header label="Shells" [level]="3" [collapsible]="true" [caretPosition]="caretPosition" controls="nol-terminal-machines-shells" [expanded]="sections().shells" (expandedChange)="openSection('shells', $event)" />
+<div id="nol-terminal-machines-shells" class="rows">
+  @for (shell of sections().shells ? shells() : []; track shell.id) {
+    <button class="row" type="button" (click)="open(shell)">
+      <span class="icon material-symbols-rounded" aria-hidden="true">{{ icons[shell.kind] }}</span>
+      <span class="name" [nolTooltip]="shell.name" [nolTooltipTruncated]="true">{{ shell.name }}</span>
+      @if (shell.isDefault) {
+        <span class="detail">default</span>
+      }
+    </button>
+  }
+</div>
+<nol-section-header label="Machines" [level]="3" [actionsShown]="true" [collapsible]="true" [caretPosition]="caretPosition" controls="nol-terminal-machines-machines" [expanded]="sections().machines"
+  (expandedChange)="openSection('machines', $event)">
+  <button nol-icon-button nolSectionHeaderAction type="button" icon="add" label="Save a machine" nolTooltip="Save a machine" (click)="add()"></button>
+</nol-section-header>
+<div id="nol-terminal-machines-machines" class="rows">
+  @for (machine of sections().machines ? saved() : []; track machine.id) {
+    <button class="row" type="button" [nolContextMenuTriggerFor]="menu" (contextmenu)="chosen.set(machine)" (keydown)="chosen.set(machine)" (click)="openSaved(machine)">
+      <span class="icon material-symbols-rounded" aria-hidden="true">dns</span>
+      <span class="name" [nolTooltip]="machine.name" [nolTooltipTruncated]="true">{{ machine.name }}</span>
+      <span class="detail" [nolTooltip]="addressOf(machine)" [nolTooltipTruncated]="true">{{ addressOf(machine) }}</span>
+    </button>
+  }
+  @for (shell of sections().machines ? hosts() : []; track shell.id) {
+    <button class="row" type="button" [nolTooltip]="hostTooltipOf(shell)" [nolContextMenuTriggerFor]="hostMenu" (contextmenu)="chosenHost.set(shell)" (keydown)="chosenHost.set(shell)" (click)="open(shell)">
+      <span class="icon material-symbols-rounded" aria-hidden="true">dns</span>
+      <span class="name">{{ shell.name }}</span>
+    </button>
+  }
+</div>
+<ng-template #menu>
+  <nol-menu>
+    <button nol-menu-item label="Open" icon="add" (triggered)="openSaved(chosen())"></button>
+    <button nol-menu-item label="Change…" icon="edit" (triggered)="edit(chosen())"></button>
+    <button nol-menu-item label="Remove…" icon="delete" [danger]="true" (triggered)="remove(chosen())"></button>
+  </nol-menu>
+</ng-template>
+<ng-template #hostMenu>
+  <nol-menu>
+    <button nol-menu-item label="Open" icon="add" (triggered)="open(chosenHost())"></button>
+    <button nol-menu-item label="Save This Machine…" icon="dns" (triggered)="saveHost()"></button>
+  </nol-menu>
+</ng-template>

@@ -1,0 +1,57 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.nol-terminal-command-changes {
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.nol-terminal-command-changes-folder,
+.nol-terminal-command-changes-note,
+.nol-terminal-command-changes-cut,
+.nol-terminal-command-changes-ask,
+.nol-terminal-command-changes-ask-detail,
+.nol-terminal-command-changes-outcome-text,
+.nol-terminal-command-changes-outcome-note,
+.nol-terminal-command-changes-outcome-cut {
+  margin: 0;
+  padding: 0.5rem 1rem;
+}
+
+.nol-terminal-command-changes-folder {
+  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-terminal-command-changes-ask {
+  font-weight: 600;
+}
+
+.nol-terminal-command-changes-outcome-paths {
+  flex: 0 0 auto;
+  max-block-size: 8rem;
+  margin: 0;
+  padding: 0 1rem 0.5rem 2rem;
+  overflow: auto;
+}
+
+.nol-terminal-command-changes-outcome-paths > li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nol-terminal-command-changes-diff {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}

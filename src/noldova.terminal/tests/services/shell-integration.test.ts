@@ -11,8 +11,10 @@ import "@noldova/context.core";
 import assert from "node:assert/strict";
 import path from "node:path";
 
+import type { JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingChange, SettingKey } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
+import { ShellSettings } from "@noldova/desktop.runtime";
 import { FakeModuleLog, FakeModuleSettings } from "@noldova/desktop.runtime/testing";
 import { Resources as ProtocolResources, TerminalShellKind } from "@noldova/terminal.protocol";
 import { describe, it } from "vitest";
@@ -50,6 +52,7 @@ class IntegrationFixture {
   public readonly integration: ShellIntegration;
 
   public constructor(hasAccess: boolean = false, platform: string = "linux") {
+    this.settings.answer("read", () => null);
     this.integration = new ShellIntegration(this.writer, "/tmp", this.log, hasAccess ? this.access : null, this.settings, platform);
   }
 
@@ -79,6 +82,21 @@ class NonceLaunch {
     assert.equal(variable, nonceFile);
     assert.equal([...launch.args, ...Object.values(launch.environment)].some(t => t.includes(NONCE)), false);
     return nonceFile;
+  }
+}
+
+class DateFormatLaunch {
+  public static readonly formats: Readonly<Record<string, JsonValue>> = { [Resources.shellDateFormatSetting]: true, [ShellSettings.timeFormat.text]: "HH:mm",
+    [ShellSettings.dateTimeFormat.text]: "EEE d MMM yyyy, HH:mm" };
+  public static readonly names: readonly string[] = ["TIME_STYLE", "NOLDOVA_TERMINAL_SHORT_DATE", "NOLDOVA_TERMINAL_LONG_DATE", "NOLDOVA_TERMINAL_SHORT_TIME",
+    "NOLDOVA_TERMINAL_LONG_TIME"];
+
+  public static async prepareAsync(platform: string, file: string, values: Readonly<Record<string, JsonValue>> = DateFormatLaunch.formats):
+    Promise<Readonly<Record<string, string>>> {
+    const fixture: IntegrationFixture = new IntegrationFixture(false, platform);
+    fixture.settings.answer("read", (name: string) => values[name] ?? null);
+    const launch: ShellLaunch = await fixture.integration.prepareAsync(new Shell("id", "Shell", TerminalShellKind.Other, file, [], false), NONCE, {});
+    return Object.fromEntries(Object.entries(launch.environment).filter(([name]) => DateFormatLaunch.names.includes(name)));
   }
 }
 
@@ -174,7 +192,7 @@ describe("ShellIntegration", () => {
     const windowsPowerShell: ShellLaunch = await fixture.prepareAsync("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", ["-NoLogo"]);
 
     assert.deepEqual(pwsh.args.slice(0, 3), ["-NoProfile", "-NoExit", "-EncodedCommand"]);
-    assert.equal(NonceLaunch.decode(pwsh.args[3]), `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n${Resources.shellIntegrationPowerShellScript}`);
+    assert.equal(NonceLaunch.decode(pwsh.args[3]), `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellDates}\n${Resources.shellIntegrationPowerShellProfiles}\n${Resources.shellIntegrationPowerShellScript}`);
     assert.deepEqual(windowsPowerShell.args.slice(0, 4), ["-NoLogo", "-NoProfile", "-NoExit", "-EncodedCommand"]);
     assert.deepEqual(Object.keys(pwsh.environment), ["NOLDOVA_TERMINAL_NONCE_FILE"]);
     NonceLaunch.assertNonceFile(fixture, pwsh, pwsh.environment["NOLDOVA_TERMINAL_NONCE_FILE"]);
@@ -235,7 +253,7 @@ describe("ShellIntegration", () => {
     const launch: ShellLaunch = await fixture.integration.prepareAsync(shell, NONCE, {});
 
     assert.deepEqual(launch.args.slice(0, 3), ["-NoProfile", "-NoExit", "-EncodedCommand"]);
-    assert.equal(NonceLaunch.decode(launch.args[3]), `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`);
+    assert.equal(NonceLaunch.decode(launch.args[3]), `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellDates}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`);
     assert.equal(launch.args.length, 4);
   });
 
@@ -251,7 +269,7 @@ describe("ShellIntegration", () => {
     settings.answer("read", () => false);
     const plain: ShellLaunch = await integration.prepareAsync(shell, NONCE, {});
 
-    const expected: string = `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`;
+    const expected: string = `${Resources.shellIntegrationPowerShellNonce}\n${Resources.shellIntegrationPowerShellNote}\n${Resources.shellIntegrationPowerShellDates}\n${Resources.shellIntegrationPowerShellProfiles}\n& { Enter-VsDevShell }\n${Resources.shellIntegrationPowerShellScript}`;
     assert.deepEqual([NonceLaunch.decode(suggesting.args[3]), NonceLaunch.decode(plain.args[3])], [expected, expected]);
     assert.equal(expected.includes("PredictionSource"), false);
   });
@@ -329,6 +347,45 @@ describe("ShellIntegration", () => {
     assert.deepEqual(changes, [false, true]);
     assert.deepEqual(fixture.settings.activeCallsOf("onChanged").map(t => t[0]), [ProtocolResources.suggestionsSetting]);
     assert.deepEqual(fixture.messages, [Resources.formatSuggestionsUnwatched(new UnansweredCallException("onChanged").message)]);
+  });
+
+  it("hands the date and time formats to new PowerShells as variables and to bash and zsh on Linux as TIME_STYLE, with the setting on", async () => {
+    const formats: Readonly<Record<string, JsonValue>> = DateFormatLaunch.formats;
+    const launched: readonly Readonly<Record<string, string>>[] = [await DateFormatLaunch.prepareAsync("win32", "C:\\Program Files\\PowerShell\\7\\pwsh.exe"),
+      await DateFormatLaunch.prepareAsync("linux", "/bin/bash"), await DateFormatLaunch.prepareAsync("linux", "/bin/zsh"),
+      await DateFormatLaunch.prepareAsync("darwin", "/bin/zsh"), await DateFormatLaunch.prepareAsync("linux", "/usr/bin/pwsh"),
+      await DateFormatLaunch.prepareAsync("linux", "/bin/bash", { ...formats, [Resources.shellDateFormatSetting]: false }),
+      await DateFormatLaunch.prepareAsync("linux", "/bin/bash", { [Resources.shellDateFormatSetting]: true, [ShellSettings.timeFormat.text]: " ",
+        [ShellSettings.dateTimeFormat.text]: 5 })];
+
+    const dates: Readonly<Record<string, string>> = { NOLDOVA_TERMINAL_SHORT_DATE: "d MMM yyyy", NOLDOVA_TERMINAL_LONG_DATE: "ddd d MMM yyyy",
+      NOLDOVA_TERMINAL_SHORT_TIME: "HH\\:mm", NOLDOVA_TERMINAL_LONG_TIME: "HH\\:mm" };
+    assert.deepEqual(launched, [dates, { TIME_STYLE: "+%a %-d %b %Y, %H:%M" }, { TIME_STYLE: "+%a %-d %b %Y, %H:%M" }, {}, dates, {}, {}]);
+  });
+
+  it("starts shells in their own date formats when a format setting isn't a pattern, saying which in the log", async () => {
+    const fixture: IntegrationFixture = new IntegrationFixture(false, "linux");
+    const values: Readonly<Record<string, JsonValue>> = { [Resources.shellDateFormatSetting]: true, [ShellSettings.timeFormat.text]: " ",
+      [ShellSettings.dateTimeFormat.text]: 5 };
+    fixture.settings.answer("read", (name: string) => values[name] ?? null);
+
+    const launch: ShellLaunch = await fixture.prepareAsync("/bin/bash");
+
+    assert.equal(launch.environment["TIME_STYLE"], undefined);
+    assert.deepEqual(fixture.messages, [Resources.formatDatePatternRefused(ShellSettings.timeFormat.text, "\" \""),
+      Resources.formatDatePatternRefused(ShellSettings.dateTimeFormat.text, "5")]);
+  });
+
+  it("starts shells in their own date formats while the setting can't be read, saying why in the log", async () => {
+    const fixture: IntegrationFixture = new IntegrationFixture(false, "linux");
+    fixture.settings.answer("read", (): never => {
+      throw new Error("The settings file is locked.");
+    });
+
+    const launch: ShellLaunch = await fixture.prepareAsync("/bin/bash");
+
+    assert.equal(launch.environment["TIME_STYLE"], undefined);
+    assert.deepEqual(fixture.messages, [Resources.formatShellDateFormatUnread("The settings file is locked.")]);
   });
 
   it("hands a note to a shell with an integration as a variable, outside its script", async () => {

@@ -10,7 +10,9 @@ import "@noldova/context.core";
 
 import { EnvironmentInjector } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind, TerminalShellKind } from "@noldova/terminal.protocol";
+import {
+  TerminalCommandDescription, TerminalCommandDescriptions, TerminalCompletion, TerminalCompletionItem, TerminalCompletionKind, TerminalShellKind
+} from "@noldova/terminal.protocol";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +24,9 @@ import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
 const LIST_STYLE: string = `.${Resources.completionListClass} { position: absolute !important; display: block !important; width: 120px !important;
   max-height: 60px !important; padding: 0 !important; border: 0 !important; overflow-y: auto !important; }
 .${Resources.completionClass} { display: block !important; height: 20px !important; min-height: 0 !important; padding: 0 !important; }`;
+
+const DESCRIPTION_CLASS: string = "nol-completion-description";
+const TALL_ROWS: string = `.${Resources.completionClass} { height: auto !important; }`;
 
 const ARIA_STATE: readonly string[] = ["aria-activedescendant", "aria-controls", "aria-expanded", "aria-autocomplete"];
 
@@ -55,6 +60,8 @@ describe("CompletionList", () => {
   let asked: CompletionAsk[];
   let shellAsks: boolean[];
   let answerAsync: (line: string) => Promise<TerminalCompletion>;
+  let described: (readonly string[])[];
+  let describeAsync: (names: readonly string[]) => Promise<TerminalCommandDescriptions>;
 
   const writeAsync = (data: string): Promise<void> => new Promise<void>(resolve => terminal.write(data, resolve));
   const writeFakedAsync = async (data: string): Promise<void> => {
@@ -66,6 +73,8 @@ describe("CompletionList", () => {
     new KeyboardEvent(type, { key: name, cancelable: true, ...init });
   const listElement = (): HTMLElement | null => host.querySelector<HTMLElement>(`.${Resources.completionListClass}`);
   const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(`.${Resources.completionClass}`)];
+  const descriptions = (): (string | null)[] => rows().map(t => t.querySelector(`.${DESCRIPTION_CLASS}`)?.textContent ?? null);
+  const commands = (names: readonly string[]): TerminalCompletionItem[] => names.map(t => new TerminalCompletionItem(t, t, TerminalCompletionKind.Command));
   const active = (): string | undefined => rows().find(t => t.ariaSelected === "true")?.querySelector(`.${Resources.completionLabelClass}`)?.textContent ?? undefined;
 
   async function openAsync(rowCount: number = 5, isOpened: boolean = true, line: string = "ls --a"): Promise<void> {
@@ -79,6 +88,10 @@ describe("CompletionList", () => {
       asked.push(new CompletionAsk(line, cursor));
       shellAsks.push(asksShell);
       return answerAsync(line);
+    });
+    list.setDescriber(async names => {
+      described.push(names);
+      return describeAsync(names);
     });
     await writeAsync("$ ");
     suggestion.startInput();
@@ -105,6 +118,8 @@ describe("CompletionList", () => {
     asked = [];
     shellAsks = [];
     answerAsync = async line => new TerminalCompletion(line.length - 3, options);
+    described = [];
+    describeAsync = async () => new TerminalCommandDescriptions([]);
   });
 
   afterEach(() => {
@@ -430,6 +445,19 @@ describe("CompletionList", () => {
     expect([down.defaultPrevented, inputs, listElement()]).toEqual([true, ["uthor"], null]);
   });
 
+  it("inserts through the input it was given, when there is one, instead of typing into the terminal", async () => {
+    await openAsync();
+    list.dispose();
+    const given: string[] = [];
+    list = new CompletionList(terminal, host, suggestion, t => logs.push(t), TestBed.inject(EnvironmentInjector), t => given.push(t));
+    list.setCompleter(async line => answerAsync(line));
+    await listAsync();
+
+    rows()[2]?.click();
+
+    expect([given, inputs]).toEqual([["uthor"], []]);
+  });
+
   it("inserts nothing while input other than text waits for its echo, and keeps the list", async () => {
     await openAsync();
     await listAsync();
@@ -738,6 +766,70 @@ describe("CompletionList", () => {
 
     expect(element.getBoundingClientRect().top - host.getBoundingClientRect().top)
       .toBeCloseTo(screen.top - host.getBoundingClientRect().top + screen.height / 2, 1);
+  });
+
+  it("asks once for the commands near the active row that have no description, and shows each line under its label, keeping the active row", async () => {
+    const tall: HTMLStyleElement = document.createElement("style");
+    tall.textContent = TALL_ROWS;
+    document.head.append(tall);
+    answerAsync = async line => new TerminalCompletion(line.length, [...commands(["lsblk", "lsof"]),
+      new TerminalCompletionItem("npm", "npm", TerminalCompletionKind.Command, "the package manager"),
+      new TerminalCompletionItem("lsblk", "lsblk", TerminalCompletionKind.File)]);
+    describeAsync = async () => new TerminalCommandDescriptions([new TerminalCommandDescription("lsblk", "list block devices")]);
+    await openAsync(10);
+
+    await listAsync();
+    list.take(key("ArrowDown"));
+    await vi.waitFor(() => expect(descriptions()).toEqual(["list block devices", null, "the package manager", null]), { timeout: SpecWait.milliseconds });
+    list.take(key("ArrowDown"));
+    list.close();
+    await listAsync();
+
+    expect([described, active(), descriptions()]).toEqual([[["lsblk", "lsof"]], "lsblk", ["list block devices", null, "the package manager", null]]);
+    const shown: HTMLElement[] = rows();
+    const first: HTMLElement | undefined = shown[0];
+    const second: HTMLElement | undefined = shown[1];
+    const label: DOMRect = first?.querySelector(`.${Resources.completionLabelClass}`)?.getBoundingClientRect() ?? new DOMRect();
+    const line: DOMRect = first?.querySelector(`.${DESCRIPTION_CLASS}`)?.getBoundingClientRect() ?? new DOMRect();
+    expect(line.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
+    expect(line.left).toBeCloseTo(label.left, 1);
+    expect(first?.getBoundingClientRect().height ?? 0).toBeGreaterThan((second?.getBoundingClientRect().height ?? 0) + 1);
+    expect(listElement()?.getBoundingClientRect().bottom ?? 0).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 0.01);
+    tall.remove();
+  });
+
+  it("asks for the commands that come near as the active row moves, the active one first", async () => {
+    const names: readonly string[] = Array.from({ length: 30 }, (_t, i) => `c${String(i).padStart(2, "0")}`);
+    answerAsync = async line => new TerminalCompletion(line.length, commands(names));
+    await openAsync();
+
+    await listAsync();
+    list.take(key("ArrowUp"));
+
+    expect(described).toEqual([names.slice(0, 12), [names[29], ...names.slice(18, 29)]]);
+  });
+
+  it("logs a lookup that fails, keeps the list without descriptions, and drops an answer that comes after a new completer", async () => {
+    answerAsync = async line => new TerminalCompletion(line.length, commands(["lsblk"]));
+    describeAsync = () => Promise.reject(new Error("gone"));
+    await openAsync();
+
+    await listAsync();
+    await vi.waitFor(() => expect(logs).toEqual([Resources.formatDescribeFailed(new Error("gone"))]), { timeout: SpecWait.milliseconds });
+    expect([ListLabels.of(host), descriptions()]).toEqual([["lsblk"], [null]]);
+    const releases: ((answer: TerminalCommandDescriptions) => void)[] = [];
+    list.setCompleter(async line => new TerminalCompletion(line.length, commands(["lsblk"])));
+    list.setDescriber(names => {
+      described.push(names);
+      return new Promise<TerminalCommandDescriptions>(resolve => releases.push(resolve));
+    });
+    await listAsync();
+    list.setCompleter(async line => new TerminalCompletion(line.length, commands(["lsblk"])));
+    releases.shift()?.(new TerminalCommandDescriptions([new TerminalCommandDescription("lsblk", "list block devices")]));
+    await writeAsync("");
+    await listAsync();
+
+    expect([described, descriptions(), logs.length]).toEqual([[["lsblk"], ["lsblk"]], [null], 1]);
   });
 
   it("works on a terminal that isn't open yet, which has no input or screen to place it by", async () => {

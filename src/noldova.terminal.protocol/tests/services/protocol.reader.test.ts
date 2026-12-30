@@ -396,6 +396,13 @@ export class ProtocolReaderTests {
   }
 
   @TestMethod
+  public readOptionalNonBlankStringArrayReadsAnAbsentFieldAsAnEmptyArrayAndAPresentOneAsReadNonBlankStringArrayDoes(): void {
+    Expect.same([], ProtocolReader.fromValue({}).readOptionalNonBlankStringArray("a", 3, 2));
+    Expect.same(["ls"], ProtocolReader.fromValue({ a: ["ls"] }).readOptionalNonBlankStringArray("a", 3, 2));
+    ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "ls" }).readOptionalNonBlankStringArray("a", 3, 2), "$.a", "Expected an array.");
+  }
+
+  @TestMethod
   public readNonBlankStringArrayRefusesAMissingFieldAValueThatIsNotAnArrayAndTooManyItems(): void {
     ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({}).readNonBlankStringArray("a", 3, 2), "$.a", "The field is required.");
     ProtocolReaderTests.assertJsonError(() => ProtocolReader.fromValue({ a: "ls" }).readNonBlankStringArray("a", 3, 2), "$.a", "Expected an array.");

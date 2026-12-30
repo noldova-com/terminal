@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 import type { UserInfo } from "node:os";
+import path from "node:path";
 
 import { ProcessExit } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
@@ -20,6 +21,7 @@ import { CommandExitedException } from "../../src/exceptions/command-exited.exce
 import type { Shell } from "../../src/models/shell.ts";
 import { Resources } from "../../src/resources.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SshHosts } from "../../src/services/ssh-hosts.ts";
 import { CodedError } from "../fixtures/coded-error.fixture.ts";
 import { FakeCommandRunner } from "../fixtures/fake-command-runner.fixture.ts";
 import { FakeFileSystemReader } from "../fixtures/fake-file-system-reader.fixture.ts";
@@ -46,7 +48,8 @@ class LocatorCase {
   public static createLocator(platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader,
     runner: FakeCommandRunner = new FakeCommandRunner(), architecture: string = "x64", log: FakeModuleLog = new FakeModuleLog(),
     userShell: string | null = null): ShellLocator {
-    return new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log);
+    return new ShellLocator(platform, architecture, environment, userShell, fileSystem, runner, log,
+      new SshHosts(fileSystem, home, log));
   }
 
   public static async locatedAsync(platform: string, environment: Readonly<Record<string, string | undefined>>, fileSystem: FakeFileSystemReader)
@@ -74,6 +77,8 @@ class LocatorCase {
     return ShellLocator.readUserShell();
   }
 }
+
+const home: string = path.join("home", "person");
 
 describe("ShellLocator", () => {
 
@@ -438,6 +443,65 @@ describe("ShellLocator", () => {
 
       assert.deepEqual([(await locator.findKindAsync([TerminalShellKind.Bash, TerminalShellKind.Zsh]))?.id,
         await locator.findKindAsync([TerminalShellKind.Fish])], ["zsh", undefined]);
+    });
+  });
+
+  describe("SSH hosts", () => {
+    const config: string = path.join(home, ".ssh", "config");
+
+    it("lists each host of the person's SSH config after the Windows shells, opening the system's ssh with the host's name", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      fileSystem.files.set("C:\\Windows\\System32\\cmd.exe", "");
+      fileSystem.files.set("C:\\Windows\\System32\\OpenSSH\\ssh.exe", "");
+      fileSystem.files.set("C:\\Tools\\ssh.exe", "");
+      fileSystem.files.set(config, "Host build deploy *\n");
+
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { SystemRoot: "C:\\Windows", PATH: "C:\\Tools;relative" }, fileSystem).locateAsync()), [
+        "cmd|Command Prompt|CommandPrompt|C:\\Windows\\System32\\cmd.exe||default",
+        "ssh-build|build|Ssh|C:\\Windows\\System32\\OpenSSH\\ssh.exe|build|",
+        "ssh-deploy|deploy|Ssh|C:\\Windows\\System32\\OpenSSH\\ssh.exe|deploy|"
+      ]);
+    });
+
+    it("takes ssh from the search path on Windows when the system has none", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      fileSystem.files.set("C:\\Tools\\ssh.exe", "");
+      fileSystem.files.set(config, "Host build\n");
+
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("win32", { PATH: "C:\\Tools" }, fileSystem).locateAsync()), ["ssh-build|build|Ssh|C:\\Tools\\ssh.exe|build|"]);
+    });
+
+    it("lists the hosts after the macOS and Linux shells, with ssh from the search path", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      fileSystem.files.set("/etc/shells", "/bin/bash\n");
+      fileSystem.files.set("/bin/bash", "");
+      fileSystem.files.set("/usr/bin/ssh", "");
+      fileSystem.files.set(config, "Host lab\n");
+
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", { PATH: "relative:/usr/local/bin:/usr/bin" }, fileSystem).locateAsync()), [
+        "bash|bash|Bash|/bin/bash|-l|default",
+        "ssh-lab|lab|Ssh|/usr/bin/ssh|lab|"
+      ]);
+    });
+
+    it("lists no hosts when ssh isn't installed or there's no search path", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      fileSystem.files.set(config, "Host lab\n");
+
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", { PATH: "/usr/bin" }, fileSystem).locateAsync()), []);
+      fileSystem.files.set("/usr/bin/ssh", "");
+      assert.deepEqual(LocatorCase.describeShells(await LocatorCase.createLocator("linux", {}, fileSystem).locateAsync()), []);
+    });
+
+    it("finds a host by its shell id, and none for a host that isn't in the config", async () => {
+      const fileSystem: FakeFileSystemReader = new FakeFileSystemReader();
+      fileSystem.files.set("/usr/bin/ssh", "");
+      fileSystem.files.set(config, "Host lab\n");
+      const locator: ShellLocator = LocatorCase.createLocator("linux", { PATH: "/usr/bin" }, fileSystem);
+
+      assert.deepEqual(LocatorCase.describeShells([await locator.findAsync("ssh-lab")].filter(t => !Object.isUndefined(t))), ["ssh-lab|lab|Ssh|/usr/bin/ssh|lab|"]);
+      assert.equal(await locator.findAsync("ssh-gone"), undefined);
+      assert.equal(await locator.findKindAsync([TerminalShellKind.Ssh]), undefined);
     });
   });
 

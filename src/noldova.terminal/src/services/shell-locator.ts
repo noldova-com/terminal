@@ -16,12 +16,14 @@ import { TerminalShellKind } from "@noldova/terminal.protocol";
 
 import type { ICommandRunner } from "../interfaces/i-command-runner.ts";
 import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
+import { SavedMachines } from "../machines/saved-machines.ts";
 import { Shell } from "../models/shell.ts";
 import { ShellCandidate } from "../models/shell-candidate.ts";
 import type { VisualStudioInstallation } from "../models/visual-studio-installation.ts";
 import { WslLauncher } from "../models/wsl-launcher.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
+import type { SshHosts } from "./ssh-hosts.ts";
 import { VisualStudioReader } from "./visual-studio.reader.ts";
 import { WslDistributionReader } from "./wsl-distribution.reader.ts";
 
@@ -34,11 +36,14 @@ export class ShellLocator {
   private readonly log: IModuleLog;
   private readonly wsl: WslLauncher | null;
   private readonly visualStudioReader: VisualStudioReader;
+  private readonly sshHosts: SshHosts;
+  private readonly machines: SavedMachines | null;
   private distributions: Promise<readonly string[]> | null = null;
   private installations: Promise<readonly VisualStudioInstallation[]> | null = null;
 
   public constructor(platform: string, architecture: string, environment: Readonly<Record<string, string | undefined>>, userShell: string | null,
-    fileSystem: IFileSystemReader, runner: ICommandRunner, log: IModuleLog) {
+    fileSystem: IFileSystemReader, runner: ICommandRunner, log: IModuleLog, sshHosts: SshHosts,
+    machines: SavedMachines | null = null) {
     const systemRoot: string | undefined = environment[Resources.systemRootVariable];
     this.platform = platform;
     this.architecture = architecture;
@@ -50,6 +55,8 @@ export class ShellLocator {
       ? null
       : new WslLauncher(path.win32.join(systemRoot, ...Resources.wslPath), new WslDistributionReader(runner, systemRoot));
     this.visualStudioReader = new VisualStudioReader(runner, fileSystem, environment[Resources.programFilesX86Variable]);
+    this.sshHosts = sshHosts;
+    this.machines = machines;
   }
 
   public static readUserShell(): string | null {
@@ -66,12 +73,14 @@ export class ShellLocator {
 
   public async locateAsync(): Promise<readonly Shell[]> {
     if (this.platform !== Resources.windowsPlatform)
-      return this.locateOnUnixAsync();
+      return [...await this.locateOnUnixAsync(), ...await this.locateSshHostsAsync()];
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
-    return [...installed, ...await this.locateListedAsync(installed)];
+    return [...installed, ...await this.locateListedAsync(installed), ...await this.locateSshHostsAsync()];
   }
 
   public async findAsync(shellId: string | null): Promise<Shell | undefined> {
+    if (shellId?.startsWith(Resources.sshIdPrefix) === true || shellId?.startsWith(SavedMachines.shellIdPrefix) === true)
+      return (await this.locateSshHostsAsync()).find(t => t.id === shellId);
     if (this.platform !== Resources.windowsPlatform)
       return (await this.locateOnUnixAsync()).find(t => ShellLocator.isMatch(t, shellId));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
@@ -84,6 +93,39 @@ export class ShellLocator {
       return (await this.locateOnUnixAsync()).find(t => kinds.includes(t.kind));
     const installed: readonly Shell[] = await this.locateOnWindowsAsync();
     return installed.find(t => kinds.includes(t.kind)) ?? (await this.locateListedAsync(installed)).find(t => kinds.includes(t.kind));
+  }
+
+  public onHostsChanged(listener: () => void): () => void {
+    this.machines?.onChanged(listener);
+    return this.sshHosts.onChanged(listener);
+  }
+
+  /** The shell as it starts: a saved machine gets its address and user name only now. */
+  public async completeAsync(shell: Shell): Promise<Shell> {
+    if (Object.isNull(this.machines) || !shell.id.startsWith(SavedMachines.shellIdPrefix))
+      return shell;
+    return new Shell(shell.id, shell.name, shell.kind, shell.file, await this.machines.argumentsAsync(shell.id), shell.isDefault);
+  }
+
+  public close(): void {
+    this.sshHosts.close();
+  }
+
+  public async findSshAsync(): Promise<string | null> {
+    const isWindows: boolean = this.platform === Resources.windowsPlatform;
+    const searchPath: readonly string[] = (this.environment[Resources.pathVariable] ?? "").split(isWindows ? path.win32.delimiter : path.posix.delimiter)
+      .filter(t => isWindows ? path.win32.isAbsolute(t) : path.posix.isAbsolute(t));
+    return await this.findFileAsync(isWindows
+      ? [...ShellLocator.joinIfSet(this.environment[Resources.systemRootVariable], Resources.sshWindowsPath), ...searchPath.map(t => path.win32.join(t, Resources.sshWindowsFile))]
+      : searchPath.map(t => path.posix.join(t, Resources.sshUnixFile)));
+  }
+
+  private async locateSshHostsAsync(): Promise<readonly Shell[]> {
+    const file: string | null = await this.findSshAsync();
+    if (Object.isNull(file))
+      return [];
+    const saved: readonly Shell[] = (this.machines?.list() ?? []).map(t => new Shell(SavedMachines.shellIdPrefix + t.id, t.name, TerminalShellKind.Ssh, file, [], false));
+    return [...saved, ...(await this.sshHosts.readAsync()).map(t => new Shell(Resources.sshIdPrefix + t, t, TerminalShellKind.Ssh, file, [t], false))];
   }
 
   private async locateOnWindowsAsync(): Promise<readonly Shell[]> {

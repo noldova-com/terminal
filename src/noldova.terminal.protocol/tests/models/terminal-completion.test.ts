@@ -32,7 +32,10 @@ export class TerminalCompletionTests {
       ["My\\ Command", "My Command", "Command"],
       ["My\\ Branch", "My Branch", "Branch"],
       ["My\\ Script", "My Script", "Script"],
-      ["My\\ Option", "My Option", "Option"]
+      ["My\\ Option", "My Option", "Option"],
+      ["My\\ Remote", "My Remote", "Remote"],
+      ["My\\ Container", "My Container", "Container"],
+      ["My\\ Image", "My Image", "Image"]
     ], completion.items.map(t => [t.text, t.label, t.kind]));
     Expect.same(json, completion.toJson());
   }
