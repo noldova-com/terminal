@@ -180,6 +180,7 @@ export class Resources {
   public static readonly pasteKey: string = "v";
   public static readonly contextLost: string = "The terminal's WebGL context was lost, so it draws with the DOM renderer until it is shown again.";
   public static readonly canvasTag = "canvas";
+  public static readonly noDisplay = "none";
   public static readonly webglContext = "webgl2";
   public static readonly loseContextExtension = "WEBGL_lose_context";
   public static readonly allowedLinkProtocols: readonly string[] = ["http:", "https:", "mailto:"];

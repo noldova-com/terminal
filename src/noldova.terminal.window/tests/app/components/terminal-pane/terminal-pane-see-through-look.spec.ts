@@ -67,10 +67,14 @@ describe("TerminalPaneComponent in a see-through window", () => {
     host.runtime.context.translucent.set(true);
     await DrawnWait.untilAsync("The see-through terminal", readAsync, expected(BEHIND));
     host.runtime.context.translucent.set(false);
-    await DrawnWait.untilAsync("The terminal once it is solid again", readAsync, expected(SOLID));
+    // The background can turn solid a frame before the terminal draws its letters again, so only the whole picture tells that both are done.
+    await DrawnWait.untilAsync("The terminal's first picture, by its first other pixel, once it is solid again", async () => {
+      await readAsync();
+      return pixels.findIndex((t, index) => t !== solid[index]);
+    }, -1);
 
     expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull();
-    expect(pixels.length).toBeGreaterThan(1_000);
-    expect(pixels.findIndex((t, index) => t !== solid[index])).toBe(-1);
+    expect(solid.length).toBeGreaterThan(1_000);
+    expect(pixels.length).toBe(solid.length);
   });
 });

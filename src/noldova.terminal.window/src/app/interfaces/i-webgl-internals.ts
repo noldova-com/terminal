@@ -8,13 +8,15 @@
 
 /**
  * What @xterm/addon-webgl keeps to itself: how it paints the cells' backgrounds and mixes the letters in, which a see-through terminal needs,
- * and where in a cell it draws a letter, which text over the canvas needs.
+ * where in a cell it draws a letter, which text over the canvas needs, and the canvas it draws each letter on first, which the letters' weight needs.
  */
 export interface IWebglInternals {
   readonly _renderer: {
     readonly dimensions: IWebglDimensions;
     readonly _canvas: HTMLCanvasElement;
     readonly _gl: WebGL2RenderingContext;
+    /** Missing while the terminal has no size yet. */
+    readonly _charAtlas?: { readonly _tmpCanvas: HTMLCanvasElement };
     readonly _rectangleRenderer: { readonly value: IWebglBackgrounds };
     _initializeWebGLState(): unknown;
   };
