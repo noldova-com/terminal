@@ -6,17 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import "@noldova/context.core";
+
+import { Resources } from "../resources.ts";
+
 /** Text without its escape sequences that a program printed to one screen, the normal or the alternate one. */
 export class StrippedPiece {
   public readonly text: string;
-  /** Where the last line starts in the text: after its last line feed, or 0. A carriage return alone isn't one, though the text shows a line end for it. */
-  public readonly lastLineStart: number;
+  /** What follows the text's last line feed, or all of it, with a mark wherever the cursor was placed. A carriage return alone is no line feed, though the text shows a line end for it. */
+  public readonly lastLine: string;
+  /** Whether the text has a line feed. */
+  public readonly endsLine: boolean;
   /** Whether it was printed to the alternate screen, which full-screen programs draw on. */
   public readonly isAlternate: boolean;
 
-  public constructor(text: string, lastLineStart: number, isAlternate: boolean) {
-    this.text = text;
-    this.lastLineStart = lastLineStart;
+  public constructor(marked: string, lastLineStart: number, isAlternate: boolean) {
+    this.text = marked.replaceAll(Resources.placementMark, String.empty);
+    this.lastLine = marked.slice(lastLineStart);
+    this.endsLine = lastLineStart > 0;
     this.isAlternate = isAlternate;
   }
 }

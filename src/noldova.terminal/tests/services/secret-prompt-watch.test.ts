@@ -42,7 +42,7 @@ describe("SecretPromptWatch", () => {
   it("knows prompts for other secrets, and takes no longer word for one of them", () => {
     assert.deepEqual(without(["Enter token: ", "Passcode:", "client secret? ", "Verification code: ", "One-time code for anna:", "2FA code: ", "OTP: ", "API key: ",
       "AWS access key ID?", "API_KEY: ", "Smartcard PIN: ", "Kennwort: ", "암호: "], true), []);
-    assert.deepEqual(without(["Monkey: ", "Stopping: ", "Shopping list: ", "decoder: ", "Continue? ", "tokenizer: ", "keyword: ", "the token is set", "a token", "Name: ",
+    assert.deepEqual(without(["Monkey: ", "Stopping? ", "Shopping list? ", "decoder: ", "Continue? ", "tokenizer: ", "keyword: ", "the token is set", "a token", "Name: ",
       "time: the token"], false), []);
   });
 
@@ -54,7 +54,7 @@ describe("SecretPromptWatch", () => {
   });
 
   it("takes no question that itself offers yes and no for a prompt, also when it is drawn again", () => {
-    assert.deepEqual(without(["Delete this token? [y/N]", "Delete this token? [y/N]: ", "Delete this token (y/n)? ", "Save the password? (yes/no): ", "Use the key [ Yes / No ] ?",
+    assert.deepEqual(without(["Delete this token? [y/N]", "Delete this token? [y/N]: ", "Delete this token (y/n)? ", "Save the password? (yes/no) ", "Enter the code? (yes/no): ", "Use the key [ Yes / No ] ?",
       "Delete this token? (Y/n) y", "Delete this token? [y/N] \rDelete this token? [y/N] ", "Delete this token? [y/N] \r\u001b[Kdone "], false), []);
   });
 

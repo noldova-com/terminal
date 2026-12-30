@@ -365,7 +365,7 @@ export class TerminalSession {
 
   public restart(process: IPtyProcess, nonce: string | null, size: TerminalSize): void {
     this.restartOffsets.push(this.text.endOffset);
-    this.text.endSecret();
+    this.text.restart();
     this.commandPrompt?.stop();
     this.endsInput = false;
     this.wakeup?.stop();

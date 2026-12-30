@@ -14,8 +14,8 @@ import { Resources } from "../resources.ts";
 import type { StrippedPiece } from "../models/stripped-piece.ts";
 import { OutputChunk } from "../tools/models/output-chunk.ts";
 import { EscapeStripper } from "./escape-stripper.ts";
-import { FullScreenPromptWatch } from "./full-screen-prompt-watch.ts";
-import { SecretPromptWatch } from "./secret-prompt-watch.ts";
+import { PlainPromptWatch } from "./plain-prompt-watch.ts";
+import { PromptWatch } from "./prompt-watch.ts";
 
 export class OutputLog {
   private readonly stripper: EscapeStripper = new EscapeStripper();
@@ -23,8 +23,9 @@ export class OutputLog {
   private readonly listeners: Set<(text: string) => void> = new Set<(text: string) => void>();
   private text: string = String.empty;
   private startOffset: number = 0;
-  private readonly secret: SecretPromptWatch = new SecretPromptWatch();
-  private readonly screenSecret: FullScreenPromptWatch = new FullScreenPromptWatch();
+  /** Text printed after the cursor was placed goes on with a word or starts another one, so it's read both ways. */
+  private readonly prompts: readonly PromptWatch[] = [new PromptWatch(String.empty), new PromptWatch(Resources.blankCell)];
+  private readonly plain: PlainPromptWatch = new PlainPromptWatch();
 
   public constructor(limit: number = Resources.maximumAgentTextLength) {
     this.limit = limit;
@@ -34,25 +35,32 @@ export class OutputLog {
     return this.startOffset + this.text.length;
   }
 
-  /** Once a prompt for a secret is seen, this holds until its line ends, whatever the program draws there for what is typed. */
+  /** Whether the program asks for a secret. */
   public get isAwaitingSecret(): boolean {
-    return this.secret.isAsking || this.screenSecret.isAsking;
+    return this.plain.isAsking || this.prompts.some(t => t.isAsking);
   }
 
   /** The program that asked is over, also when it left its line open. */
   public endSecret(): void {
-    this.secret.reset();
-    this.screenSecret.reset();
+    this.resetPrompts();
     this.stripper.leaveAlternateScreen();
+  }
+
+  /** Another program prints from here on; the text stays. */
+  public restart(): void {
+    this.resetPrompts();
+    this.stripper.reset();
   }
 
   public append(data: string): void {
     const pieces: readonly StrippedPiece[] = this.stripper.stripPieces(data);
     for (const piece of pieces)
-      this.watch(piece);
+      for (const prompt of this.prompts)
+        prompt.read(piece);
     const text: string = pieces.map(t => t.text).join(String.empty);
     if (text.length === 0)
       return;
+    this.plain.read(text);
     this.text += text;
     if (this.text.length > Resources.outputLogTrimFactor * this.limit) {
       const excess: number = this.text.length - this.limit;
@@ -80,14 +88,9 @@ export class OutputLog {
     return new Registration(() => this.listeners.delete(listener));
   }
 
-  private watch(piece: StrippedPiece): void {
-    if (piece.isAlternate) {
-      this.screenSecret.read(piece.text);
-      return;
-    }
-    this.screenSecret.reset();
-    if (piece.lastLineStart > 0)
-      this.secret.reset();
-    this.secret.read(piece.text.slice(piece.lastLineStart));
+  private resetPrompts(): void {
+    this.plain.reset();
+    for (const prompt of this.prompts)
+      prompt.reset();
   }
 }

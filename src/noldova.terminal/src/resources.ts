@@ -118,8 +118,12 @@ export class Resources {
   public static readonly yesNoAnswersPattern: RegExp = /^\s{0,99}(?:\[\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\]|\(\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\))/iu;
   /** The same answers while they are still arriving. */
   public static readonly yesNoAnswersStartPattern: RegExp = /^\s{0,99}(?:[[(]\s{0,9}(?:y(?:es?)?\s{0,9}(?:\/\s{0,9}(?:no?\s{0,9})?)?)?)?$/iu;
-  /** A colon or a question mark as the last thing printed; one after the answers yes and no only as a colon. */
-  public static readonly fullScreenPromptEndPattern: RegExp = /(?:[:：៖]|(?<![[(]\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}[\])]\s{0,9})[?？])\s*$/iu;
+  /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
+  public static readonly fullScreenPromptEndPattern: RegExp = /(?<![[(]\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}[\])]\s{0,9})[:：៖?？]\s*$/iu;
+  /** The words that count whatever stands around them, once their line ends in a colon. */
+  public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
+  public static readonly maximumPlainSecretWordLength: number = 10;
+  public static readonly plainPromptEndPattern: RegExp = /:\s*$/u;
   public static readonly endingBlanksPattern: RegExp = /(?<!\s)\s+$/u;
   public static readonly maximumSecretPromptLength: number = 1_024;
   public static readonly agentColumns: number = 120;
@@ -1368,13 +1372,19 @@ exit 0
   public static readonly escapeStripperFirstControlSequenceFinal: number = 0x40;
   public static readonly escapeStripperLastControlSequenceFinal: number = 0x7e;
   public static readonly escapeStripperSpecial: RegExp = /[\u0000-\u0008\u000a-\u001f\u007f\u009b]/gu;
-  /** The private modes that switch between the normal and the alternate screen, among others in one sequence. */
-  public static readonly screenSwitchPattern: RegExp = /^\?(?:[\d:]*;)*0*(?:47|1047|1049)(?:[:;][\d:;]*)?$/u;
+  /** The private modes that switch between the normal and the alternate screen, among others in one sequence, of which the terminal reads the first 32. */
+  public static readonly screenSwitchPattern: RegExp = /^\?(?:[\d:]*;){0,31}0*(?:47|1047|1049)(?:[:;][\d:;]*)?$/u;
   public static readonly maximumScreenSwitchLength: number = 256;
   public static readonly setModeFinal: string = "h";
   public static readonly resetModeFinal: string = "l";
   public static readonly escapeStripperSilent: RegExp = /[\u0000-\u0008\u000b-\u001a\u001c-\u001f\u007f]+/yu;
   /** Cancel, substitute and the string terminator. */
+  /** Stands where a program placed the cursor or erased what was before it. No text has it, since the controls are dropped. */
+  public static readonly placementMark: string = "\u0000";
+  /** The parameters and the final of a control sequence that does so. */
+  public static readonly placingSequencePattern: RegExp = /^(?:[\d:;]*[A-ILMSTZ`adefru]|\??[12][JK])$/u;
+  public static readonly placingEscapeFinals: string = "DEM8c";
+  public static readonly placingControlPattern: RegExp = /[\u0008\u000b\u000c]/u;
   public static readonly escapeStripperCancels: readonly number[] = [0x18, 0x1a, 0x9c];
   public static readonly escapeStripperControlSequenceIntroducer: string = "[";
   public static readonly escapeStripperOperatingSystemCommandIntroducer: string = "]";

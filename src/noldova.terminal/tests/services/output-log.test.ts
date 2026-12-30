@@ -84,6 +84,24 @@ describe("OutputLog", () => {
     assert.deepEqual(seen, [true, true, true, true, true, false, false]);
   });
 
+  it.each(["\u001b]0;unfinished", "\u001bPunfinished", "\u001b", "\u001b(", "\u001b[?10", "\u009b1", "\r", "\u001b[?1049h", "Password: "])(
+    "starts afresh after a restart, whatever the old program left as %j, with the text kept", left => {
+      const log: OutputLog = new OutputLog();
+      const seen: boolean[] = [];
+
+      log.append(`old${left}`);
+      const start: number = log.endOffset;
+      log.restart();
+      for (const text of ["49h Name: ", "\r\nPassword: ", "*"]) {
+        log.append(text);
+        seen.push(log.isAwaitingSecret);
+      }
+
+      assert.deepEqual(seen, [false, true, true]);
+      assert.equal(log.readRange(0, 3), "old");
+      assert.equal(log.readRange(start, log.endOffset), "49h Name: \nPassword: *");
+    });
+
   it("tells its listeners the text it adds, until they leave", () => {
     const log: OutputLog = new OutputLog();
     const texts: string[] = [];

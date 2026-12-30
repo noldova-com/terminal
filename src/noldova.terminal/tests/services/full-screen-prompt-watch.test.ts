@@ -33,6 +33,14 @@ class Screens {
   public static without(texts: readonly string[], answer: boolean): readonly string[] {
     return texts.filter(t => Screens.ask(t).at(-1) !== answer || Screens.ask(...t).at(-1) !== answer);
   }
+
+  public static async isAlternateAsync(data: string): Promise<boolean> {
+    const terminal: Terminal = XtermHeadlessLoader.createTerminal({ allowProposedApi: true, cols: 80, rows: 24 });
+    await new Promise<void>(resolve => terminal.write(data, resolve));
+    const isAlternate: boolean = terminal.buffer.active.type !== Resources.normalBufferType;
+    terminal.dispose();
+    return isAlternate;
+  }
 }
 
 describe("FullScreenPromptWatch", () => {
@@ -44,7 +52,7 @@ describe("FullScreenPromptWatch", () => {
   it("follows what is drawn on the alternate screen", () => {
     assert.deepEqual(Screens.ask(ENTER, "Pass", "word", ": ", "\u001b[24;1H", "-- INSERT --", "\u001b[1;1HPassword: ", "\r\n", "code", "r:", "Password:", "x"),
       [false, false, false, true, true, false, true, false, false, false, true, false]);
-    assert.deepEqual(Screens.without(["token = 1", "Name: ", "the password", "Delete this token? [y/N]", "Delete this token (y/n)? ", "decoder: "].map(t => ENTER + t), false), []);
+    assert.deepEqual(Screens.without(["token = 1", "Name: ", "the password", "Delete this token? [y/N]", "Delete this token? [y/N]: ", "Delete this token (y/n)? ", "Use the key (yes/no): ", "decoder: "].map(t => ENTER + t), false), []);
   });
 
   it("finds a prompt on the alternate screen behind a long row, and one with many blanks after it", () => {
@@ -60,7 +68,7 @@ describe("FullScreenPromptWatch", () => {
   });
 
   it("starts afresh from the first character after the alternate screen", () => {
-    assert.deepEqual(Screens.ask(ENTER, "Password: ", `${LEAVE}Password: x`, "\r\n", `${ENTER}Password: ${LEAVE}`, ": ", "PIN: ", "***"),
+    assert.deepEqual(Screens.ask(ENTER, "Password: ", `${LEAVE}Password: x`, "\r\n", `${ENTER}Token: ${LEAVE}`, ": ", "PIN: ", "***"),
       [false, true, true, false, false, false, true, true]);
   });
 
@@ -84,13 +92,13 @@ describe("FullScreenPromptWatch", () => {
     `${ENTER}${LEAVE}`, `${ENTER}\u001b[?47l`, `${ENTER}\u001b\u001b[?1049l`, `${ENTER}\u001b#\u0018\u001b[?1049l`,
     `${ENTER}\u001b[?2004;1047l`, `${ENTER}\u009b?1049l`, `${ENTER}\u001bc`, `${ENTER}\u001b[!p`, `${ENTER}\u001b[?25l`, `${ENTER}${ENTER}${LEAVE}`, `${ENTER}\u001b[?1049h\u001b[2J`
   ])("sees the screen the terminal is on after %j", async data => {
-    const terminal: Terminal = XtermHeadlessLoader.createTerminal({ allowProposedApi: true, cols: 80, rows: 24 });
-    await new Promise<void>(resolve => terminal.write(data, resolve));
-    const isAlternate: boolean = terminal.buffer.active.type !== Resources.normalBufferType;
-    terminal.dispose();
-
-    assert.equal(Screens.ask(data, "\u0007Password: x").at(-1), !isAlternate);
+    assert.equal(Screens.ask(data, "\u0007Password: x").at(-1), !await Screens.isAlternateAsync(data));
   });
+
+  it.each(["1;", ";", "1:2;"].flatMap(t => [31, 32].flatMap(count => [`\u001b[?${t.repeat(count)}1049h`, `${ENTER}\u001b[?${t.repeat(count)}1049l`])))(
+    "reads as many modes of one sequence as the terminal does, in %j", async data => {
+      assert.equal(Screens.ask(data, "\u0007Password: x").at(-1), !await Screens.isAlternateAsync(data));
+    });
 
   it("takes a sequence too long to keep for no switch to the alternate screen, but for one back", () => {
     const long: string = "1;".repeat(Resources.maximumScreenSwitchLength);
