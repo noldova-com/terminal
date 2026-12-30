@@ -16,9 +16,7 @@ export class FakeFileSystemWriter implements IFileSystemWriter {
   public readonly removed: string[] = [];
   public readonly removedFiles: string[] = [];
   public readonly missingFolders: MissingFolder[] = [];
-  public readonly closed: string[] = [];
   public folders: number = 0;
-  public keepsModes: boolean = true;
   public hold: Promise<void> | null = null;
   public failure: Error | string | null = null;
   public removalFailure: Error | string | null = null;
@@ -38,13 +36,6 @@ export class FakeFileSystemWriter implements IFileSystemWriter {
       return Promise.reject(this.failure);
     this.folders++;
     return Promise.resolve(`${prefix}${this.folders}`);
-  }
-
-  public closeFolderAsync(path: string): Promise<boolean> {
-    if (!Object.isNull(this.failure))
-      return Promise.reject(this.failure);
-    this.closed.push(path);
-    return Promise.resolve(this.keepsModes);
   }
 
   public createMissingFolderAsync(path: string, mode: number): Promise<void> {

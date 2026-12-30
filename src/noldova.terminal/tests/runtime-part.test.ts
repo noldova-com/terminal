@@ -359,7 +359,7 @@ describe("RuntimePart", () => {
     await part.activateAsync(context);
 
     assert.ok(context.methods.has("terminal.open"));
-    assert.equal(context.log.callsOf("write").filter(([t]) => /could not be closed to other users: .*ENOENT/u.test(String(t))).length, 1);
+    assert.equal(context.log.callsOf("write").filter(([t]) => /could not be closed to other users: ./u.test(String(t))).length, 1);
     await part.deactivateAsync();
   });
 

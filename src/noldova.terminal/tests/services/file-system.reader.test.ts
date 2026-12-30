@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -30,6 +30,19 @@ describe("FileSystemReader", () => {
 
   afterAll(async () => {
     await rm(folder, { recursive: true, force: true });
+  });
+
+  it("gives a folder's rights as the disk keeps them", async () => {
+    const own: string = join(folder, "rights");
+    await mkdir(own);
+    await chmod(own, 0o750);
+
+    const rights: number = await new FileSystemReader().readRightsAsync(own);
+
+    assert.equal(rights, (await stat(own)).mode & 0o777);
+    if (process.platform !== "win32")
+      assert.equal(rights, 0o750);
+    await rm(own, { recursive: true });
   });
 
   it("tells files from folders", async () => {

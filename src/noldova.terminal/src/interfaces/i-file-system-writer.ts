@@ -9,9 +9,6 @@
 export interface IFileSystemWriter {
   createPrivateFolderAsync(prefix: string): Promise<string>;
 
-  /** Leaves a folder's rights to its owner alone, and answers whether the disk kept them so. */
-  closeFolderAsync(path: string): Promise<boolean>;
-
   createMissingFolderAsync(path: string, mode: number): Promise<void>;
 
   writeTextAsync(path: string, text: string): Promise<void>;

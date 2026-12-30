@@ -119,7 +119,7 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
   public exit: Promise<ProcessExit> | null = null;
   public failure: Error | string | null = null;
   private workFolder: Promise<string> | null = null;
-  private readonly ownFolder: string = mkdtempSync(path.join(tmpdir(), "noldova-terminal-module-"));
+  private ownFolder: string | null = null;
 
   public constructor() {
     super();
@@ -131,9 +131,13 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
     });
     this.answer("publishService", (name, service) => void this.services.set(name, service));
     this.answer("startProcessAsync", request => this.startAsync(request));
-    this.answer("moduleFolder", this.ownFolder);
     this.answer("getWorkFolderAsync", () => this.workFolder ??= mkdtemp(path.join(tmpdir(), "noldova-terminal-work-")));
     this.answer("beginWork", (description, kind) => this.work.begin(description, undefined, kind));
+  }
+
+  /** Made only once something asks for it, so a test that never does leaves none behind. */
+  public override get moduleFolder(): string {
+    return this.ownFolder ??= mkdtempSync(path.join(tmpdir(), "noldova-terminal-module-"));
   }
 
   public async closeClientAsync(connection: number, window: number | null): Promise<void> {
@@ -148,7 +152,8 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
     await this.endProgramsAsync();
     const folder: Promise<string> | null = this.workFolder;
     this.workFolder = null;
-    await rm(this.ownFolder, { force: true, recursive: true });
+    if (!Object.isNull(this.ownFolder))
+      await rm(this.ownFolder, { force: true, recursive: true });
     if (!Object.isNull(folder))
       await rm(await folder, { force: true, recursive: true });
   }

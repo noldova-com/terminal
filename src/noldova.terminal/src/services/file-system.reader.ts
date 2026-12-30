@@ -56,6 +56,10 @@ export class FileSystemReader implements IFileSystemReader {
     return FileSystemReader.readOrAsync(() => readFile(path), null, Resources.missingPathCodes);
   }
 
+  public async readRightsAsync(path: string): Promise<number> {
+    return (await stat(path)).mode & Resources.permissionBits;
+  }
+
   public async readFolderNamesAsync(path: string): Promise<readonly string[]> {
     return (await FileSystemReader.readOrAsync(() => readdir(path, { withFileTypes: true }), [], Resources.unreadablePathCodes))
       .filter(t => t.isDirectory())

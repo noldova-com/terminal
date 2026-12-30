@@ -42,24 +42,6 @@ describe("FileSystemWriter", () => {
     await writer.removeFolderAsync(folder);
   });
 
-  it("closes a folder that was open to other users, answers whether the disk kept that, and leaves its files", async () => {
-    const root: string = await mkdtemp(join(tmpdir(), "terminal-closed-folder-"));
-    try {
-      await writeFile(join(root, "kept"), "text");
-      await chmod(root, 0o755);
-
-      const isKept: boolean = await new FileSystemWriter().closeFolderAsync(root);
-
-      assert.equal(isKept, process.platform !== "win32");
-      if (process.platform !== "win32")
-        assert.equal((await stat(root)).mode & 0o777, 0o700);
-      assert.equal(await readFile(join(root, "kept"), "utf8"), "text");
-    }
-    finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  });
-
   it("makes a missing folder in a folder that exists with the mode it's given, and leaves a folder that exists and its contents as they are", async () => {
     const writer: FileSystemWriter = new FileSystemWriter();
     const root: string = await mkdtemp(join(tmpdir(), "terminal-missing-folder-"));

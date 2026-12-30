@@ -772,8 +772,7 @@ exec "$s" -l`;
   public static readonly defaultDataFolders: string = "/usr/local/share:/usr/share";
   public static readonly integrationFolderMode: number = 0o700;
   public static readonly privateFolderMode: number = 0o700;
-  public static readonly otherUsersMode: number = 0o077;
-  public static readonly modeNotKept: string = "The disk does not keep the change.";
+  public static readonly permissionBits: number = 0o777;
   public static readonly nonceFilePrefix: string = "nonce-";
   public static readonly nonceFileNameBytes: number = 16;
   public static readonly zshEnvironmentFile: string = ".zshenv";
@@ -1010,6 +1009,11 @@ exit 0
 
   public static formatStartFolderNote(folder: string): string {
     return `The folder ${folder} does not exist, so this terminal opened in the home folder.`;
+  }
+
+  /** Why a folder with these rights isn't private, or `null` when it is: only the whole set of the person's own rights counts. */
+  public static explainFolderRights(rights: number): string | null {
+    return rights === Resources.privateFolderMode ? null : `its rights stayed ${rights.toString(8)}`;
   }
 
   public static formatFolderNotPrivate(folder: string, reason: string): string {
