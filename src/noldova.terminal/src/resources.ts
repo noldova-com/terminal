@@ -98,18 +98,29 @@ export class Resources {
   public static readonly commandProperty: string = "Cmd=";
   public static readonly maximumAgentTextLength: number = 2_097_152;
   /**
-   * A line that asks for a secret. The words for a password in other languages are those Linux-PAM asks with, and those of the systems' own sign-ins. The stars or dots
-   * that some programs draw for each character may come together with the prompt.
+   * The words a prompt for a secret has. Those for a password in other languages are the ones Linux-PAM asks with, and those of the systems' own sign-ins. They are
+   * compared in Unicode's composed form, since some of them can be written with different characters.
    */
-  public static readonly secretPromptPattern: RegExp = new RegExp(`(?:password|passphrase|passcode|api ?key|${[
-    "парол|лозинка|passwort|kennwort|passord|adgangskode|lösenord|wachtwoord|mot de passe|contraseña|contrasenya|contrasigno",
+  public static readonly secretWordPattern: RegExp = new RegExp([
+    "password|passphrase|passcode|api ?key",
+    "парол|лозинка|lozinka|passwort|kennwort|passord|adgangskode|lösenord|wachtwoord|mot de passe|contraseña|contrasenya|contrasigno",
     "senha|palavra-passe|parola|parole|parool|heslo|geslo|hasło|jelszó|salasana|slaptažodis|şifr[eə]",
-    "pasahitza|pasvorto|kata sandi|mật khẩu|κωδικός|كلمة السر|كلمة المرور|ססמה|סיסמה|密碼|密码|パスワード",
-    "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
-    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់"
-  ].join("|")}|(?<![a-z])(?:pin|token|secret|code|key|2fa|otp)s?(?![a-z]))[^\\n]*[:?：？៖][\\s*•●]*$`, "iu");
-  /** A question whose line offers yes and no as its answers, so it asks for no secret, whatever it names. After a colon the same signs may be what somebody typed. */
-  public static readonly yesNoQuestionPattern: RegExp = /[^\s:：]\s*(?:\[\s*y(?:es)?\s*\/\s*no?\s*\]|\(\s*y(?:es)?\s*\/\s*no?\s*\))\s*[:?]?\s*$/iu;
+    "pasahitza|pasvorto|focal faire|awal n uɛeddi|iphasiwedi|kata sandi|mật khẩu|κωδικός|كلمة السر|كلمة المرور|ססמה|סיסמה|密碼|密码|パスワード",
+    "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|ପ୍ରବେଶ ସଙ୍କେତ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
+    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់",
+    "(?<![a-z])(?:pin|token|secret|code|key|2fa|otp)s?(?![a-z])"
+  ].join("|").normalize(), "iu");
+  /** What can end a prompt after its word: a colon, a question mark, or the answers yes and no. */
+  public static readonly secretPromptEndPattern: RegExp = /[:：៖?？]|\[\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\]|\(\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\)/iu;
+  public static readonly secretColonPattern: RegExp = /^[:：៖]$/u;
+  public static readonly secretQuestionPattern: RegExp = /^[?？]$/u;
+  /** The answers yes and no right after a question mark, which belong to that question. */
+  public static readonly yesNoAnswersPattern: RegExp = /^\s{0,99}(?:\[\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\]|\(\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\))/iu;
+  /** The same answers while they are still arriving. */
+  public static readonly yesNoAnswersStartPattern: RegExp = /^\s{0,99}(?:[[(]\s{0,9}(?:y(?:es?)?\s{0,9}(?:\/\s{0,9}(?:no?\s{0,9})?)?)?)?$/iu;
+  /** A colon or a question mark as the last thing printed; one after the answers yes and no only as a colon. */
+  public static readonly fullScreenPromptEndPattern: RegExp = /(?:[:：៖]|(?<![[(]\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}[\])]\s{0,9})[?？])\s*$/iu;
+  public static readonly endingBlanksPattern: RegExp = /(?<!\s)\s+$/u;
   public static readonly maximumSecretPromptLength: number = 1_024;
   public static readonly agentColumns: number = 120;
   public static readonly agentRows: number = 30;
@@ -1356,9 +1367,15 @@ exit 0
   public static readonly escapeStripperLastIntermediate: number = 0x2f;
   public static readonly escapeStripperFirstControlSequenceFinal: number = 0x40;
   public static readonly escapeStripperLastControlSequenceFinal: number = 0x7e;
-  public static readonly escapeStripperSpecial: RegExp = /[\u0000-\u0008\u000a-\u001f\u007f]/gu;
+  public static readonly escapeStripperSpecial: RegExp = /[\u0000-\u0008\u000a-\u001f\u007f\u009b]/gu;
+  /** The private modes that switch between the normal and the alternate screen, among others in one sequence. */
+  public static readonly screenSwitchPattern: RegExp = /^\?(?:[\d:]*;)*0*(?:47|1047|1049)(?:[:;][\d:;]*)?$/u;
+  public static readonly maximumScreenSwitchLength: number = 256;
+  public static readonly setModeFinal: string = "h";
+  public static readonly resetModeFinal: string = "l";
   public static readonly escapeStripperSilent: RegExp = /[\u0000-\u0008\u000b-\u001a\u001c-\u001f\u007f]+/yu;
-  public static readonly escapeStripperStringTerminatorFinal: string = "\\";
+  /** Cancel, substitute and the string terminator. */
+  public static readonly escapeStripperCancels: readonly number[] = [0x18, 0x1a, 0x9c];
   public static readonly escapeStripperControlSequenceIntroducer: string = "[";
   public static readonly escapeStripperOperatingSystemCommandIntroducer: string = "]";
   public static readonly escapeStripperDeviceControlIntroducer: string = "P";

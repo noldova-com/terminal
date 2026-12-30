@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { PermissionDecision, type ToolFailure, ToolFailureCode, type ToolResult } from "@noldova/desktop.runtime";
 import { describe, it } from "vitest";
 
+import { OutputLog } from "../../../src/services/output-log.ts";
 import { TerminalWriteTool } from "../../../src/tools/services/terminal-write-tool.ts";
 import type { FakeAgentTerminal } from "../../fixtures/fake-agent-terminals.fixture.ts";
 import { FakeTerminalPrompt } from "../../fixtures/fake-agent-terminals.fixture.ts";
@@ -118,6 +119,29 @@ describe("TerminalWriteTool", () => {
 
     await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "hunter2\r" })), ToolFailureCode.Refused, "terminal.awaitingSecret");
     assert.equal(harness.permissions.requests.length, 0);
+  });
+
+  it.each([
+    [["Password: "], true], [["Password: \r\u001b[K[hidden] 2"], true], [["Password: ", "\r\u001b[K", "[hidden] 2"], true], [["Password: \u25a0 [y/n]"], true],
+    [["Delete this token? "], true], [["Delete this token? [y/N] "], false], [["Delete this token? ", "[y", "/N] "], false], [["Password: ***\r\n", "Name: "], false],
+    [["\u001b[?1049h", "Password: "], true], [["\u001b[?1049hPassword: ", "\u001b[24;1H-- INSERT --"], false], [["Password: ", "\u001b[?1049h", "list"], true],
+    [["Password: ", "\u001b[?1049hlist", "\u001b[?1049l"], true], [["\u001b[?1049hlist\u001b[?1049l", "Password: ", "x"], true]
+  ] as const)("after the output %j refuses to type: %s", async (output, isRefused) => {
+    const log: OutputLog = new OutputLog();
+    for (const text of output)
+      log.append(text);
+    const harness: ToolHarness = new ToolHarness();
+    const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
+    terminal.isAwaitingSecret = log.isAwaitingSecret;
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+
+    const typing: Promise<ToolResult> = createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "y\r" }));
+
+    if (isRefused)
+      await ToolHarness.assertFailsAsync(typing, ToolFailureCode.Refused, "terminal.awaitingSecret");
+    else
+      await typing;
+    assert.deepEqual(terminal.writes, isRefused ? [] : ["y\r"]);
   });
 
   it("refuses keys that would join a line the person is typing", async () => {

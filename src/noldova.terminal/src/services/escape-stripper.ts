@@ -9,20 +9,29 @@
 import "@noldova/context.core";
 
 import { EscapeStripperState } from "../enums/escape-stripper-state.ts";
+import { StrippedPiece } from "../models/stripped-piece.ts";
 import { Resources } from "../resources.ts";
 
 export class EscapeStripper {
   private state: EscapeStripperState = EscapeStripperState.Ground;
   private hasCarriageReturn: boolean = false;
-  private feeds: number = 0;
+  private parameters: string = String.empty;
+  private isAlternate: boolean = false;
 
-  /** How many line feeds came so far. A carriage return alone isn't one, though the text shows a line end for it. */
-  public get lineFeeds(): number {
-    return this.feeds;
+  /** Takes the terminal to be on its normal screen until a program switches again. */
+  public leaveAlternateScreen(): void {
+    this.isAlternate = false;
   }
 
   public strip(data: string): string {
+    return this.stripPieces(data).map(t => t.text).join(String.empty);
+  }
+
+  /** The text cut wherever the terminal switches between its two screens; the last piece is on the screen it shows now. */
+  public stripPieces(data: string): readonly StrippedPiece[] {
+    const pieces: StrippedPiece[] = [];
     let text: string = String.empty;
+    let lineStart: number = 0;
     let index: number = 0;
     while (index < data.length) {
       if (this.state === EscapeStripperState.Ground) {
@@ -40,49 +49,79 @@ export class EscapeStripper {
           continue;
         }
       }
-      text += this.read(data.charAt(index), data.charCodeAt(index));
+      const wasAlternate: boolean = this.isAlternate;
+      const read: string = this.read(data.charAt(index), data.charCodeAt(index));
+      text += read;
+      if (read.length > 0)
+        lineStart = text.length;
+      if (this.isAlternate !== wasAlternate) {
+        pieces.push(new StrippedPiece(text, lineStart, wasAlternate));
+        text = String.empty;
+        lineStart = 0;
+      }
       index++;
     }
-    return text;
+    return [...pieces, new StrippedPiece(text, lineStart, this.isAlternate)];
   }
 
   private read(character: string, code: number): string {
-    switch (this.state) {
-      case EscapeStripperState.Ground:
-        return this.readControl(code);
-      case EscapeStripperState.Escape:
-        this.state = EscapeStripper.afterEscape(character, code);
-        break;
-      case EscapeStripperState.Intermediate:
-        if (code < Resources.escapeStripperFirstIntermediate || code > Resources.escapeStripperLastIntermediate)
-          this.state = EscapeStripperState.Ground;
-        break;
-      case EscapeStripperState.Control:
-        if (code === Resources.escapeStripperEscape)
-          this.state = EscapeStripperState.Escape;
-        else if (code >= Resources.escapeStripperFirstControlSequenceFinal && code <= Resources.escapeStripperLastControlSequenceFinal)
-          this.state = EscapeStripperState.Ground;
-        break;
-      case EscapeStripperState.String:
-        if (code === Resources.escapeStripperBell)
-          this.state = EscapeStripperState.Ground;
-        else if (code === Resources.escapeStripperEscape)
-          this.state = EscapeStripperState.StringEscape;
-        break;
-      case EscapeStripperState.StringEscape:
-        this.state = character === Resources.escapeStripperStringTerminatorFinal ? EscapeStripperState.Ground : EscapeStripperState.String;
-        break;
-    }
+    if (this.state === EscapeStripperState.Ground)
+      return this.readControl(code);
+    // These end whatever sequence they come in, as they do in the terminal.
+    if (code === Resources.escapeStripperEscape)
+      this.state = EscapeStripperState.Escape;
+    else if (Resources.escapeStripperCancels.includes(code))
+      this.state = EscapeStripperState.Ground;
+    else if (this.state === EscapeStripperState.String)
+      this.state = code === Resources.escapeStripperBell ? EscapeStripperState.Ground : EscapeStripperState.String;
+    else if (code >= Resources.escapeStripperFirstIntermediate)
+      this.readSequence(character, code);
     return String.empty;
   }
 
+  private readSequence(character: string, code: number): void {
+    if (this.state === EscapeStripperState.Control)
+      this.readControlSequence(character, code);
+    else if (this.state === EscapeStripperState.Escape) {
+      this.state = EscapeStripper.afterEscape(character, code);
+      this.parameters = String.empty;
+      if (character === Resources.fullResetFinal)
+        this.isAlternate = false;
+    }
+    else if (code > Resources.escapeStripperLastIntermediate)
+      this.state = EscapeStripperState.Ground;
+  }
+
+  private readControlSequence(character: string, code: number): void {
+    if (code >= Resources.escapeStripperFirstControlSequenceFinal && code <= Resources.escapeStripperLastControlSequenceFinal) {
+      this.state = EscapeStripperState.Ground;
+      this.switchScreen(character);
+    }
+    else if (this.parameters.length <= Resources.maximumScreenSwitchLength)
+      this.parameters += character;
+  }
+
+  // Parameters too long to keep never turn the alternate screen on, but may turn it off, since the normal one is read more strictly.
+  private switchScreen(final: string): void {
+    const isTooLong: boolean = this.parameters.length > Resources.maximumScreenSwitchLength;
+    const isSwitch: boolean = Resources.screenSwitchPattern.test(this.parameters);
+    if (final === Resources.setModeFinal && isSwitch && !isTooLong)
+      this.isAlternate = true;
+    else if (final === Resources.resetModeFinal && (isSwitch || isTooLong))
+      this.isAlternate = false;
+  }
+
   private readControl(code: number): string {
+    if (code === Resources.escapeSequenceTrackerControlSequenceIntroducer) {
+      this.state = EscapeStripperState.Control;
+      this.parameters = String.empty;
+      return String.empty;
+    }
     if (code === Resources.escapeStripperEscape) {
       this.state = EscapeStripperState.Escape;
       return String.empty;
     }
     this.hasCarriageReturn = false;
-    this.feeds++;
     return Resources.lineFeed;
   }
 
