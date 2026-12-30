@@ -114,7 +114,7 @@ export class Resources {
   ]);
   public static readonly toolsKind: string = "tools";
   public static readonly contributionKinds: readonly string[] = [
-    "methods", "events", "commands", "notifications", "views", "documents", "statusBarItems", "topBarActions", "menus", "themes", "settings", "settingScopes",
+    "methods", "events", "commands", "notifications", "views", "documents", "statusBarItems", "topBarActions", "menus", "themes", "settings", "settingsPages", "settingScopes",
     "cliCommands", Resources.toolsKind
   ];
   public static readonly reservedModuleId: string = "desktop";
@@ -216,6 +216,7 @@ export class Resources {
     ["scripts/checks/api-declaration-check.ts"],
     ["scripts/checks/api-example-check.ts"],
     [Resources.typeScriptCompilerPath, Resources.projectOption, `scripts/${Resources.projectFile}`],
+    [Resources.typeScriptCompilerPath, Resources.projectOption, `e2e/${Resources.projectFile}`],
     [Resources.typeScriptCompilerPath, Resources.projectOption, `${Resources.windowFolder}/scripts/${Resources.projectFile}`],
     [Resources.typeScriptCompilerPath, Resources.projectOption, `${Resources.moduleFolder}/${Resources.specProjectFile}`]
   ];
@@ -223,7 +224,7 @@ export class Resources {
   public static readonly protocolTests: string = "scripts/testing/test.ts";
   public static readonly protocolTiming: string = "scripts/testing/test-timing.ts";
   public static readonly protocolTestPrefix: string = `${Resources.protocolFolder}/`;
-  public static readonly testWaitSourceFolders: readonly string[] = [Resources.sourceFolder, "scripts"];
+  public static readonly testWaitSourceFolders: readonly string[] = [Resources.sourceFolder, "scripts", "e2e"];
   public static readonly testWaitSkippedFolders: ReadonlySet<string> = new Set([Resources.modulesFolder, Resources.gitFolder, "_build", "_packages", "dist", ".angular"]);
   public static readonly testWaitExtensions: ReadonlySet<string> = new Set([".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"]);
   public static readonly testWaitTestFolders: ReadonlySet<string> = new Set(["tests", "e2e", "fixtures"]);
@@ -984,6 +985,11 @@ export class Resources {
     return `${file} has the version ${found}; it writes ${Resources.versionPlaceholder}, which packing sets to ${Resources.versionFile}'s version.`;
   }
 
+  public static readonly lockfileName: string = "package-lock.json";
+  public static readonly lockPackagesField: string = "packages";
+  public static readonly lockModulesPrefix: string = "node_modules/";
+  public static readonly fileSpecPrefix: string = "file:";
+  public static readonly lockResolvedField: string = "resolved";
   public static readonly peerInstallArguments: readonly string[] = ["install", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
   public static readonly peerViewCommand: string = "view";
   public static readonly peerVersionsField: string = "versions";

@@ -54,9 +54,9 @@ export class ProcessRunner {
     });
   }
 
-  public async runAsync(program: string, parameters: readonly string[], folder: string): Promise<number> {
+  public async runAsync(program: string, parameters: readonly string[], folder: string, environment?: NodeJS.ProcessEnv): Promise<number> {
     return await new Promise<number>((resolve, reject) => {
-      const child = spawn(program, parameters, { cwd: folder, stdio: Resources.inheritedStdio });
+      const child = spawn(program, parameters, { cwd: folder, env: environment, stdio: Resources.inheritedStdio });
       child.once("error", reject);
       child.once("exit", (code, signal) => resolve(code ?? (signal === null ? 1 : Resources.signalExitCode)));
     });

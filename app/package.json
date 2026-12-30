@@ -1,0 +1,105 @@
+{
+  "name": "terminal-app",
+  "version": "0.0.33",
+  "workspaces": [
+    "src/noldova.terminal.window.app"
+  ],
+  "desktop": {
+    "protocolVersion": 1,
+    "modules": [
+      {
+        "id": "terminal",
+        "package": "@noldova/terminal"
+      }
+    ],
+    "product": {
+      "name": "Noldova Terminal",
+      "publisher": "Noldova",
+      "installFolder": "Noldova",
+      "slug": "terminal",
+      "applicationId": "com.noldova.terminal",
+      "developmentApplicationId": "com.noldova.terminal.development",
+      "dataFolder": ".noldova/terminal",
+      "deviceFolders": {
+        "windows": "Noldova/Terminal",
+        "macos": "Noldova/Terminal",
+        "linux": "noldova/terminal"
+      },
+      "windowOpacity": true,
+      "manyWindows": true,
+      "dataDirectoryVariable": "NOLDOVA_TERMINAL_DATA_DIR",
+      "icons": { "package": "@noldova/brand", "app": "terminal" },
+      "releaseRepository": "noldova-com/downloads",
+      "windowsSigning": {
+        "endpoint": "https://wus3.codesigning.azure.net/",
+        "account": "noldova-signing",
+        "profile": "noldova"
+      }
+    },
+    "settingDefaults": {
+      "terminal.keepShells": true,
+      "terminal.keepOutput": true,
+      "terminal.undoChanges": true,
+      "terminal.commandNotices": true,
+      "terminal.textStrength": "Strong"
+    },
+    "supportedTargets": [
+      "linux-x64",
+      "linux-arm64",
+      "windows-x64",
+      "windows-arm64",
+      "macos-x64",
+      "macos-arm64"
+    ],
+    "signedPlatforms": [
+      "windows",
+      "macos",
+      "linux"
+    ]
+  },
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": "26.14.0",
+    "npm": "11.21.3"
+  },
+  "scripts": {
+    "build": "noldova-desktop-build build",
+    "install:window": "noldova-desktop-build install",
+    "package": "noldova-desktop-build package",
+    "package:smoke": "noldova-desktop-build package-smoke",
+    "release:assets": "noldova-desktop-build release-assets",
+    "start": "node ../scripts/open.mjs"
+  },
+  "dependencies": {
+    "@noldova/context.collections": "0.0.24",
+    "@noldova/context.core": "0.0.24",
+    "@noldova/context.data": "0.0.24",
+    "@noldova/context.data.sql": "0.0.24",
+    "@noldova/context.data.sql.sqlite": "0.0.24",
+    "@noldova/context.exceptions": "0.0.24",
+    "@noldova/context.json": "0.0.24",
+    "@noldova/context.processes": "0.0.24",
+    "@noldova/context.text": "0.0.24",
+    "@noldova/desktop.cli": "0.0.99",
+    "@noldova/desktop.electron": "0.0.99",
+    "@noldova/desktop.protocol": "0.0.99",
+    "@noldova/desktop.runtime": "0.0.99",
+    "@noldova/terminal": "0.0.33"
+  },
+  "devDependencies": {
+    "@noldova/brand": "0.0.5",
+    "@noldova/desktop.build": "0.0.99",
+    "electron": "45.8.2"
+  },
+  "allowScripts": {
+    "node-pty": false,
+    "@parcel/watcher": false,
+    "esbuild": false,
+    "fsevents": false,
+    "lmdb": false,
+    "msgpackr-extract": false
+  }
+}

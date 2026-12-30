@@ -228,6 +228,7 @@ export class PackagePacker {
     const folder = path.join(this.root, Resources.modulesFolder, Resources.scope);
     if (!existsSync(folder))
       return [];
+    const sources: ReadonlyMap<string, string> = await this.readLockedArchivesAsync();
     const kept: string[] = [];
     for (const name of (await readdir(folder)).sort()) {
       const packageName = `${Resources.peerScopePrefix}${name}`;
@@ -237,7 +238,7 @@ export class PackagePacker {
       const version: unknown = (await this.readJsonAsync(path.relative(this.root, file)))[Resources.versionField];
       if (typeof version !== "string")
         throw new VersionMissingException(path.relative(this.root, file));
-      kept.push(Resources.formatPackageSpec(packageName, version));
+      kept.push(Resources.formatPackageSpec(packageName, sources.get(packageName) ?? version));
     }
     return kept;
   }
@@ -287,6 +288,18 @@ export class PackagePacker {
     if (manifest[Resources.privateField] !== undefined)
       throw new PackagePrivateException(file);
     return { ...manifest, version };
+  }
+
+  private async readLockedArchivesAsync(): Promise<ReadonlyMap<string, string>> {
+    const packages: unknown = existsSync(path.join(this.root, Resources.lockfileName)) ? (await this.readJsonAsync(Resources.lockfileName))[Resources.lockPackagesField] : null;
+    const sources: Map<string, string> = new Map<string, string>();
+    if (typeof packages === "object" && packages !== null && !Array.isArray(packages))
+      for (const [key, entry] of Object.entries(packages)) {
+        const resolved: unknown = typeof entry === "object" && entry !== null && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry))[Resources.lockResolvedField] : null;
+        if (key.startsWith(Resources.lockModulesPrefix) && typeof resolved === "string" && resolved.startsWith(Resources.fileSpecPrefix))
+          sources.set(key.slice(Resources.lockModulesPrefix.length), resolved);
+      }
+    return sources;
   }
 
   private async readJsonAsync(file: string): Promise<JsonObject> {

@@ -10,6 +10,8 @@ export class OpenTerminalResources {
   public static readonly runtimePackage: string = "@noldova/terminal/runtime";
   public static readonly ptyPackage: string = "node-pty";
   public static readonly moduleId: string = "terminal";
+  /** The settings the module declares as off, which an app turns on itself. */
+  public static readonly settingsOff: readonly string[] = ["terminal.undoChanges", "terminal.keepOutput", "terminal.keepSshOutput", "terminal.keepShells"];
   public static readonly command: string = "echo installed-package-$((6*7))";
   public static readonly marker: string = "installed-package-42";
   public static readonly promptEndMark: string = "\u001b]6973;B;";
