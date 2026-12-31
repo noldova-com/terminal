@@ -12,7 +12,7 @@ import { signal, type WritableSignal } from "@angular/core";
 import type { JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingEntry } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { LinkPlace, type CommandContribution, type DockSide, type IInAppBrowser, type ISelectionSource, type IViewInstanceOptions, type IWindowPartContext, type ViewContribution } from "@noldova/desktop.window";
+import { LinkPlace, type CommandContribution, type DockSide, type IDocumentOptions, type IInAppBrowser, type ISelectionSource, type IViewInstanceOptions, type IWindowPartContext, type ViewContribution } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { LinkGesture } from "@noldova/ui.components.angular";
 import { GrownDock } from "./grown-dock.fixture.ts";
@@ -35,13 +35,21 @@ export class OpenedTab {
   public readonly name: string;
   public readonly instance: string;
   public readonly title: string;
-  public readonly options: IViewInstanceOptions | undefined;
+  public readonly options: IViewInstanceOptions | IDocumentOptions | undefined;
 
-  public constructor(name: string, instance: string, title: string, options?: IViewInstanceOptions) {
+  public constructor(name: string, instance: string, title: string, options?: IViewInstanceOptions | IDocumentOptions) {
     this.name = name;
     this.instance = instance;
     this.title = title;
     this.options = options;
+  }
+
+  public get tabGroup(): string | undefined {
+    return !Object.isUndefined(this.options) && "tabGroup" in this.options ? this.options.tabGroup : undefined;
+  }
+
+  public get revealDock(): boolean | undefined {
+    return !Object.isUndefined(this.options) && "revealDock" in this.options ? this.options.revealDock : undefined;
   }
 }
 
@@ -71,6 +79,9 @@ export class TerminalPartContext extends FakeWindowPartContext {
   public readonly maximized: WritableSignal<DockSide | null> = signal<DockSide | null>(null);
   public readonly translucent: WritableSignal<boolean> = signal<boolean>(false);
   public readonly updates: UpdatedView[] = [];
+  public readonly documentUpdates: UpdatedView[] = [];
+  public readonly forgotten: string[] = [];
+  public layoutDocuments: readonly string[] | null = [];
   public readonly logs: string[] = [];
   public readonly links: string[] = [];
   public readonly linkGestures: (LinkGesture | undefined)[] = [];
@@ -136,6 +147,23 @@ export class TerminalPartContext extends FakeWindowPartContext {
       if (options?.revealDock !== false)
         this.collapsedDocks.delete(TerminalPartContext.tabOf(name, instance));
     });
+    this.answer("openDocument", (name, instance, title, options) => {
+      this.requireOwn(name);
+      this.opened.push(new OpenedTab(name, instance, title, options));
+    });
+    this.answer("forgetDocument", (name, instance) => {
+      this.requireOwn(name);
+      this.forgotten.push(instance);
+    });
+    this.answer("updateDocument", (name, instance, update) => {
+      this.requireOwn(name);
+      this.documentUpdates.push(new UpdatedView(instance, update));
+    });
+    this.answer("listOpenDocumentsAsync", async name => {
+      this.requireOwn(name);
+      await Promise.resolve();
+      return this.layoutDocuments;
+    });
     this.answer("closeView", (name, instance, options) => {
       this.requireOwn(name);
       this.closed.push(instance);
@@ -198,6 +226,10 @@ export class TerminalPartContext extends FakeWindowPartContext {
 
   public closeTab(name: string, instance: string): void {
     this.raiseViewClosed(name, instance);
+  }
+
+  public closeDocumentTab(name: string, instance: string): void {
+    this.raiseDocumentClosed(name, instance);
   }
 
   public renameTab(name: string, instance: string, title: string): void {

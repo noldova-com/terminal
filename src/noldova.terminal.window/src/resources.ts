@@ -39,6 +39,7 @@ export class Resources {
     "desktop.openSettings",
     "desktop.showShortcuts"
   ]);
+  public static readonly sessionDocument: string = "terminal.document";
   public static readonly panelView: string = "terminal.panel";
   public static readonly newCommand: string = "terminal.new";
   public static readonly panelTitle: string = "Terminal";
@@ -55,6 +56,8 @@ export class Resources {
   public static readonly newTitle: string = "New Terminal";
   public static readonly newIcon: string = "add";
   public static readonly newKey: string = "Ctrl+Shift+Backquote";
+  public static readonly newTabKey: string = "Mod+T";
+  public static readonly newTabElsewhereKey: string = "Ctrl+Shift+T";
   public static readonly newWithShellCommand: string = "terminal.newWithShell";
   public static readonly newWithShellTitle: string = "New Terminal with Shell";
   public static readonly toggleCommand: string = "terminal.toggle";
@@ -71,6 +74,8 @@ export class Resources {
   public static readonly shellIdArgument: string = "shellId";
   public static readonly tabGroupArgument: string = "tabGroup";
   public static readonly ownerArgument: string = "owner";
+  public static readonly documentArgument: string = "document";
+  public static readonly instanceArgument: string = "instance";
   public static readonly titleArgument: string = "title";
   public static readonly minimumRowsArgument: string = "minimumRows";
   public static readonly environmentArgument: string = "environment";
@@ -109,6 +114,7 @@ export class Resources {
   public static readonly tabArgument: string = "tab";
   public static readonly tabKeySeparator: string = "/";
   public static readonly viewTabKind: string = "view";
+  public static readonly documentTabKind: string = "document";
   public static readonly startFolderName: string = "startFolder";
   public static readonly startFolderProvided: string = "This window already has a start folder provider; unregister it before providing another.";
   public static readonly toggleProvided: string = "This window already has a toggle provider; unregister it before providing another.";
@@ -543,6 +549,10 @@ export class Resources {
 
   public static formatTabShellsFailed(error: unknown): string {
     return `The terminal tabs show no shell names, since the terminals could not be listed: ${Resources.describe(error)}`;
+  }
+
+  public static formatStartOpenFailed(error: unknown): string {
+    return `The window opened without a terminal, as its first terminal could not open: ${Resources.describe(error)}`;
   }
 
   public static formatReopenFailed(error: unknown): string {

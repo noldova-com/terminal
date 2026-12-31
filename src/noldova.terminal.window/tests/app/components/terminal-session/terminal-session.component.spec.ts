@@ -17,11 +17,15 @@ import { EndedBy, TerminalExit, TerminalNames, TerminalPaneReference, TerminalSe
 import { describe, expect, it, onTestFinished, vi, type MockInstance } from "vitest";
 
 import { TerminalSessionComponent } from "../../../../src/app/components/terminal-session/terminal-session.component.ts";
+import type { ITerminalRestartTarget } from "../../../../src/app/interfaces/i-terminal-restart-target.ts";
+import { TerminalTabKey } from "../../../../src/app/models/terminal-tab-key.ts";
 import { RendererSwitch } from "../../../../src/app/services/renderer-switch.ts";
 import { TerminalDockGrowths } from "../../../../src/app/services/terminal-dock-growths.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
+import { TerminalRestartTargets } from "../../../../src/app/services/terminal-restart-targets.ts";
 import { TerminalShownTabs } from "../../../../src/app/services/terminal-shown-tabs.ts";
 import { TerminalRuntimeClient } from "../../../../src/app/services/terminal-runtime-client.ts";
+import { TerminalTabs } from "../../../../src/app/services/terminal-tabs.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
@@ -491,6 +495,36 @@ describe("TerminalSessionComponent", () => {
     await vi.waitFor(() => expect(host.runtime.context.logs).toEqual(["The terminal could not start: no shell found"]), SOON);
     expect(host.runtime.context.opened).toEqual([]);
   });
+  it("as a document, asks for no dock, grows none, shows its document from Toggle Terminal, hides nothing, and restarts from its document tab", async () => {
+    const release: () => void = TerminalDockGrowths.ask("s1", 30);
+    try {
+      const runtime: FakeRuntime = new FakeRuntime();
+      TerminalTabs.start(runtime.context, true);
+      const host: PaneHost<TerminalSessionComponent> = SessionHost.create(runtime);
+      host.runtime.addSession("s1", "bash", "/work");
+      SessionHost.dock(host, DockSide.Bottom);
+      await host.attachedAsync();
+      await vi.waitFor(() => expect(SessionHost.lastSize(host)).toBeDefined(), SOON);
+      const field: HTMLInputElement = TestField.add();
+      field.focus();
+
+      expect(await TerminalFocus.toggleAsync()).toBe(true);
+      await vi.waitFor(() => expect(document.activeElement).toBe(host.textarea), SOON);
+      expect(await TerminalFocus.toggleAsync()).toBe(true);
+      const target: ITerminalRestartTarget | undefined = TerminalRestartTargets.find(TerminalTabKey.fromArguments({ tab: "document/terminal.document/s1" }));
+      await target?.restartAsync();
+
+      expect([host.runtime.context.callsOf("viewDockOf"), host.runtime.context.grownDocks, host.runtime.context.hiddenDocks]).toEqual([[], [], []]);
+      expect(host.runtime.context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([["terminal.document", "s1", "Bash", { imageGlyph: "attach_money" }]]);
+      expect(SessionHost.tabMenuTarget()).toBeUndefined();
+      expect(SessionHost.restartsOf(host).map(t => t.sessionId)).toEqual(["s1"]);
+      host.fixture.destroy();
+    }
+    finally {
+      release();
+    }
+  });
+
   it("leaves Esc to the window only while its own dock is maximized, and gives the shell Esc while another dock or none is, or once its tab moves out", async () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     SessionHost.dock(host, DockSide.Bottom);

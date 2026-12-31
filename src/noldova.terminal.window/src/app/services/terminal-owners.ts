@@ -28,6 +28,7 @@ import { TerminalPart } from "./terminal-part.ts";
 import { TerminalRunEnds } from "./terminal-run-ends.ts";
 import { TerminalRunNotices } from "./terminal-run-notices.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
+import { TerminalTabs } from "./terminal-tabs.ts";
 
 export class TerminalOwners {
   public static readonly maximumCommandLength: number = ProtocolResources.maximumCommandLength;
@@ -244,7 +245,7 @@ export class TerminalOwners {
       return;
     for (const terminal of owned)
       if (terminal.owner !== owner)
-        part.closeView(TerminalNames.sessionView, terminal.sessionId);
+        TerminalTabs.close(part, terminal.sessionId);
     await new TerminalRuntimeClient(part).openTabsAsync(owned.filter(t => t.owner === owner && t.opensTab).map(t => t.sessionId), null, isServed, true, null, false);
   }
 }

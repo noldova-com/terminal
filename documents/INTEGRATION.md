@@ -98,9 +98,32 @@ unregister();
   A blank, relative or over-long folder, or a provider that throws, opens the home folder instead, and the app's own log says so.
 - `terminal.new` takes optional arguments, so the app's own menus can open a terminal somewhere specific: `{ folder, shellId, tabGroup, owner }`, where a given folder wins over the provider's, `shellId` is one of `terminal.shells`' ids and `tabGroup` the id of the tab group to open the tab in, as Noldova Desktop gives it to the tab row's buttons.
   A `null` or absent `folder` opens the start folder, a `null` or absent `shellId` the default shell, and a `null` or absent `tabGroup` the group Noldova Desktop chooses.
+  In a window that shows its terminals as documents `tabGroup` has no effect ([below](#terminals-as-documents)).
   It refuses a relative folder, a blank shell or tab group, or another field.
 - The runtime refuses a folder that is absolute only on another platform, such as `C:\work` on Linux or `/work` on Windows.
 - A folder that no longer exists opens the terminal in the home folder: the module's log says so, and the terminal's first line says so in dim italics, above the shell's first prompt.
+
+### Terminals as documents
+
+An app whose window is its terminals shows them as documents with `TerminalStart`, in its window app's entry before the window starts:
+
+```ts
+import { TerminalStart } from "@noldova/terminal/window";
+
+TerminalStart.openAsDocuments();
+```
+
+- Every terminal tab then opens in the document area, as the document `terminal.document`, rather than in the bottom dock; the tab keeps its title, glyph, tab row, rename and Restart.
+- The window registers the document in place of the bottom view `terminal.session`, so a dock terminal tab that a saved layout still holds never shows.
+- New Terminal's key is Cmd+T on macOS and Ctrl+Shift+T elsewhere, in place of Ctrl+Shift+\`.
+  This document's other sections name the dock's key, Ctrl+Shift+\`.
+- A terminal opened from a terminal document's tab row stands right after that document; `terminal.new`'s `tabGroup` has no effect.
+- Toggle Terminal shows the terminal used last, or gives the focus back from it, and hides nothing.
+- Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
+  With Restore terminals at start, `terminal.restoreTerminals`, off, it forgets every terminal tab of the saved layout, and leaves a shell that still runs alone.
+- A window in which no terminal has a tab then opens one, unless the app already takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)): the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
+- The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
+- An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
 
 ## Terminals tied to the app's own things
 

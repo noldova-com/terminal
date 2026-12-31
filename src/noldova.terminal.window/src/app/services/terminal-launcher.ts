@@ -30,6 +30,7 @@ import { TerminalPart } from "./terminal-part.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
 import { TerminalShownTabs } from "./terminal-shown-tabs.ts";
+import { TerminalTabs } from "./terminal-tabs.ts";
 
 export class TerminalLauncher {
   public static async openAsync(context: IWindowPartContext, request: TerminalLaunch): Promise<LaunchedTerminal> {
@@ -216,7 +217,12 @@ export class TerminalLauncher {
       return LaunchedTab.none;
     void ended.then(() => TerminalShownTabs.forget(sessionId));
     return new LaunchedTab((isFocused, revealDock) => TerminalLauncher.showTabAsync(sessionId, isFocused, revealDock),
-      () => TerminalPart.context?.hideViewDock(TerminalNames.sessionView, sessionId), TerminalShownTabs.of(sessionId));
+      () => TerminalLauncher.withPart(t => TerminalTabs.hideDock(t, sessionId)), TerminalShownTabs.of(sessionId));
+  }
+
+  private static withPart(use: (part: IWindowPartContext) => void): void {
+    if (!Object.isNull(TerminalPart.context))
+      use(TerminalPart.context);
   }
 
   private static async showTabAsync(sessionId: string, isFocused: boolean, revealDock: boolean): Promise<void> {
@@ -288,7 +294,7 @@ export class TerminalLauncher {
 
   private static async closeAsync(client: TerminalRuntimeClient, sessionId: string, hasTab: boolean): Promise<void> {
     if (hasTab)
-      TerminalPart.context?.closeView(TerminalNames.sessionView, sessionId, { keepPlace: false });
+      TerminalLauncher.withPart(t => TerminalTabs.close(t, sessionId, false));
     try {
       await client.closeAsync(sessionId);
     }

@@ -20,6 +20,7 @@ import { TerminalFocus } from "../../services/terminal-focus.ts";
 import { TerminalRuntimeClient } from "../../services/terminal-runtime-client.ts";
 import { TerminalRestartTargets } from "../../services/terminal-restart-targets.ts";
 import { TerminalShownTabs } from "../../services/terminal-shown-tabs.ts";
+import { TerminalTabs } from "../../services/terminal-tabs.ts";
 import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.ts";
 
 @Component({
@@ -30,6 +31,8 @@ import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.
   host: { "(focusin)": "enter($event)" }
 })
 export class TerminalSessionComponent implements ITerminalRestartTarget, ITerminalFocusTarget {
+  private static readonly noDock: Signal<DockSide | null> = signal<DockSide | null>(null).asReadonly();
+
   private readonly isOwnTerminal: WritableSignal<boolean> = signal<boolean>(false);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly client: TerminalRuntimeClient = new TerminalRuntimeClient(this.context);
@@ -44,7 +47,8 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   public readonly instance: InputSignal<string> = input.required<string>();
   public readonly title: InputSignal<string> = input<string>(Resources.panelTitle);
 
-  private readonly dock: Signal<Signal<DockSide | null>> = computed(() => this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
+  private readonly dock: Signal<Signal<DockSide | null>> = computed(() =>
+    TerminalTabs.areDocuments(this.context) ? TerminalSessionComponent.noDock : this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
 
   protected readonly isDockMaximized: Signal<boolean> = computed(() => {
     const side: DockSide | null = this.context.maximizedDock();
@@ -67,7 +71,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
         });
       });
     });
-    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalNames.sessionView, this.instance(), this)));
+    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalTabs.kindOf(this.context), this.instance(), this)));
     effect(onCleanup => onCleanup(TerminalShownTabs.add(this.instance(), this.shown)));
     effect(() => {
       const sessionId: string = this.instance();
@@ -98,7 +102,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   }
 
   public hideDock(): void {
-    this.context.hideViewDock(TerminalNames.sessionView, untracked(this.instance));
+    TerminalTabs.hideDock(this.context, untracked(this.instance));
   }
 
   public canRestart(): boolean {

@@ -11,12 +11,13 @@ import "@noldova/context.core";
 import type { Type } from "@angular/core";
 import { ArgumentException } from "@noldova/context.exceptions";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, ContentPadding, DockSide, ViewContribution, type IWindowPart, type IWindowPartContext } from "@noldova/desktop.window";
+import { CommandContribution, ContentPadding, DockSide, DocumentContribution, ViewContribution, type IWindowPart, type IWindowPartContext } from "@noldova/desktop.window";
 import { TerminalName, TerminalNames, TerminalReference, TerminalRunEnded, TerminalSummary } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 import { TerminalNewArguments } from "../models/terminal-new-arguments.ts";
 import { TerminalTabKey } from "../models/terminal-tab-key.ts";
+import type { TerminalTabRecord } from "../models/terminal-tab-record.ts";
 import { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalLaunchEnds } from "./terminal-launch-ends.ts";
@@ -29,6 +30,8 @@ import { TerminalRunEnds } from "./terminal-run-ends.ts";
 import { TerminalRunNotices } from "./terminal-run-notices.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
 import { TerminalShellMenu } from "./terminal-shell-menu.ts";
+import { TerminalStart } from "./terminal-start.ts";
+import { TerminalTabs } from "./terminal-tabs.ts";
 import { TerminalToggle } from "./terminal-toggle.ts";
 
 export class TerminalWindowPart implements IWindowPart {
@@ -42,6 +45,7 @@ export class TerminalWindowPart implements IWindowPart {
   public async activateAsync(context: IWindowPartContext): Promise<void> {
     const client: TerminalRuntimeClient = new TerminalRuntimeClient(context);
     const activation: number = ++this.activation;
+    const tabs: TerminalTabRecord = TerminalTabs.start(context, TerminalStart.opensAsDocuments);
     const serving: Promise<void> = TerminalWindowPart.startWindowAsync(context, client).then(() => {
       if (this.activation === activation)
         this.stopServing = TerminalPart.serve(context);
@@ -55,26 +59,25 @@ export class TerminalWindowPart implements IWindowPart {
     };
     context.registerView(new ViewContribution(Resources.panelView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
       () => TerminalWindowPart.loadPanelAsync(), ContentPadding.None));
-    context.registerView(new ViewContribution(TerminalNames.sessionView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
-      () => TerminalWindowPart.loadSessionAsync(), ContentPadding.None, { hasInstances: true, tabRowPlace: Resources.tabRowPlace, isRenamable: true }));
-    context.registerCommand(new CommandContribution(Resources.newCommand, Resources.newTitle, Resources.newIcon, Resources.newKey, async commandArguments => {
+    TerminalWindowPart.registerTabs(context, client, tabs);
+    context.registerCommand(new CommandContribution(Resources.newCommand, Resources.newTitle, Resources.newIcon, TerminalWindowPart.readNewKey(tabs), async commandArguments => {
       const parsed: TerminalNewArguments = TerminalNewArguments.fromJson(commandArguments);
       if (!parsed.isPlain || !await TerminalNew.runAsync())
-        await TerminalWindowPart.openNewAsync(context, client, shells, parsed);
+        await TerminalWindowPart.openNewAsync(context, client, shells, tabs, parsed);
       return null;
     }));
     context.registerCommand(new CommandContribution(Resources.newWithShellCommand, Resources.newWithShellTitle, Resources.newIcon, null, async commandArguments => {
       const parsed: TerminalNewArguments = TerminalNewArguments.fromJson(commandArguments);
       if (Object.isNull(parsed.shellId))
         throw new ArgumentException(Resources.shellIdRequired, Resources.shellIdArgument);
-      await TerminalWindowPart.openNewAsync(context, client, shells, parsed);
+      await TerminalWindowPart.openNewAsync(context, client, shells, tabs, parsed);
       return null;
     }, t => !Object.isNull(TerminalNewArguments.fromJson(t).shellId)));
     context.registerCommand(new CommandContribution(Resources.toggleCommand, Resources.toggleTitle, Resources.toggleIcon, Resources.toggleKey, async () => {
       if (await TerminalToggle.runAsync())
         return null;
       if (!await TerminalFocus.toggleAsync())
-        await TerminalWindowPart.openNewAsync(context, client, shells, TerminalNewArguments.forNewOwner());
+        await TerminalWindowPart.openNewAsync(context, client, shells, tabs, TerminalNewArguments.forNewOwner());
       return null;
     }));
     context.registerCommand(new CommandContribution(Resources.restartCommand, Resources.restartTitle, Resources.restartIcon, null, async commandArguments => {
@@ -84,11 +87,9 @@ export class TerminalWindowPart implements IWindowPart {
     context.provideMenuGroup(Resources.shellListGroup, () => shells.listRows());
     context.provideSettingOptions(Resources.defaultShellSetting, () => shells.listOptions());
     void shells.loadAsync();
-    context.onViewClosed(TerminalNames.sessionView,
-      t => void client.closeAsync(t).catch((error: unknown) => context.log(Resources.formatCloseFailed(error))));
     context.onEvent(TerminalNames.closedEvent, t => {
       try {
-        context.closeView(TerminalNames.sessionView, TerminalReference.fromJson(t).sessionId, { keepPlace: false });
+        TerminalTabs.close(context, TerminalReference.fromJson(t).sessionId, false);
       }
       catch (error) {
         context.log(Resources.formatClosedFailed(error));
@@ -98,11 +99,9 @@ export class TerminalWindowPart implements IWindowPart {
       t => void TerminalWindowPart.openOwnedAsync(client, t).catch((error: unknown) => context.log(Resources.formatOwnedOpenFailed(error))));
     context.onEvent(TerminalNames.runOpenedEvent, t => TerminalRunNotices.notice(TerminalReference.fromJson(t).sessionId));
     context.onEvent(TerminalNames.runEndedEvent, t => TerminalRunEnds.end(TerminalRunEnded.fromJson(t)));
-    context.onTabRenamed(TerminalNames.sessionView,
-      (sessionId, title) => void client.renameAsync(sessionId, title).catch((error: unknown) => context.log(Resources.formatRenameFailed(error))));
     context.onEvent(TerminalNames.renamedEvent,
       t => void client.retitleAsync(TerminalName.fromJson(t)).catch((error: unknown) => context.log(Resources.formatRetitleFailed(error))));
-    await Promise.all([serving, TerminalWindowPart.reopenAsync(context, client)]);
+    await Promise.all([serving, TerminalWindowPart.reopenAsync(context, client, shells, tabs)]);
   }
 
   public async reconnectAsync(): Promise<boolean> {
@@ -122,7 +121,41 @@ export class TerminalWindowPart implements IWindowPart {
     TerminalRunEnds.detachAll();
   }
 
-  private static async openNewAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu, options: TerminalNewArguments): Promise<void> {
+  private static readNewKey(tabs: TerminalTabRecord): string {
+    if (!tabs.areDocuments)
+      return Resources.newKey;
+    // Outside macOS a plain Ctrl key belongs to the shell, so the key has Shift too.
+    return navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.newTabKey : Resources.newTabElsewhereKey;
+  }
+
+  private static registerTabs(context: IWindowPartContext, client: TerminalRuntimeClient, tabs: TerminalTabRecord): void {
+    const closeTerminal: (sessionId: string) => void =
+      t => void client.closeAsync(t).catch((error: unknown) => context.log(Resources.formatCloseFailed(error)));
+    const renameTerminal: (sessionId: string, title: string) => void =
+      (sessionId, title) => void client.renameAsync(sessionId, title).catch((error: unknown) => context.log(Resources.formatRenameFailed(error)));
+    if (tabs.areDocuments) {
+      context.registerDocument(new DocumentContribution(Resources.sessionDocument, () => TerminalWindowPart.loadSessionAsync(), ContentPadding.None,
+        { tabRowPlace: Resources.tabRowPlace, isRenamable: true }));
+      context.onDocumentClosed(Resources.sessionDocument, t => {
+        tabs.remove(t);
+        closeTerminal(t);
+      });
+      context.onTabRenamed(Resources.sessionDocument, renameTerminal);
+      return;
+    }
+    context.registerView(new ViewContribution(TerminalNames.sessionView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
+      () => TerminalWindowPart.loadSessionAsync(), ContentPadding.None, { hasInstances: true, tabRowPlace: Resources.tabRowPlace, isRenamable: true }));
+    context.onViewClosed(TerminalNames.sessionView, closeTerminal);
+    context.onTabRenamed(TerminalNames.sessionView, renameTerminal);
+  }
+
+  private static openNewAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu, tabs: TerminalTabRecord,
+    options: TerminalNewArguments): Promise<void> {
+    return tabs.trackAsync(TerminalWindowPart.openNowAsync(context, client, shells, options));
+  }
+
+  private static async openNowAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
+    options: TerminalNewArguments): Promise<void> {
     const owner: string | null = options.takesNewOwner ? TerminalOwners.readNewOwner() : options.owner;
     let sessionId: string;
     try {
@@ -140,7 +173,8 @@ export class TerminalWindowPart implements IWindowPart {
         context.log(Resources.formatNewOwnerHidden(owner));
       return;
     }
-    await client.openTabsAsync([sessionId], options.tabGroup, () => Object.isNull(owner) || owner === TerminalOwners.shown);
+    await client.openTabsAsync([sessionId], options.tabGroup, () => Object.isNull(owner) || owner === TerminalOwners.shown, true, null, true,
+      options.after);
   }
 
   private static async openOwnedAsync(client: TerminalRuntimeClient, payload: JsonValue): Promise<void> {
@@ -150,15 +184,55 @@ export class TerminalWindowPart implements IWindowPart {
       await client.openTabsAsync([summary.sessionId], null, () => owner === TerminalOwners.shown, false);
   }
 
-  private static async reopenAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
-    if (!TerminalWindowPart.restoresTerminals(context))
-      return;
-    await TerminalWindowPart.restoreAsync(context, client);
+  private static async reopenAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
+    tabs: TerminalTabRecord): Promise<void> {
+    // An app that takes New Terminal opens its own first terminal.
+    const opensFirst: boolean = !TerminalNew.isProvided;
+    let reopened: readonly string[] | null = null;
+    if (TerminalWindowPart.restoresTerminals(context)) {
+      await TerminalWindowPart.restoreAsync(context, client);
+      try {
+        reopened = await client.listTabTerminalsAsync(TerminalOwners.shown);
+        await client.openTabsAsync(reopened);
+      }
+      catch (error) {
+        context.log(Resources.formatReopenFailed(error));
+        return;
+      }
+    }
+    if (tabs.areDocuments)
+      void TerminalWindowPart.settleDocumentsAsync(context, client, shells, tabs, reopened, opensFirst);
+  }
+
+  /** Settles the tabs the saved layout holds, and opens a first terminal when no tab opened. `reopened` is null when the window reopens none, and then no tab stays but those opened since. */
+  private static async settleDocumentsAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
+    tabs: TerminalTabRecord, reopened: readonly string[] | null, opensFirst: boolean): Promise<void> {
+    let kept: readonly string[];
+    let live: readonly string[];
     try {
-      await client.openTabsAsync(await client.listTabTerminalsAsync(TerminalOwners.shown));
+      const open: readonly string[] | null = await context.listOpenDocumentsAsync(Resources.sessionDocument);
+      if (Object.isNull(open))
+        return;
+      kept = open;
+      // Terminals opened and closed while the layout loaded, so only a list asked for after it tells which of its tabs are stale.
+      live = Object.isNull(reopened) ? [] : await client.listTabTerminalsAsync(TerminalOwners.shown);
     }
     catch (error) {
       context.log(Resources.formatReopenFailed(error));
+      return;
+    }
+    for (const sessionId of kept)
+      if (!live.includes(sessionId) && !tabs.has(sessionId))
+        context.forgetDocument(Resources.sessionDocument, sessionId);
+    try {
+      await client.openTabsAsync((reopened ?? []).filter(t => tabs.has(t) && live.includes(t) && !kept.includes(t)), null, t => tabs.has(t));
+      // One the person asked for meanwhile is the first, unless it fails or its owner isn't shown any more.
+      await tabs.settleAsync();
+      if (opensFirst && !tabs.hasOpened)
+        await TerminalWindowPart.openNewAsync(context, client, shells, tabs, TerminalNewArguments.forNewOwner());
+    }
+    catch (error) {
+      context.log(Resources.formatStartOpenFailed(error));
     }
   }
 

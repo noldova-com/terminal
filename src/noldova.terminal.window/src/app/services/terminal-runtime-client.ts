@@ -20,6 +20,7 @@ import { TerminalTabLabel } from "../models/terminal-tab-label.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRestartTargets } from "./terminal-restart-targets.ts";
 import { TerminalStartFolder } from "./terminal-start-folder.ts";
+import { TerminalTabs } from "./terminal-tabs.ts";
 
 export class TerminalRuntimeClient {
   private static readonly unnamedByWindow: WeakMap<IWindowPartContext, Set<string>> = new WeakMap<IWindowPartContext, Set<string>>();
@@ -126,8 +127,8 @@ export class TerminalRuntimeClient {
     await this.context.requestAsync(TerminalNames.restoreMethod, params.toJson());
   }
 
-  public async openTabsAsync(sessionIds: readonly string[], tabGroup: string | null = null, isWanted: () => boolean = () => true,
-    isAsked: boolean = true, title: string | null = null, revealDock: boolean = true): Promise<void> {
+  public async openTabsAsync(sessionIds: readonly string[], tabGroup: string | null = null, isWanted: (sessionId: string) => boolean = () => true,
+    isAsked: boolean = true, title: string | null = null, revealDock: boolean = true, after: string | null = null): Promise<void> {
     if (sessionIds.length === 0)
       return;
     const closed: Set<string> = new Set<string>();
@@ -146,16 +147,16 @@ export class TerminalRuntimeClient {
     });
     stopListening();
     for (const sessionId of sessionIds) {
-      if (!isWanted() || closed.has(sessionId))
+      if (!isWanted(sessionId) || closed.has(sessionId))
         continue;
       const label: TerminalTabLabel | undefined = labels?.get(sessionId);
       if (!Object.isNull(title))
         this.launchTitles.set(sessionId, title);
       const launchTitle: string | null = this.launchTitles.get(sessionId) ?? null;
-      if (!isAsked && !TerminalRestartTargets.has(TerminalNames.sessionView, sessionId))
+      if (!isAsked && !TerminalRestartTargets.has(TerminalTabs.kindOf(this.context), sessionId))
         TerminalFocus.openUnasked(sessionId);
-      this.context.openView(TerminalNames.sessionView, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle,
-        { icon: this.iconOf(label), ...(Object.isNull(tabGroup) ? {} : { tabGroup }), ...(revealDock ? {} : { revealDock }) });
+      TerminalTabs.open(this.context, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle, this.iconOf(label), tabGroup,
+        after, revealDock);
       if (Object.isNull(labels) && Object.isNull(launchTitle))
         this.unnamed.add(sessionId);
     }
@@ -187,7 +188,7 @@ export class TerminalRuntimeClient {
     this.retitles.set(name.sessionId, retitle);
     const title: string | undefined = name.name ?? this.launchTitles.get(name.sessionId);
     if (!Object.isUndefined(title)) {
-      this.context.updateView(TerminalNames.sessionView, name.sessionId, { title });
+      TerminalTabs.update(this.context, name.sessionId, title);
       return;
     }
     let label: TerminalTabLabel | undefined;
@@ -200,10 +201,8 @@ export class TerminalRuntimeClient {
     }
     if (this.retitles.get(name.sessionId) !== retitle)
       return;
-    this.context.updateView(TerminalNames.sessionView, name.sessionId, {
-      title: label?.name ?? this.launchTitles.get(name.sessionId) ?? label?.shellName ?? Resources.panelTitle,
-      icon: this.iconOf(label)
-    });
+    TerminalTabs.update(this.context, name.sessionId,
+      label?.name ?? this.launchTitles.get(name.sessionId) ?? label?.shellName ?? Resources.panelTitle, this.iconOf(label));
   }
 
   public async listTabTerminalsAsync(shown: string | null): Promise<readonly string[]> {
@@ -271,7 +270,7 @@ export class TerminalRuntimeClient {
       const label: TerminalTabLabel | undefined = labels.get(sessionId);
       const title: string | null | undefined = label?.name ?? label?.shellName;
       if (!Object.isUndefined(title) && !Object.isNull(title))
-        this.context.updateView(TerminalNames.sessionView, sessionId, { title, icon: this.iconOf(label) });
+        TerminalTabs.update(this.context, sessionId, title, this.iconOf(label));
     }
     this.unnamed.clear();
   }
