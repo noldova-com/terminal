@@ -34,6 +34,8 @@ export class Resources {
   public static readonly echoSettleMilliseconds: number = 1_000;
   public static readonly runInterruptWaitMilliseconds: number = 2_000;
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
+  /** A shell reads what was typed ahead as soon as its prompt is there, so one whose prompt waited this long has read it all, unless a hook of the person's held the command's start back. */
+  public static readonly promptWaitMilliseconds: number = 1_000;
   public static readonly foregroundPollMilliseconds: number = 50;
   public static readonly foregroundWorkPollMilliseconds: number = 1_000;
   public static readonly cursorAnswerMilliseconds: number = 500;

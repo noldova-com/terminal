@@ -17,6 +17,7 @@ import { afterEach, describe, it, type MockInstance, vi } from "vitest";
 
 import { RequestClient } from "../../src/models/request-client.ts";
 import { TerminalPrompt } from "../../src/models/terminal-prompt.ts";
+import { Resources } from "../../src/resources.ts";
 import { AgentTerminals } from "../../src/services/agent-terminals.ts";
 import type { TerminalHost } from "../../src/services/terminal-host.ts";
 import { StaleTerminalException } from "../../src/tools/exceptions/stale-terminal.exception.ts";
@@ -278,7 +279,9 @@ describe("AgentTerminals", () => {
     fixture.process.emitData(`${prompt}pwd\r\n${fixture.mark("C")}`);
     const off: readonly string[] = await attachAsync("p2");
     fixture.settings.change("terminal.suggestions", true);
-    fixture.process.emitData(`${prompt}make\r\n${fixture.mark("C")}`);
+    fixture.process.emitData(prompt);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + Resources.promptWaitMilliseconds });
+    fixture.process.emitData(`make\r\n${fixture.mark("C")}`);
     await fixture.commandAdded.waitUntilAsync("The second terminal.commandAdded event", () => fixture.commandAdded.published.length === 2);
 
     assert.deepEqual([kept, off, await attachAsync("p3")], [["ls"], [], ["make"]]);

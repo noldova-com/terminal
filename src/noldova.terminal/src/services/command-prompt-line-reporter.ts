@@ -35,8 +35,8 @@ export class CommandPromptLineReporter implements ICommandPromptLineListener {
     this.endInput();
   }
 
-  public onEntered(command: string): void {
-    this.listener.onLineEntered(command);
+  public onEntering(): (command: string) => void {
+    return this.listener.expectCommand(null);
   }
 
   public onFailed(message: string): void {
