@@ -21,6 +21,7 @@ export class PaneFitter {
   private readonly isSizing: () => boolean;
   private readonly fixedRows: () => number | null;
   private readonly isShown: () => boolean;
+  private readonly measured: (size: TerminalSize) => void;
   private frame: number | null = null;
   private hasReported: boolean = false;
   private isAsked: boolean = false;
@@ -28,13 +29,14 @@ export class PaneFitter {
   private readonly holds: Set<object> = new Set<object>();
 
   public constructor(terminal: Terminal, fit: FitAddon, resized: (size: TerminalSize) => void, isSizing: () => boolean, fixedRows: () => number | null,
-    isShown: () => boolean) {
+    isShown: () => boolean, measured: (size: TerminalSize) => void = () => undefined) {
     this.terminal = terminal;
     this.fit = fit;
     this.resized = resized;
     this.isSizing = isSizing;
     this.fixedRows = fixedRows;
     this.isShown = isShown;
+    this.measured = measured;
   }
 
   public request(): void {
@@ -91,6 +93,9 @@ export class PaneFitter {
     }
     const size: TerminalSize = new TerminalSize(PaneFitter.clamp(proposed.cols, ProtocolResources.minimumColumns, ProtocolResources.maximumColumns),
       PaneFitter.clamp(rows, ProtocolResources.minimumRows, ProtocolResources.maximumRows));
+    // Also a size the terminal has already, as after it showed first in a pane out of view.
+    if (this.isShown())
+      this.measured(size);
     if (size.columns === this.terminal.cols && size.rows === this.terminal.rows && this.hasReported)
       return;
     this.report(size);

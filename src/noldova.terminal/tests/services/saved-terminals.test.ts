@@ -119,6 +119,19 @@ describe("SavedTerminals", () => {
     assert.deepEqual(saved.list().map(t => t.sessionId), ["s1", "s3"]);
   });
 
+  it.each([[0, 36], [173, 0], [100_000, 36], [173, 100_000], [80, null]])(
+    "takes a size of %s by %s, which no terminal can have, as none, and keeps the other terminals' sizes", (columns, rows) => {
+      const database: FakeModuleDatabase = databaseOf(SavedTerminals.migrations);
+      const saved: SavedTerminals = new SavedTerminals(database, new FakeModuleLog());
+      saved.save(new SavedTerminal("s1", "bash", "/work", false));
+      saved.save(new SavedTerminal("s2", "bash", "/work", false));
+      saved.resize("s2", new TerminalSize(173, 36));
+
+      database.run("UPDATE terminals SET columns = ?, rows = ? WHERE session_id = 's1'", columns, rows);
+
+      assert.deepEqual(saved.list().map(t => t.size), [null, new TerminalSize(173, 36)]);
+    });
+
   it("keeps each terminal's last size through a later save", () => {
     const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false));

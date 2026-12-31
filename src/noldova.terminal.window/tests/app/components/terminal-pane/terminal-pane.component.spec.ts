@@ -282,6 +282,30 @@ describe("TerminalPaneComponent", () => {
     expect([PaneHost.lastSize(host.runtime), host.runtime.context.sent(TerminalNames.resizeMethod).length]).toEqual([`${size?.columns}x${size?.rows}`, 2]);
   });
 
+  it("tells the size it has room for once it shows, though a terminal that attached out of view has that size already", async () => {
+    const probe: PaneHost<TerminalPaneComponent> = createPane(true);
+    await probe.attachedAsync();
+    await vi.waitFor(() => expect(PaneHost.lastSize(probe.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    const size: TerminalSize = probe.fixture.componentInstance.size ?? new TerminalSize(80, 24);
+    probe.fixture.destroy();
+    TestBed.resetTestingModule();
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.size = size;
+    const host: PaneHost<TerminalPaneComponent> = createPane(false, runtime);
+    const fitted: TerminalSize[] = [];
+    host.fixture.componentInstance.fitted.subscribe(t => fitted.push(t));
+    host.element.style.display = "none";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toBe(`${size.columns}x${size.rows}`), { timeout: SpecWait.milliseconds });
+    const hidden: number = fitted.length;
+
+    host.element.style.display = "block";
+    host.shown.set(true);
+
+    await vi.waitFor(() => expect(fitted.at(-1)).toEqual(size), { timeout: SpecWait.milliseconds });
+    expect([hidden, runtime.context.sent(TerminalNames.resizeMethod).length]).toEqual([0, 1]);
+  });
+
   it("sends no size from a shown pane with no box yet, as in a minimized window, and fits the shell to the pane once the window shows", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.element.style.display = "none";
@@ -817,7 +841,6 @@ describe("TerminalPaneComponent", () => {
     PaneHost.fill(host.element);
     await vi.waitFor(() => expect(host.element.querySelector(".nol-terminal-pane-ended")?.textContent).toContain("The shell exited with code 2."),
       { timeout: SpecWait.milliseconds });
-    const resizes: number = host.runtime.context.sent(TerminalNames.resizeMethod).length;
     const rows: number = host.fixture.componentInstance.size?.rows ?? 0;
 
     host.press({ key: "Enter", code: "Enter", keyCode: 13 });
@@ -830,7 +853,7 @@ describe("TerminalPaneComponent", () => {
     expect(host.element.querySelector(".nol-terminal-pane-ended button.nol-button-secondary")).toBeNull();
     expect(restarts).toEqual([expect.any(TerminalSize)]);
     expect(host.inputs).toEqual([]);
-    expect(host.runtime.context.sent(TerminalNames.resizeMethod)).toHaveLength(resizes);
+    expect(PaneHost.lastSize(host.runtime)).toBe(`${host.fixture.componentInstance.size?.columns}x${host.fixture.componentInstance.size?.rows}`);
     expect(host.text).toContain("last words");
   });
 
@@ -847,7 +870,9 @@ describe("TerminalPaneComponent", () => {
     const rows: number = host.fixture.componentInstance.size?.rows ?? 0;
     host.element.style.blockSize = "10rem";
     await vi.waitFor(() => expect(host.fixture.componentInstance.size?.rows).toBeLessThan(rows), { timeout: SpecWait.milliseconds });
-    expect(host.runtime.context.sent(TerminalNames.resizeMethod)).toHaveLength(resizes);
+    // The runtime keeps the size of an ended terminal's pane for the next run.
+    const whileEnded: number = host.runtime.context.sent(TerminalNames.resizeMethod).length;
+    expect([whileEnded > resizes, PaneHost.lastSize(host.runtime)]).toEqual([true, `${host.fixture.componentInstance.size?.columns}x${host.fixture.componentInstance.size?.rows}`]);
 
     host.runtime.restartSession("s1");
     await host.settleAsync();
@@ -855,7 +880,7 @@ describe("TerminalPaneComponent", () => {
 
     expect(host.element.querySelector(".nol-terminal-pane-ended")).toBeNull();
     expect(host.inputs).toEqual(["\r"]);
-    expect(host.runtime.context.sent(TerminalNames.resizeMethod).slice(resizes))
+    expect(host.runtime.context.sent(TerminalNames.resizeMethod).slice(whileEnded))
       .toEqual([{ sessionId: "s1", size: { cols: expect.any(Number), rows: expect.any(Number) } }]);
     expect([host.text, host.runtime.attachCount]).toEqual([expect.stringContaining("last words"), 1]);
   });

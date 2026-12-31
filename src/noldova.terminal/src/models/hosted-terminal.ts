@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import type { TerminalExited } from "@noldova/terminal.protocol";
+import type { TerminalExited, TerminalSize } from "@noldova/terminal.protocol";
 
 import { Resources } from "../resources.ts";
 import type { CommandTracker } from "../services/command-tracker.ts";
@@ -49,6 +49,8 @@ export class HostedTerminal {
   public inputCommandMarks: number = 0;
   public restarts: Promise<void> = Promise.resolve();
   public isSized: boolean = false;
+  /** The size its pane had last, also after its shell ended, when the terminal keeps the size it ended at. */
+  public paneSize: TerminalSize | null = null;
   public opensTab: boolean = true;
   public launcher: RequestClient | null = null;
   public keepsAlive: boolean = false;

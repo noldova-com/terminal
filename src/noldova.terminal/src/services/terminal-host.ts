@@ -963,11 +963,11 @@ export class TerminalHost {
     this.saved.moveTo(terminal.session.sessionId, cwd, isReported);
   }
 
-  /** Only a size a pane gave is kept, and only for a terminal that has a row. */
+  /** Only a size a pane had is kept, and only for a terminal that has a row. */
   private keepSizes(terminals: readonly HostedTerminal[]): void {
-    for (const { isSized, session } of terminals)
-      if (isSized)
-        this.saved.resize(session.sessionId, session.currentSize);
+    for (const { paneSize, session } of terminals)
+      if (!Object.isNull(paneSize))
+        this.saved.resize(session.sessionId, paneSize);
   }
 
   private toVariableKey(name: string): string {
@@ -1326,6 +1326,9 @@ export class TerminalHost {
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    terminal.paneSize = params.size;
+    if (terminal.session.hasExited)
+      return;
     terminal.session.resize(params.size);
     terminal.deferredShell?.start();
     terminal.isSized = true;

@@ -128,10 +128,6 @@ export class TerminalSession {
     this.terminal = this.startTerminal(process);
   }
 
-  public get currentSize(): TerminalSize {
-    return this.size;
-  }
-
   public get pid(): number | null {
     return this.terminal.pid;
   }

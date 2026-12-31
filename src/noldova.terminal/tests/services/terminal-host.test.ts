@@ -2336,6 +2336,34 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    it("restores every terminal when one of them kept a size no terminal can have", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const [broken, sized] = [await fixture.openAsync(), await fixture.openAsync()];
+      await fixture.host.handleAsync("terminal.resize", { sessionId: sized, size: { cols: 173, rows: 36 } }, APP);
+      await fixture.host.closeConnectionAsync(1, null);
+      fixture.saved.resize(broken, Object.assign(new TerminalSize(80, 24), { columns: 0 }));
+      const opened: number = fixture.spawner.calls.length;
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, new RequestClient(3, 1, true));
+
+      assert.deepEqual(fixture.spawner.calls.slice(opened).map(t => t.split(" at ").at(-1)).sort(), ["173x36", "80x24"]);
+      await fixture.endAllAsync();
+    });
+
+    it.each([["its connection closes", async (t: HostFixture): Promise<void> => { await t.host.closeConnectionAsync(1, null); }], ["the runtime ends", async (t: HostFixture): Promise<void> => { await t.endAllAsync(); }]] as const)(
+      "keeps the size a pane got after its shell ended, and leaves the ended terminal's own as it was, when %s", async (_when, endAsync) => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        const sessionId: string = await fixture.openAsync();
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: { cols: 100, rows: 30 } }, APP);
+        fixture.process.exit(0);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: { cols: 173, rows: 36 } }, APP);
+        const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+
+        await endAsync(fixture);
+
+        assert.deepEqual([attachment.size, fixture.saved.list().map(t => t.size)], [new TerminalSize(100, 30), [new TerminalSize(173, 36)]]);
+      });
+
     it("keeps the size each terminal had when the runtime ends", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       const sessionId: string = await fixture.openAsync();

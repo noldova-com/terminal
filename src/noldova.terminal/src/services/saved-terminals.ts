@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import { type IModuleDatabase, type IModuleLog, Migration } from "@noldova/desktop.runtime";
-import { TerminalSize } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.protocol";
 
 import { SavedTerminal } from "../models/saved-terminal.ts";
 import { Resources } from "../resources.ts";
@@ -75,8 +75,14 @@ export class SavedTerminals {
     this.write(t => Resources.formatOwnerTerminalsUnwritable(owner, t), () => this.database.run(Resources.savedTerminalsForgetOwnerStatement, owner));
   }
 
+  /** A size no terminal can have counts as none, so that it costs no terminal its place. */
   private static readSize(columns: unknown, rows: unknown): TerminalSize | null {
-    return Object.isNumber(columns) && Object.isNumber(rows) ? new TerminalSize(columns, rows) : null;
+    return SavedTerminals.isWithin(columns, ProtocolResources.minimumColumns, ProtocolResources.maximumColumns)
+      && SavedTerminals.isWithin(rows, ProtocolResources.minimumRows, ProtocolResources.maximumRows) ? new TerminalSize(columns, rows) : null;
+  }
+
+  private static isWithin(value: unknown, least: number, most: number): value is number {
+    return Object.isNumber(value) && value >= least && value <= most;
   }
 
   private write(format: (message: string) => string, action: () => void): void {
