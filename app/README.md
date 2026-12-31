@@ -12,7 +12,7 @@ The app's program, window, dock and tray icons come from `@noldova/brand`, pinne
 
 ## Starting it in development
 
-The app takes Terminal's packages from the checkout's build, never from a release, so it starts from the repository's root, after the build:
+The app takes Terminal's packages from the checkout's build, so it starts from the repository's root, after the build:
 
 ```bash
 npm run build

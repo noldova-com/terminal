@@ -67,7 +67,7 @@ Vitest takes the other arguments as the root suite's filters and still measures 
 
 ## The app's tests
 
-`e2e` holds the tests of the built app, which they drive with the keyboard and the mouse as a person does: how it opens, its keys, its terminals after quitting, and who may read the module's database.
+`e2e` holds the tests of the built app, which they drive with the keyboard and the mouse as a person does: how it opens, also when no terminal can, its keys, its terminals after quitting, with Restore terminals at start on and off, and who may read the module's database.
 Run them with `npm run test:app`, after `npm run install:app` and `npm run build:app`; on Linux they need a display.
 Each test starts the app with a data folder of its own, and a home folder of its own but on Windows, so it never reads or changes the person's data; the files run one after another, since windows would take the focus from each other.
 They wait for what the app shows or writes, never for a time.

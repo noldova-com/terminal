@@ -1,7 +1,7 @@
 {
   "name": "terminal-app",
   "version": "0.0.33",
-  "description": "A terminal whose shells and output come back after a restart.",
+  "description": "A terminal whose tabs come back after a restart, each in its folder.",
   "workspaces": [
     "src/noldova.terminal.window.app"
   ],
@@ -17,7 +17,7 @@
       "name": "Noldova Terminal",
       "publisher": "Noldova",
       "about": {
-        "description": "A terminal whose shells and output come back after a restart.",
+        "description": "A terminal whose tabs come back after a restart, each in its folder.",
         "releases": "https://github.com/noldova-com/downloads/releases?q=terminal-"
       },
       "installFolder": "Noldova",

@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { _electron, type ElectronApplication, type Locator, type Page } from "playwright";
@@ -39,6 +39,11 @@ export class TerminalApp {
     return this.window;
   }
 
+  /** The tabs of terminals, and of nothing else, such as Settings. */
+  public get terminalTabs(): Locator {
+    return this.page.locator("[data-tab-key^='document/terminal.document']");
+  }
+
   public get terminal(): Locator {
     return this.page.locator(".xterm").filter({ visible: true }).last();
   }
@@ -51,17 +56,42 @@ export class TerminalApp {
   }
 
   public async startAsync(): Promise<void> {
+    await this.launchAsync(process.platform === "win32" ? {} : { HOME: path.join(this.base, "home") });
+    try {
+      await this.waitForPromptAsync();
+    }
+    catch (error) {
+      throw new Error(`The app started without a terminal at its prompt. ${await this.describeAsync()}`, { cause: error });
+    }
+  }
+
+  /** Starts the app while the person's home folder is missing, so no terminal can open. A file is in its place, so no program makes it anew. */
+  public async startWithoutHomeAsync(): Promise<void> {
+    await writeFile(this.lateHome, String.empty);
+    await this.launchAsync({ HOME: this.lateHome, USERPROFILE: this.lateHome });
+    await expect.poll(async () => await this.readLogsAsync(), WAIT).toContain("The window opened without a terminal");
+  }
+
+  /** Gives the app that was started without it its home folder. */
+  public async makeHomeAsync(): Promise<void> {
+    await rm(this.lateHome);
+    await mkdir(this.lateHome);
+  }
+
+  private get lateHome(): string {
+    return path.join(this.base, "late-home");
+  }
+
+  private async launchAsync(home: Readonly<Record<string, string>>): Promise<void> {
     const root: string = path.resolve("app");
     const environment: Record<string, string> = {};
     for (const [name, value] of Object.entries(process.env))
       if (!Object.isUndefined(value) && !/^(?:ELECTRON_RUN_AS_NODE|NODE_OPTIONS|HISTFILE|ZDOTDIR|VITEST.*)$/u.test(name))
         environment[name] = value;
-    if (process.platform !== "win32")
-      environment["HOME"] = path.join(this.base, "home");
     this.application = await _electron.launch({
       executablePath: readFileSync(path.join(root, "_build", "development-app", "path.txt"), "utf8").trim(),
       cwd: root,
-      env: environment,
+      env: { ...environment, ...home },
       args: [
         path.join(root, "_build", "development-package"), `--data-dir=${path.join(this.base, "data")}`, `--device-dir=${path.join(this.base, "device")}`,
         "--disable-gpu", "--disable-software-rasterizer",
@@ -70,12 +100,6 @@ export class TerminalApp {
       ]
     });
     this.window = await this.application.firstWindow();
-    try {
-      await this.waitForPromptAsync();
-    }
-    catch (error) {
-      throw new Error(`The app started without a terminal at its prompt. ${await this.describeAsync()}`, { cause: error });
-    }
   }
 
   /** Types a line into the terminal and waits until the shell is back at its prompt. */
@@ -115,6 +139,15 @@ export class TerminalApp {
       await before?.waitForElementState("hidden", { timeout: WAIT.timeout });
     }
     await this.waitForPromptAsync();
+  }
+
+  /** Turns Restore terminals at start off in Settings. */
+  public async turnRestoreOffAsync(): Promise<void> {
+    await this.page.keyboard.press("ControlOrMeta+Comma");
+    await this.page.getByRole("treeitem", { name: "Terminal", exact: true }).click();
+    const restore: Locator = this.page.getByRole("checkbox", { name: /^Whether a window opens again the terminals/u });
+    await restore.click();
+    await expect.poll(async () => await restore.isChecked(), WAIT).toBe(false);
   }
 
   public async readTextAsync(): Promise<string> {
@@ -182,10 +215,15 @@ export class TerminalApp {
     const windows: readonly Page[] = this.started().windows();
     const shown: readonly string[] = await Promise.all(windows.map(async t => await t.evaluate(() =>
       `${document.visibilityState}, ${innerWidth}x${innerHeight}, ${document.querySelectorAll(".xterm").length} terminals: ${document.body.innerText.slice(0, 600)}`)));
+    return [...shown, await this.readLogsAsync()].join("\n");
+  }
+
+  /** The end of each of the app's logs. */
+  private async readLogsAsync(): Promise<string> {
     const logs: string = path.join(this.dataFolder, "logs");
     const names: readonly string[] = await readdir(logs).catch(() => []);
     const lines: readonly string[] = await Promise.all(names.map(async t => (await readFile(path.join(logs, t), "utf8").catch(() => String.empty)).slice(-1_500)));
-    return [...shown, ...lines].join("\n");
+    return lines.join("\n");
   }
 
   private started(): ElectronApplication {

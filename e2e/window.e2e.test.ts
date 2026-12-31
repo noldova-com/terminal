@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TerminalApp } from "./fixtures/terminal-app.fixture.ts";
 
 const WAIT: { readonly timeout: number } = { timeout: 20_000 };
+const NEW_TAB: string = process.platform === "darwin" ? "Meta+t" : "Control+Shift+T";
 
 describe("The app's window", () => {
   let app: TerminalApp;
@@ -45,7 +46,7 @@ describe("The app's window", () => {
     for (const folder of folders)
       await mkdir(folder);
     await app.runAsync(`cd "${folders[0]}"`);
-    await app.page.keyboard.press(process.platform === "darwin" ? "Meta+t" : "Control+Shift+T");
+    await app.page.keyboard.press(NEW_TAB);
     await app.waitForNewTerminalAsync(2);
     await app.runAsync(`cd "${folders[1]}"`);
 
@@ -58,5 +59,44 @@ describe("The app's window", () => {
       await expect.poll(async () => await app.readTextAsync(), WAIT).toMatch(new RegExp(`^\\S*[\\\\/]${name}\\s*$`, "mu"));
     }
     assert.equal(await app.page.getByRole("tab").count(), 2);
+  });
+
+  it("opens with one new terminal, and no tab of an old one, once Restore terminals at start is off", async () => {
+    const folder: string = path.join(app.work, "left-folder");
+    await mkdir(folder);
+    await app.runAsync(`cd "${folder}"`);
+    await app.page.keyboard.press(NEW_TAB);
+    await app.waitForNewTerminalAsync(2);
+    await app.runAsync(`cd "${folder}"`);
+    await app.turnRestoreOffAsync();
+
+    await app.quitAsync([]);
+    await app.startAsync();
+
+    await app.runAsync("pwd");
+    expect(await app.readTextAsync()).not.toContain("left-folder");
+    assert.equal(await app.terminalTabs.count(), 1);
+    assert.equal(await app.page.locator(".xterm").count(), 1);
+  });
+});
+
+describe("The app's window, where no terminal can open", () => {
+  it("opens without a tab for it, and opens a terminal once one can", async () => {
+    const app: TerminalApp = await TerminalApp.createAsync();
+    try {
+      await app.startWithoutHomeAsync();
+      const before: number = await app.terminalTabs.count();
+
+      await app.makeHomeAsync();
+      await app.page.keyboard.press(NEW_TAB);
+      await app.waitForNewTerminalAsync(1);
+      await app.runAsync("pwd");
+
+      expect(await app.readTextAsync()).toContain("late-home");
+      assert.deepEqual([before, await app.terminalTabs.count()], [0, 1]);
+    }
+    finally {
+      await app.disposeAsync();
+    }
   });
 });
