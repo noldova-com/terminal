@@ -29,5 +29,6 @@ On a Linux system that restricts unprivileged user namespaces, it prints the com
 ## Its lockfile
 
 `npm run lock:app` writes `package-lock.json` from a copy of `app/`, with Terminal's packages at their archives in `_packages/` without a checksum, since each build packs them again.
-`npm run relock:app` builds the packages first.
+`npm run relock:app` first installs the root's locked packages, moves the module's `noldovaDesktop` range to the peer range of its `package.json`, and builds Terminal's packages, so it also works right after a pin moved.
+`.github/workflows/relock.yml`, which runs when a package this repository pins is released, writes the lockfile with it too, so the pull request that moves the pin keeps Terminal's packages at their archives.
 `npm run install:app` refuses to install without the lockfile, when the archives are older than their sources, or when the lockfile takes one of Terminal's packages from anywhere but its archive in `_packages/` at the checkout's version, and checks after the install that the lockfile locks every package it put in `node_modules`.

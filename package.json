@@ -17,7 +17,7 @@
     "package:smoke": "node scripts/app.ts package-smoke",
     "start:check": "node scripts/app.ts start-check",
     "peers:newest": "node scripts/move-peers.ts",
-    "relock:app": "npm run build && npm run lock:app",
+    "relock:app": "npm ci --ignore-scripts && node scripts/app.ts range && npm run build && npm run lock:app",
     "start": "node scripts/app.ts start",
     "test": "node scripts/test.ts",
     "test:app": "vitest run --config e2e/vitest.config.ts",
