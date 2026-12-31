@@ -10,10 +10,12 @@ import "@noldova/context.core";
 
 import { TerminalSize } from "@noldova/terminal.protocol";
 import { FitAddon, type ITerminalDimensions } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { PaneFitter } from "../../../src/app/services/pane-fitter.ts";
+import { PaneHost } from "../../fixtures/pane-host.fixture.ts";
 
 class FitHarness {
   public readonly host: HTMLElement = document.createElement("div");
@@ -27,6 +29,7 @@ class FitHarness {
   private readonly height: string;
   private readonly frames: Map<number, FrameRequestCallback> = new Map<number, FrameRequestCallback>();
   private lastFrame: number = 0;
+  private contexts: readonly WebGL2RenderingContext[] = [];
 
   public constructor(isSizing: () => boolean = () => true, fixedRows: () => number | null = () => null, isShown: () => boolean = () => true,
     height: string = "20rem") {
@@ -34,7 +37,6 @@ class FitHarness {
     this.hide(false);
     document.body.append(this.host);
     this.terminal.loadAddon(this.fit);
-    this.terminal.open(this.host);
     const cancel: (frame: number) => void = window.cancelAnimationFrame.bind(window);
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
       this.lastFrame -= 1;
@@ -45,6 +47,8 @@ class FitHarness {
       if (!this.frames.delete(frame))
         cancel(frame);
     });
+    // Opening asks for the first frame, which has to be one that runFrame runs.
+    this.terminal.open(this.host);
     this.fitter = new PaneFitter(this.terminal, this.fit, (size: TerminalSize) => this.sent.push(`${size.columns}x${size.rows}`), isSizing, fixedRows,
       isShown);
   }
@@ -56,12 +60,38 @@ class FitHarness {
   }
 
   public static disposeAll(): void {
-    for (const harness of FitHarness.created.splice(0))
-      harness.dispose();
+    const harnesses: readonly FitHarness[] = FitHarness.created.splice(0);
+    try {
+      for (const harness of harnesses)
+        harness.dispose();
+    }
+    finally {
+      // The addon leaves its context to the garbage collection, and until then it counts among the ones the page can have.
+      for (const context of harnesses.flatMap(t => t.contexts))
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+    }
   }
 
   public get size(): string {
     return `${this.terminal.cols}x${this.terminal.rows}`;
+  }
+
+  /** How bright the middle of the first row's fifth cell is on the canvas right now, before the browser clears it. */
+  public get brightness(): number {
+    const canvas: HTMLCanvasElement = PaneHost.find(this.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
+    const gl: WebGL2RenderingContext | null = canvas.getContext("webgl2");
+    const pixel: Uint8Array = new Uint8Array(4);
+    gl?.readPixels(Math.round(canvas.width / this.terminal.cols * 5), canvas.height - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return pixel[0] ?? 0;
+  }
+
+  public drawWithWebgl(): void {
+    this.terminal.loadAddon(new WebglAddon(true));
+    this.contexts = [...this.host.querySelectorAll("canvas")].map(t => t.getContext("webgl2")).filter(t => !Object.isNull(t));
+  }
+
+  public writeAsync(data: string): Promise<void> {
+    return new Promise<void>(resolve => this.terminal.write(data, resolve));
   }
 
   public proposed(): ITerminalDimensions {
@@ -79,6 +109,21 @@ class FitHarness {
     this.host.style.display = isHidden ? "none" : String.empty;
     this.host.style.width = isHidden ? String.empty : "40rem";
     this.host.style.height = isHidden ? String.empty : this.height;
+  }
+
+  /** Takes the terminal out of view, and waits until xterm has heard of it: the browser tells its observers in any order, so a second one is asked after the first. */
+  public async leaveViewAsync(): Promise<void> {
+    this.hide(true);
+    for (let time: number = 1; time <= 2; time++)
+      await new Promise<void>(resolve => {
+        const observer: IntersectionObserver = new IntersectionObserver(entries => {
+          if (entries.at(-1)?.isIntersecting !== false)
+            return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(this.host);
+      });
   }
 
   public runFrame(): void {
@@ -157,6 +202,64 @@ describe("PaneFitter", () => {
     expect([proposals.mock.calls.length, harness.size]).toEqual([1, `${cols}x${rows}`]);
     expect(harness.sent).toEqual([`${cols}x${rows}`]);
     expect(harness.size).not.toBe("80x24");
+  });
+
+  it("has the terminal's text on the resized canvas before the next frame", async () => {
+    const harness: FitHarness = FitHarness.create();
+    harness.drawWithWebgl();
+    await harness.writeAsync("\u2588".repeat(10));
+
+    harness.fitter.request();
+    harness.runFrame();
+
+    expect(harness.size).not.toBe("80x24");
+    expect(harness.brightness).toBeGreaterThan(200);
+  });
+
+  it.each([["at once", false], ["once nothing holds its size any more", true]] as const)(
+    "has the terminal's text on the canvas before the next frame when it takes another pane's size %s", async (_name, isHeld) => {
+      const harness: FitHarness = FitHarness.create(() => false);
+      harness.drawWithWebgl();
+      await harness.writeAsync("\u2588".repeat(10));
+      const release: () => void = isHeld ? harness.fitter.hold() : () => undefined;
+
+      harness.fitter.follow(new TerminalSize(60, 10));
+      release();
+
+      expect(harness.size).toBe("60x10");
+      expect(harness.brightness).toBeGreaterThan(200);
+    });
+
+  it("has the terminal's text on the canvas before the next frame when it gets another size as it comes into view", async () => {
+    const harness: FitHarness = FitHarness.create();
+    harness.drawWithWebgl();
+    await harness.writeAsync("\u2588".repeat(10));
+    const canvas: HTMLCanvasElement = PaneHost.find(harness.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
+    const cell: number = canvas.width / harness.terminal.cols;
+    await harness.leaveViewAsync();
+
+    harness.hide(false);
+    harness.fitter.request();
+    harness.runFrame();
+
+    expect(harness.size).not.toBe("80x24");
+    expect(canvas.width / harness.terminal.cols).toBeCloseTo(cell, 0);
+    expect(harness.brightness).toBeGreaterThan(200);
+  });
+
+  it("shows no half a picture at a new size while a program holds its picture back, and the whole one once the program is done", async () => {
+    const harness: FitHarness = FitHarness.create(() => false);
+    harness.drawWithWebgl();
+    await harness.writeAsync("\u001b[?2026h" + "\u2588".repeat(10));
+
+    harness.fitter.follow(new TerminalSize(60, 10));
+    harness.runFrame();
+    const held: number = harness.brightness;
+    await harness.writeAsync("\u001b[?2026l");
+    harness.runFrame();
+
+    expect(held).toBe(0);
+    expect(harness.brightness).toBeGreaterThan(200);
   });
 
   it("reports the first fit's size though the terminal has it, so the runtime knows a pane sized the shell, and nothing for a later fit that changes nothing", () => {

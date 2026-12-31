@@ -189,6 +189,10 @@ export class Resources {
   public static readonly canvasTag = "canvas";
   public static readonly noDisplay = "none";
   public static readonly webglContext = "webgl2";
+  /** How often a terminal that was left looks whether the window still shows it. */
+  public static readonly leavingMilliseconds: number = 100;
+  /** How many terminals that were left may go on drawing with WebGL at once: half of the 16 contexts a window can have. */
+  public static readonly maximumLeftRenderers: number = 8;
   public static readonly loseContextExtension = "WEBGL_lose_context";
   public static readonly allowedLinkProtocols: readonly string[] = ["http:", "https:", "mailto:"];
   public static readonly linkOpeningButton: number = 0;

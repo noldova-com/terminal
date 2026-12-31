@@ -236,12 +236,13 @@ describe("TerminalPaneComponent", () => {
     expect([rows.at(-2), rows.at(-1), rows.filter(t => t.startsWith("$")).length]).toEqual(["60", "$ ls", 1]);
   });
 
-  it("draws with WebGL and reports itself visible while shown, and gives both up while hidden", async () => {
+  it("draws with WebGL and reports itself visible while shown, and gives both up while hidden and off the screen", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.windowsPty = new WindowsPty(19_045);
 
     await host.attachedAsync();
     await vi.waitFor(() => expect(host.element.querySelector(".xterm-screen canvas")).not.toBeNull(), { timeout: SpecWait.milliseconds });
+    host.element.style.visibility = "hidden";
     host.shown.set(false);
     await host.settleAsync();
 
