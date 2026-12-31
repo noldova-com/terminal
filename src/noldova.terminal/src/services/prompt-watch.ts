@@ -13,10 +13,11 @@ import { Resources } from "../resources.ts";
 import { FullScreenPromptWatch } from "./full-screen-prompt-watch.ts";
 import { SecretPromptWatch } from "./secret-prompt-watch.ts";
 
-/** Tells whether a terminal asks for a secret, on either of its screens, with the given text read wherever the cursor was placed. */
+/** Tells whether a terminal asks for a secret, on either of its screens, with the given text read wherever the cursor was placed: none, or a mark. */
 export class PromptWatch {
   private readonly placement: string;
-  private readonly normal: SecretPromptWatch = new SecretPromptWatch();
+  private readonly normal: readonly SecretPromptWatch[] = [
+    new SecretPromptWatch(Resources.secretWordPattern, true), new SecretPromptWatch(Resources.placedPlainSecretWordPattern, false)];
   private readonly alternate: FullScreenPromptWatch = new FullScreenPromptWatch();
 
   public constructor(placement: string) {
@@ -24,20 +25,23 @@ export class PromptWatch {
   }
 
   public get isAsking(): boolean {
-    return this.normal.isAsking || this.alternate.isAsking;
+    return this.alternate.isAsking || this.normal.some(t => t.isAsking);
   }
 
   public reset(): void {
-    this.normal.reset();
     this.alternate.reset();
+    for (const watch of this.normal)
+      watch.reset();
   }
 
   public read(piece: StrippedPiece): void {
-    const watch: SecretPromptWatch | FullScreenPromptWatch = piece.isAlternate ? this.alternate : this.normal;
     if (!piece.isAlternate)
       this.alternate.reset();
-    if (piece.endsLine)
-      watch.reset();
-    watch.read(piece.lastLine.replaceAll(Resources.placementMark, this.placement));
+    const line: string = piece.lastLine.replaceAll(Resources.placementMark, this.placement);
+    for (const watch of piece.isAlternate ? [this.alternate] : this.normal) {
+      if (piece.endsLine)
+        watch.reset();
+      watch.read(line);
+    }
   }
 }

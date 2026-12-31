@@ -15,11 +15,19 @@ import { Resources } from "../resources.ts";
  * A prompt that ends in a colon holds until its line ends. One that ends in a question mark does too, unless the question itself offers yes and no.
  */
 export class SecretPromptWatch {
+  private readonly words: RegExp;
+  private readonly takesQuestions: boolean;
   /** What of the row still has to be read: its end before a word is found, and what follows the word or the question mark after that. */
   private rest: string = String.empty;
   private hasWord: boolean = false;
   private isQuestion: boolean = false;
   private isHeld: boolean = false;
+
+  /** Without questions, only a colon makes a prompt, and a word that a question mark follows is let go. */
+  public constructor(words: RegExp, takesQuestions: boolean) {
+    this.words = words;
+    this.takesQuestions = takesQuestions;
+  }
 
   public get isAsking(): boolean {
     return this.isHeld || this.isQuestion;
@@ -40,7 +48,7 @@ export class SecretPromptWatch {
       }
       if (this.isHeld)
         return;
-      this.rest = (this.rest + row).normalize();
+      this.rest = (this.rest + row).normalize().replace(Resources.placementMarks, Resources.placementMark);
       let isMoving: boolean = true;
       while (isMoving)
         isMoving = this.readNext();
@@ -62,7 +70,7 @@ export class SecretPromptWatch {
   }
 
   private readWord(): boolean {
-    const word: RegExpExecArray | null = Resources.secretWordPattern.exec(this.rest);
+    const word: RegExpExecArray | null = this.words.exec(this.rest);
     // A word at the very end can be the start of a longer one.
     if (Object.isNull(word) || word.index + word[0].length === this.rest.length)
       return false;
@@ -77,7 +85,7 @@ export class SecretPromptWatch {
       return false;
     this.rest = this.rest.slice(end.index + end[0].length);
     this.isHeld = Resources.secretColonPattern.test(end[0]);
-    this.isQuestion = Resources.secretQuestionPattern.test(end[0]);
+    this.isQuestion = this.takesQuestions && Resources.secretQuestionPattern.test(end[0]);
     this.hasWord = this.isHeld || this.isQuestion;
     return !this.isHeld;
   }

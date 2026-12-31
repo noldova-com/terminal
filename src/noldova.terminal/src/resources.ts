@@ -19,6 +19,7 @@ import { PowerShellCmdlet } from "./models/powershell-cmdlet.ts";
 import { PowerShellParameter } from "./models/powershell-parameter.ts";
 import { ToolCommand } from "./models/tool-command.ts";
 import { ToolWord } from "./models/tool-word.ts";
+import { WordPattern } from "./models/word-pattern.ts";
 import { InterruptOutcome } from "./tools/enums/interrupt-outcome.ts";
 
 export class Resources {
@@ -101,30 +102,30 @@ export class Resources {
    * The words a prompt for a secret has. Those for a password in other languages are the ones Linux-PAM asks with, and those of the systems' own sign-ins. They are
    * compared in Unicode's composed form, since some of them can be written with different characters.
    */
-  public static readonly secretWordPattern: RegExp = new RegExp([
+  public static readonly secretWordPattern: RegExp = new RegExp(WordPattern.spread([
     "password|passphrase|passcode|api ?key",
     "парол|лозинка|lozinka|passwort|kennwort|passord|adgangskode|lösenord|wachtwoord|mot de passe|contraseña|contrasenya|contrasigno",
     "senha|palavra-passe|parola|parole|parool|heslo|geslo|hasło|jelszó|salasana|slaptažodis|şifr[eə]",
     "pasahitza|pasvorto|focal faire|awal n uɛeddi|iphasiwedi|kata sandi|mật khẩu|κωδικός|كلمة السر|كلمة المرور|ססמה|סיסמה|密碼|密码|パスワード",
     "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|ପ୍ରବେଶ ସଙ୍କେତ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
-    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់",
-    "(?<![a-z])(?:pin|token|secret|code|key|2fa|otp)s?(?![a-z])"
-  ].join("|").normalize(), "iu");
+    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់"
+  ].join("|").normalize()) + `|(?<![a-z])(?:${WordPattern.spread("pin|token|secret|code|key|2fa|otp")})(?:\\u0000?s)?(?![a-z])`, "iu");
   /** What can end a prompt after its word: a colon, a question mark, or the answers yes and no. */
-  public static readonly secretPromptEndPattern: RegExp = /[:：៖?？]|\[\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\]|\(\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\)/iu;
+  public static readonly secretPromptEndPattern: RegExp = /[:：៖?？]|\[[\s\u0000]{0,9}y(?:es)?[\s\u0000]{0,9}\/[\s\u0000]{0,9}no?[\s\u0000]{0,9}\]|\([\s\u0000]{0,9}y(?:es)?[\s\u0000]{0,9}\/[\s\u0000]{0,9}no?[\s\u0000]{0,9}\)/iu;
   public static readonly secretColonPattern: RegExp = /^[:：៖]$/u;
   public static readonly secretQuestionPattern: RegExp = /^[?？]$/u;
   /** The answers yes and no right after a question mark, which belong to that question. */
-  public static readonly yesNoAnswersPattern: RegExp = /^\s{0,99}(?:\[\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\]|\(\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}\))/iu;
+  public static readonly yesNoAnswersPattern: RegExp = /^[\s\u0000]{0,99}(?:\[[\s\u0000]{0,9}y(?:es)?[\s\u0000]{0,9}\/[\s\u0000]{0,9}no?[\s\u0000]{0,9}\]|\([\s\u0000]{0,9}y(?:es)?[\s\u0000]{0,9}\/[\s\u0000]{0,9}no?[\s\u0000]{0,9}\))/iu;
   /** The same answers while they are still arriving. */
-  public static readonly yesNoAnswersStartPattern: RegExp = /^\s{0,99}(?:[[(]\s{0,9}(?:y(?:es?)?\s{0,9}(?:\/\s{0,9}(?:no?\s{0,9})?)?)?)?$/iu;
+  public static readonly yesNoAnswersStartPattern: RegExp = /^[\s\u0000]{0,99}(?:[[(][\s\u0000]{0,9}(?:y(?:es?)?[\s\u0000]{0,9}(?:\/[\s\u0000]{0,9}(?:no?[\s\u0000]{0,9})?)?)?)?$/iu;
   /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
-  public static readonly fullScreenPromptEndPattern: RegExp = /(?<![[(]\s{0,9}y(?:es)?\s{0,9}\/\s{0,9}no?\s{0,9}[\])]\s{0,9})[:：៖?？]\s*$/iu;
+  public static readonly fullScreenPromptEndPattern: RegExp = /(?<![[(][\s\u0000]{0,9}y(?:es)?[\s\u0000]{0,9}\/[\s\u0000]{0,9}no?[\s\u0000]{0,9}[\])][\s\u0000]{0,9})[:：៖?？][\s\u0000]*$/iu;
   /** The words that count whatever stands around them, once their line ends in a colon. */
   public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
+  /** The same words with a mark between any two of their letters. */
+  public static readonly placedPlainSecretWordPattern: RegExp = new RegExp(WordPattern.spread("password|passphrase|pin"), "iu");
   public static readonly maximumPlainSecretWordLength: number = 10;
   public static readonly plainPromptEndPattern: RegExp = /:\s*$/u;
-  public static readonly endingBlanksPattern: RegExp = /(?<!\s)\s+$/u;
   public static readonly maximumSecretPromptLength: number = 1_024;
   public static readonly agentColumns: number = 120;
   public static readonly agentRows: number = 30;
@@ -1381,6 +1382,7 @@ exit 0
   /** Cancel, substitute and the string terminator. */
   /** Stands where a program placed the cursor or erased what was before it. No text has it, since the controls are dropped. */
   public static readonly placementMark: string = "\u0000";
+  public static readonly placementMarks: RegExp = /\u0000{2,}/gu;
   /** The parameters and the final of a control sequence that does so. */
   public static readonly placingSequencePattern: RegExp = /^(?:[\d:;]*[A-ILMSTZ`adefru]|\??[12][JK])$/u;
   public static readonly placingEscapeFinals: string = "DEM8c";

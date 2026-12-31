@@ -23,8 +23,8 @@ export class OutputLog {
   private readonly listeners: Set<(text: string) => void> = new Set<(text: string) => void>();
   private text: string = String.empty;
   private startOffset: number = 0;
-  /** Text printed after the cursor was placed goes on with a word or starts another one, so it's read both ways. */
-  private readonly prompts: readonly PromptWatch[] = [new PromptWatch(String.empty), new PromptWatch(Resources.blankCell)];
+  /** Text printed after the cursor was placed goes on with a word or starts another one, so it's read without the marks and with them. */
+  private readonly prompts: readonly PromptWatch[] = [new PromptWatch(String.empty), new PromptWatch(Resources.placementMark)];
   private readonly plain: PlainPromptWatch = new PlainPromptWatch();
 
   public constructor(limit: number = Resources.maximumAgentTextLength) {
