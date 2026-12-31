@@ -218,7 +218,7 @@ describe("TerminalLauncher", () => {
     expect(seen).toEqual([false, true, false, true, false, false]);
   });
 
-  it("refuses to show the tab of a terminal that ended, one launched without a tab, and any while the terminal part isn't active, and hides no dock for one without a tab", async () => {
+  it("refuses to show the tab of a terminal that ended, one launched without a tab, and any while the terminal part isn't active, and hides no dock for one without a tab or while the part isn't active", async () => {
     const tabless: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work", {}, null, null, null, false));
     const launched: LaunchedTerminal = await TerminalLauncher.openAsync(app.context, new TerminalLaunch("/work"));
     part.context.opened.length = 0;
@@ -227,6 +227,7 @@ describe("TerminalLauncher", () => {
     tabless.hideDock();
     stopServing();
     await expect(launched.showAsync()).rejects.toBeInstanceOf(LaunchPartInactiveException);
+    launched.hideDock();
     stopServing = TerminalPart.serve(part.context);
     app.exitSession("launched-2", 0, EndedBy.Exit);
     await launched.ended;
