@@ -30,6 +30,8 @@ export class CommandSuggestion {
   private protectedText: RegExp = Resources.posixProtectedText;
   private isHeld: boolean = false;
   private expected: string | null = null;
+  /** The line as it was typed when a key other than text came before the screen showed all of it, until the screen does: what is drawn until then answers the text, not that key. */
+  private unshown: string | null = null;
   private isQuiet: boolean = false;
   private isLost: boolean = false;
   private quietTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -127,6 +129,11 @@ export class CommandSuggestion {
     return rest;
   }
 
+  /** Whether a key other than text, such as Backspace, came before the screen showed the text it follows, so the line on the screen isn't the shell's. */
+  public get hasEditedUnshown(): boolean {
+    return this.isHeld && !Object.isNull(this.unshown);
+  }
+
   public readLine(): string | null {
     return this.isHolding() ? this.expected : this.readTyped();
   }
@@ -153,7 +160,12 @@ export class CommandSuggestion {
 
   private hold(input: string): void {
     const typed: string | null = this.isHeld ? this.expected : this.readTyped();
-    this.expected = !Object.isNull(typed) && Resources.plainInput.test(input) ? typed + input : null;
+    const isText: boolean = Resources.plainInput.test(input);
+    if (!this.isHeld)
+      this.unshown = null;
+    if (!isText && !Object.isNull(typed) && typed !== this.readTyped())
+      this.unshown = typed;
+    this.expected = !Object.isNull(typed) && isText ? typed + input : null;
     this.isHeld = true;
     this.isQuiet = false;
     this.isLost = false;
@@ -170,10 +182,13 @@ export class CommandSuggestion {
     if (this.isHeld) {
       this.isQuiet = false;
       clearTimeout(this.quietTimer);
-      this.quietTimer = setTimeout(() => {
-        this.isQuiet = true;
-        this.update();
-      }, Resources.inputQuietMilliseconds);
+      if (Object.isNull(this.unshown))
+        this.quietTimer = setTimeout(() => {
+          this.isQuiet = true;
+          this.update();
+        }, Resources.inputQuietMilliseconds);
+      else if (this.readTyped() === this.unshown)
+        this.unshown = null;
     }
     this.update();
   }
@@ -264,9 +279,15 @@ export class CommandSuggestion {
       const line: IBufferLine | undefined = buffer.getLine(index);
       if (Object.isUndefined(line) || index > row && !line.isWrapped)
         return null;
-      text += line.translateToString(false, index === row ? column : 0, index === cursorRow ? cursorColumn : undefined);
+      text += line.translateToString(false, index === row ? column : 0, index === cursorRow ? cursorColumn : CommandSuggestion.findEnd(line, buffer.getLine(index + 1)));
     }
     return text;
+  }
+
+  /** Where a wrapped row's text ends: a wide character that didn't fit leaves the row's last cell empty. */
+  private static findEnd(line: IBufferLine, next: IBufferLine | undefined): number {
+    const last: number = line.length - 1;
+    return next?.getCell(0)?.getWidth() === 2 && line.getCell(last)?.getChars() === String.empty ? last : line.length;
   }
 
   private static findWritten(buffer: IBuffer, row: number, column: number): number {

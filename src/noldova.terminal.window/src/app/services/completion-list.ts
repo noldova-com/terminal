@@ -33,8 +33,9 @@ export class CompletionList {
   private isMatching: boolean = true;
   private askedLine: string = String.empty;
   private replyLine: string = String.empty;
-  /** The line the choices are for, while the prompt doesn't show all of it yet, or null. */
+  /** The line the choices are for, until the prompt shows it, or null. */
   private awaitedLine: string | null = null;
+  private hasScrolled: boolean = false;
   private needsShell: boolean = false;
   private pressed: readonly TerminalCompletionItem[] | null = null;
   private prefix: string = String.empty;
@@ -54,16 +55,22 @@ export class CompletionList {
     terminal.textarea?.addEventListener(Resources.blurEvent, this.closeListener);
     this.subscriptions = [
       terminal.onData(input => {
+        if (this.items.length > 0 && this.suggestion.hasEditedUnshown)
+          this.close();
         if (this.items.length > 0 && Resources.completionBlank.test(input)) {
           const line: string | null = this.suggestion.readLine();
           if (!Object.isNull(line) && this.suggestion.hasWordBreak(line.slice(this.prefix.length)))
             this.close();
         }
       }),
-      terminal.onWriteParsed(() => this.narrow()),
+      terminal.onWriteParsed(() => this.follow()),
       terminal.onCursorMove(() => this.narrow()),
       terminal.onResize(this.closeListener),
-      terminal.onScroll(this.closeListener),
+      terminal.onScroll(() => {
+        if (this.isAway())
+          this.close();
+        this.hasScrolled = true;
+      }),
       { dispose: () => terminal.textarea?.removeEventListener(Resources.blurEvent, this.closeListener) }
     ];
   }
@@ -105,6 +112,8 @@ export class CompletionList {
         this.close();
       return false;
     }
+    if (isDown && this.items.length > 0 && !Resources.modifierKeys.includes(event.key) && !CompletionList.isTyping(event))
+      this.close();
     if (!isTab || !this.isEnabled || Object.isNull(this.completer))
       return false;
     const line: string | null = this.suggestion.readLine();
@@ -223,12 +232,27 @@ export class CompletionList {
       this.terminal.input(text);
   }
 
+  /** The prompt's own text can scroll the screen, as when it wraps on the last row; output that ends the prompt closes the list. */
+  private follow(): void {
+    if (this.hasScrolled && this.isAsking && Object.isNull(this.suggestion.readTyped()))
+      this.close();
+    this.hasScrolled = false;
+    this.narrow();
+  }
+
+  private isAway(): boolean {
+    const buffer: IBuffer = this.terminal.buffer.active;
+    return buffer.viewportY !== buffer.baseY;
+  }
+
   private narrow(): void {
     if (this.items.length === 0)
       return;
-    const typed: string | null = this.suggestion.readTyped();
-    const line: string | null = this.readListed(typed);
-    if (Object.isNull(typed) || Object.isNull(line) || !line.startsWith(this.prefix)) {
+    const line: string | null = this.suggestion.readTyped();
+    if (this.isAwaiting(line))
+      return;
+    this.awaitedLine = null;
+    if (Object.isNull(line) || this.isAway() || !line.startsWith(this.prefix)) {
       this.close();
       return;
     }
@@ -249,16 +273,13 @@ export class CompletionList {
     }
     this.shown = shown;
     this.active = Object.isUndefined(current) ? 0 : Math.max(shown.findIndex(t => t.text === current.text), 0);
-    this.render(typed.length - this.prefix.length);
+    this.render(word.length);
   }
 
-  /** The line the choices are for: the one the prompt shows, but while its last keys are still on their way back from the shell, the one they make. */
-  private readListed(typed: string | null): string | null {
+  /** Whether the last keys of the line the choices are for are still on their way back from the shell, so the place of the word isn't known yet. */
+  private isAwaiting(typed: string | null): boolean {
     const awaited: string | null = this.awaitedLine;
-    if (!Object.isNull(awaited) && !Object.isNull(typed) && typed !== awaited && awaited.startsWith(typed) && this.suggestion.readLine()?.startsWith(awaited) === true)
-      return awaited;
-    this.awaitedLine = null;
-    return typed;
+    return !Object.isNull(awaited) && !Object.isNull(typed) && typed !== awaited && awaited.startsWith(typed) && this.suggestion.readLine()?.startsWith(awaited) === true;
   }
 
   private static isComplex(word: string): boolean {
@@ -278,7 +299,6 @@ export class CompletionList {
     return line.startsWith(this.prefix) && item.text.toLocaleLowerCase().startsWith(word.toLocaleLowerCase());
   }
 
-  /** `wordLength` is how much of the word the prompt shows, below 0 when the word starts that far after the cursor. */
   private render(wordLength: number | null = null): void {
     const list: ComponentRef<CompletionListComponent> = this.list ?? this.create();
     if (!Object.isNull(wordLength)) {
@@ -333,7 +353,7 @@ export class CompletionList {
     const cellWidth: number = cells.width / this.terminal.cols;
     const cellHeight: number = cells.height / this.terminal.rows;
     const cell: IBufferCell = buffer.getNullCell();
-    let column: number = buffer.cursorX - Math.min(wordLength, 0);
+    let column: number = buffer.cursorX;
     let remaining: number = wordLength;
     while (column > 0 && remaining > 0) {
       column--;
