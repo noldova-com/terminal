@@ -57,6 +57,7 @@ export class AppStartCheck {
       await this.quitAsync(data, device);
       await started.catch(() => 1);
       await this.folders.removeAsync(data);
+      await this.folders.removeAsync(AppResources.formatElevatedFolder(data));
       await this.folders.removeAsync(device);
     }
   }
@@ -65,7 +66,7 @@ export class AppStartCheck {
     const deadline: number = Date.now() + AppResources.startLimit;
     let last: AppStatus | null = null;
     while (Date.now() < deadline && !this.hasExited) {
-      const answer: ProcessResult = await this.runToolAsync([...AppResources.statusArguments, ...AppResources.foldersArguments(data, device)]);
+      const answer: ProcessResult = await this.runToolAsync([...AppResources.statusArguments, ...AppResources.foldersArguments(AppStartCheck.usedFolder(data), device)]);
       last = AppStatus.read(answer.output, AppResources.moduleId);
       if (last?.hasFailed === true)
         throw new AppException(AppResources.formatModuleNotActive(last.moduleState ?? String.empty));
@@ -77,7 +78,7 @@ export class AppStartCheck {
   }
 
   private async waitForTabsAsync(data: string): Promise<number> {
-    const file: string = path.join(data, ...AppResources.moduleDatabase);
+    const file: string = path.join(AppStartCheck.usedFolder(data), ...AppResources.moduleDatabase);
     const deadline: number = Date.now() + AppResources.tabLimit;
     while (Date.now() < deadline) {
       const tabs: number = existsSync(file) ? AppStartCheck.countTabs(file) : 0;
@@ -91,7 +92,7 @@ export class AppStartCheck {
   private async quitAsync(data: string, device: string): Promise<void> {
     if (this.hasExited)
       return;
-    const result: ProcessResult = await this.runToolAsync([...AppResources.quitArguments, ...AppResources.foldersArguments(data, device)]);
+    const result: ProcessResult = await this.runToolAsync([...AppResources.quitArguments, ...AppResources.foldersArguments(AppStartCheck.usedFolder(data), device)]);
     if (result.exitCode !== 0)
       this.output.write(`${AppResources.formatQuitFailed(result.exitCode, result.output.trim())}${Resources.lineFeed}`);
   }
@@ -99,6 +100,12 @@ export class AppStartCheck {
   private runToolAsync(toolArguments: readonly string[]): Promise<ProcessResult> {
     return this.runner.captureAsync(process.execPath, [path.join(this.folder, ...AppResources.buildTool), ...toolArguments], this.folder, AppResources.toolLimit,
       this.environment);
+  }
+
+  /** The folder the app keeps its data in: as administrator on Windows it has one of its own beside the person's. */
+  private static usedFolder(data: string): string {
+    const elevated: string = AppResources.formatElevatedFolder(data);
+    return existsSync(elevated) ? elevated : data;
   }
 
   private static countTabs(file: string): number {

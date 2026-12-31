@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -121,9 +121,15 @@ export class TerminalApp {
     return (await this.terminal.locator(".xterm-rows").innerText()).replaceAll("\u00a0", " ");
   }
 
+  /** As administrator on Windows, the app keeps its data in a folder of its own beside the person's. */
+  private get dataFolder(): string {
+    const elevated: string = path.join(this.base, "data-elevated");
+    return existsSync(elevated) ? elevated : path.join(this.base, "data");
+  }
+
   /** Where the module's database and the rest of its own data are. */
   public get moduleFolder(): string {
-    return path.join(this.base, "data", "modules", "terminal");
+    return path.join(this.dataFolder, "modules", "terminal");
   }
 
   /** Quits as the menu does. */
@@ -176,7 +182,7 @@ export class TerminalApp {
     const windows: readonly Page[] = this.started().windows();
     const shown: readonly string[] = await Promise.all(windows.map(async t => await t.evaluate(() =>
       `${document.visibilityState}, ${innerWidth}x${innerHeight}, ${document.querySelectorAll(".xterm").length} terminals: ${document.body.innerText.slice(0, 600)}`)));
-    const logs: string = path.join(this.base, "data", "logs");
+    const logs: string = path.join(this.dataFolder, "logs");
     const names: readonly string[] = await readdir(logs).catch(() => []);
     const lines: readonly string[] = await Promise.all(names.map(async t => (await readFile(path.join(logs, t), "utf8").catch(() => String.empty)).slice(-1_500)));
     return [...shown, ...lines].join("\n");

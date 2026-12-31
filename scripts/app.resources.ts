@@ -108,6 +108,10 @@ export class AppResources {
     return ["--data-dir", data, "--device-dir", device];
   }
 
+  public static formatElevatedFolder(folder: string): string {
+    return `${folder}-elevated`;
+  }
+
   public static formatDataArgument(folder: string): string {
     return `--data-dir=${folder}`;
   }
