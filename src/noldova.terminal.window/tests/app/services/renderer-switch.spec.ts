@@ -221,19 +221,61 @@ describe("RendererSwitch", () => {
     expect([harness.renderer.isWebgl, vi.getTimerCount()]).toEqual([false, 0]);
   });
 
-  it("gives WebGL up after a moment when it was left but stays on the page", () => {
+  it.each([60, 120, 240])("keeps WebGL at %i frames a second for as long as a window may show a tab that was left, and gives it up in the end when it stays on the page", rate => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    let now: number = 0;
+    let next: FrameRequestCallback | null = null;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+      next = callback;
+      return 1;
+    });
+    const runTo = (end: number): void => {
+      while (now < end) {
+        now += 1_000 / rate;
+        const callback: FrameRequestCallback | null = next;
+        next = null;
+        callback?.(now);
+      }
+    };
+
+    harness.renderer.leave();
+    runTo(1_500);
+    const isKept: boolean = harness.renderer.isWebgl;
+    runTo(Resources.leavingMilliseconds);
+
+    expect([isKept, harness.renderer.isWebgl, next]).toEqual([true, false, null]);
+  });
+
+  it("gives WebGL up without another frame when the window is hidden after its tab was left", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     harness.renderer.show();
     vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    const hidden: MockInstance<() => boolean> = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
 
     harness.renderer.leave();
-    for (let frame: number = 1; frame < Resources.leavingFrames; frame++)
-      vi.advanceTimersToNextFrame();
+    document.dispatchEvent(new Event("visibilitychange"));
     const isKept: boolean = harness.renderer.isWebgl;
-    vi.advanceTimersToNextFrame();
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
 
     expect([isKept, harness.renderer.isWebgl, vi.getTimerCount()]).toEqual([true, false, 0]);
+  });
+
+  it("keeps WebGL when the window is hidden after its tab was left and shown again", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+
+    harness.renderer.leave();
+    harness.renderer.show();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(harness.renderer.isWebgl).toBe(true);
   });
 
   it("keeps WebGL when its tab is shown again before the window took it off the screen", () => {

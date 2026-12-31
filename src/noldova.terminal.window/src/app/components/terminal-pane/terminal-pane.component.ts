@@ -252,6 +252,9 @@ export class TerminalPaneComponent {
     const views: IntersectionObserver = new IntersectionObserver(t => {
       for (const entry of t)
         this.isScreenInView = entry.isIntersecting;
+      // xterm, whose observer comes first, gives its canvas a size it got out of view only now, which empties it.
+      if (this.isScreenInView)
+        RendererSwitch.drawNow(terminal);
     });
     for (const screen of drawnScreens)
       views.observe(screen);

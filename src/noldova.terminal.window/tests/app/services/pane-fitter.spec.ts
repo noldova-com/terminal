@@ -66,6 +66,19 @@ class FitHarness {
     return `${this.terminal.cols}x${this.terminal.rows}`;
   }
 
+  /** How bright the middle of the first row's fifth cell is on the canvas right now, before the browser clears it. */
+  public get brightness(): number {
+    const canvas: HTMLCanvasElement = PaneHost.find(this.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
+    const gl: WebGL2RenderingContext | null = canvas.getContext("webgl2");
+    const pixel: Uint8Array = new Uint8Array(4);
+    gl?.readPixels(Math.round(canvas.width / this.terminal.cols * 5), canvas.height - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    return pixel[0] ?? 0;
+  }
+
+  public writeAsync(data: string): Promise<void> {
+    return new Promise<void>(resolve => this.terminal.write(data, resolve));
+  }
+
   public proposed(): ITerminalDimensions {
     const proposed: ITerminalDimensions | undefined = this.fit.proposeDimensions();
     if (Object.isUndefined(proposed))
@@ -164,17 +177,42 @@ describe("PaneFitter", () => {
   it("has the terminal's text on the resized canvas before the next frame", async () => {
     const harness: FitHarness = FitHarness.create();
     harness.terminal.loadAddon(new WebglAddon(true));
-    await new Promise<void>(resolve => harness.terminal.write("\u2588".repeat(10), resolve));
+    await harness.writeAsync("\u2588".repeat(10));
 
     harness.fitter.request();
     harness.runFrame();
-    const canvas: HTMLCanvasElement = PaneHost.find(harness.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
-    const gl: WebGL2RenderingContext | null = canvas.getContext("webgl2");
-    const pixel: Uint8Array = new Uint8Array(4);
-    gl?.readPixels(Math.round(canvas.width / harness.terminal.cols * 5), canvas.height - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
 
     expect(harness.size).not.toBe("80x24");
-    expect(pixel[0]).toBeGreaterThan(200);
+    expect(harness.brightness).toBeGreaterThan(200);
+  });
+
+  it.each([["at once", false], ["once nothing holds its size any more", true]] as const)(
+    "has the terminal's text on the canvas before the next frame when it takes another pane's size %s", async (_name, isHeld) => {
+      const harness: FitHarness = FitHarness.create(() => false);
+      harness.terminal.loadAddon(new WebglAddon(true));
+      await harness.writeAsync("\u2588".repeat(10));
+      const release: () => void = isHeld ? harness.fitter.hold() : () => undefined;
+
+      harness.fitter.follow(new TerminalSize(60, 10));
+      release();
+
+      expect(harness.size).toBe("60x10");
+      expect(harness.brightness).toBeGreaterThan(200);
+    });
+
+  it("shows no half a picture at a new size while a program holds its picture back, and the whole one once the program is done", async () => {
+    const harness: FitHarness = FitHarness.create(() => false);
+    harness.terminal.loadAddon(new WebglAddon(true));
+    await harness.writeAsync("\u001b[?2026h" + "\u2588".repeat(10));
+
+    harness.fitter.follow(new TerminalSize(60, 10));
+    harness.runFrame();
+    const held: number = harness.brightness;
+    await harness.writeAsync("\u001b[?2026l");
+    harness.runFrame();
+
+    expect(held).toBe(0);
+    expect(harness.brightness).toBeGreaterThan(200);
   });
 
   it("reports the first fit's size though the terminal has it, so the runtime knows a pane sized the shell, and nothing for a later fit that changes nothing", () => {

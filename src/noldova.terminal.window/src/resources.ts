@@ -182,8 +182,8 @@ export class Resources {
   public static readonly canvasTag = "canvas";
   public static readonly noDisplay = "none";
   public static readonly webglContext = "webgl2";
-  /** About a second: how long a terminal that was left may go on drawing while the window still shows it. */
-  public static readonly leavingFrames: number = 60;
+  /** How long a terminal that was left may go on drawing while the window still shows it: Noldova Desktop shows a tab that was left for up to 1,000 ms, until the next one has loaded. */
+  public static readonly leavingMilliseconds: number = 2_000;
   public static readonly loseContextExtension = "WEBGL_lose_context";
   public static readonly allowedLinkProtocols: readonly string[] = ["http:", "https:", "mailto:"];
   public static readonly linkOpeningButton: number = 0;
