@@ -125,7 +125,7 @@ describe("TerminalWriteTool", () => {
     [["Password: "], true], [["Password: \r\u001b[K[hidden] 2"], true], [["Password: ", "\r\u001b[K", "[hidden] 2"], true], [["Password: \u25a0 [y/n]"], true],
     [["Delete this token? "], true], [["Delete this token? [y/N] "], false], [["Delete this token? [y/N]: "], false], [["\u001b[?1049hDelete this token? [y/N]: "], false], [["Save the password? [y/N]: "], true],
     [["\u001b[?1049hLogin\u001b[7;1HPIN: "], true], [["Delete this token? ", "[y", "/N] "], false], [["Password: ***\r\n", "Name: "], false],
-    [["\u001b[?1049h", "Password: "], true], [["\u001b[?1049hPassword: ", "\u001b[24;1H-- INSERT --"], false], [["Password: ", "\u001b[?1049h", "list"], true],
+    [["\u001b[?1049h", "Password: "], true], [["\u001b[?1049hPassword: ", "\u001b[24;1H-- INSERT --"], true], [["Password: ", "\u001b[?1049h", "list"], true],
     [["Password: ", "\u001b[?1049hlist", "\u001b[?1049l"], true], [["\u001b[?1049hlist\u001b[?1049l", "Password: ", "x"], true]
   ] as const)("after the output %j refuses to type: %s", async (output, isRefused) => {
     const log: OutputLog = new OutputLog();
