@@ -126,6 +126,10 @@ export class Resources {
   public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^${Resources.blank}(?:[[(]${Resources.blank}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.blank}(?:/${Resources.blank}(?:n(?:\\u0000?o?)?${Resources.blank})?)?)?)?$`, "iu");
   /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
   public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.blank})[:：៖?？]${Resources.blank}$`, "iu");
+  /** A star or dot some programs draw for each typed character. */
+  public static readonly drawnSignPattern: RegExp = /[*•●]/u;
+  /** Those signs, and the blanks that can stand around them at the end of a prompt. */
+  public static readonly drawnSignsAndBlanks: string = " \u0000*•●";
   /** The words that count whatever stands around them, once their line ends in a colon. */
   public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
   /** The same words with a mark between any two of their letters. */
