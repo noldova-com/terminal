@@ -182,12 +182,16 @@ export class CommandSuggestion {
     if (this.isHeld) {
       this.isQuiet = false;
       clearTimeout(this.quietTimer);
-      if (Object.isNull(this.unshown))
+      const typed: string | null = this.readTyped();
+      // The line can also skip the earlier text, when the shell answers that and the later key in one write.
+      if (Object.isNull(this.unshown) || Object.isNull(typed) || !this.unshown.startsWith(typed)) {
+        this.unshown = null;
         this.quietTimer = setTimeout(() => {
           this.isQuiet = true;
           this.update();
         }, Resources.inputQuietMilliseconds);
-      else if (this.readTyped() === this.unshown)
+      }
+      else if (typed === this.unshown)
         this.unshown = null;
     }
     this.update();

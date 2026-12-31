@@ -816,6 +816,31 @@ describe("CompletionList", () => {
       expect([asked.map(t => t.line), inputs]).toEqual([["cd fo", "cd f"], [" fo", "\u007f", "oam"]]);
     });
 
+    it.each([
+      ["with them", String.empty, " fo\b\u001b[Ka"],
+      ["after a part of them", " f", "o\b\u001b[Ka"],
+      ["after them", " fo", "\b\u001b[Ka"]
+    ])("asks again for a word corrected before the prompt showed its letters, once the shell draws the correction %s and goes quiet", async (_name, letters, correction) => {
+      await openAsync(5, true, "cd");
+      terminal.input(" fo");
+      await askAsync();
+      vi.useFakeTimers();
+
+      terminal.input("\u007f");
+      terminal.input("a");
+      await writeFakedAsync(`\u001b[?25h${letters}`);
+      await vi.advanceTimersByTimeAsync(Resources.inputQuietMilliseconds * 3);
+      const early: boolean = list.take(key("Tab"));
+      await writeFakedAsync(correction);
+      const drawn: boolean = list.take(key("Tab"));
+      await vi.advanceTimersByTimeAsync(Resources.inputQuietMilliseconds);
+      const quiet: boolean = list.take(key("Tab"));
+      vi.useRealTimers();
+
+      expect([early, drawn, quiet]).toEqual([false, false, true]);
+      expect([asked.map(t => t.line), inputs]).toEqual([["cd fo", "cd fa"], [" fo", "\u007f", "a"]]);
+    });
+
     it("closes an open list for a Backspace that follows a letter the prompt doesn't show yet", async () => {
       await openAsync(5, true, "cd fo");
       await listAsync();
