@@ -323,7 +323,7 @@ export class TerminalPaneComponent {
             afterNextRender(() => this.takeFocus(terminal), { injector: this.injector });
         }
         else
-          renderer.hide();
+          renderer.leave();
         pager.connection.setVisible(isShown);
       });
     }, { injector: this.environmentInjector });

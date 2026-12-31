@@ -10,10 +10,12 @@ import "@noldova/context.core";
 
 import { TerminalSize } from "@noldova/terminal.protocol";
 import { FitAddon, type ITerminalDimensions } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type IMarker } from "@xterm/xterm";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { PaneFitter } from "../../../src/app/services/pane-fitter.ts";
+import { PaneHost } from "../../fixtures/pane-host.fixture.ts";
 
 class FitHarness {
   public readonly host: HTMLElement = document.createElement("div");
@@ -157,6 +159,22 @@ describe("PaneFitter", () => {
     expect([proposals.mock.calls.length, harness.size]).toEqual([1, `${cols}x${rows}`]);
     expect(harness.sent).toEqual([`${cols}x${rows}`]);
     expect(harness.size).not.toBe("80x24");
+  });
+
+  it("has the terminal's text on the resized canvas before the next frame", async () => {
+    const harness: FitHarness = FitHarness.create();
+    harness.terminal.loadAddon(new WebglAddon(true));
+    await new Promise<void>(resolve => harness.terminal.write("\u2588".repeat(10), resolve));
+
+    harness.fitter.request();
+    harness.runFrame();
+    const canvas: HTMLCanvasElement = PaneHost.find(harness.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
+    const gl: WebGL2RenderingContext | null = canvas.getContext("webgl2");
+    const pixel: Uint8Array = new Uint8Array(4);
+    gl?.readPixels(Math.round(canvas.width / harness.terminal.cols * 5), canvas.height - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+
+    expect(harness.size).not.toBe("80x24");
+    expect(pixel[0]).toBeGreaterThan(200);
   });
 
   it("reports the first fit's size though the terminal has it, so the runtime knows a pane sized the shell, and nothing for a later fit that changes nothing", () => {

@@ -159,7 +159,7 @@ describe("TerminalSessionComponent", () => {
     expect([seen, whileHidden]).toEqual([[true, false, true, false], field]);
   });
 
-  it("gives its terminal's WebGL renderer up and reports it as not visible once its page hides, which gets no change detection until it shows again", async () => {
+  it("gives its terminal's WebGL renderer up and reports it as not visible once its page hides and leaves the screen, which gets no change detection until it shows again", async () => {
     const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
     await host.attachedAsync();
     const canvasOf = (): Element | null => host.element.querySelector(".xterm-screen canvas");
@@ -169,7 +169,10 @@ describe("TerminalSessionComponent", () => {
 
     host.shown.set(false);
     page.detach();
-    await vi.waitFor(() => expect([canvasOf(), reports().at(-1)]).toEqual([null, false]), SOON);
+    await vi.waitFor(() => expect(reports().at(-1)).toBe(false), SOON);
+    host.element.style.visibility = "hidden";
+    await vi.waitFor(() => expect(canvasOf()).toBeNull(), SOON);
+    host.element.style.visibility = "visible";
     host.shown.set(true);
     page.reattach();
 

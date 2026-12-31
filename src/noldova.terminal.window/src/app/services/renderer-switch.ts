@@ -12,6 +12,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import type { Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
+import type { IXtermCore } from "../interfaces/i-xterm-core.ts";
 import { ClearCells } from "./clear-cells.ts";
 import { LetterBaseline } from "./letter-baseline.ts";
 import { LetterWeight } from "./letter-weight.ts";
@@ -23,6 +24,7 @@ export class RendererSwitch {
   private baseline: LetterBaseline | null = null;
   private weight: LetterWeight | null = null;
   private hasFailed: boolean = false;
+  private leaving: number | null = null;
 
   public constructor(terminal: Terminal, log: (message: string) => void) {
     this.terminal = terminal;
@@ -33,7 +35,14 @@ export class RendererSwitch {
     return !Object.isNull(this.webgl);
   }
 
+  /** Draws what the terminal shows into the frame that is being made, where xterm waits for the next one. */
+  public static drawNow(terminal: Terminal): void {
+    if (!Object.isUndefined(terminal.element))
+      (terminal as unknown as { readonly _core: IXtermCore })._core._renderService._renderRows(0, terminal.rows - 1);
+  }
+
   public show(): void {
+    this.stay();
     if (!Object.isNull(this.webgl) || this.hasFailed)
       return;
     try {
@@ -44,13 +53,25 @@ export class RendererSwitch {
       ClearCells.apply(addon, () => this.terminal.options.allowTransparency === true);
       this.weight = new LetterWeight(this.terminal, addon);
       this.baseline = new LetterBaseline(this.terminal, addon);
+      // The new canvas is empty until the next frame, which would show for one frame.
+      RendererSwitch.drawNow(this.terminal);
     }
     catch (error) {
       this.fallBack(Resources.formatWebglFailed(error));
     }
   }
 
+  /**
+   * Gives the drawing up once the terminal is off the screen: a window may show a tab that was left until the next one has loaded. One that stays on the page,
+   * as an app may leave it, is given up after a moment, since a window has only so many WebGL contexts.
+   */
+  public leave(): void {
+    if (Object.isNull(this.leaving))
+      this.follow(Resources.leavingFrames);
+  }
+
   public hide(): void {
+    this.stay();
     if (Object.isNull(this.webgl))
       return;
     const webgl: WebglAddon = this.webgl;
@@ -73,6 +94,19 @@ export class RendererSwitch {
       for (const context of contexts)
         context.getExtension(Resources.loseContextExtension)?.loseContext();
     }
+  }
+
+  private follow(frames: number): void {
+    if (document.hidden || frames === 0 || this.terminal.element?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== true)
+      this.hide();
+    else
+      this.leaving = requestAnimationFrame(() => this.follow(frames - 1));
+  }
+
+  private stay(): void {
+    if (!Object.isNull(this.leaving))
+      cancelAnimationFrame(this.leaving);
+    this.leaving = null;
   }
 
   // @xterm/addon-webgl 0.19.0 leaves its context to the garbage collection, and until then it counts among the 16 a window can have.

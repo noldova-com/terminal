@@ -12,6 +12,8 @@ import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.
 import type { FitAddon, ITerminalDimensions } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 
+import { RendererSwitch } from "./renderer-switch.ts";
+
 export class PaneFitter {
   private readonly terminal: Terminal;
   private readonly fit: FitAddon;
@@ -112,6 +114,8 @@ export class PaneFitter {
   private report(size: TerminalSize): void {
     this.hasReported = true;
     this.resize(size);
+    // A canvas that got another size is empty until it is drawn again, which would show for one frame.
+    RendererSwitch.drawNow(this.terminal);
     this.resized(size);
   }
 
