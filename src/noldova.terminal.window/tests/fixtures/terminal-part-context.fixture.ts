@@ -187,6 +187,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
       this.updates.push(new UpdatedView(instance, update));
     });
     this.answer("refreshSettingOptions", setting => void this.refreshedSettings.push(setting));
+    this.answer("windowKey", "main");
     this.answer("log", message => void this.logs.push(message));
     this.answer("findWindowCommand", () => null);
     this.answer("isWindowTranslucent", this.translucent);

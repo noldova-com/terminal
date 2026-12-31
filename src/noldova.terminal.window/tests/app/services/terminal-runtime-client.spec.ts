@@ -16,6 +16,7 @@ import {
 import { describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { TerminalRuntimeClient } from "../../../src/app/services/terminal-runtime-client.ts";
+import { TerminalStart } from "../../../src/app/services/terminal-start.ts";
 import { TerminalStartFolder } from "../../../src/app/services/terminal-start-folder.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture.ts";
@@ -251,6 +252,30 @@ describe("TerminalRuntimeClient", () => {
       { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 52_428_800 }
     ]);
     expect(runtime.context.sent(TerminalNames.shellsMethod)).toEqual([]);
+  });
+
+  it("asks to forget the last run's terminals, and says when each window keeps its own", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+
+    await client.restoreAsync(false);
+    const takeBack: () => void = TerminalStart.openAsDocuments();
+    try {
+      await client.restoreAsync();
+    }
+    finally {
+      takeBack();
+    }
+
+    expect(runtime.context.sent(TerminalNames.restoreMethod).map(t => TerminalRestoreParams.fromJson(t)).map(t => [t.restores, t.keepsWindows]))
+      .toEqual([[false, false], [true, true]]);
+  });
+
+  it("lists another window's terminal too in an app whose windows share the terminals", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.addSession("s1", "bash", "/work", null, false, false, null, true, null, "window-2");
+
+    expect(await new TerminalRuntimeClient(runtime.context).listTabTerminalsAsync(null)).toEqual(["s1"]);
   });
 
   it("still asks for the last run's terminals, leaving the shell to the runtime, when the Default shell setting is longer than a shell id may be", async () => {

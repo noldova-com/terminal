@@ -94,6 +94,22 @@ describe("TerminalAudience", () => {
       [[true, true, true, false, false], [false, false, false]]);
   });
 
+  it("gives the key of a connection's newest window that is still open", () => {
+    const audience: TerminalAudience = new TerminalAudience();
+    audience.see(new RequestClient(1, 1, true, null, "main"));
+    audience.see(new RequestClient(1, 2, true, null, "window-2"));
+    audience.see(new RequestClient(1, 1, true, null, "main"));
+    audience.see(new RequestClient(2, 1, true));
+
+    const keys: (string | null)[] = [audience.lastKey(1), audience.lastKey(2), audience.lastKey(3)];
+    audience.forget(1, 2);
+    keys.push(audience.lastKey(1));
+    audience.forget(1, null);
+    keys.push(audience.lastKey(1));
+
+    assert.deepEqual(keys, ["window-2", null, null, "main", null]);
+  });
+
   it("tells whether a window or a connection without windows is still open", () => {
     const audience: TerminalAudience = new TerminalAudience();
     audience.see(new RequestClient(1, 1, true));

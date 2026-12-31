@@ -19,9 +19,12 @@ export class SavedTerminal {
   public readonly isFolderReported: boolean;
   /** The size it had when its last run ended, or null before the first one has. */
   public readonly size: TerminalSize | null;
+  /** The key of the window it belongs to, or null for one an earlier version kept. */
+  public readonly windowKey: string | null;
 
   public constructor(sessionId: string, shellId: string, folder: string, isPanelTerminal: boolean, owner: string | null = null,
-    opensTab: boolean = true, name: string | null = null, isFolderReported: boolean = false, size: TerminalSize | null = null) {
+    opensTab: boolean = true, name: string | null = null, isFolderReported: boolean = false, size: TerminalSize | null = null,
+    windowKey: string | null = null) {
     this.sessionId = sessionId;
     this.shellId = shellId;
     this.folder = folder;
@@ -31,5 +34,6 @@ export class SavedTerminal {
     this.name = name;
     this.isFolderReported = isFolderReported;
     this.size = size;
+    this.windowKey = windowKey;
   }
 }

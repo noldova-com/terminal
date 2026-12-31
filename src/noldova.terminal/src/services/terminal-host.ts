@@ -93,6 +93,10 @@ export class TerminalHost {
   private readonly panelOpenings: Map<number, Promise<TerminalReference>> = new Map<number, Promise<TerminalReference>>();
   private hasEnded: boolean = false;
   private restoring: Promise<void> | null = null;
+  /** Whether each window shows only its own terminals, as in an app that opens them as documents. */
+  private keepsWindows: boolean = false;
+  /** The keys of the windows the app has or brings back, a set that lives on, or null while the app hasn't told. */
+  private windowKeys: ReadonlySet<string> | null = null;
   private readonly appCloses: Set<Promise<void>> = new Set<Promise<void>>();
   private readonly closings: Map<(terminal: HostedTerminal | TerminalOpening) => boolean, PromiseWithResolvers<void>> =
     new Map<(terminal: HostedTerminal | TerminalOpening) => boolean, PromiseWithResolvers<void>>();
@@ -158,7 +162,7 @@ export class TerminalHost {
       case TerminalNames.sessionsMethod:
         return new TerminalSessions(this.terminals
           .filter(t => t.isReachedBy(client.connection, client.isApp))
-          .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name)))
+          .map(t => t.session.toSummary(t.folder, !Object.isNull(t.ownerSessionId), t.isPanelTerminal, t.owner, t.opensTab, t.name, t.shell.name, t.windowKey)))
           .toJson();
       case TerminalNames.attachMethod:
         return (await this.attachAsync(TerminalPaneReference.fromJson(payload), client)).toJson();
@@ -313,12 +317,20 @@ export class TerminalHost {
     }
   }
 
-  public async closeConnectionAsync(connection: number, window: number | null): Promise<void> {
+  /** Hears which windows the app has or brings back; the set lives on. */
+  public followWindowKeys(keys: ReadonlySet<string>): void {
+    this.windowKeys = keys;
+  }
+
+  /** Takes a closed connection or window; `forgottenKey` is the key of a window that doesn't come back, since others stay open. */
+  public async closeConnectionAsync(connection: number, window: number | null, forgottenKey: string | null = null): Promise<void> {
     const wasApp: boolean = this.audience.forget(connection, window);
     this.detachLeftPanes(t => t.connection === connection && (Object.isNull(window) || t.window === window));
     this.startUnshownShells();
     if (!Object.isNull(window)) {
       await this.endLaunchesWithoutTabAsync(connection, window, null);
+      if (this.keepsWindows && !Object.isNull(forgottenKey))
+        await this.leaveWindowAsync(forgottenKey, this.audience.lastKey(connection));
       return;
     }
     const closing: Promise<void> = this.endConnectionAsync(connection, wasApp);
@@ -426,14 +438,42 @@ export class TerminalHost {
     for (const line of started.printsNote ? [] : note?.split(Resources.lineBreaks) ?? [])
       terminal.session.writeNote(line);
     terminal.opensTab = opensTab;
+    terminal.windowKey = kept?.windowKey ?? client?.windowKey ?? null;
     this.sessions.set(sessionId, terminal);
     this.watchForeground(terminal);
     if (isKept)
-      this.saved.save(kept ?? new SavedTerminal(sessionId, shell.id, folder, isPanelTerminal, owner, opensTab));
+      this.saved.save(kept ?? new SavedTerminal(sessionId, shell.id, folder, isPanelTerminal, owner, opensTab, null, false, null, terminal.windowKey));
     else if (!Object.isNull(ownerSessionId) && !Object.isNull(owner))
       this.audience.publish(this.events.opened, terminal,
-        terminal.session.toSummary(folder, true, isPanelTerminal, owner, true, null, shell.name).toJson());
+        terminal.session.toSummary(folder, true, isPanelTerminal, owner, true, null, shell.name, terminal.windowKey).toJson());
     return terminal;
+  }
+
+  /** A closed window ends its terminals. Where a program runs, nobody was asked, so the terminal goes on in another window. */
+  private async leaveWindowAsync(key: string, nextKey: string | null): Promise<void> {
+    await Promise.all(this.terminals.filter(t => t.windowKey === key && TerminalHost.belongsToWindow(t)).map(async t => {
+      const sessionId: string = t.session.sessionId;
+      if (!await this.isRunningProgramAsync(t)) {
+        await this.closeTerminalAsync(sessionId);
+        return;
+      }
+      t.windowKey = nextKey;
+      this.saved.moveToWindow(sessionId, nextKey);
+      this.audience.publish(this.events.moved, t,
+        t.session.toSummary(t.folder, false, false, null, true, t.name, t.shell.name, nextKey).toJson());
+    }));
+  }
+
+  private async isRunningProgramAsync(terminal: HostedTerminal): Promise<boolean> {
+    // A shell without marks is only looked at now and then, so what it runs since the last look isn't known yet.
+    if (!terminal.session.hasExited && !terminal.session.commands.hasMarks)
+      await this.readForegroundWorkAsync(terminal, 0);
+    return !terminal.session.hasExited && this.commandWork.has(terminal.session.sessionId);
+  }
+
+  /** Whether a terminal shows in one window alone: one a person opened in a tab, for no owner. */
+  private static belongsToWindow(terminal: Pick<HostedTerminal, "owner" | "ownerSessionId" | "isPanelTerminal" | "opensTab">): boolean {
+    return Object.isNull(terminal.owner) && Object.isNull(terminal.ownerSessionId) && !terminal.isPanelTerminal && terminal.opensTab;
   }
 
   private async endLaunchesWithoutTabAsync(connection: number, window: number, page: number | null): Promise<void> {
@@ -676,7 +716,7 @@ export class TerminalHost {
       if (!params.opensTab)
         terminal.fitWindow = client;
       this.audience.publish(this.events.opened, terminal,
-        terminal.session.toSummary(terminal.folder, false, false, params.owner, terminal.opensTab, terminal.name, terminal.shell.name).toJson());
+        terminal.session.toSummary(terminal.folder, false, false, params.owner, terminal.opensTab, terminal.name, terminal.shell.name, terminal.windowKey).toJson());
       this.startIfUnshown(terminal);
     }
     if (!params.opensTab)
@@ -879,19 +919,30 @@ export class TerminalHost {
       if (!this.audience.isApp(client.connection))
         return;
     }
-    this.restoring ??= this.restoreSavedAsync(params, client);
+    this.keepsWindows = params.keepsWindows;
+    this.restoring ??= params.restores ? this.restoreSavedAsync(params, client) : this.forgetLastRunAsync();
     await this.restoring;
   }
 
-  private async restoreSavedAsync(params: TerminalRestoreParams, client: RequestClient): Promise<void> {
-    let saved: readonly SavedTerminal[];
+  /** The saved terminals of the last run would all come back once the person has them restored again. */
+  private async forgetLastRunAsync(): Promise<void> {
+    for (const terminal of this.listSaved())
+      if (!this.sessions.has(terminal.sessionId))
+        this.saved.forget(terminal.sessionId);
+  }
+
+  private listSaved(): readonly SavedTerminal[] {
     try {
-      saved = this.saved.list();
+      return this.saved.list();
     }
     catch (error: unknown) {
       this.log.write(Resources.formatSavedTerminalsUnreadable(FailureText.read(error)));
-      return;
+      return [];
     }
+  }
+
+  private async restoreSavedAsync(params: TerminalRestoreParams, client: RequestClient): Promise<void> {
+    const saved: readonly SavedTerminal[] = this.listSaved().map(t => this.placeInWindow(t, client));
     const panel: SavedTerminal | undefined = saved.findLast(t => t.isPanelTerminal);
     const restoring: SavedTerminal[] = [];
     for (const terminal of saved) {
@@ -913,6 +964,14 @@ export class TerminalHost {
         this.sessions.set(terminal.sessionId, hosted);
       }
     }
+  }
+
+  /** Gives a terminal to the window that asks first when no window it belongs to comes back: an earlier version kept none, and a window can go without a word. */
+  private placeInWindow(saved: SavedTerminal, client: RequestClient): SavedTerminal {
+    if (!Object.isNull(saved.windowKey) && this.windowKeys?.has(saved.windowKey) !== false || saved.windowKey === client.windowKey)
+      return saved;
+    return new SavedTerminal(saved.sessionId, saved.shellId, saved.folder, saved.isPanelTerminal, saved.owner, saved.opensTab, saved.name, saved.isFolderReported,
+      saved.size, client.windowKey);
   }
 
   private async restoreOrForgetAsync(saved: SavedTerminal, params: TerminalRestoreParams, client: RequestClient): Promise<void> {

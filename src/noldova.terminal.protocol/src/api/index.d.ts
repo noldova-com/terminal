@@ -1663,6 +1663,26 @@ export declare class Resources {
   public static readonly renamedEvent: string;
 
   /**
+   * The name of the `terminal.moved` event.
+   */
+  public static readonly movedEvent: string;
+
+  /**
+   * The name of a message's `restores` field.
+   */
+  public static readonly restoresField: string;
+
+  /**
+   * The name of a message's `keepsWindows` field.
+   */
+  public static readonly keepsWindowsField: string;
+
+  /**
+   * The name of a message's `windowKey` field.
+   */
+  public static readonly windowKeyField: string;
+
+  /**
    * The name of a message's `replaceFrom` field.
    */
   public static readonly replaceFromField: string;
@@ -5708,6 +5728,12 @@ export declare class TerminalNames {
   public static readonly renamedEvent: string;
 
   /**
+   * `"terminal.moved"`, which tells every window that reaches a terminal that it now belongs to another window, since its own was closed
+   * while a program ran in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab.
+   */
+  public static readonly movedEvent: string;
+
+  /**
    * `"terminal.commandAdded"`, which carries a {@link TerminalCommandAdded} to every window that reaches a terminal of the same shell as the
    * one where the person started the command, for each such terminal a person types in.
    */
@@ -6397,6 +6423,16 @@ export declare class TerminalRestoreParams {
   public readonly storedLimit: number;
 
   /**
+   * Whether the terminals of the last run open again; `false` forgets them instead, as with the setting Restore terminals at start off.
+   */
+  public readonly restores: boolean;
+
+  /**
+   * Whether each window shows only the terminals that belong to it, as in an app that opens terminals as documents.
+   */
+  public readonly keepsWindows: boolean;
+
+  /**
    * Creates the request.
    *
    * @param size The size the terminals open at.
@@ -6404,6 +6440,8 @@ export declare class TerminalRestoreParams {
    * units; `null`, the default, leaves it to the runtime's default shell.
    * @param storedLimit The bytes each terminal stores, from {@link Resources.minimumStoredLimit} to {@link Resources.maximumStoredLimit};
    * {@link Resources.defaultStoredLimit} by default.
+   * @param restores Whether the terminals of the last run open again, `true` by default; `false` forgets them.
+   * @param keepsWindows Whether each window shows only the terminals that belong to it; `false` by default.
    * @throws {@link ArgumentException} Synchronously, when the shell ID is blank or too long, or the limit isn't a whole number in its bounds.
    *
    * @example
@@ -6421,12 +6459,13 @@ export declare class TerminalRestoreParams {
    * }
    * ```
    */
-  public constructor(size: TerminalSize, shellId?: string | null, storedLimit?: number);
+  public constructor(size: TerminalSize, shellId?: string | null, storedLimit?: number, restores?: boolean, keepsWindows?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
-   * @param value The wire form, untrusted: an object with exactly the fields `size`, `shellId` and `storedLimit`.
+   * @param value The wire form, untrusted: an object with the fields `size`, `shellId` and `storedLimit`, and the booleans `restores`, which may
+   * be absent and then reads as `true`, and `keepsWindows`, which may be absent and then reads as `false`.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.
@@ -7505,6 +7544,11 @@ export declare class TerminalSummary {
   public readonly hasPrompted: boolean;
 
   /**
+   * The key of the window the terminal belongs to, the one it was opened in or moved to, or `null` when no window opened it.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates a summary.
    *
    * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -7521,8 +7565,9 @@ export declare class TerminalSummary {
    * @param shellKind The shell's kind.
    * @param marksPrompts Whether the shell marks its prompts; `false` when left out.
    * @param hasPrompted Whether the shell has marked a prompt since it started; `false` when left out.
-   * @throws {@link ArgumentException} Synchronously, when an ID, the folder, the owner, the name or the shell's name is blank or too long, or
-   * the title is too long.
+   * @param windowKey The key of the window the terminal belongs to, with the same rules as the session ID; `null` when left out.
+   * @throws {@link ArgumentException} Synchronously, when an ID, the folder, the owner, the name, the shell's name or the window's key is blank
+   * or too long, or the title is too long.
    *
    * @example
    * ```ts
@@ -7541,14 +7586,15 @@ export declare class TerminalSummary {
    */
   public constructor(sessionId: string, shellId: string, folder: string, title: string, exit: TerminalExit | null, isAgentTerminal: boolean,
     isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind,
-    marksPrompts?: boolean, hasPrompted?: boolean);
+    marksPrompts?: boolean, hasPrompted?: boolean, windowKey?: string | null);
 
   /**
    * Reads a summary from its wire form.
    *
    * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `shellId`, `folder`, `title`, `exit`, which may
    * be `null`, `isAgentTerminal`, `isPanelTerminal`, `owner`, which may be `null`, `opensTab`, `name` and `shellName`, which may be `null`,
-   * and `shellKind`, and the booleans `marksPrompts` and `hasPrompted`, which may be absent and then read as `false`.
+   * `shellKind`, the booleans `marksPrompts` and `hasPrompted`, which may be absent and then read as `false`, and `windowKey`, which may be
+   * absent or `null`.
    * @returns The summary.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `exit`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.

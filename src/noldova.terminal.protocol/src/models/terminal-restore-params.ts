@@ -19,8 +19,11 @@ export class TerminalRestoreParams {
   public readonly size: TerminalSize;
   public readonly shellId: string | null;
   public readonly storedLimit: number;
+  public readonly restores: boolean;
+  public readonly keepsWindows: boolean;
 
-  public constructor(size: TerminalSize, shellId: string | null = null, storedLimit: number = Resources.defaultStoredLimit) {
+  public constructor(size: TerminalSize, shellId: string | null = null, storedLimit: number = Resources.defaultStoredLimit,
+    restores: boolean = true, keepsWindows: boolean = false) {
     if (!Object.isNull(shellId))
       ArgumentValidator.requireIdentifier(Resources.shellIdField, shellId);
     ArgumentValidator.requireIntegerInRange(Resources.storedLimitField, storedLimit, Resources.minimumStoredLimit, Resources.maximumStoredLimit);
@@ -28,18 +31,28 @@ export class TerminalRestoreParams {
     this.size = size;
     this.shellId = shellId;
     this.storedLimit = storedLimit;
+    this.restores = restores;
+    this.keepsWindows = keepsWindows;
   }
 
   public static fromJson(value: unknown): TerminalRestoreParams {
     const reader: ProtocolReader = ProtocolReader.fromValue(value);
-    reader.allowOnly([Resources.sizeField, Resources.shellIdField, Resources.storedLimitField]);
+    reader.allowOnly([Resources.sizeField, Resources.shellIdField, Resources.storedLimitField, Resources.restoresField, Resources.keepsWindowsField]);
     return reader.create(() => new TerminalRestoreParams(
       TerminalSize.fromReader(reader.readObject(Resources.sizeField)),
       reader.readNullableNonBlankString(Resources.shellIdField, Resources.maximumIdentifierLength),
-      reader.readInteger(Resources.storedLimitField, Resources.minimumStoredLimit, Resources.maximumStoredLimit)));
+      reader.readInteger(Resources.storedLimitField, Resources.minimumStoredLimit, Resources.maximumStoredLimit),
+      reader.readOptionalBoolean(Resources.restoresField) ?? true,
+      reader.readOptionalBoolean(Resources.keepsWindowsField) ?? false));
   }
 
   public toJson(): JsonObject {
-    return { size: this.size.toJson(), shellId: this.shellId, storedLimit: this.storedLimit };
+    return {
+      size: this.size.toJson(),
+      shellId: this.shellId,
+      storedLimit: this.storedLimit,
+      ...this.restores ? {} : { restores: false },
+      ...this.keepsWindows ? { keepsWindows: true } : {}
+    };
   }
 }

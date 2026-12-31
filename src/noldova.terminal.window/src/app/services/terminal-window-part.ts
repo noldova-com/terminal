@@ -53,7 +53,7 @@ export class TerminalWindowPart implements IWindowPart {
     const shells: TerminalShellMenu = new TerminalShellMenu(context);
     this.rejoinAsync = async () => {
       await TerminalWindowPart.showOwnerAsync(context, client);
-      if (TerminalWindowPart.restoresTerminals(context))
+      if (!TerminalNew.isProvided)
         await TerminalWindowPart.restoreAsync(context, client);
       await client.nameTabsAsync();
     };
@@ -99,6 +99,8 @@ export class TerminalWindowPart implements IWindowPart {
       t => void TerminalWindowPart.openOwnedAsync(client, t).catch((error: unknown) => context.log(Resources.formatOwnedOpenFailed(error))));
     context.onEvent(TerminalNames.runOpenedEvent, t => TerminalRunNotices.notice(TerminalReference.fromJson(t).sessionId));
     context.onEvent(TerminalNames.runEndedEvent, t => TerminalRunEnds.end(TerminalRunEnded.fromJson(t)));
+    context.onEvent(TerminalNames.movedEvent,
+      t => void TerminalWindowPart.openMovedAsync(context, client, t).catch((error: unknown) => context.log(Resources.formatMovedOpenFailed(error))));
     context.onEvent(TerminalNames.renamedEvent,
       t => void client.retitleAsync(TerminalName.fromJson(t)).catch((error: unknown) => context.log(Resources.formatRetitleFailed(error))));
     await Promise.all([serving, TerminalWindowPart.reopenAsync(context, client, shells, tabs)]);
@@ -184,21 +186,30 @@ export class TerminalWindowPart implements IWindowPart {
       await client.openTabsAsync([summary.sessionId], null, () => owner === TerminalOwners.shown, false);
   }
 
+  /** Opens the tab of a terminal whose own window was closed while a program ran in it, when this window is the one it goes on in. */
+  private static async openMovedAsync(context: IWindowPartContext, client: TerminalRuntimeClient, payload: JsonValue): Promise<void> {
+    const moved: TerminalSummary = TerminalSummary.fromJson(payload);
+    if (moved.windowKey === context.windowKey)
+      await client.openTabsAsync([moved.sessionId], null, () => true, false);
+  }
+
   private static async reopenAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
     tabs: TerminalTabRecord): Promise<void> {
     // An app that takes New Terminal opens its own first terminal.
     const opensFirst: boolean = !TerminalNew.isProvided;
     let reopened: readonly string[] | null = null;
-    if (TerminalWindowPart.restoresTerminals(context)) {
+    if (!TerminalNew.isProvided) {
       await TerminalWindowPart.restoreAsync(context, client);
-      try {
-        reopened = await client.listTabTerminalsAsync(TerminalOwners.shown);
-        await client.openTabsAsync(reopened);
-      }
-      catch (error) {
-        context.log(Resources.formatReopenFailed(error));
-        return;
-      }
+      // The terminals that run are still there after a reload, also when the last run's don't come back.
+      if (tabs.areDocuments || TerminalWindowPart.restoresTerminals(context))
+        try {
+          reopened = await client.listTabTerminalsAsync(TerminalOwners.shown);
+          await client.openTabsAsync(reopened);
+        }
+        catch (error) {
+          context.log(Resources.formatReopenFailed(error));
+          return;
+        }
     }
     if (tabs.areDocuments)
       void TerminalWindowPart.settleDocumentsAsync(context, client, shells, tabs, reopened, opensFirst);
@@ -237,7 +248,7 @@ export class TerminalWindowPart implements IWindowPart {
   }
 
   private static restoresTerminals(context: IWindowPartContext): boolean {
-    return context.readSetting(Resources.restoreTerminalsSetting) !== false && !TerminalNew.isProvided;
+    return context.readSetting(Resources.restoreTerminalsSetting) !== false;
   }
 
   private static async startWindowAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
@@ -261,7 +272,7 @@ export class TerminalWindowPart implements IWindowPart {
 
   private static async restoreAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
     try {
-      await client.restoreAsync();
+      await client.restoreAsync(TerminalWindowPart.restoresTerminals(context));
     }
     catch (error) {
       context.log(Resources.formatRestoreFailed(error));

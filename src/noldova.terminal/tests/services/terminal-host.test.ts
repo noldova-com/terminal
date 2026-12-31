@@ -73,6 +73,7 @@ const ZSH_OPEN: JsonValue = { shellId: "zsh", folder: "/work", size: { cols: 80,
 const SIZE: JsonValue = { cols: 80, rows: 24 };
 const PANE_SIZE: JsonValue = { cols: 120, rows: 30 };
 const RESTORE: JsonValue = { size: SIZE, shellId: null, storedLimit: 104_857_600 };
+const FORGET: JsonValue = { size: SIZE, shellId: null, storedLimit: 104_857_600, restores: false };
 const END_STEP_MS: number = 500;
 const END_GUARD_MS: number = 30_000;
 const APP: RequestClient = new RequestClient(1, 1, true);
@@ -183,6 +184,7 @@ class HostFixture {
   public readonly runOpened: FakeEventChannel = new FakeEventChannel();
   public readonly runEnded: FakeEventChannel = new FakeEventChannel();
   public readonly renamed: FakeEventChannel = new FakeEventChannel();
+  public readonly moved: FakeEventChannel = new FakeEventChannel();
   public readonly commandAdded: FakeEventChannel = new FakeEventChannel();
   public readonly commandStarted: FakeEventChannel = new FakeEventChannel();
   public readonly outputStarted: FakeEventChannel = new FakeEventChannel();
@@ -220,8 +222,8 @@ class HostFixture {
       "/home/a",
       this.log,
       new TerminalEvents(this.output, this.exited, this.restarted, this.titleChanged, this.cwdChanged, this.detached, this.closed, this.opened,
-        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.commandAdded, this.commandStarted, this.outputStarted,
-        this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
+        this.launchCommandEnded, this.runOpened, this.runEnded, this.renamed, this.moved, this.commandAdded, this.commandStarted,
+        this.outputStarted, this.outputPrinted, this.commandEnded, this.promptStarted, this.screenChanged),
       this.saved,
       new CompletionSource(this.fileSystem, this.runner, platform, "/home/a", this.log, this.drives),
       new CommandDescriber(this.runner, this.log),
@@ -2957,6 +2959,136 @@ describe("TerminalHost", () => {
       assert.equal(await fixture.host.handleAsync("terminal.restore", RESTORE, APP), null);
 
       assert.deepEqual(fixture.log.messages, ["The terminals the last run left open could not be read: The database is locked."]);
+    });
+
+    it("forgets the terminals of the last run at the first restore that opens none, but not those that run, and brings back none of them later", async () => {
+      const last: HostFixture = await HostFixture.createAsync();
+      await last.openAsync();
+      await last.openAsync(panelOpen);
+      await last.endAllAsync();
+      const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash" }, undefined, null, last.database);
+      const running: string = await fixture.openAsync();
+
+      await fixture.host.handleAsync("terminal.restore", FORGET, APP);
+      const kept: readonly string[] = fixture.saved.list().map(t => t.sessionId);
+      const later: string = await fixture.openAsync();
+      await fixture.host.handleAsync("terminal.restore", FORGET, APP);
+      await fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+
+      assert.deepEqual([kept, fixture.saved.list().map(t => t.sessionId), fixture.spawner.calls.length], [[running], [running, later], 2]);
+    });
+
+    describe("in an app whose windows each keep their own", () => {
+      const main: RequestClient = new RequestClient(1, 1, true, null, "main");
+      const second: RequestClient = new RequestClient(1, 2, true, null, "window-2");
+      const restore: JsonValue = { size: SIZE, shellId: null, storedLimit: 104_857_600, keepsWindows: true };
+
+      async function openInAsync(fixture: HostFixture, client: RequestClient, open: JsonValue = OPEN): Promise<string> {
+        return TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open", open, client)).sessionId;
+      }
+
+      async function keysAsync(fixture: HostFixture): Promise<readonly (readonly [string, string | null])[]> {
+        return (await fixture.listAsync()).map(t => [t.sessionId, t.windowKey] as const);
+      }
+
+      function savedKeys(fixture: HostFixture): readonly (readonly [string, string | null])[] {
+        return fixture.saved.list().map(t => [t.sessionId, t.windowKey] as const);
+      }
+
+      async function runCommandAsync(fixture: HostFixture, process: FakePtyProcess): Promise<void> {
+        const count: number = fixture.commandStarted.published.length;
+        const nonce: string = HostSteps.nonceOf(fixture, process);
+        process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007npm start\r\n\u001b]6973;C;${nonce}\u0007listening`);
+        await vi.waitFor(() => assert.ok(fixture.commandStarted.published.length > count));
+      }
+
+      it("brings each window's terminals back to it, and gives those of no window, and of one that doesn't come back, to the window that asks first", async () => {
+        const last: HostFixture = await HostFixture.createAsync();
+        const first: string = await openInAsync(last, main);
+        const other: string = await openInAsync(last, second);
+        const gone: string = await openInAsync(last, new RequestClient(1, 3, true, null, "window-3"));
+        const keyless: string = await openInAsync(last, APP);
+        await last.endAllAsync();
+        const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash" }, undefined, null, last.database);
+        fixture.host.followWindowKeys(new Set<string>(["main", "window-2"]));
+
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        await fixture.host.handleAsync("terminal.restore", restore, second);
+
+        const expected: readonly (readonly [string, string | null])[] = [[first, "main"], [other, "window-2"], [gone, "main"], [keyless, "main"]];
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture)], [expected, expected]);
+      });
+
+      it("leaves each terminal to its window while the app hasn't told which windows it has", async () => {
+        const last: HostFixture = await HostFixture.createAsync();
+        const other: string = await openInAsync(last, second);
+        await last.endAllAsync();
+        const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash" }, undefined, null, last.database);
+
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+
+        assert.deepEqual(await keysAsync(fixture), [[other, "window-2"]]);
+      });
+
+      it("ends the terminals of a window that closes for good, and moves one a command runs in to the window that stays, which it tells", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        await openInAsync(fixture, main);
+        await openInAsync(fixture, main);
+        fixture.process.exit(0);
+        const busy: string = await openInAsync(fixture, main);
+        await runCommandAsync(fixture, fixture.process);
+        const panel: string = await openInAsync(fixture, main, panelOpen);
+        const owned: string = await openInAsync(fixture, main, ownedOpen("example.chat/42"));
+
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        const moved: TerminalSummary | undefined = fixture.moved.published.map(t => TerminalSummary.fromJson(t)).at(0);
+        assert.deepEqual([fixture.moved.published.length, moved?.sessionId, moved?.windowKey], [1, busy, "window-2"]);
+        const expected: readonly (readonly [string, string | null])[] = [[stays, "window-2"], [busy, "window-2"], [panel, "main"], [owned, "main"]];
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture)], [expected, expected]);
+        assert.equal(fixture.work.descriptions.length, 1);
+      });
+
+      it("looks at once at what a shell without marks runs when its window closes for good", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        await openInAsync(fixture, main);
+        const busy: string = await openInAsync(fixture, main);
+        fixture.process.foregroundProcessGroup = 5_000;
+
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        assert.deepEqual([fixture.moved.published.map(t => TerminalSummary.fromJson(t).sessionId), await keysAsync(fixture)],
+          [[busy], [[stays, "window-2"], [busy, "window-2"]]]);
+      });
+
+      it("keeps a terminal a command runs in without a window when no other is open, for the next that asks", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const busy: string = await openInAsync(fixture, main);
+        await runCommandAsync(fixture, fixture.process);
+
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture)], [[[busy, null]], [[busy, null]]]);
+      });
+
+      it("leaves the terminals of a window that comes back alone, and every terminal of an app whose windows share them", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const own: string = await openInAsync(fixture, main);
+        await fixture.host.closeConnectionAsync(1, 1);
+        const shared: HostFixture = await HostFixture.createAsync();
+        await shared.host.handleAsync("terminal.restore", RESTORE, main);
+        const both: string = await openInAsync(shared, main);
+        await shared.host.closeConnectionAsync(1, 1, "main");
+
+        assert.deepEqual([await keysAsync(fixture), await keysAsync(shared)], [[[own, "main"]], [[both, "main"]]]);
+        assert.deepEqual([fixture.closed.published, shared.closed.published, shared.moved.published], [[], [], []]);
+      });
     });
 
     it("refuses a restore without a size", async () => {

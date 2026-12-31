@@ -354,7 +354,7 @@ describe("TerminalWindowPart", () => {
     expect(TerminalPart.context).toBe(runtime.context);
   });
 
-  it("has the runtime open none of the last run's terminals and reopens no tab while Restore terminals at start is off, as an app's defaults can set it, at activation and as the runtime reconnects", async () => {
+  it("has the runtime forget the last run's terminals and reopens no tab while Restore terminals at start is off, as an app's defaults can set it, at activation and as the runtime reconnects", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     runtime.context.settings.set("terminal.restoreTerminals", false);
     runtime.addSession("s1", "bash", "/work");
@@ -364,7 +364,8 @@ describe("TerminalWindowPart", () => {
     await part.activateAsync(runtime.context);
     expect(await part.reconnectAsync()).toBe(true);
 
-    expect([runtime.context.sent(TerminalNames.restoreMethod), runtime.context.opened, runtime.sessions.map(t => t.sessionId)]).toEqual([[], [], ["s1"]]);
+    const forget: JsonValue = { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600, restores: false };
+    expect([runtime.context.sent(TerminalNames.restoreMethod), runtime.context.opened, runtime.sessions.map(t => t.sessionId)]).toEqual([[forget, forget], [], ["s1"]]);
     expect(runtime.context.logs).toEqual([]);
   });
 
@@ -586,17 +587,58 @@ describe("TerminalWindowPart", () => {
       ]);
     });
 
-    it("with Restore terminals at start off, opens one new terminal in an empty layout, and leaves the terminals the runtime still has alone", async () => {
+    it("with Restore terminals at start off, has the runtime forget the last run's terminals, and opens the terminals that still run again, as after a reload", async () => {
       takeBack = TerminalStart.openAsDocuments();
       const runtime: FakeRuntime = new FakeRuntime();
       runtime.context.settings.set("terminal.restoreTerminals", false);
       runtime.addSession("s1", "bash", "/work");
+      runtime.context.layoutDocuments = ["s1"];
 
       await createPart().activateAsync(runtime.context);
       await HeldLayout.settleAsync();
 
-      expect([runtime.context.opened.map(t => t.instance), runtime.context.forgotten]).toEqual([["opened-1"], []]);
-      expect([runtime.context.sent(TerminalNames.restoreMethod), runtime.context.sent(TerminalNames.closeMethod)]).toEqual([[], []]);
+      expect([runtime.context.opened.map(t => t.instance), runtime.context.forgotten]).toEqual([["s1"], []]);
+      expect([runtime.context.sent(TerminalNames.restoreMethod), runtime.context.sent(TerminalNames.closeMethod)])
+        .toEqual([[{ size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600, restores: false, keepsWindows: true }], []]);
+    });
+
+    it("opens the tabs of its own terminals and those of no window, but none of another window's, and its first terminal when it has none", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work", null, false, false, null, true, null, "main");
+      runtime.addSession("s2", "bash", "/work", null, false, false, null, true, null, "window-2");
+      runtime.addSession("s3", "bash", "/work");
+      runtime.context.layoutDocuments = ["s1", "s3"];
+      const next: FakeRuntime = new FakeRuntime();
+      next.context.answer("windowKey", "window-3");
+      next.addSession("s1", "bash", "/work", null, false, false, null, true, null, "main");
+
+      await createPart().activateAsync(runtime.context);
+      await HeldLayout.settleAsync();
+      const own: readonly string[] = runtime.context.opened.map(t => t.instance);
+      await createPart().activateAsync(next.context);
+      await HeldLayout.settleAsync();
+
+      expect([own, next.context.opened.map(t => t.instance)]).toEqual([["s1", "s3"], ["opened-1"]]);
+    });
+
+    it("opens the tab of a terminal that moves to it from a closed window, none for another window's, and logs one it can't open", async () => {
+      takeBack = TerminalStart.openAsDocuments();
+      const runtime: FakeRuntime = new FakeRuntime();
+      runtime.addSession("s1", "bash", "/work", null, false, false, null, true, null, "main");
+      runtime.context.layoutDocuments = ["s1"];
+      await createPart().activateAsync(runtime.context);
+      await HeldLayout.settleAsync();
+      runtime.addSession("s2", "bash", "/work", null, false, false, null, true, null, "main");
+
+      for (const [sessionId, key] of [["s3", "window-3"], ["s2", "main"]] as const)
+        runtime.context.emit(TerminalNames.movedEvent, new TerminalSummary(sessionId, "bash", "/work", String.empty, null, false, false, null, true, null, "Bash",
+          TerminalShellKind.Bash, false, false, key).toJson());
+      runtime.context.emit(TerminalNames.movedEvent, { sessionId: 7 });
+      await vi.waitFor(() => expect(runtime.context.opened.map(t => t.instance)).toEqual(["s1", "s2"]), { timeout: SpecWait.milliseconds });
+
+      expect(runtime.context.logs).toHaveLength(1);
+      expect(runtime.context.logs[0]).toMatch(/^A terminal of a closed window could not get its tab here: \S/u);
     });
 
     it("with Restore terminals at start off, forgets the layout's tab of a terminal that is gone, and opens one new terminal", async () => {
@@ -611,7 +653,7 @@ describe("TerminalWindowPart", () => {
       expect([runtime.context.opened.map(t => t.instance), runtime.context.forgotten]).toEqual([["opened-1"], ["gone"]]);
     });
 
-    it("with Restore terminals at start off, reopens no tab for a terminal the runtime still has either, leaves its shell alone, and opens one new terminal", async () => {
+    it("with Restore terminals at start off, keeps the tabs of the terminals the runtime still has, and forgets the tab of one that is gone", async () => {
       takeBack = TerminalStart.openAsDocuments();
       const runtime: FakeRuntime = new FakeRuntime();
       runtime.context.settings.set("terminal.restoreTerminals", false);
@@ -622,8 +664,8 @@ describe("TerminalWindowPart", () => {
       await createPart().activateAsync(runtime.context);
       await HeldLayout.settleAsync();
 
-      expect([runtime.context.opened.map(t => t.instance), runtime.context.forgotten]).toEqual([["opened-1"], ["s1", "s2", "gone"]]);
-      expect([runtime.context.sent(TerminalNames.closeMethod), runtime.sessions.map(t => t.sessionId)]).toEqual([[], ["s1", "s2", "opened-1"]]);
+      expect([runtime.context.opened.map(t => t.instance), runtime.context.forgotten]).toEqual([["s1", "s2"], ["gone"]]);
+      expect([runtime.context.sent(TerminalNames.closeMethod), runtime.sessions.map(t => t.sessionId)]).toEqual([[], ["s1", "s2"]]);
     });
 
     it("forgets the tabs of terminals that are gone, but opens no first terminal, in an app that already takes New Terminal", async () => {

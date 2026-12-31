@@ -29,6 +29,17 @@ export class TerminalRestoreParamsTests {
   }
 
   @TestMethod
+  public writesThatItForgetsTheLastRunsTerminalsAndThatEachWindowKeepsItsOwnOnlyWhenSo(): void {
+    const json: object = { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600, restores: false, keepsWindows: true };
+    const params: TerminalRestoreParams = TerminalRestoreParams.fromJson(json);
+    const usual: TerminalRestoreParams = TerminalRestoreParams.fromJson({ size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600 });
+
+    Expect.same([false, true, true, false], [params.restores, params.keepsWindows, usual.restores, usual.keepsWindows]);
+    Expect.same(json, params.toJson());
+    Expect.throwsMatching(() => TerminalRestoreParams.fromJson({ ...json, restores: 0 }), { name: "JsonException", path: "$.restores" });
+  }
+
+  @TestMethod
   public refusesABlankShellALimitOutOfBoundsAndAMissingSize(): void {
     Expect.throwsMatching(() => new TerminalRestoreParams(new TerminalSize(80, 24), " "), { name: "ArgumentException", parameterName: "shellId" });
     for (const limit of [10_485_759, 10_485_760_001, 10_485_760.5])

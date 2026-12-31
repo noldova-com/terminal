@@ -60,7 +60,7 @@ describe("SavedTerminals", () => {
     assert.deepEqual(saved.list(), [new SavedTerminal("s2", "bash", "/work", false)]);
   });
 
-  it("gives the terminals an earlier version kept no owner, a tab, no name and no size", () => {
+  it("gives the terminals an earlier version kept no owner, a tab, no name, no size and no window", () => {
     const [create, ...later] = SavedTerminals.migrations;
     assert.ok(!Object.isUndefined(create));
     const database: FakeModuleDatabase = databaseOf([create]);
@@ -70,7 +70,7 @@ describe("SavedTerminals", () => {
       database.run(statement);
 
     assert.deepEqual(SavedTerminals.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
-      "add-terminal-folder-reported", "add-terminal-size"]);
+      "add-terminal-folder-reported", "add-terminal-size", "add-terminal-window-key"]);
     assert.deepEqual(new SavedTerminals(database, new FakeModuleLog()).list(), [new SavedTerminal("s1", "bash", "/work", false, null, true, null)]);
   });
 
@@ -97,6 +97,18 @@ describe("SavedTerminals", () => {
     saved.rename("s2", null);
 
     assert.deepEqual(saved.list().map(t => [t.sessionId, t.name]), [["s1", "Server"], ["s2", null]]);
+  });
+
+  it("keeps the window each terminal belongs to, moves it to another, and leaves it without one", () => {
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    for (const sessionId of ["s1", "s2", "s3"])
+      saved.save(new SavedTerminal(sessionId, "bash", "/work", false, null, true, null, false, null, "main"));
+
+    saved.moveToWindow("s2", "window-2");
+    saved.moveToWindow("s3", null);
+    saved.moveToWindow("gone", "window-2");
+
+    assert.deepEqual(saved.list().map(t => [t.sessionId, t.windowKey]), [["s1", "main"], ["s2", "window-2"], ["s3", null]]);
   });
 
   it("keeps whether a window opens each terminal's tab", () => {

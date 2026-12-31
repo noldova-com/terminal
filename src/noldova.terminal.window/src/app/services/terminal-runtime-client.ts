@@ -19,6 +19,7 @@ import type { TerminalRunTarget } from "../models/terminal-run-target.ts";
 import { TerminalTabLabel } from "../models/terminal-tab-label.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRestartTargets } from "./terminal-restart-targets.ts";
+import { TerminalStart } from "./terminal-start.ts";
 import { TerminalStartFolder } from "./terminal-start-folder.ts";
 import { TerminalTabs } from "./terminal-tabs.ts";
 
@@ -130,9 +131,10 @@ export class TerminalRuntimeClient {
     (isPanelTerminal ? TerminalRuntimeClient.panelSizes : TerminalRuntimeClient.tabSizes).set(this.context, size);
   }
 
-  public async restoreAsync(): Promise<void> {
+  /** Has the runtime open the last run's terminals again, or forget them. */
+  public async restoreAsync(restores: boolean = true): Promise<void> {
     const params: TerminalRestoreParams = new TerminalRestoreParams(new TerminalSize(Resources.openingColumns, Resources.openingRows),
-      this.readDefaultShell(), this.readStoredLimit());
+      this.readDefaultShell(), this.readStoredLimit(), restores, TerminalStart.opensAsDocuments);
     await this.context.requestAsync(TerminalNames.restoreMethod, params.toJson());
   }
 
@@ -216,7 +218,7 @@ export class TerminalRuntimeClient {
 
   public async listTabTerminalsAsync(shown: string | null): Promise<readonly string[]> {
     return (await this.listAsync())
-      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal : t.owner === shown))
+      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal && this.isInWindow(t) : t.owner === shown))
       .map(t => t.sessionId);
   }
 
@@ -296,5 +298,10 @@ export class TerminalRuntimeClient {
 
   private async listLabelsAsync(): Promise<ReadonlyMap<string, TerminalTabLabel>> {
     return new Map((await this.listAsync()).map(t => [t.sessionId, new TerminalTabLabel(t.name, t.shellName, t.shellKind)] as const));
+  }
+
+  /** Whether a terminal of no owner shows in this window: in an app that opens terminals as documents, each window has its own. */
+  private isInWindow(terminal: TerminalSummary): boolean {
+    return !TerminalStart.opensAsDocuments || Object.isNull(terminal.windowKey) || terminal.windowKey === this.context.windowKey;
   }
 }
