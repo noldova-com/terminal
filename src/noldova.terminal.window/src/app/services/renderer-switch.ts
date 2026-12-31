@@ -44,8 +44,12 @@ export class RendererSwitch {
    * synchronized output, xterm draws nothing until the program is done, a second at most.
    */
   public static drawNow(terminal: Terminal): void {
-    if (terminal.element?.checkVisibility() === true)
-      (terminal as unknown as { readonly _core: IXtermCore })._core._renderService._renderRows(0, terminal.rows - 1);
+    if (terminal.element?.checkVisibility() !== true)
+      return;
+    const { _renderService: drawing } = (terminal as unknown as { readonly _core: IXtermCore })._core;
+    // xterm hears a little late that a terminal is in view again, and would give the canvas its new size, which empties it, only then.
+    drawing._pausedResizeTask.flush();
+    drawing._renderRows(0, terminal.rows - 1);
   }
 
   public show(): void {

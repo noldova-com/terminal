@@ -96,6 +96,21 @@ class FitHarness {
     this.host.style.height = isHidden ? String.empty : this.height;
   }
 
+  /** Takes the terminal out of view, and waits until xterm has heard of it: the browser tells its observers in any order, so a second one is asked after the first. */
+  public async leaveViewAsync(): Promise<void> {
+    this.hide(true);
+    for (let time: number = 1; time <= 2; time++)
+      await new Promise<void>(resolve => {
+        const observer: IntersectionObserver = new IntersectionObserver(entries => {
+          if (entries.at(-1)?.isIntersecting !== false)
+            return;
+          observer.disconnect();
+          resolve();
+        });
+        observer.observe(this.host);
+      });
+  }
+
   public runFrame(): void {
     const callbacks: FrameRequestCallback[] = [...this.frames.values()];
     this.frames.clear();
@@ -199,6 +214,23 @@ describe("PaneFitter", () => {
       expect(harness.size).toBe("60x10");
       expect(harness.brightness).toBeGreaterThan(200);
     });
+
+  it("has the terminal's text on the canvas before the next frame when it gets another size as it comes into view", async () => {
+    const harness: FitHarness = FitHarness.create();
+    harness.terminal.loadAddon(new WebglAddon(true));
+    await harness.writeAsync("\u2588".repeat(10));
+    const canvas: HTMLCanvasElement = PaneHost.find(harness.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
+    const cell: number = canvas.width / harness.terminal.cols;
+    await harness.leaveViewAsync();
+
+    harness.hide(false);
+    harness.fitter.request();
+    harness.runFrame();
+
+    expect(harness.size).not.toBe("80x24");
+    expect(canvas.width / harness.terminal.cols).toBeCloseTo(cell, 0);
+    expect(harness.brightness).toBeGreaterThan(200);
+  });
 
   it("shows no half a picture at a new size while a program holds its picture back, and the whole one once the program is done", async () => {
     const harness: FitHarness = FitHarness.create(() => false);

@@ -252,47 +252,6 @@ describe("TerminalPaneComponent", () => {
       { timeout: SpecWait.milliseconds });
   });
 
-  it("has its text on the canvas in the first frame it is in view again, at the size its pane has now", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane();
-    host.runtime.snapshot = "\u2588".repeat(10);
-    host.runtime.offset = host.runtime.snapshot.length;
-    host.fixture.detectChanges();
-    PaneHost.fill(host.element);
-    await host.attachedAsync();
-    await vi.waitFor(() => expect(host.text).toContain("\u2588".repeat(10)), { timeout: SpecWait.milliseconds });
-    const narrow: number = host.screen.getBoundingClientRect().width;
-    // Told after the terminal's own observer, which came first.
-    const viewedAsync = <T>(isWanted: boolean, read: () => T): Promise<T> => new Promise<T>(resolve => {
-      const observer: IntersectionObserver = new IntersectionObserver(entries => {
-        if (entries.at(-1)?.isIntersecting !== isWanted)
-          return;
-        observer.disconnect();
-        resolve(read());
-      });
-      observer.observe(host.screen);
-    });
-    const hidden: Promise<void> = viewedAsync(false, () => undefined);
-    host.element.style.display = "none";
-    await hidden;
-
-    const viewed: Promise<readonly [number, number]> = viewedAsync(true, () => {
-      const pixel: Uint8Array = new Uint8Array(4);
-      for (const canvas of host.element.querySelectorAll("canvas")) {
-        const gl: WebGL2RenderingContext | null = canvas.getContext("webgl2");
-        gl?.readPixels(20, canvas.height - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      }
-      return [host.screen.getBoundingClientRect().width, pixel[3] ?? 0];
-    });
-    host.element.style.inlineSize = "60rem";
-    host.element.style.display = "flex";
-    host.shown.set(true);
-    TestBed.tick();
-    const [width, alpha] = await viewed;
-
-    expect(width).toBeGreaterThan(narrow);
-    expect(alpha).toBe(255);
-  });
-
   it("draws with the DOM renderer and logs why when WebGL can't load", async () => {
     const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
     vi.spyOn(HTMLCanvasElement.prototype, "getContext")
