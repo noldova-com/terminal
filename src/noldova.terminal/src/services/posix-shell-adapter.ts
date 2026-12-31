@@ -68,8 +68,8 @@ export class PosixShellAdapter implements IShellAdapter {
       return folder;
     if (Resources.sharePath.test(folder))
       return null;
-    // Git Bash resolves dots before it looks where a folder lies, and nothing lies above its root.
-    const value: string = path.posix.normalize(folder);
+    // Git Bash resolves dots before it looks where a folder lies, and nothing lies above its root. Of a bash whose root isn't known, only a plain drive or temporary path is read.
+    const value: string = Object.isNull(this.rootFolder) ? folder : path.posix.normalize(folder);
     const temporary: string = Resources.gitBashTemporaryFolder;
     if (PosixShellAdapter.isIn(value, temporary))
       return !Object.isNull(temporaryFolder) && path.win32.isAbsolute(temporaryFolder) ? path.win32.join(temporaryFolder, value.slice(temporary.length)) : null;

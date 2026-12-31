@@ -70,6 +70,16 @@ describe("PosixShellAdapter", () => {
     assert.equal(adapter.toLocalPath(value, "C:\\Temp"), expected);
   });
 
+  it.each([
+    ["/c/work", "C:\\work", "C:\\work"], ["/tmp", "C:\\Temp", "C:\\Temp"], ["/tmp/x", "C:\\Temp\\x", "C:\\Temp\\x"], ["/./c/work", "C:\\work", null],
+    ["/./c/work/", "C:\\work\\", null], ["/./tmp", "C:\\Temp", null], ["/./tmp/x", "C:\\Temp\\x", null], ["/usr/../tmp/x", "C:\\Temp\\x", null]
+  ])("reads %s as a drive or temporary folder with Git's folder known, and only without dots before it when not", (value, known, unknown) => {
+    const git: PosixShellAdapter = new PosixShellAdapter(true, null, null, true, "C:\\Git");
+    const other: PosixShellAdapter = new PosixShellAdapter(true, null, null, true);
+
+    assert.deepEqual([git.toLocalPath(value, "C:\\Temp"), other.toLocalPath(value, "C:\\Temp")], [known, unknown]);
+  });
+
   it("keeps a bash's paths as they are off Windows", () => {
     const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, null, true);
 
