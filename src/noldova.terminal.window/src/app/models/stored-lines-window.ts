@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import { ArgumentException } from "@noldova/context.exceptions";
-import type { TerminalLinePage, TerminalLineRange } from "@noldova/terminal.protocol";
+import { TerminalLinePage, TerminalLineRange } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
 
@@ -63,9 +63,22 @@ export class StoredLinesWindow {
     this.drawnFrom = line;
   }
 
+  /** Takes the lines that are stored now, and drops the loaded ones before them; with none left, it goes on where they ended. */
   public follow(stored: TerminalLineRange): void {
+    const last: number = this.last;
     this.range = stored;
-    this.loaded = this.loaded.filter(t => t.start >= stored.start);
+    const kept: readonly TerminalLinePage[] = this.loaded.filter(t => t.start + t.lines.length > stored.start);
+    if (kept.length === 0)
+      this.drawnFrom = last;
+    this.loaded = kept.map(t => t.start >= stored.start
+      ? t
+      : new TerminalLinePage(stored.start, t.lines.slice(stored.start - t.start), new TerminalLineRange(stored.start, t.start + t.lines.length)));
+  }
+
+  /** Goes back to pages it had before. */
+  public restore(pages: readonly TerminalLinePage[]): void {
+    this.loaded = [...pages];
+    this.follow(this.range);
   }
 
   public prepend(page: TerminalLinePage): void {
@@ -73,18 +86,16 @@ export class StoredLinesWindow {
       throw new ArgumentException(Resources.storedPageNotAdjacent, Resources.pageArgument);
 
     this.range = page.stored;
-    this.loaded.unshift(page);
+    this.loaded = [page, ...this.loaded];
   }
 
   /** Adds a page below; when the lines above it were dropped before it was read, it is the first one. */
   public append(page: TerminalLinePage): void {
     this.follow(page.stored);
-    if (this.loaded.length === 0 && page.start === page.stored.start)
-      this.drawnFrom = page.start;
     if (page.start !== this.last)
       throw new ArgumentException(Resources.storedPageNotAdjacent, Resources.pageArgument);
 
-    this.loaded.push(page);
+    this.loaded = [...this.loaded, page];
   }
 
   public dropNewest(): void {

@@ -12,9 +12,15 @@ export class LinePlace {
   public readonly lines: number;
   /** How many rows of the row's own line follow it. */
   public readonly rows: number;
+  /** How many rows of the row's own line come before it. */
+  public readonly offset: number;
+  /** What the last lines show, the cursor's first. */
+  public readonly last: readonly string[];
 
-  public constructor(lines: number, rows: number) {
+  public constructor(lines: number, rows: number, offset: number, last: readonly string[]) {
     this.lines = lines;
     this.rows = rows;
+    this.offset = offset;
+    this.last = last;
   }
 }

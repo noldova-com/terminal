@@ -221,7 +221,8 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
   The folder moves to the part's own data folder once Noldova Desktop gives it one.
 - A pane pages the stored lines in through its `TerminalPager`.
   Scrolled to the top of its scrollback, it attaches again for a new screen, reads the lines stored since its last one, then the 500 above them, and draws them above that screen, keeping the line that is at the top when it draws in place, also when the person scrolled on meanwhile.
-  A terminal that printed more than it keeps no longer knows its first line, so the pager counts back from its end and reads as many lines as it had.
+  A terminal that printed more than it keeps no longer knows its first line, so the pager counts back from its end, in whole lines whatever rows they take, and reads down from the line that is at the top at that moment, looking again after each read.
+  A line that starts among the stored ones and goes on into the screen is one line before and two after, which the count allows for.
   The runtime sends the output it still gathers before it takes the new screen, and the pane first writes what came up to that screen, so both end at the same place.
   The connection holds the output that arrives while the pane draws, and writes only what follows the new screen, so no line is lost or doubled.
   Typing and resizes still reach the shell meanwhile, and an attach that comes meanwhile, as when the runtime starts again, draws its screen after this one.
