@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -17,6 +17,7 @@ import { ProcessIdentity } from "@noldova/context.processes";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { ICommandRunner } from "../src/noldova.terminal/src/interfaces/i-command-runner.ts";
+import { KeptVariables } from "./fixtures/kept-variables.fixture.ts";
 import { OwnHome } from "./fixtures/own-home.fixture.ts";
 import { PowerShellCheck } from "./fixtures/power-shell-check.fixture.ts";
 import { Probe } from "./fixtures/probe.fixture.ts";
@@ -81,19 +82,35 @@ describe("A test of the app", () => {
   it.runIf(process.platform === "win32").each(["machine", "user"])("doesn't start where Windows keeps a folder of the person for the %s, which each shell would get", async scope => {
     const home: OwnHome = await OwnHome.createAsync(path.join(folder, "home"));
     const kept: string = path.join(folder, "kept");
-    // Stands in for the program that writes the variables Windows keeps to a file, so the computer's own stay as they are.
-    const keep = (name: string): ICommandRunner => ({
-      ...PowerShellCheck.registry,
-      runAsync: async (_, [, key = String.empty, file = String.empty]) => {
-        const line: string = key.startsWith("HKLM") === (scope === "machine") ? `"${name}"="${kept.replaceAll("\\", "\\\\")}"\r\n` : String.empty;
-        await writeFile(file, `\uFEFFWindows Registry Editor Version 5.00\r\n\r\n[${key}]\r\n${line}`, "utf16le");
-        return String.empty;
-      }
-    });
+    const keep = (name: string): ICommandRunner => new KeptVariables(scope === "machine" ? { [name]: kept } : {}, scope === "user" ? { [name]: kept } : {});
 
     for (const name of ["UserProfile", "AppData", "LocalAppData"])
       await expect(PowerShellCheck.requireAsync(home, process.env, keep(name))).rejects.toThrow(`leads each shell out of the test's home: ${kept}`);
     expect(await PowerShellCheck.requireAsync(home, process.env, keep("SomethingElse"))).not.toHaveLength(0);
+  });
+
+  it.runIf(process.platform === "win32")("closes its folder to others before it exports a variable there, and exports none when it can't", async () => {
+    const home: OwnHome = await OwnHome.createAsync(path.join(folder, "home"));
+    const kept: KeptVariables = new KeptVariables({}, {});
+    const open: KeptVariables = new KeptVariables({}, {}, true);
+
+    await PowerShellCheck.requireAsync(home, process.env, kept);
+    await expect(PowerShellCheck.requireAsync(home, process.env, open)).rejects.toThrow("the variables Windows keeps weren't read");
+
+    expect([kept.calls, open.calls]).toEqual([["icacls.exe", "reg.exe export", "reg.exe export"], ["icacls.exe"]]);
+    // Windows calls whoever owns the folder by this name.
+    expect(kept.readers).toEqual([["S-1-3-4"], ["S-1-3-4"]]);
+    expect((await readdir(path.join(home.folder, "AppData", "Local", "Temp"))).filter(t => t.startsWith("noldova-terminal-environment-"))).toHaveLength(1);
+  });
+
+  it.runIf(process.platform === "win32")("takes a person without variables of their own as one with none, and doesn't start when the computer's can't be read", async () => {
+    const home: OwnHome = await OwnHome.createAsync(path.join(folder, "home"));
+    // Windows' own programs aren't there.
+    const environment: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => t.toUpperCase() !== "SYSTEMROOT")), SystemRoot: folder };
+
+    expect(await PowerShellCheck.requireAsync(home, process.env, new KeptVariables({}, null))).not.toHaveLength(0);
+    await expect(PowerShellCheck.requireAsync(home, process.env, new KeptVariables(null, {}))).rejects.toThrow("the variables Windows keeps weren't read");
+    await expect(PowerShellCheck.requireAsync(home, environment)).rejects.toThrow("the variables Windows keeps weren't read");
   });
 
   it("stops a program that stays open when it is asked something, and says which", async () => {

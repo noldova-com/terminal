@@ -56,6 +56,8 @@ describe("The terminal's data in the app", () => {
 describe.runIf(process.platform === "win32")("Who may read a file on Windows", () => {
   const guests: string = "S-1-5-32-546";
   const users: string = "S-1-5-32-545";
+  // Git for Windows has a program of the same name, which can come first on the search path.
+  const windowsWhoami: string = path.join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "whoami.exe");
 
   it("is one more account once it may read, though the folder names it already, and no other for a denial", async () => {
     const folder: string = await makeFolderAsync();
@@ -92,15 +94,32 @@ describe.runIf(process.platform === "win32")("Who may read a file on Windows", (
     }
   });
 
+  it("leaves no folder when its rules can't be set", async () => {
+    const before: readonly string[] = await listAsync();
+
+    await assert.rejects(makeFolderAsync("no-such-program.exe"));
+
+    assert.deepEqual(await listAsync(), before);
+  });
+
+  async function listAsync(): Promise<readonly string[]> {
+    return (await readdir(tmpdir())).filter(t => t.startsWith("readers-"));
+  }
+
   /** A folder whose readers are known, whatever the folder it is in lets in: the person, the ones nothing keeps out, and the computer's users. */
-  async function makeFolderAsync(): Promise<string> {
+  async function makeFolderAsync(whoami: string = windowsWhoami): Promise<string> {
     const folder: string = await mkdtemp(path.join(tmpdir(), "readers-"));
-    // Git for Windows has a program of the same name, which can come first on the search path.
-    const whoami: string = path.join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "whoami.exe");
-    const { stdout } = await promisify(execFile)(whoami, ["/user", "/fo", "csv", "/nh"]);
-    const person: string | undefined = /S-1-[\d-]+/u.exec(stdout)?.[0];
-    assert.ok(!Object.isUndefined(person));
-    await promisify(execFile)("icacls.exe", [folder, "/inheritance:r", "/grant:r", ...[person, "S-1-5-18", "S-1-5-32-544"].map(t => `*${t}:(OI)(CI)(F)`), `*${users}:(OI)(CI)(R)`]);
+    try {
+      const { stdout } = await promisify(execFile)(whoami, ["/user", "/fo", "csv", "/nh"]);
+      const person: string | undefined = /S-1-[\d-]+/u.exec(stdout)?.[0];
+      assert.ok(!Object.isUndefined(person));
+      const keepers: readonly string[] = [person, "S-1-5-18", "S-1-5-32-544"];
+      await promisify(execFile)("icacls.exe", [folder, "/inheritance:r", "/grant:r", ...keepers.map(t => `*${t}:(OI)(CI)(F)`), `*${users}:(OI)(CI)(R)`]);
+    }
+    catch (error) {
+      await rm(folder, { recursive: true, force: true });
+      throw error;
+    }
     return folder;
   }
 

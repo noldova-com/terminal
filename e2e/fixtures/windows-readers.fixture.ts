@@ -50,6 +50,11 @@ export class WindowsReaders {
     return readers.filter(t => t.account !== user && !WindowsReaders.keepers.includes(t.account));
   }
 
+  /** The other accounts that may read a file or list a folder. */
+  public static async readNamesAsync(file: string): Promise<readonly string[]> {
+    return (await WindowsReaders.readOthersAsync(file)).map(t => t.account);
+  }
+
   /**
    * The accounts that may read `file` but not `control`, which only has the rules of the folder both are in. Who is in a group isn't looked up, so an
    * account that both let in counts too, once `file` lacks a denial that stands before its rule in `control`.
