@@ -478,7 +478,8 @@ function defineRealShellTests(covered: readonly string[]): void {
       .locateAsync();
     for (const shell of located)
       SHELL_FILES.set(shell.id, shell.file);
-    warmings = new Map(powerShells.filter(t => shellIds.includes(t)).map(t => [t, warmModuleCacheAsync(t)]));
+    // On Windows, ModuleCache fills the cache before the first test.
+    warmings = new Map(powerShells.filter(t => process.platform !== "win32" && shellIds.includes(t)).map(t => [t, warmModuleCacheAsync(t)]));
     for (const warming of warmings.values())
       void warming.catch(() => undefined);
   });
@@ -1198,7 +1199,7 @@ function defineRealShellTests(covered: readonly string[]): void {
         await writeFile(join(modules, "NoldovaBare", "NoldovaBare.psm1"), `${marking}function Invoke-NoldovaBare { }\n`, "utf8");
         // A runner's first scan of its many modules can pass the lookup's 10 seconds, and PowerShell keeps a scan in its module analysis cache only by running on
         // about 10 seconds after it, so the cache is warmed first: this test checks which names a lookup finds, and the lookup's own late scan has its own test.
-        // The warming starts in the setup, so the tests before this one run while it does.
+        // The warming starts in the setup, so the tests before this one run while it does; on Windows it's done before the first test.
         await warmings.get(shellId);
         await SuiteSteps.withProfilesAsync(context, shellId, PROFILES, async () => {
           const sessionId: string = await openWithProfilesAsync(shellId);
