@@ -1675,6 +1675,36 @@ describe("TerminalPager", () => {
     expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500 * loaded + row, 500 * loaded + screenRows, true]);
   });
 
+  it("keeps the row that is read in a line whose first rows are only loaded by the next page", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    output.screenRows = 830;
+    output.printLong(80_000);
+    output.printLong(40_000);
+    for (let line: number = 1; line <= 30; line++)
+      output.printShort();
+    await PagerBuffer.parsedAsync(terminal);
+    const buffer: IBuffer = terminal.buffer.active;
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(buffer.length - 730);
+    runtime.releaseAttaches();
+    await settledAsync();
+    // The page that was loaded starts 200 rows into the line.
+    expect([buffer.viewportY, buffer.length]).toEqual([600, 1330]);
+    output.print(300);
+    await PagerBuffer.parsedAsync(terminal);
+
+    terminal.scrollToLine(0);
+    const read: string = PagerBuffer.top(terminal);
+    await attachesAsync(3);
+    await settledAsync();
+
+    expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500, 2130, true]);
+  });
+
   it("loads the page with the empty line that is read, also once the pages without it are full", async () => {
     const output: NumberedOutput = new NumberedOutput();
     await output.startAsync(30);

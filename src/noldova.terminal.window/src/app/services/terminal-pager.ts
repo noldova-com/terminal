@@ -488,7 +488,7 @@ export class TerminalPager {
     let length: number = 0;
     for (let row: number = viewportY, line: IBufferLine | undefined = this.lineAt(row); row < end && !Object.isUndefined(line); line = this.lineAt(++row))
       length += line.translateToString(!this.isContinued(row + 1)).length;
-    return new LinePlace(lines, end - 1 - viewportY, start < 0 || start === seam ? null : viewportY - start, isJoined, length);
+    return new LinePlace(lines, end - 1 - viewportY, start < 0 || start === seam || !this.isLineStart(start, false) ? null : viewportY - start, isJoined, length);
   }
 
   private isSeamJoined(): boolean {
