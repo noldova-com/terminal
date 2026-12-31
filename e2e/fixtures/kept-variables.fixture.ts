@@ -19,11 +19,11 @@ import { WindowsReaders } from "./windows-readers.fixture.ts";
 
 /**
  * Stands in for the variables Windows keeps for the computer and for the person, so that a test reads and changes none of the real ones. For null, the
- * real program looks for a key that isn't there.
+ * real program looks for a key that isn't there, and for "no program" the program itself isn't there.
  */
 export class KeptVariables implements ICommandRunner {
   private readonly machine: Readonly<Record<string, string>> | null;
-  private readonly user: Readonly<Record<string, string>> | null;
+  private readonly user: Readonly<Record<string, string>> | "no program" | null;
   private readonly isOpen: boolean;
   /** What ran, in its order. */
   public readonly calls: string[] = [];
@@ -31,7 +31,7 @@ export class KeptVariables implements ICommandRunner {
   public readonly readers: (readonly string[])[] = [];
 
   /** `isOpen` tells that the folder can't be closed to others. */
-  public constructor(machine: Readonly<Record<string, string>> | null, user: Readonly<Record<string, string>> | null, isOpen: boolean = false) {
+  public constructor(machine: Readonly<Record<string, string>> | null, user: Readonly<Record<string, string>> | "no program" | null, isOpen: boolean = false) {
     this.machine = machine;
     this.user = user;
     this.isOpen = isOpen;
@@ -47,7 +47,9 @@ export class KeptVariables implements ICommandRunner {
     }
     const [action = String.empty, key = String.empty, target = String.empty, ...rest]: readonly string[] = args;
     this.calls.push(`${name} ${action}`);
-    const variables: Readonly<Record<string, string>> | null = key.startsWith("HKLM") ? this.machine : this.user;
+    const variables: Readonly<Record<string, string>> | "no program" | null = key.startsWith("HKLM") ? this.machine : this.user;
+    if (variables === "no program")
+      return await PowerShellCheck.programs.runAsync(path.join(path.dirname(file), "no-such-program.exe"), args, timeoutMilliseconds);
     if (Object.isNull(variables)) {
       const missing: string = `HKCU\\Software\\noldova-test-${randomUUID()}`;
       return await PowerShellCheck.programs.runAsync(file, action === "export" ? [action, missing, target, ...rest] : [action, missing], timeoutMilliseconds);

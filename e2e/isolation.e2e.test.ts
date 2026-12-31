@@ -105,12 +105,13 @@ describe("A test of the app", () => {
 
   it.runIf(process.platform === "win32")("takes a person without variables of their own as one with none, and doesn't start when the computer's can't be read", async () => {
     const home: OwnHome = await OwnHome.createAsync(path.join(folder, "home"));
-    // Windows' own programs aren't there.
-    const environment: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => t.toUpperCase() !== "SYSTEMROOT")), SystemRoot: folder };
+    const gone: KeptVariables = new KeptVariables({}, "no program");
 
     expect(await PowerShellCheck.requireAsync(home, process.env, new KeptVariables({}, null))).not.toHaveLength(0);
     await expect(PowerShellCheck.requireAsync(home, process.env, new KeptVariables(null, {}))).rejects.toThrow("the variables Windows keeps weren't read");
-    await expect(PowerShellCheck.requireAsync(home, environment)).rejects.toThrow("the variables Windows keeps weren't read");
+    await expect(PowerShellCheck.requireAsync(home, process.env, gone)).rejects.toThrow("the variables Windows keeps weren't read");
+    // A program that didn't run says nothing of the key, so nothing asks whether it is there.
+    expect(gone.calls).toEqual(["icacls.exe", "reg.exe export", "reg.exe export"]);
   });
 
   it("stops a program that stays open when it is asked something, and says which", async () => {
