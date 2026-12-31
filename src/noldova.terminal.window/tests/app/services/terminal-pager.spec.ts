@@ -891,6 +891,8 @@ describe("TerminalPager", () => {
   /** A program that numbers its lines, each one or two rows of 80 columns; the runtime's screen always holds the last 30 rows. */
   class NumberedOutput {
     public readonly lines: string[] = [];
+    /** How many rows the runtime's screen holds. */
+    public screenRows: number = 30;
     private readonly rows: TerminalLine[] = [];
     private readonly length: number;
     private readonly ending: string;
@@ -918,6 +920,10 @@ describe("TerminalPager", () => {
     /** Prints a line of a single row, after which the runtime's screen starts within a line of two. */
     public printShort(): void {
       this.send(`\r\n${this.add(1, 0).join(String.empty)}`);
+    }
+
+    public printLong(length: number): void {
+      this.send(`\r\n${this.add(1, length).join(String.empty)}`);
     }
 
     /** Prints two empty lines. */
@@ -979,7 +985,7 @@ describe("TerminalPager", () => {
     }
 
     private store(): void {
-      const end: number = Math.max(0, this.rows.length - 30);
+      const end: number = Math.max(0, this.rows.length - this.screenRows);
       runtime.storedLines = this.rows;
       runtime.stored = new TerminalLineRange(runtime.stored.start, end, runtime.stored.dropped);
       runtime.snapshot = this.rows.slice(end).map((t, index) => (index > 0 && !t.isWrapped ? "\r\n" : String.empty) + t.text).join(String.empty);
@@ -1641,6 +1647,99 @@ describe("TerminalPager", () => {
 
     expect(pageRequests()).toEqual(Array.from({ length: loaded }, (_t, index) => new PageRequest(newest - 500 * index, 500)));
     expect([PagerBuffer.top(terminal), terminal.buffer.active.viewportY, terminal.buffer.active.length, pager.isLive]).toEqual([read, above, 500 * loaded + 30, true]);
+  });
+
+  // The screen holds 1,000 rows of two long lines and 30 of short ones below them.
+  it.each([[1000, 0], [700, 0], [300, 0], [100, 1]])("counts every row of the lines that wrap on the runtime's screen above the one that is read, which is its row %i", async (row, loaded) => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    output.screenRows = 1030;
+    output.printLong(40_000);
+    output.printLong(40_000);
+    for (let line: number = 1; line <= 30; line++)
+      output.printShort();
+    await PagerBuffer.parsedAsync(terminal);
+    const buffer: IBuffer = terminal.buffer.active;
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(buffer.length - 1030 + row);
+    const read: string = PagerBuffer.top(terminal);
+    runtime.releaseAttaches();
+    await settledAsync();
+
+    expect(pageRequests()).toHaveLength(loaded);
+    expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500 * loaded + row, 500 * loaded + 1030, true]);
+  });
+
+  it("loads the page with the empty line that is read, also once the pages without it are full", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(600);
+    output.printEmpty();
+    output.print(9530);
+    await PagerBuffer.parsedAsync(terminal);
+    const buffer: IBuffer = terminal.buffer.active;
+    const rowsAt = (row: number): readonly string[] => Array.from({ length: 4 }, (_t, index) => buffer.getLine(row + index)?.translateToString(true) ?? "none");
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(buffer.length - output.lines.length + 631);
+    const read: readonly string[] = rowsAt(buffer.viewportY);
+    runtime.releaseAttaches();
+    await settledAsync();
+
+    // Nineteen pages start at the line right below the empty one.
+    expect(pageRequests()).toHaveLength(20);
+    expect([read, rowsAt(buffer.viewportY), buffer.viewportY]).toEqual([[String.empty, "632", "633", "634"], read, 499]);
+  });
+
+  it("reads no lines and leaves its terminal alone once its connection closed while the screen was read", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    await PagerBuffer.parsedAsync(terminal);
+    onTestFinished(() => void vi.restoreAllMocks());
+    const held: (() => void)[] = [];
+    const write: Terminal["write"] = Terminal.prototype.write;
+    vi.spyOn(Terminal.prototype, "write").mockImplementation(function (this: Terminal, data: string | Uint8Array, callback?: () => void): void {
+      if (this === terminal)
+        write.call(this, data, callback);
+      else
+        held.push(() => write.call(this, data, callback));
+    });
+    const dispose = vi.spyOn(Terminal.prototype, "dispose");
+    const reset = vi.spyOn(terminal, "reset");
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(held).toHaveLength(1), drawn);
+
+    pager.connection.close();
+    held[0]?.();
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce(), drawn);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect([dispose.mock.contexts.includes(terminal), pageRequests()]).toEqual([false, []]);
+    expect(reset).not.toHaveBeenCalled();
+  });
+
+  it("asks for no further page and leaves its terminal alone once its connection closed while one was read", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    await PagerBuffer.parsedAsync(terminal);
+    const reset = vi.spyOn(terminal, "reset");
+    runtime.holdLines();
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(pageRequests()).toHaveLength(1), drawn);
+
+    pager.connection.close();
+    runtime.releaseLines();
+    await PagerBuffer.parsedAsync(terminal);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect(pageRequests()).toHaveLength(1);
+    expect(reset).not.toHaveBeenCalled();
   });
 
   it.each([[80, "a row above it", "a short line"], [80, "its first row", "a short line"], [80, "its second row", "a short line"], [80, "a row above it", "another such line"],
