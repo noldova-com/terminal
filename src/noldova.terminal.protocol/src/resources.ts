@@ -79,6 +79,7 @@ export class Resources {
   public static readonly exitCodeField: string = "exitCode";
   public static readonly folderField: string = "folder";
   public static readonly isPanelTerminalField: string = "isPanelTerminal";
+  public static readonly startsAtFitField: string = "startsAtFit";
   public static readonly kindField: string = "kind";
   public static readonly linesField: string = "lines";
   public static readonly nameField: string = "name";

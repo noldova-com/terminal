@@ -1487,6 +1487,11 @@ export declare class Resources {
   public static readonly isPanelTerminalField: string;
 
   /**
+   * The name of a message's `startsAtFit` field.
+   */
+  public static readonly startsAtFitField: string;
+
+  /**
    * The name of a message's `isShellTab` field.
    */
   public static readonly isShellTabField: string;
@@ -5806,6 +5811,12 @@ export declare class TerminalOpenParams {
   public readonly owner: string | null;
 
   /**
+   * Whether the shell waits for the size of the pane that will show it, since {@link TerminalOpenParams.size} is only a guess. It starts at the
+   * guess when no size comes soon, or when the asking window is hidden, hides or closes first.
+   */
+  public readonly startsAtFit: boolean;
+
+  /**
    * Creates the request.
    *
    * @param shellId The shell's ID: `null`, or not blank and at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -5815,6 +5826,7 @@ export declare class TerminalOpenParams {
    * {@link Resources.maximumStoredLimit}; {@link Resources.defaultStoredLimit} when left out.
    * @param isPanelTerminal Whether the terminal is the panel's; `false` when left out.
    * @param owner The owner: `null`, or not blank and at most {@link Resources.maximumOwnerLength} UTF-16 code units; `null` when left out.
+   * @param startsAtFit Whether the shell waits for its pane's size; `false` when left out.
    * @throws {@link ArgumentException} Synchronously, when the shell ID is blank or too long, the folder is blank, too long or relative, the
    * limit isn't an integer in its range, or the owner is blank, too long or given for a panel terminal.
    *
@@ -5834,13 +5846,14 @@ export declare class TerminalOpenParams {
    * ```
    */
   public constructor(shellId: string | null, folder: string | null, size: TerminalSize, storedLimit?: number, isPanelTerminal?: boolean,
-    owner?: string | null);
+    owner?: string | null, startsAtFit?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
    * @param value The wire form, untrusted: an object with the fields `shellId` and `folder`, which may be `null`, `size` and
-   * `storedLimit`, each required, `isPanelTerminal`, `false` when absent, and `owner`, `null` when absent; no others.
+   * `storedLimit`, each required, `isPanelTerminal`, `false` when absent, `owner`, `null` when absent, and `startsAtFit`,
+   * `false` when absent; no others.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size`, is missing,
    * unknown, of the wrong type or breaks the constructor's rules; the exception's path names the field.

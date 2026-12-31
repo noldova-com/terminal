@@ -1102,7 +1102,7 @@ describe("TerminalWindowPart", () => {
     await runtime.context.commands[0]?.runAsync({ folder: "/work/project", shellId: "zsh" });
 
     expect(runtime.context.sent(TerminalNames.openMethod))
-      .toEqual([{ shellId: "zsh", folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }]);
+      .toEqual([{ shellId: "zsh", folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: true }]);
   });
 
   it("opens a new terminal in the start folder with the default shell when its arguments' folder and shell are null", async () => {
@@ -1118,7 +1118,7 @@ describe("TerminalWindowPart", () => {
     }
 
     expect(runtime.context.sent(TerminalNames.openMethod))
-      .toEqual([{ shellId: null, folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }]);
+      .toEqual([{ shellId: null, folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: true }]);
   });
 
   it("refuses arguments with a relative folder, a blank shell or a field it doesn't know, and opens nothing", async () => {

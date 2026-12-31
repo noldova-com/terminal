@@ -49,16 +49,18 @@ export class TerminalRuntimeClient {
     this.launchTitles = launchTitles;
   }
 
-  public async openAsync(shellId: string | null, folder: string | null, isPanelTerminal: boolean = false, owner: string | null = null): Promise<string> {
+  /** `isShown` tells that the asking window shows the terminal at once, so that its shell can wait for its pane's size where none is known. */
+  public async openAsync(shellId: string | null, folder: string | null, isPanelTerminal: boolean = false, owner: string | null = null,
+    isShown: boolean = false): Promise<string> {
     const chosen: string | null = shellId ?? this.readDefaultShell();
     try {
-      return await this.openWithAsync(chosen, folder, isPanelTerminal, owner);
+      return await this.openWithAsync(chosen, folder, isPanelTerminal, owner, isShown);
     }
     catch (error) {
       if (!Object.isNull(shellId) || Object.isNull(chosen) || !TerminalRuntimeClient.isNotFound(error))
         throw error;
       this.context.log(Resources.formatDefaultShellFailed(chosen, error));
-      return this.openWithAsync(null, folder, isPanelTerminal, owner);
+      return this.openWithAsync(null, folder, isPanelTerminal, owner, isShown);
     }
   }
 
@@ -248,9 +250,10 @@ export class TerminalRuntimeClient {
     return cut;
   }
 
-  private async openWithAsync(shellId: string | null, folder: string | null, isPanelTerminal: boolean, owner: string | null): Promise<string> {
-    const params: TerminalOpenParams = new TerminalOpenParams(shellId, folder ?? TerminalStartFolder.read(),
-      this.openingSize(isPanelTerminal ? TerminalRuntimeClient.panelSizes : TerminalRuntimeClient.tabSizes), this.readStoredLimit(), isPanelTerminal, owner);
+  private async openWithAsync(shellId: string | null, folder: string | null, isPanelTerminal: boolean, owner: string | null, isShown: boolean): Promise<string> {
+    const sizes: WeakMap<IWindowPartContext, TerminalSize> = isPanelTerminal ? TerminalRuntimeClient.panelSizes : TerminalRuntimeClient.tabSizes;
+    const params: TerminalOpenParams = new TerminalOpenParams(shellId, folder ?? TerminalStartFolder.read(), this.openingSize(sizes), this.readStoredLimit(),
+      isPanelTerminal, owner, isShown && !sizes.has(this.context));
     return TerminalReference.fromJson(await this.context.requestAsync(TerminalNames.openMethod, params.toJson())).sessionId;
   }
 

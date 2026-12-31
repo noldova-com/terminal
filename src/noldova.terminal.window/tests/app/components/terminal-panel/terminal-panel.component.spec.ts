@@ -85,7 +85,7 @@ describe("TerminalPanelComponent", () => {
 
     await vi.waitFor(() => expect(PanelHost.attachedSessions(host)).toEqual(["opened-1"]), { timeout: SpecWait.milliseconds });
     expect(host.runtime.context.sent(TerminalNames.openMethod)).toEqual([
-      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null }
+      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null, startsAtFit: true }
     ]);
   });
 

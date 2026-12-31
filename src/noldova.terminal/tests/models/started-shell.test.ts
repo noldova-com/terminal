@@ -28,7 +28,7 @@ describe("StartedShell", () => {
   });
 
   it("holds the deferred start it was given, with no nonce and no TEMP", () => {
-    const deferred: DeferredPtyProcess = new DeferredPtyProcess((): Promise<IPtyProcess> => Promise.resolve(new FakePtyProcess()), 80, 24);
+    const deferred: DeferredPtyProcess = new DeferredPtyProcess((): Promise<IPtyProcess> => Promise.resolve(new FakePtyProcess()), 80, 24, () => undefined);
     const shell: StartedShell = new StartedShell(deferred, null, false, deferred, null);
 
     assert.equal(shell.process, deferred);

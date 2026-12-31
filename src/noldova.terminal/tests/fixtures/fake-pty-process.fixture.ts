@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { ForegroundProcess } from "@noldova/desktop.runtime";
 
+import type { IDisposable } from "../../src/interfaces/i-disposable.ts";
 import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import { FakePtyHandle } from "./fake-pty-handle.fixture.ts";
 
@@ -22,6 +23,17 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
   public isForegroundShellCopy: boolean = false;
   public commandPromptFolder: string | null = null;
   public folderReads: number = 0;
+  /** Output from before anyone listened, which the first listener gets in a microtask, as Desktop's terminal passes it on. */
+  public early: string | null = null;
+
+  public override onData(listener: (data: string) => void): IDisposable {
+    const registration: IDisposable = super.onData(listener);
+    const early: string | null = this.early;
+    this.early = null;
+    if (!Object.isNull(early))
+      queueMicrotask(() => listener(early));
+    return registration;
+  }
 
   public override exit(exitCode: number | undefined, signal?: number): void {
     this.hasExited = true;

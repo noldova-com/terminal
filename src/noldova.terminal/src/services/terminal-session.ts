@@ -233,6 +233,11 @@ export class TerminalSession {
     this.terminal.write(data);
   }
 
+  /** Types what `write` took before the shell ran. `failed` hears why the shell didn't take it. */
+  public typeKept(data: string, failed: (error: unknown) => void): void {
+    this.terminal.write(data, failed);
+  }
+
   public sendFolder(keys: string, folder: string): void {
     this.options.cancel();
     this.beforeInput();
@@ -360,6 +365,7 @@ export class TerminalSession {
 
   public async endAsync(): Promise<boolean> {
     this.isClosing = true;
+    this.terminal.dropHeldKeys();
     if (this.commands.hasMarks && !this.commands.isWaitingAtPrompt)
       await this.changes.waitUntilAsync(() => this.commands.isWaitingAtPrompt || this.hasExited, Resources.promptSettleMilliseconds, this.disposal.signal);
     return this.terminal.endAsync();

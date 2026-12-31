@@ -19,7 +19,7 @@ import { FailureCode } from "@noldova/desktop.protocol";
 import { ForegroundProcess, MethodFailureException, PseudoTerminalStopOutcome, WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
 import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
-import { afterEach, beforeEach, describe, it, type MockInstance, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, type Mock, type MockInstance, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
 import { ConnectionClosingException } from "../../src/exceptions/connection-closing.exception.ts";
@@ -4549,6 +4549,179 @@ describe("TerminalHost", () => {
         [0, "Typed", true, ["\u001b[200~npm test\u001b[201~\r"]]);
       await fixture.endAllAsync();
     });
+
+    const FIRST: JsonValue = { shellId: null, folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true };
+
+    async function openFirstAsync(fixture: HostFixture): Promise<string> {
+      return TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open", FIRST, APP)).sessionId;
+    }
+
+    // Fails when the shell only starts at the time limit: the faked clock moves less than the 2 seconds here.
+    async function waitForSpawnBeforeLimitAsync(fixture: HostFixture): Promise<void> {
+      for (let step: number = 0; step < 10 && fixture.spawner.spawned.length === 0; step++)
+        await vi.advanceTimersByTimeAsync(100);
+      assert.equal(fixture.spawner.spawned.length, 1);
+    }
+
+    it("starts the shell of a terminal the person opens, whose size the window doesn't know, at its pane's first fit, and only once", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const sessionId: string = await openFirstAsync(fixture);
+        await settleAsync(fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+        const spawnedBeforeFit: number = fixture.spawner.spawned.length;
+
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        await waitForSpawnBeforeLimitAsync(fixture);
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        assert.deepEqual([spawnedBeforeFit, fixture.spawner.spawned.length, fixture.spawner.calls.at(-1)?.endsWith(" at 120x30"), fixture.spawner.spawned[0]?.sizes],
+          [0, 1, true, []]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
+      await fixture.endAllAsync();
+    });
+
+    it("types a line the person began before the fit, and went on with while the shell started, whole and once into it", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      fixture.spawner.hold = hold.promise;
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = await openFirstAsync(fixture);
+
+      try {
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "echo " }, APP);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        await fixture.spawner.held.promise;
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "da" }, APP);
+        await fixture.host.handleAsync("terminal.write", { sessionId, text: "te", enter: false }, APP);
+      }
+      finally {
+        hold.resolve();
+      }
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.writes.length, 3));
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "\r" }, APP);
+
+      assert.deepEqual(process.writes, ["echo ", "da", "te", "\r"]);
+      await fixture.endAllAsync();
+    });
+
+    it("answers a Windows shell that asked for the cursor's place before anyone listened, and only then types what the person began before it ran", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.spawner.early = "\u001b[6n";
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open",
+        { shellId: null, folder: "C:\\work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true }, APP)).sessionId;
+
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "e" }, APP);
+      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.writes.length, 2));
+
+      assert.deepEqual(process.writes, ["\u001b[1;1R", "e"]);
+      await fixture.endAllAsync();
+    });
+
+    it("ends a Windows shell that refuses what the person began before it ran, once it has the cursor's place, and logs why", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.spawner.early = "\u001b[6n";
+      fixture.spawner.onWrite = t => {
+        if (t === "c")
+          throw new Error("write failed");
+      };
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open",
+        { shellId: null, folder: "C:\\work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true }, APP)).sessionId;
+
+      for (const data of ["e", "c", "ho"])
+        await fixture.host.handleAsync("terminal.input", { sessionId, data }, APP);
+      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.ends > 0, true));
+
+      assert.deepEqual(process.writes, ["\u001b[1;1R", "e", "c"]);
+      assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]).filter(t => String(t).includes("could not start")),
+        [`The shell of terminal ${sessionId}, waiting for its pane's size, could not start: write failed`]);
+      await fixture.endAllAsync();
+    });
+
+    it("types nothing into the shell of a terminal the person closed while it started", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      fixture.spawner.hold = hold.promise;
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = await openFirstAsync(fixture);
+      let closing: Promise<JsonValue>;
+      try {
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "date\r" }, APP);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        await fixture.spawner.held.promise;
+        closing = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      }
+      finally {
+        hold.resolve();
+      }
+      await closing;
+      const process: FakePtyProcess = await spawning;
+
+      assert.deepEqual([process.writes, process.ends], [[], 1]);
+      await fixture.endAllAsync();
+    });
+
+    it("starts the shell of a terminal the person opens at its opening size 2 seconds into its wait for its pane, not before, and none once it is closed", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+        const closed: string = await openFirstAsync(fixture);
+        // Closing removes files, which takes real time that the faked clock doesn't count.
+        const onClosed: Mock<() => void> = vi.fn<() => void>();
+        const closing: Promise<void> = fixture.host.handleAsync("terminal.close", { sessionId: closed }, APP).then(onClosed);
+        await vi.waitFor(() => assert.equal(onClosed.mock.calls.length, 1), { timeout: 20_000 });
+        await closing;
+        await vi.advanceTimersByTimeAsync(2_000);
+        const spawnedForClosed: number = fixture.spawner.spawned.length;
+        await openFirstAsync(fixture);
+        await vi.advanceTimersByTimeAsync(1_999);
+        const spawnedBeforeLimit: number = fixture.spawner.spawned.length;
+        await vi.advanceTimersByTimeAsync(1);
+        await readAsync(spawning);
+
+        assert.deepEqual([spawnedForClosed, spawnedBeforeLimit, fixture.spawner.spawned.length, fixture.spawner.calls.at(-1)?.endsWith(" at 80x24")], [0, 0, 1, true]);
+      }
+      finally {
+        vi.useRealTimers();
+      }
+      await fixture.endAllAsync();
+    });
+
+    for (const { name: label, value: isHiddenBefore } of [new NamedCase("is hidden", true), new NamedCase("hides before the pane fits", false)])
+      it(`starts the shell of a terminal the person opens at once at its opening size when its window ${label}`, async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        const hide = (isHidden: boolean): Promise<unknown> => fixture.host.handleAsync("terminal.showOwner", { owner: null, isHidden }, APP);
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        try {
+          await hide(isHiddenBefore);
+          await openFirstAsync(fixture);
+          if (!isHiddenBefore) {
+            assert.equal(fixture.spawner.spawned.length, 0);
+            await hide(true);
+          }
+          await waitForSpawnBeforeLimitAsync(fixture);
+          await vi.advanceTimersByTimeAsync(2_000);
+
+          assert.deepEqual([fixture.spawner.spawned.length, fixture.spawner.calls.at(-1)?.endsWith(" at 80x24")], [1, true]);
+        }
+        finally {
+          vi.useRealTimers();
+        }
+        await fixture.endAllAsync();
+      });
 
     it("types into a new terminal whose integration said it loaded at its first prompt, while the person's profile takes up to 60 seconds", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

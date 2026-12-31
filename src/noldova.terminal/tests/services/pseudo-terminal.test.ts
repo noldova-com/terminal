@@ -229,6 +229,68 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
     assert.deepEqual(process.writes, ["e", "c", "ho"]);
   });
 
+  for (const release of ["the answer", "the limit"])
+    it(`ends a shell that refuses a key kept from before it ran and held until ${release}, tells why once, and types nothing after it`, async () => {
+      const process: FakePtyProcess = new FakePtyProcess();
+      const refusal: Error = new Error("write failed");
+      const failures: unknown[] = [];
+      process.early = REQUEST;
+      process.onWrite = t => {
+        if (t === "c")
+          throw refusal;
+      };
+      const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(process), 80, 24, t => failures.push(t));
+      const recorder: Recorder = new Recorder();
+      const terminal: PseudoTerminal = recorder.create(deferred, true);
+      deferred.keepInput((data, failed) => terminal.write(data, failed));
+
+      for (const key of ["e", "c", "ho"])
+        terminal.write(key);
+      deferred.start();
+      await vi.advanceTimersByTimeAsync(0);
+      const held: readonly unknown[] = [terminal.isHoldingKeys, ...process.writes];
+      const answers: readonly string[] = release === "the answer" ? [ANSWER] : [];
+      for (const answer of answers)
+        terminal.answer(answer);
+      await vi.advanceTimersByTimeAsync(Resources.cursorAnswerMilliseconds);
+      terminal.write("later");
+
+      assert.deepEqual([held, process.writes, failures, recorder.exits.length], [[true], [...answers, "e", "c"], [refusal], 1]);
+    });
+
+  for (const release of ["the answer", "the limit"])
+    it(`types no key kept from before the shell ran and held until ${release} once its terminal closed, though the shell doesn't end`, async () => {
+      const process: FakePtyProcess = new FakePtyProcess();
+      process.early = REQUEST;
+      process.isEndable = false;
+      const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(process), 80, 24, () => undefined);
+      const recorder: Recorder = new Recorder();
+      const terminal: PseudoTerminal = recorder.create(deferred, true);
+      deferred.keepInput((data, failed) => terminal.write(data, failed));
+
+      terminal.write("date\r");
+      deferred.start();
+      await vi.advanceTimersByTimeAsync(0);
+      const isHolding: boolean = terminal.isHoldingKeys;
+      const hasEnded: boolean = await terminal.endAsync();
+      const answers: readonly string[] = release === "the answer" ? [ANSWER] : [];
+      for (const answer of answers)
+        terminal.answer(answer);
+      await vi.advanceTimersByTimeAsync(Resources.cursorAnswerMilliseconds);
+
+      assert.deepEqual([isHolding, hasEnded, terminal.isHoldingKeys, process.writes, recorder.releases], [true, false, false, answers, 0]);
+    });
+
+  it("throws why the process didn't take a key when nobody else hears it", () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const terminal: PseudoTerminal = new Recorder().create(process);
+    process.onWrite = () => {
+      throw new Error("write failed");
+    };
+
+    assert.throws(() => terminal.write("e"), new Error("write failed"));
+  });
+
   it("holds a key typed between a resize and the cursor request ConPTY sends for it, and writes it after the answer", () => {
     const recorder: Recorder = new Recorder();
     const process: FakePtyProcess = new FakePtyProcess();
@@ -368,7 +430,7 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
   it("expects no cursor request from the fit that starts a deferred shell", async () => {
     const recorder: Recorder = new Recorder();
     const shell: FakePtyProcess = new FakePtyProcess();
-    const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(shell), 80, 24);
+    const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(shell), 80, 24, () => undefined);
     const terminal: PseudoTerminal = recorder.create(deferred, true);
 
     terminal.resize(new TerminalSize(100, 30));

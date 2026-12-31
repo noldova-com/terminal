@@ -14,6 +14,7 @@ import type { TerminalSize } from "@noldova/terminal.protocol";
 import type { IPseudoTerminalListener } from "../interfaces/i-pseudo-terminal-listener.ts";
 import type { IPtyExitEvent } from "../interfaces/i-pty-exit-event.ts";
 import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
+import { HeldKeys } from "../models/held-keys.ts";
 import { Resources } from "../resources.ts";
 
 export class PseudoTerminal {
@@ -21,9 +22,10 @@ export class PseudoTerminal {
   private readonly listener: IPseudoTerminalListener;
   private readonly isConPty: boolean;
   private readonly asksAfterResize: boolean;
-  private readonly heldKeys: string[] = [];
+  private readonly heldKeys: HeldKeys[] = [];
   private hasExited: boolean = false;
   private isEnding: boolean = false;
+  private dropsHeldKeys: boolean = false;
   private openRequests: number = 0;
   private isResizeAsking: boolean = false;
   private isRequestShared: boolean = false;
@@ -64,13 +66,22 @@ export class PseudoTerminal {
     return this.openRequests > 0;
   }
 
-  public write(data: string): void {
+  /** `failed` hears why the process didn't take the data, also when it was held first. Without it the error is thrown. */
+  public write(data: string, failed: ((error: unknown) => void) | null = null): void {
     if (this.hasExited)
       return;
-    if (this.openRequests === 0)
+    if (this.openRequests > 0) {
+      this.heldKeys.push(new HeldKeys(data, failed));
+      return;
+    }
+    try {
       this.process.write(data);
-    else
-      this.heldKeys.push(data);
+    }
+    catch (error: unknown) {
+      if (Object.isNull(failed))
+        throw error;
+      failed(error);
+    }
   }
 
   public answer(data: string): void {
@@ -114,8 +125,17 @@ export class PseudoTerminal {
       this.process.resume();
   }
 
+  /**
+   * Has the answer or the limit drop the held keys instead of writing them, for a terminal that closes: a shell that is slow to end, or doesn't, would run
+   * what the person left by closing it.
+   */
+  public dropHeldKeys(): void {
+    this.dropsHeldKeys = true;
+  }
+
   public endAsync(): Promise<boolean> {
     this.isEnding = true;
+    this.dropHeldKeys();
     this.resume();
     return this.process.endAsync();
   }
@@ -148,10 +168,12 @@ export class PseudoTerminal {
     this.answerLimit = undefined;
     this.openRequests = 0;
     this.isResizeAsking = false;
-    if (this.heldKeys.length > 0)
-      this.listener.onReleasingKeys?.();
-    for (const key of this.heldKeys.splice(0))
-      this.write(key);
+    const held: readonly HeldKeys[] = this.heldKeys.splice(0);
+    if (held.length === 0 || this.dropsHeldKeys)
+      return;
+    this.listener.onReleasingKeys?.();
+    for (const keys of held)
+      this.write(keys.data, keys.failed);
   }
 
   private static toExitCode(event: IPtyExitEvent): number | null {

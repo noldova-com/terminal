@@ -40,7 +40,7 @@ describe("TerminalRuntimeClient", () => {
 
     expect(sessionId).toBe("opened-1");
     expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([
-      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }
+      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: false }
     ]);
   });
 
@@ -50,7 +50,7 @@ describe("TerminalRuntimeClient", () => {
     await new TerminalRuntimeClient(runtime.context).openAsync(null, null, true);
 
     expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([
-      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null }
+      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null, startsAtFit: false }
     ]);
   });
 
@@ -72,6 +72,20 @@ describe("TerminalRuntimeClient", () => {
         { size: { cols: 80, rows: 24 } }]);
   });
 
+  it("lets the shell wait for its pane's size only for a terminal the window shows at once where it had none, in a tab or in the panel", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+
+    await client.openAsync(null, null, false, null, true);
+    await client.openAsync(null, null);
+    client.rememberSize(new TerminalSize(173, 36));
+    await client.openAsync(null, null, false, null, true);
+    await client.openAsync(null, null, true, null, true);
+
+    expect(runtime.context.sent(TerminalNames.openMethod).map(t => TerminalOpenParams.fromJson(t)).map(t => [t.startsAtFit, t.size.columns]))
+      .toEqual([[true, 80], [false, 80], [false, 173], [true, 80]]);
+  });
+
   it("opens in the app's start folder, and in a folder of its own when given one", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
@@ -86,8 +100,8 @@ describe("TerminalRuntimeClient", () => {
     }
 
     expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([
-      { shellId: null, folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null },
-      { shellId: "zsh", folder: "/work/other", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null }
+      { shellId: null, folder: "/work/project", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: false },
+      { shellId: "zsh", folder: "/work/other", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: false }
     ]);
   });
 
@@ -269,8 +283,8 @@ describe("TerminalRuntimeClient", () => {
     await client.restartAsync("gone", new TerminalSize(120, 40), true);
 
     expect(runtime.context.sent(TerminalNames.openMethod)).toEqual([
-      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null },
-      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null }
+      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: false },
+      { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null, startsAtFit: false }
     ]);
   });
 

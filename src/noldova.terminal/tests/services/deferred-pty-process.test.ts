@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import type { ForegroundProcess } from "@noldova/desktop.runtime";
 import { afterEach, describe, it, vi } from "vitest";
 
+import { StartedShellNotEndedException } from "../../src/exceptions/started-shell-not-ended.exception.ts";
 import type { IPtyExitEvent } from "../../src/interfaces/i-pty-exit-event.ts";
 import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import { DeferredPtyProcess } from "../../src/services/deferred-pty-process.ts";
@@ -22,6 +23,7 @@ class Starter {
   public readonly sizes: string[] = [];
   public readonly data: string[] = [];
   public readonly exits: IPtyExitEvent[] = [];
+  public readonly failures: unknown[] = [];
   public readonly process: FakePtyProcess = new FakePtyProcess(7);
   public held: PromiseWithResolvers<IPtyProcess> | null = null;
   public failure: Error | null = null;
@@ -36,7 +38,7 @@ class Starter {
   }
 
   public create(): DeferredPtyProcess {
-    const deferred: DeferredPtyProcess = new DeferredPtyProcess(this.startAsync, 80, 24);
+    const deferred: DeferredPtyProcess = new DeferredPtyProcess(this.startAsync, 80, 24, t => this.failures.push(t));
     deferred.onData(t => this.data.push(t));
     deferred.onExit(t => this.exits.push(t));
     return deferred;
@@ -82,6 +84,115 @@ describe("DeferredPtyProcess", () => {
     assert.deepEqual([pidBefore, starter.sizes, starter.process.writes, starter.process.sizes, data, exits, dropped],
       [null, ["120x30"], ["ls\r"], ["100x30"], ["out"], [{ exitCode: 3 }], []]);
     assert.equal(await deferred.endAsync(), true);
+  });
+
+  it("types what was written before its shell ran into it once, in order and at its last size, when told to keep it", async () => {
+    const starter: Starter = new Starter();
+    starter.held = Promise.withResolvers<IPtyProcess>();
+    const deferred: DeferredPtyProcess = starter.create();
+
+    deferred.keepInput(t => deferred.write(t));
+    deferred.write("echo ");
+    deferred.start();
+    deferred.write("date");
+    deferred.resize(120, 30);
+    starter.held.resolve(starter.process);
+    await vi.waitFor(() => assert.equal(starter.process.writes.length, 2));
+    deferred.write("\r");
+
+    assert.deepEqual([starter.process.writes, starter.process.sizes, starter.failures], [["echo ", "date", "\r"], ["120x30"], []]);
+    assert.equal(await deferred.endAsync(), true);
+  });
+
+  it("gives what it kept only once the output from before it listened has passed", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    const order: string[] = [];
+    starter.process.early = "asks";
+    deferred.onData(t => order.push(t));
+
+    deferred.keepInput(t => order.push(t));
+    deferred.write("echo ");
+    deferred.start();
+    await vi.waitFor(() => assert.equal(order.length, 2));
+
+    assert.deepEqual([order, starter.process.writes], [["asks", "echo "], []]);
+    assert.equal(await deferred.endAsync(), true);
+  });
+
+  it("ends a shell that refuses what was kept, tells why once, and types nothing more into it", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    const refusal: Error = new Error("write failed");
+    starter.process.onWrite = () => {
+      if (starter.process.writes.length === 2)
+        throw refusal;
+    };
+    const exited: Promise<void> = new Promise<void>(resolve => deferred.onExit(() => resolve()));
+
+    deferred.keepInput(t => deferred.write(t));
+    for (const data of ["echo ", "date", "\r"])
+      deferred.write(data);
+    deferred.start();
+    await exited;
+
+    assert.deepEqual([await deferred.endAsync(), starter.process.writes, starter.failures, starter.exits],
+      [true, ["echo ", "date"], [refusal], [{ exitCode: 0, signal: 1 }]]);
+  });
+
+  it("gives a shell that refused what was kept and doesn't end no more input or size, and tells both", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    const refusal: Error = new Error("write failed");
+    starter.process.isEndable = false;
+    starter.process.onWrite = () => {
+      throw refusal;
+    };
+
+    deferred.keepInput(t => deferred.write(t));
+    deferred.write("echo ");
+    deferred.start();
+    await vi.waitFor(() => assert.equal(starter.failures.length, 2));
+    deferred.write("rm\r");
+    deferred.resize(120, 30);
+
+    assert.deepEqual([starter.process.writes, starter.process.sizes, starter.exits], [["echo "], [], []]);
+    assert.deepEqual(starter.failures, [refusal, new StartedShellNotEndedException(7, false)]);
+    assert.equal(await deferred.endAsync(), false);
+  });
+
+  it("tells also why a shell that refused what was kept couldn't be ended", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    const refusal: Error = new Error("write failed");
+    const stuck: Error = new Error("end failed");
+    starter.process.onWrite = () => {
+      throw refusal;
+    };
+    vi.spyOn(starter.process, "endAsync").mockRejectedValue(stuck);
+
+    deferred.keepInput(t => deferred.write(t));
+    deferred.write("echo ");
+    deferred.start();
+    await vi.waitFor(() => assert.equal(starter.failures.length, 2));
+
+    assert.deepEqual([starter.failures, starter.exits], [[refusal, stuck], []]);
+    await assert.rejects(deferred.endAsync(), stuck);
+  });
+
+  it("types nothing it kept into a shell that was still starting when it was ended", async () => {
+    const starter: Starter = new Starter();
+    starter.held = Promise.withResolvers<IPtyProcess>();
+    const deferred: DeferredPtyProcess = starter.create();
+
+    deferred.keepInput(t => deferred.write(t));
+    deferred.write("echo ");
+    deferred.start();
+    const ending: Promise<boolean> = deferred.endAsync();
+    deferred.write("date\r");
+    starter.held.resolve(starter.process);
+
+    assert.deepEqual([await ending, starter.process.ends, starter.process.writes], [true, 1, []]);
   });
 
   it("only records a resize while its shell waits, and starts it at the last size recorded", async () => {
@@ -212,6 +323,6 @@ describe("DeferredPtyProcess", () => {
     deferred.start();
     await exited;
 
-    assert.deepEqual([await deferred.endAsync(), deferred.pid, exits], [true, null, [{ exitCode: undefined }]]);
+    assert.deepEqual([await deferred.endAsync(), deferred.pid, exits, starter.failures], [true, null, [{ exitCode: undefined }], [starter.failure]]);
   });
 });

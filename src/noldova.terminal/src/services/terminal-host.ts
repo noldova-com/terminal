@@ -850,7 +850,10 @@ export class TerminalHost {
   }
 
   private async openForPersonAsync(params: TerminalOpenParams, client: RequestClient): Promise<TerminalReference> {
-    return new TerminalReference((await this.startForPersonAsync(params, client)).session.sessionId);
+    const terminal: HostedTerminal = await this.startForPersonAsync(params, client, params.startsAtFit);
+    if (params.startsAtFit)
+      this.startAtFit(terminal, client);
+    return new TerminalReference(terminal.session.sessionId);
   }
 
   private async startForPersonAsync(params: TerminalOpenParams, client: RequestClient, startsAtFit: boolean = false,
@@ -1376,6 +1379,20 @@ export class TerminalHost {
       this.startShell(terminal);
   }
 
+  /**
+   * Lets the shell wait for the first fit of the asking window's pane, but no longer than a person takes for a hitch. What the person types until the shell
+   * runs is kept for it, since a lost start of a line would leave its rest to run as another command.
+   */
+  private startAtFit(terminal: HostedTerminal, client: RequestClient): void {
+    terminal.deferredShell?.keepInput((data, failed) => terminal.session.typeKept(data, failed));
+    terminal.fitWindow = client;
+    this.startIfUnshown(terminal);
+    setTimeout(() => {
+      if (this.sessions.get(terminal.session.sessionId) === terminal)
+        this.startShell(terminal);
+    }, Resources.openingFitWaitMilliseconds).unref();
+  }
+
   private startShell(terminal: HostedTerminal): void {
     if (Object.isNull(terminal.deferredShell) || terminal.deferredShell.hasStarted)
       return;
@@ -1519,16 +1536,9 @@ export class TerminalHost {
       if (Object.isNull(deferredSessionId))
         process = await this.spawnFromAsync(environment, launch.file, launch.args, folder, size, launch.environment, inheritsCursor);
       else {
-        deferred = new DeferredPtyProcess(async (columns, rows) => {
-          try {
-            return await this.spawnFromAsync(environment, launch.file, launch.args, folder, new TerminalSize(columns, rows), launch.environment,
-              inheritsCursor);
-          }
-          catch (error: unknown) {
-            this.log.write(Resources.formatDeferredShellNotStarted(deferredSessionId, FailureText.read(error)));
-            throw error;
-          }
-        }, size.columns, size.rows);
+        deferred = new DeferredPtyProcess(
+          (columns, rows) => this.spawnFromAsync(environment, launch.file, launch.args, folder, new TerminalSize(columns, rows), launch.environment, inheritsCursor),
+          size.columns, size.rows, t => this.log.write(Resources.formatDeferredShellNotStarted(deferredSessionId, FailureText.read(t))));
         process = deferred;
       }
     }
