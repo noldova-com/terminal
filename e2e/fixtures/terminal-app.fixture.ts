@@ -105,6 +105,18 @@ export class TerminalApp {
     await this.waitForPromptAsync();
   }
 
+  /** Shows a tab and waits for its shell's prompt. */
+  public async showTabAsync(index: number): Promise<void> {
+    const tab: Locator = this.page.getByRole("tab").nth(index);
+    if (await tab.getAttribute("aria-selected") !== "true") {
+      const before: Awaited<ReturnType<Locator["elementHandle"]>> = await this.terminal.elementHandle({ timeout: WAIT.timeout });
+      await tab.click();
+      // The tab before stays on the screen until this one is there.
+      await before?.waitForElementState("hidden", { timeout: WAIT.timeout });
+    }
+    await this.waitForPromptAsync();
+  }
+
   public async readTextAsync(): Promise<string> {
     return (await this.terminal.locator(".xterm-rows").innerText()).replaceAll("\u00a0", " ");
   }

@@ -53,8 +53,7 @@ describe("The app's window", () => {
     await app.startAsync();
 
     for (const [index, name] of ["first-folder", "second-folder"].entries()) {
-      await app.page.getByRole("tab").nth(index).click();
-      await app.waitForPromptAsync();
+      await app.showTabAsync(index);
       await app.typeAsync("pwd");
       await expect.poll(async () => await app.readTextAsync(), WAIT).toMatch(new RegExp(`^\\S*[\\\\/]${name}\\s*$`, "mu"));
     }
