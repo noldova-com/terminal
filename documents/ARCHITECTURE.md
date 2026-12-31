@@ -222,7 +222,9 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
 - A pane pages the stored lines in through its `TerminalPager`.
   Scrolled to the top of its scrollback, it attaches again for a new screen, reads the lines stored since its last one, then the 500 above them, and draws them above that screen, keeping the line that is at the top when it draws in place, also when the person scrolled on meanwhile.
   A terminal that printed more than it keeps no longer knows its first line, so the pager counts back from its end, in whole lines whatever rows they take, and reads down from the line that is at the top at that moment, looking again after each read.
-  A line that starts among the stored ones and goes on into the screen is one line before and two after, which the count allows for.
+  Above that line it reads some more only while it holds fewer pages than it may.
+  A line that starts among the stored ones and goes on into the screen is one line before and two after, and one again at the next drawing, once the runtime stored the rest of it; the count allows for both.
+  When the live screen no longer fits below its pages, the pager leaves it behind: from that moment it draws no output and only acknowledges it, so nothing gets between the pages, and its drawings run one after another.
   The runtime sends the output it still gathers before it takes the new screen, and the pane first writes what came up to that screen, so both end at the same place.
   The connection holds the output that arrives while the pane draws, and writes only what follows the new screen, so no line is lost or doubled.
   Typing and resizes still reach the shell meanwhile, and an attach that comes meanwhile, as when the runtime starts again, draws its screen after this one.

@@ -12,15 +12,18 @@ export class LinePlace {
   public readonly lines: number;
   /** How many rows of the row's own line follow it. */
   public readonly rows: number;
-  /** How many rows of the row's own line come before it. */
-  public readonly offset: number;
-  /** What the last lines show, the cursor's first. */
-  public readonly last: readonly string[];
+  /** How many rows of the row's own line come before it, or null when its start isn't in the terminal. */
+  public readonly offset: number | null;
+  /** Whether the row's own line went on after a break that isn't there any more. */
+  public readonly isJoined: boolean;
+  /** How many characters its line holds from the row on. */
+  public readonly length: number;
 
-  public constructor(lines: number, rows: number, offset: number, last: readonly string[]) {
+  public constructor(lines: number, rows: number, offset: number | null, isJoined: boolean, length: number) {
     this.lines = lines;
     this.rows = rows;
     this.offset = offset;
-    this.last = last;
+    this.isJoined = isJoined;
+    this.length = length;
   }
 }

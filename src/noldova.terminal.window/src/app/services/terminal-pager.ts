@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import { TerminalLinePage, TerminalLineRange, type TerminalAttachment, type TerminalSize } from "@noldova/terminal.protocol";
-import type { IBuffer, IMarker, IModes, Terminal } from "@xterm/xterm";
+import type { IBuffer, IBufferLine, IMarker, IModes, Terminal } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
 import { DrawnPage } from "../models/drawn-page.ts";
@@ -39,6 +39,12 @@ export class TerminalPager {
   private isReturning: boolean = false;
   /** The normal screen's first row; it's gone once the terminal had more lines than it keeps, and undefined while only the alternate screen was drawn. */
   private top: IMarker | undefined = undefined;
+  /** The first row the runtime's screen was drawn at below stored pages, or null when it was drawn alone, from the top. */
+  private seam: IMarker | null = null;
+  /** The number of the stored line that row became, once the runtime stored it. */
+  private seamLine: number = 0;
+  /** The output that waits while it is decided whether the live screen stays. */
+  private paused: (() => void)[] | null = null;
 
   public readonly connection: TerminalConnection;
 
@@ -61,16 +67,16 @@ export class TerminalPager {
   public drawAsync(attachment: TerminalAttachment, isRecovering: boolean, missed: string): Promise<void> {
     const drawPagesAsync: ((attachment: TerminalAttachment, missed: string) => Promise<void>) | null = this.drawPagesAsync;
     this.drawPagesAsync = null;
-    const drawing: Promise<void> = this.drawing.then(() => this.drawNowAsync(drawPagesAsync, attachment, isRecovering, missed));
-    this.drawing = drawing.catch(() => undefined);
-    return drawing;
+    return this.queueAsync(() => this.drawNowAsync(drawPagesAsync, attachment, isRecovering, missed));
   }
 
   public write(data: string, written: () => void): void {
-    if (this.isAttached)
+    if (!this.isAttached)
+      written();
+    else if (Object.isNull(this.paused))
       this.terminal.write(data, written);
     else
-      written();
+      this.paused.push(() => this.write(data, written));
   }
 
   public get isLive(): boolean {
@@ -125,6 +131,13 @@ export class TerminalPager {
       void this.extendAsync(() => this.extendDownAsync());
   }
 
+  /** Runs one drawing after another, so that none writes into the terminal another one reset. */
+  private queueAsync<T>(draw: () => Promise<T>): Promise<T> {
+    const drawing: Promise<T> = this.drawing.then(draw);
+    this.drawing = drawing.then(() => undefined, () => undefined);
+    return drawing;
+  }
+
   private async drawNowAsync(drawPagesAsync: ((attachment: TerminalAttachment, missed: string) => Promise<void>) | null, attachment: TerminalAttachment,
     isRecovering: boolean, missed: string): Promise<void> {
     if (isRecovering && this.window.pages.length > 0 && this.terminal.buffer.active.viewportY < this.terminal.buffer.active.baseY) {
@@ -150,6 +163,7 @@ export class TerminalPager {
     this.restoreModes(attachment);
     this.keepRows(0);
     this.forgetPages();
+    this.markSeam(null, attachment.stored.end);
     this.terminal.write(attachment.snapshot + attachment.pending, () => {
       if (!this.connection.isClosed)
         this.markTop();
@@ -213,7 +227,7 @@ export class TerminalPager {
     if (this.top?.isDisposed === true || attachment.stored.end - this.window.last > this.terminal.buffer.normal.length + Resources.storedPageLines) {
       // Its first line isn't known any more, so the lines are counted from its end, down to the one at the top now: the person may scroll during each read.
       this.window.reset(attachment.stored);
-      while (this.window.hasOlder && this.loadedLines() < (this.placeFromEnd()?.lines ?? 0) + Resources.storedPageLines / 2)
+      while (this.window.hasOlder && this.needsOlder())
         await this.loadOlderAsync();
     }
     else {
@@ -257,28 +271,66 @@ export class TerminalPager {
     return this.fetchPageAsync(Math.max(this.window.first - Resources.storedPageLines, this.window.stored.start), this.window.first);
   }
 
+  /** Whether the pages don't reach the row that is read yet, or hold few rows above it while there is room for more. */
+  private needsOlder(): boolean {
+    const above: number | null = this.rowsAbove(this.placeFromEnd());
+    return Object.isNull(above) || above < Resources.storedPageLines / 2 && this.window.pages.length < this.pages;
+  }
+
+  /** How many stored rows the pages hold above a row, or null while they don't reach it. */
+  private rowsAbove(place: LinePlace | null): number | null {
+    let lines: number = place?.lines ?? 0;
+    let length: number = place?.length ?? 0;
+    let above: number = 0;
+    for (const { isWrapped, text } of this.window.pages.flatMap(t => t.lines).reverse())
+      if (lines > 0)
+        lines -= isWrapped ? 0 : 1;
+      else if (length > 0)
+        length -= text.length;
+      else
+        above++;
+    return lines > 0 || length > 0 ? null : above;
+  }
+
   /** Adds an older page and leaves the live screen behind, unless the person left the top meanwhile. */
   private async prependAsync(): Promise<void> {
     if (!this.window.hasOlder)
       return;
+    const first: number = this.window.first;
     const page: TerminalLinePage = await this.fetchOlderAsync();
+    if (await this.queueAsync(() => this.drawOlderAsync(page, first)))
+      await this.extendDownAsync();
+  }
+
+  /** Draws an older page above the pages that started at `first`, and tells whether the person went to the bottom of the pages instead. */
+  private async drawOlderAsync(page: TerminalLinePage, first: number): Promise<boolean> {
+    // What was printed before is drawn first, and what is printed from here on waits, so nothing of it can get between the pages.
+    const paused: (() => void)[] = [];
+    this.paused = paused;
     await this.writeAsync(String.empty);
-    if (page.lines.length === 0) {
-      this.window.follow(page.stored);
-      return;
-    }
     const { type, viewportY, baseY }: IBuffer = this.terminal.buffer.active;
-    // The live screen stays when the person typed, or a full-screen program started, meanwhile.
-    if (this.isAttached && (this.isReturning || type === Resources.alternateBuffer))
-      return;
-    if (viewportY > 0 && !this.isReturning) {
-      if (!this.isAttached && viewportY >= baseY)
-        await this.extendDownAsync();
-      return;
+    let isDrawn: boolean = false;
+    let isAtBottom: boolean = false;
+    // Without the page it was read for, another screen was drawn since.
+    if (this.window.first === first)
+      if (page.lines.length === 0)
+        this.window.follow(page.stored);
+      else if (viewportY > 0 && !this.isReturning)
+        isAtBottom = !this.isAttached && viewportY >= baseY;
+      else
+        // The live screen stays when the person typed, or a full-screen program started, meanwhile.
+        isDrawn = !this.isAttached || !this.isReturning && type !== Resources.alternateBuffer;
+    this.isAttached = this.isAttached && !isDrawn;
+    this.paused = null;
+    // What waited is drawn, or only acknowledged when the live screen is left behind.
+    for (const write of paused)
+      write();
+    if (isDrawn) {
+      this.window.prepend(page);
+      this.window.dropNewest();
+      await this.rebuildAsync(null);
     }
-    this.window.prepend(page);
-    this.window.dropNewest();
-    await this.rebuildAsync(null);
+    return isAtBottom;
   }
 
   /** Adds a newer page, or the live screen; one that isn't drawn, since the person left the bottom meanwhile or it can't be read, is let go again. */
@@ -300,10 +352,14 @@ export class TerminalPager {
     if (this.hasLeftBottom())
       return false;
     this.window.dropOldest();
-    if (this.window.hasNewer) {
-      await this.rebuildAsync(null);
-      return true;
-    }
+    if (this.window.hasNewer)
+      return this.queueAsync(async () => {
+        // Another screen was drawn meanwhile.
+        if (this.isAttached)
+          return false;
+        await this.rebuildAsync(null);
+        return true;
+      });
     let isDrawn: boolean = false;
     await this.refreshAsync(async attachment => {
       if (this.hasLeftBottom()) {
@@ -339,6 +395,9 @@ export class TerminalPager {
   /** Draws the loaded pages, and the attachment's screen below them, with the line that was at the top there again. It resets the terminal at once, so what its caller checked still holds. */
   private async rebuildAsync(attachment: TerminalAttachment | null): Promise<void> {
     const place: StoredLinePlace | LinePlace | null = this.isAttached && !Object.isNull(attachment) ? this.placeFromEnd() : this.placeInPages();
+    // The runtime's screen holds rows above the ones that show, so its first line can be that far up.
+    const last: readonly string[] = place instanceof LinePlace && !Object.isNull(attachment)
+      ? this.lastLines((attachment.snapshot + attachment.pending).split(Resources.lineFeed).length + this.terminal.rows) : [];
     if (Object.isNull(attachment)) {
       const modes: string = this.keyModes();
       this.terminal.reset();
@@ -367,28 +426,52 @@ export class TerminalPager {
     this.markTop();
     const bottom: number = this.terminal.buffer.active.baseY;
     const isBack: boolean = this.isReturning && this.isAttached;
-    this.terminal.scrollToLine(Object.isNull(place) || isBack ? bottom : Math.min(Math.max(0, this.rowOf(place, screen.line)), bottom));
-    screen.dispose();
+    this.terminal.scrollToLine(Object.isNull(place) || isBack ? bottom : Math.min(Math.max(0, place instanceof LinePlace ? this.rowFromEnd(place, screen.line, last) : this.rowInPages(place)), bottom));
+    this.markSeam(screen, this.window.last);
     this.isReturning = this.isReturning && !this.isAttached;
   }
 
-  /** The row at the top, counted from the cursor's line, or null at the bottom. */
+  /**
+   * The row at the top, counted from the cursor's line, or null at the bottom. Where the last drawing broke a line in two, at the first row of the
+   * runtime's screen, the stored lines hold it in one piece now, so it counts as one.
+   */
   private placeFromEnd(): LinePlace | null {
     const { viewportY, baseY, cursorY }: IBuffer = this.terminal.buffer.normal;
     if (viewportY >= baseY)
       return null;
+    const seam: number = (this.isSeamJoined() ? this.seam ?? this.top : null)?.line ?? -1;
     const next: number = this.lineAfter(viewportY);
-    let lines: number = 0;
+    let lines: number = viewportY < seam ? -1 : 0;
     for (let row: number = next; row <= baseY + cursorY; row++)
       lines += this.isContinued(row) ? 0 : 1;
     let start: number = viewportY;
     while (this.isContinued(start))
       start--;
-    return new LinePlace(lines, next - 1 - viewportY, viewportY - start, this.lastLines());
+    const isJoined: boolean = next === seam;
+    const end: number = isJoined ? this.lineAfter(next) : next;
+    let length: number = 0;
+    for (let row: number = viewportY, line: IBufferLine | undefined = this.lineAt(row); row < end && !Object.isUndefined(line); line = this.lineAt(++row))
+      length += line.translateToString(!this.isContinued(row + 1)).length;
+    return new LinePlace(lines, end - 1 - viewportY, start < 0 || start === seam ? null : viewportY - start, isJoined, length);
+  }
+
+  private isSeamJoined(): boolean {
+    const page: TerminalLinePage | undefined = this.window.pages.find(t => t.start <= this.seamLine && this.seamLine < t.start + t.lines.length);
+    return page?.lines[this.seamLine - page.start]?.isWrapped === true;
+  }
+
+  private markSeam(seam: IMarker | null, line: number): void {
+    this.seam?.dispose();
+    this.seam = seam;
+    this.seamLine = line;
+  }
+
+  private lineAt(row: number): IBufferLine | undefined {
+    return this.terminal.buffer.normal.getLine(row);
   }
 
   private isContinued(row: number): boolean {
-    return this.terminal.buffer.normal.getLine(row)?.isWrapped === true;
+    return this.lineAt(row)?.isWrapped === true;
   }
 
   private lineAfter(row: number): number {
@@ -401,11 +484,15 @@ export class TerminalPager {
   /** The row at the top, counted from the start of the stored line it belongs to, or null when no page is drawn. */
   private placeInPages(): StoredLinePlace | null {
     const top: number = this.terminal.buffer.active.viewportY;
-    const pages: readonly DrawnPage[] = this.drawnPages.filter(t => !t.marker.isDisposed);
-    const drawn: DrawnPage | undefined = pages.findLast(t => t.marker.line <= top) ?? pages[0];
-    if (Object.isUndefined(drawn))
-      return null;
-    const { page, marker }: DrawnPage = drawn;
+    let place: StoredLinePlace | null = null;
+    // The note about dropped lines, above the first page, counts as that page's.
+    for (const drawn of this.drawnPages)
+      if (Object.isNull(place) || drawn.marker.line <= top)
+        place = this.placeInPage(drawn, top);
+    return place;
+  }
+
+  private placeInPage({ page, marker }: DrawnPage, top: number): StoredLinePlace {
     let line: number = page.start;
     let row: number = marker.line;
     for (const [index, { isWrapped }] of page.lines.entries()) {
@@ -420,10 +507,6 @@ export class TerminalPager {
     return new StoredLinePlace(line, top - row);
   }
 
-  private rowOf(place: StoredLinePlace | LinePlace, screen: number): number {
-    return place instanceof LinePlace ? this.rowFromEnd(place, screen) : this.rowInPages(place);
-  }
-
   /** The top when the line isn't stored any more, and the bottom when no page is drawn. */
   private rowInPages(place: StoredLinePlace): number {
     const drawn: DrawnPage | undefined = this.drawnPages.find(({ page }) => page.start <= place.line && place.line < page.start + page.lines.length);
@@ -436,28 +519,32 @@ export class TerminalPager {
     return row + place.rows;
   }
 
-  /** `screen` is the live screen's first row: a line that goes on into it from the stored ones is two lines here, where it was one. */
-  private rowFromEnd(place: LinePlace, screen: number): number {
+  /**
+   * `screen` is the live screen's first row, and `last` what the last lines showed before: a line that goes on into the screen from the stored ones is
+   * two lines here, where it was one.
+   */
+  private rowFromEnd(place: LinePlace, screen: number, last: readonly string[]): number {
     const { baseY, cursorY }: IBuffer = this.terminal.buffer.normal;
     let below: number = 0;
     for (let row: number = screen + 1; row <= baseY + cursorY; row++)
       below += this.isContinued(row) ? 0 : 1;
-    const before: string = place.last.slice(below, below + 1).join(String.empty);
-    const now: string = this.lastLines().slice(below, below + 1).join(String.empty);
+    const before: string = last.slice(below, below + 1).join(String.empty);
+    const now: string = this.lastLines(below + 1).slice(below).join(String.empty);
     const isSplit: boolean = before.length > now.length && before.endsWith(now);
-    // The split line itself may take one row more than it did, so its rows count from its start.
-    if (isSplit && place.lines === below)
-      return this.rowAbove(below + 2) + 1 + place.offset;
+    // A line that is split here, or was, may take one row more than it did, so its rows count from its start where that is known.
+    if (!Object.isNull(place.offset) && (place.isJoined || isSplit && place.lines === below))
+      return this.rowAbove(place.lines + (isSplit && place.lines >= below ? 2 : 1)) + 1 + place.offset;
     return this.rowAbove(place.lines + (isSplit && place.lines > below ? 1 : 0)) - place.rows;
   }
 
-  /** What the lines from the cursor's upwards show, as many as a screen can hold. */
-  private lastLines(): readonly string[] {
+  /** What so many lines show, from the cursor's upwards. */
+  private lastLines(count: number): readonly string[] {
     const { baseY, cursorY }: IBuffer = this.terminal.buffer.normal;
     const lines: string[] = [];
     let text: string = String.empty;
-    for (let row: number = baseY + cursorY; row >= 0 && lines.length < this.terminal.rows; row--) {
-      text = (this.terminal.buffer.normal.getLine(row)?.translateToString(!this.isContinued(row + 1)) ?? String.empty) + text;
+    for (let row: number = baseY + cursorY, line: IBufferLine | undefined = this.lineAt(row); lines.length < count && !Object.isUndefined(line); line = this.lineAt(--row)) {
+      // Only the last row of a line loses the blanks at its end.
+      text = line.translateToString(!this.isContinued(row + 1)) + text;
       if (this.isContinued(row))
         continue;
       lines.push(text);
@@ -539,11 +626,6 @@ export class TerminalPager {
       for (const line of page.lines)
         rows += Math.max(1, Math.ceil(TerminalPager.cells(line.text) / columns));
     return rows;
-  }
-
-  /** How many lines the pages hold, whatever rows they take. */
-  private loadedLines(): number {
-    return this.window.pages.reduce((count, page) => count + page.lines.filter(t => !t.isWrapped).length, 0);
   }
 
   private static cells(text: string): number {
