@@ -84,6 +84,39 @@ describe("DeferredPtyProcess", () => {
     assert.equal(await deferred.endAsync(), true);
   });
 
+  it("types what was written before its shell ran into it once, in order and at its last size, when told to keep it", async () => {
+    const starter: Starter = new Starter();
+    starter.held = Promise.withResolvers<IPtyProcess>();
+    const deferred: DeferredPtyProcess = starter.create();
+
+    deferred.keepInput();
+    deferred.write("echo ");
+    deferred.start();
+    deferred.write("date");
+    deferred.resize(120, 30);
+    starter.held.resolve(starter.process);
+    await starter.startedAsync();
+    deferred.write("\r");
+
+    assert.deepEqual([starter.process.writes, starter.process.sizes], [["echo ", "date", "\r"], ["120x30"]]);
+    assert.equal(await deferred.endAsync(), true);
+  });
+
+  it("types nothing it kept into a shell that was still starting when it was ended", async () => {
+    const starter: Starter = new Starter();
+    starter.held = Promise.withResolvers<IPtyProcess>();
+    const deferred: DeferredPtyProcess = starter.create();
+
+    deferred.keepInput();
+    deferred.write("echo ");
+    deferred.start();
+    const ending: Promise<boolean> = deferred.endAsync();
+    deferred.write("date\r");
+    starter.held.resolve(starter.process);
+
+    assert.deepEqual([await ending, starter.process.ends, starter.process.writes], [true, 1, []]);
+  });
+
   it("only records a resize while its shell waits, and starts it at the last size recorded", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();

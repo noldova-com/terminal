@@ -25,6 +25,7 @@ export class DeferredPtyProcess implements IPtyProcess {
   private isPaused: boolean = false;
   private isEnded: boolean = false;
   private hasExited: boolean = false;
+  private earlyInput: string[] | null = null;
 
   public constructor(startProcessAsync: (columns: number, rows: number) => Promise<IPtyProcess>, columns: number, rows: number) {
     this.startProcessAsync = startProcessAsync;
@@ -56,8 +57,16 @@ export class DeferredPtyProcess implements IPtyProcess {
     return { dispose: () => this.exitListeners.delete(listener) };
   }
 
+  /** Keeps what is written before the shell runs, and types it into the shell once it does. Without this it is dropped. */
+  public keepInput(): void {
+    this.earlyInput = [];
+  }
+
   public write(data: string): void {
-    this.process?.write(data);
+    if (Object.isUndefined(this.process))
+      this.earlyInput?.push(data);
+    else
+      this.process.write(data);
   }
 
   public resize(columns: number, rows: number): void {
@@ -86,6 +95,7 @@ export class DeferredPtyProcess implements IPtyProcess {
 
   public async endAsync(): Promise<boolean> {
     this.isEnded = true;
+    this.earlyInput = null;
     await this.starting;
     if (!Object.isUndefined(this.process))
       return this.process.endAsync();
@@ -108,6 +118,9 @@ export class DeferredPtyProcess implements IPtyProcess {
         process.pause();
       if (this.columns !== columns || this.rows !== rows)
         process.resize(this.columns, this.rows);
+      for (const data of this.earlyInput ?? [])
+        process.write(data);
+      this.earlyInput = null;
       this.process = process;
     }, () => this.exit({ exitCode: undefined }));
   }
@@ -116,6 +129,7 @@ export class DeferredPtyProcess implements IPtyProcess {
     if (this.hasExited)
       return;
     this.hasExited = true;
+    this.earlyInput = null;
     for (const listener of this.exitListeners)
       listener(event);
   }

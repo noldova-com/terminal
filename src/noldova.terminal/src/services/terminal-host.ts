@@ -1379,8 +1379,12 @@ export class TerminalHost {
       this.startShell(terminal);
   }
 
-  /** Lets the shell wait for the first fit of the asking window's pane, but no longer than a person takes for a hitch. */
+  /**
+   * Lets the shell wait for the first fit of the asking window's pane, but no longer than a person takes for a hitch. What the person types until the shell
+   * runs is kept for it, since a lost start of a line would leave its rest to run as another command.
+   */
   private startAtFit(terminal: HostedTerminal, client: RequestClient): void {
+    terminal.deferredShell?.keepInput();
     terminal.fitWindow = client;
     this.startIfUnshown(terminal);
     setTimeout(() => {
