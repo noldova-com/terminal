@@ -200,7 +200,6 @@ describe("TerminalSession", () => {
   });
 
   describe("after an interrupt went to a starting shell before it was ready", () => {
-    const NOTE: string = "\r\n\u001b[2;3mThis shell was interrupted while it started, so Terminal may not see where its commands start and end. If that stays so, restart the terminal.\u001b[0m\r\n";
     let process: FakePtyProcess;
     let recorder: SessionRecorder;
     let session: TerminalSession;
@@ -224,19 +223,27 @@ describe("TerminalSession", () => {
         await vi.advanceTimersByTimeAsync(Resources.startInterruptMilliseconds);
     }
 
-    function told(): readonly unknown[] {
-      return [recorder.missingMarks.length, recorder.text.split(NOTE).length - 1];
+    function told(): number {
+      return recorder.missingMarks.length;
     }
 
-    it.each(["a second interrupt", "the time limit"])("tells the person once when the shell goes on without marks after %s", async release => {
+    it.each([
+      ["a second interrupt", "without marks", "$ "],
+      ["the time limit", "without marks", "$ "],
+      ["a second interrupt", "with a prompt that never ends", "\u001b]6973;A;n1\u0007$ "]
+    ])("tells once, and nothing in the terminal, when the shell goes on after %s %s, also when a marked prompt comes later", async (release, _name, prompt) => {
       await interruptAsync(release);
-      process.emitData("$ ");
+      process.emitData(prompt);
       await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds - 1);
-      const before: readonly unknown[] = told();
+      const before: number = told();
+      await vi.advanceTimersByTimeAsync(Resources.shellStartMilliseconds);
+      const missing: number = told();
 
-      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
+      await vi.advanceTimersByTimeAsync(Resources.shellStartMilliseconds);
 
-      assert.deepEqual([before, told(), recorder.missingMarks], [[0, 0], [1, 1], ["s1"]]);
+      assert.deepEqual([before, missing, told()], [0, 1, 1]);
+      assert.equal(recorder.text, `${prompt}\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007`);
     });
 
     it.each(["a second interrupt", "the time limit"])("tells nothing when a marked prompt comes soon after %s", async release => {
@@ -245,51 +252,34 @@ describe("TerminalSession", () => {
 
       await vi.advanceTimersByTimeAsync(Resources.shellStartMilliseconds);
 
-      assert.deepEqual(told(), [0, 0]);
+      assert.equal(told(), 0);
     });
 
     it("waits longer for the prompt of a shell that read Terminal's script, as while a slow profile runs", async () => {
       process.emitData("\u001b]6973;L;n1\u0007");
       await interruptAsync("a second interrupt");
       await vi.advanceTimersByTimeAsync(Resources.shellStartMilliseconds - 1);
-      const before: readonly unknown[] = told();
+      const before: number = told();
 
-      await vi.advanceTimersByTimeAsync(1 + Resources.batchMilliseconds);
+      await vi.advanceTimersByTimeAsync(1);
 
-      assert.deepEqual([before, told()], [[0, 0], [1, 1]]);
+      assert.deepEqual([before, told()], [0, 1]);
     });
 
-    it("writes nothing into a program's output or a full screen, and tells once the shell is in front again", async () => {
+    it.each(["ends", "restarts"])("tells of a new shell on its own once the one before %s", async change => {
       await interruptAsync("a second interrupt");
-      process.foregroundProcessGroup = 7;
-      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds * 2);
-      const inProgram: readonly unknown[] = told();
-      process.foregroundProcessGroup = process.pid;
-      process.emitData("\u001b[?1049h");
       await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
-      const inFullScreen: readonly unknown[] = told();
+      const missing: number = told();
 
-      process.emitData("\u001b[?1049l");
-      await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds + Resources.batchMilliseconds);
-
-      assert.deepEqual([inProgram, inFullScreen, told()], [[0, 0], [0, 0], [1, 1]]);
-    });
-
-    it("tells nothing when the shell ends while its foreground program is read, and why that program can't be read", async () => {
-      await interruptAsync("a second interrupt");
-      vi.spyOn(process, "readForegroundProcessAsync").mockImplementationOnce(() => {
+      if (change === "ends")
         process.exit(0);
-        return Promise.resolve(null);
-      });
-      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
-      const next: FakePtyProcess = new FakePtyProcess();
-      session.restart(next, "n2", new TerminalSize(80, 24));
+      session.restart(new FakePtyProcess(), "n2", new TerminalSize(80, 24));
+      await vi.advanceTimersByTimeAsync(0);
+      const restarted: number = told();
       await interruptAsync("a second interrupt");
-      vi.spyOn(next, "readForegroundProcessAsync").mockRejectedValueOnce(new Error("No such process."));
-
       await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
 
-      assert.deepEqual([told(), recorder.failures], [[0, 0], ["s1: No such process."]]);
+      assert.deepEqual([missing, restarted, told()], [1, 1, 2]);
     });
   });
 

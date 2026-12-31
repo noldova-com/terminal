@@ -1119,6 +1119,49 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  describe("closing together with another terminal whose open is under way", () => {
+    const owned: JsonValue = ownedOpen("example.chat/42");
+    const launched: JsonValue = { shellId: "bash", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, environment: {}, notice: null, command: null, opensTab: false };
+
+    for (const release of ["its first prompt", "the time limit"])
+      it.each([
+        ["its owner", "terminal.open", owned, (t: HostFixture): Promise<unknown> => t.host.closeOwnerAsync("example.chat/42", null)],
+        ["its connection", "terminal.open", owned, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(APP.connection, null)],
+        ["its window", "terminal.launch", launched, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(APP.connection, APP.window)]
+      ] as const)(`types nothing that waited for the shell's start when it closes with %s, though ${release} comes before the other is open`, async (_name, method, request, closeAsync) => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync(method, request, APP);
+        const sessionId: string = (await fixture.listAsync())[0]?.sessionId ?? String.empty;
+        const process: FakePtyProcess = fixture.process;
+        const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        fixture.spawner.hold = started.promise;
+        const opening: Promise<JsonValue> = fixture.host.handleAsync(method, request, APP);
+        await fixture.spawner.held.promise;
+        let closing: Promise<unknown> = Promise.resolve();
+        vi.useFakeTimers();
+        try {
+          for (const data of ["\u0003", "ls\r"])
+            await fixture.host.handleAsync("terminal.input", { sessionId, data }, APP);
+
+          closing = closeAsync(fixture);
+          if (release === "the time limit")
+            await vi.advanceTimersByTimeAsync(Resources.startInterruptMilliseconds);
+          else
+            HostSteps.emitMarks(fixture, process, "A;", "$ ", "B;");
+        }
+        finally {
+          vi.useRealTimers();
+        }
+        const ends: number = process.ends;
+        started.resolve();
+        await opening;
+        await closing;
+
+        assert.deepEqual([ends, process.ends, process.writes], [0, 1, []]);
+        await fixture.endAllAsync();
+      });
+  });
+
   it("logs, naming the terminal and the reason, a shell that exited but whose end failed", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     const sessionId: string = await fixture.openAsync();

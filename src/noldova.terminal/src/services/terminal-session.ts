@@ -69,7 +69,8 @@ export class TerminalSession {
   private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
   private startKeys: StartKeys = this.keepStartKeys();
-  private isFullScreen: boolean = false;
+  /** Whether the shell completed a prompt, which its start mark alone doesn't say. */
+  private hasPromptEnd: boolean = false;
   private readonly disposal: AbortController = new AbortController();
 
   public readonly sessionId: string;
@@ -116,10 +117,7 @@ export class TerminalSession {
         this.promptFolder?.changeTitle(t);
         this.listener.onTitleChanged(new TerminalTitle(this.sessionId, t));
       },
-      onScreenChanged: t => {
-        this.isFullScreen = t;
-        this.listener.onScreenChanged(new TerminalScreen(this.sessionId, t));
-      }
+      onScreenChanged: t => this.listener.onScreenChanged(new TerminalScreen(this.sessionId, t))
     });
     this.batcher = new OutputBatcher({
       onBatch: (offset, data, inputs) => this.listener.onOutput(new TerminalOutput(this.sessionId, offset, data, this.history.stored, inputs))
@@ -381,10 +379,15 @@ export class TerminalSession {
     this.flow.detach(paneId);
   }
 
-  public async endAsync(): Promise<boolean> {
-    this.isClosing = true;
+  /** Forgets the input the shell didn't get yet, for a terminal that closes. */
+  public dropInput(): void {
     this.startKeys.drop();
     this.terminal.dropHeldKeys();
+  }
+
+  public async endAsync(): Promise<boolean> {
+    this.isClosing = true;
+    this.dropInput();
     if (this.commands.hasMarks && !this.commands.isWaitingAtPrompt)
       await this.changes.waitUntilAsync(() => this.commands.isWaitingAtPrompt || this.hasExited, Resources.promptSettleMilliseconds, this.disposal.signal);
     return this.terminal.endAsync();
@@ -403,6 +406,7 @@ export class TerminalSession {
     this.scanner = Object.isNull(nonce) ? null : new MarkScanner(nonce);
     this.hasIntegration = !Object.isNull(nonce);
     this.hasPrompted = false;
+    this.hasPromptEnd = false;
     this.commands = this.trackCommands();
     this.startKeys = this.keepStartKeys();
     this.options.reset();
@@ -551,6 +555,8 @@ export class TerminalSession {
       this.listener.onCommandEnded(new TerminalCommandEnded(this.sessionId,
         !Object.isNull(exitCode) && exitCode >= ProtocolResources.minimumExitCode && exitCode <= ProtocolResources.maximumExitCode ? exitCode : null));
     }
+    else if (mark.kind === MarkKind.PromptEnd)
+      this.hasPromptEnd = true;
     else if (mark.kind === MarkKind.PromptStart) {
       this.hasPrompted = true;
       this.listener.onPromptStarted(new TerminalReference(this.sessionId));
@@ -603,28 +609,19 @@ export class TerminalSession {
     // While the shell doesn't run yet, its process keeps all input in one order, and hands it over here once the shell runs.
     return new StartKeys(() => this.hasIntegration && !this.hasExited && !this.terminal.isKeepingInput, (keys, failed) => this.terminal.write(keys, failed),
       t => this.listener.onInputFailed(this.sessionId, FailureText.read(t)),
-      () => void this.tellMissingMarksAsync().catch((error: unknown) => this.listener.onFailed(this.sessionId, FailureText.read(error))));
+      () => void this.tellMissingMarksAsync());
   }
 
-  /** Tells the person when no marked prompt follows an interrupt that didn't wait for one, once the shell itself is in front, so the note goes into no program's screen. */
+  /** Tells when no marked prompt follows an interrupt that didn't wait for one. */
   private async tellMissingMarksAsync(): Promise<void> {
     const { commands } = this;
     const { signal } = this.disposal;
-    const isSettled = (): boolean => this.hasPrompted || this.hasExited || this.isClosing || this.commands !== commands || signal.aborted;
+    const isSettled = (): boolean => this.hasPromptEnd || this.hasExited || this.isClosing || this.commands !== commands || signal.aborted;
     await this.changes.waitUntilAsync(isSettled, Resources.integrationWaitMilliseconds, signal);
     if (commands.isLoaded)
       await this.changes.waitUntilAsync(isSettled, Resources.shellStartMilliseconds - Resources.integrationWaitMilliseconds, signal);
-    while (!isSettled()) {
-      const foreground: ForegroundProcess | null = await this.readForegroundProcessAsync();
-      if (isSettled())
-        return;
-      if (!this.isFullScreen && (Object.isNull(foreground) || foreground.group === this.pid)) {
-        this.insert(Resources.noteLineBreak + TerminalSession.toNote(Resources.marksMissingNote));
-        this.listener.onMarksMissing(this.sessionId);
-        return;
-      }
-      await this.changes.waitUntilAsync(isSettled, Resources.foregroundWorkPollMilliseconds, signal);
-    }
+    if (!isSettled())
+      this.listener.onMarksMissing(this.sessionId);
   }
 
   /** Whether an interrupt no longer takes the marks away: once a prompt is there, since one that comes while a shell gets its first prompt ready leaves it without them. */

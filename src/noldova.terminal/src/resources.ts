@@ -154,8 +154,6 @@ export class Resources {
   public static readonly noteStyle: string = "\u001b[2;3m";
   public static readonly styleReset: string = "\u001b[0m";
   public static readonly noteLineBreak: string = "\r\n";
-  public static readonly marksMissingNote: string =
-    "This shell was interrupted while it started, so Terminal may not see where its commands start and end. If that stays so, restart the terminal.";
   public static readonly lineBreaks: RegExp = /\r\n|\r|\n/u;
   public static readonly escapesOnly: RegExp = /^(?:\u001b\[[0-9;?]*[A-Za-z])*(?:\u001b(?:\[[0-9;?]*)?)?$/u;
   public static readonly resizeStall: RegExp = /^(?:\u001b\[[0-9;?]*[A-Za-z])*\u001b\[6n(?:\u001b(?:\[[0-9;]*H?)?)?$/u;

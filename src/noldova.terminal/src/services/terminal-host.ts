@@ -292,7 +292,7 @@ export class TerminalHost {
     this.closings.set(isOwned, closed);
     try {
       for (const terminal of this.terminals.filter(isOwned))
-        terminal.cancelCommand();
+        terminal.stopInput();
       await Promise.allSettled([this.restoring]);
       await this.settleOpensAsync(isOwned);
       this.ensureRunning();
@@ -439,10 +439,12 @@ export class TerminalHost {
   }
 
   private async endLaunchesWithoutTabAsync(connection: number, window: number, page: number | null): Promise<void> {
+    const isLeft = (terminal: HostedTerminal): boolean => terminal.connection === connection && terminal.launcher?.window === window &&
+      (Object.isNull(page) || (terminal.launcher.page !== page && !terminal.keepsAlive));
+    for (const terminal of this.terminals.filter(isLeft))
+      terminal.stopInput();
     await Promise.allSettled([...this.launches].filter(([, t]) => t.connection === connection && t.window === window).map(([t]) => t));
-    await Promise.all(this.terminals
-      .filter(t => t.connection === connection && t.launcher?.window === window && (Object.isNull(page) || (t.launcher.page !== page && !t.keepsAlive)))
-      .map(t => this.closeTerminalAsync(t.session.sessionId)));
+    await Promise.all(this.terminals.filter(isLeft).map(t => this.closeTerminalAsync(t.session.sessionId)));
   }
 
   private trackLaunchAsync<TResult>(launching: Promise<TResult>, client: RequestClient): Promise<TResult> {
@@ -461,7 +463,7 @@ export class TerminalHost {
     this.closingConnections.add(connection);
     try {
       for (const terminal of this.terminals.filter(isEnding))
-        terminal.cancelCommand();
+        terminal.stopInput();
       await Promise.allSettled([this.restoring]);
       await this.settleOpensAsync(isEnding);
       if (this.hasEnded)

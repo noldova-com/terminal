@@ -130,11 +130,12 @@ export class PseudoTerminal {
   }
 
   /**
-   * Has the answer or the limit drop the held keys instead of writing them, for a terminal that closes: a shell that is slow to end, or doesn't, would run
-   * what the person left by closing it.
+   * Has the answer or the limit drop the held keys instead of writing them, and forgets what waits for the shell to run, for a terminal that closes: a shell
+   * that is slow to end, or doesn't, would run what the person left by closing it.
    */
   public dropHeldKeys(): void {
     this.dropsHeldKeys = true;
+    this.process.dropInput?.();
   }
 
   public endAsync(): Promise<boolean> {

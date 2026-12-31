@@ -104,6 +104,23 @@ describe("DeferredPtyProcess", () => {
     assert.equal(await deferred.endAsync(), true);
   });
 
+  it("forgets the input it kept, and what comes after it before its shell runs, once told to", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    deferred.keepInput(t => deferred.write(t));
+    deferred.write("a");
+    deferred.dropInput();
+    deferred.write("b");
+
+    deferred.start();
+    await starter.startedAsync();
+    await vi.waitFor(() => assert.notEqual(deferred.pid, null));
+    deferred.write("c");
+
+    assert.deepEqual([deferred.isKeepingInput, starter.process.writes], [false, ["c"]]);
+    await deferred.endAsync();
+  });
+
   it("keeps input until its shell runs, when told to, and not once that shell refused some", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();

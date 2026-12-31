@@ -174,6 +174,12 @@ export class HostedTerminal {
     this.pendingInterrupt = null;
   }
 
+  /** Stops what was still to be typed into a terminal whose close begins, before the close waits for anything. */
+  public stopInput(): void {
+    this.cancelCommand();
+    this.session.dropInput();
+  }
+
   public isReachedBy(connection: number, isApp: boolean): boolean {
     return this.opening.isReachedBy(connection, isApp);
   }
