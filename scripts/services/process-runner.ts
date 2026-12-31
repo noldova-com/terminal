@@ -13,6 +13,7 @@ import { ProcessOutputTooLongException } from "../exceptions/process-output-too-
 import { ProcessTimeoutException } from "../exceptions/process-timeout.exception.ts";
 import type { ProcessException } from "../exceptions/process.exception.ts";
 import { ProcessResult } from "../models/process-result.ts";
+import { StartedProgram } from "../models/started-program.ts";
 import { Resources } from "../resources.ts";
 
 export class ProcessRunner {
@@ -54,11 +55,11 @@ export class ProcessRunner {
     });
   }
 
-  public async runAsync(program: string, parameters: readonly string[], folder: string): Promise<number> {
-    return await new Promise<number>((resolve, reject) => {
-      const child = spawn(program, parameters, { cwd: folder, stdio: Resources.inheritedStdio });
-      child.once("error", reject);
-      child.once("exit", (code, signal) => resolve(code ?? (signal === null ? 1 : Resources.signalExitCode)));
-    });
+  public async runAsync(program: string, parameters: readonly string[], folder: string, environment?: NodeJS.ProcessEnv): Promise<number> {
+    return await this.start(program, parameters, folder, environment).ended;
+  }
+
+  public start(program: string, parameters: readonly string[], folder: string, environment?: NodeJS.ProcessEnv): StartedProgram {
+    return new StartedProgram(spawn(program, parameters, { cwd: folder, env: environment, stdio: Resources.inheritedStdio }));
   }
 }

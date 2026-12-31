@@ -54,6 +54,8 @@ npm test
 The root manifest, `@noldova/terminal`, pins every package the three packages build and test with, and has no workspaces: `npm ci` installs the exact versions the root's lockfile records, which `npm run build` also does with install scripts off when `node_modules` is missing, `npm run build` builds and packs the three packages into `_packages` and installs each archive into the root's `node_modules` without saving it, so every test that uses another package runs its packed archive, as an app does; a change to one package reaches the others' tests only after `npm run build`, which every `npm test`, a filtered run too, checks first: it fails, naming that command, when an archive in `_packages` is missing or older than a file its package packs, and `npm test` runs every check, the last of which installs those packages into a fixture app, so it runs after the build.
 [documents/TESTING.md](documents/TESTING.md) says what the checks cover and on which targets.
 
+After `npm run build`, `npm start` starts Terminal as an app of its own, which [app/README.md](app/README.md) describes.
+
 ## Checks
 
 Every pull request into `main` must pass "Check / Linked issue", "Build and test / All targets" and "Build and test / All shells", which [documents/TESTING.md](documents/TESTING.md#the-pull-request-checks) describes.
@@ -95,6 +97,7 @@ The test-wait check in `npm test` refuses a fixed pause of the forms TESTING.md 
 | Test file | Why it pauses |
 |---|---|
 | `src/noldova.terminal/tests/services/pseudo-terminal.e2e.test.ts` | Between checks, 25 ms apart, of whether a shell's background child still runs after the shell ended, for up to 10 seconds: no event tells a process's end to a program that isn't its parent. |
+| `scripts/tests/temporary-folder.test.ts` | It lets go of a database file 300 ms after the removal of its folder began: no event tells that a removal waits for a file Windows still holds. |
 | `src/noldova.terminal.window/tests/fixtures/idle-timers.fixture.spec.ts` | Its specs set timers under the fake clock they test, so nothing waits in real time for them: that the clock runs each timer whose time comes, that it moves past idle callbacks that ask for more, as xterm's idle tasks do, and that a timer that keeps it busy is named. |
 | `src/noldova.terminal.window/tests/app/components/terminal-panel/terminal-panel-look.spec.ts` | Two animation frames before each screenshot or pixel read, since xterm's WebGL draw and the browser's composite of it raise no event. |
 

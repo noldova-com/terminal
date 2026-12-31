@@ -10,8 +10,17 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "build:app": "node scripts/app.ts build",
+    "install:app": "node scripts/app.ts install",
+    "lock:app": "node scripts/app.ts lock",
+    "package:app": "node scripts/app.ts package",
+    "package:smoke": "node scripts/app.ts package-smoke",
+    "start:check": "node scripts/app.ts start-check",
     "peers:newest": "node scripts/move-peers.ts",
+    "relock:app": "npm run build && npm run lock:app",
+    "start": "node scripts/app.ts start",
     "test": "node scripts/test.ts",
+    "test:app": "vitest run --config e2e/vitest.config.ts",
     "test:timing": "node scripts/timing/timing-check.ts"
   },
   "devDependencies": {

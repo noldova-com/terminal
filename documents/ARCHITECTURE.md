@@ -29,12 +29,11 @@ The module follows Noldova Desktop's module contract, `documents/MODULES.md` in 
 
 ### The app
 
-Terminal is also an app on Noldova Desktop whose only module is `terminal`.
+Terminal is also an app on Noldova Desktop whose only module is `terminal`: the project in `app/`, which its [README](../app/README.md) describes.
 
-- Its root `package.json` will declare the app's identity under `desktop.product` and list `terminal` under `desktop.modules`, as Noldova Desktop's `documents/BUILD.md` says.
-- A person will open terminals in the app's window; the window, the main process, the runtime and the command line will be Noldova Desktop's.
-- The app has no agents of its own, so it will serve no agent tools; its terminals are the person's.
-- **Not yet:** the root `package.json` has no `desktop` section; the app's identity is the maintainer's decision.
+- `app/package.json` declares the app's identity under `desktop.product` and lists `terminal` under `desktop.modules`, as Noldova Desktop's `documents/BUILD.md` says.
+- A person opens terminals in the app's window, as documents ([INTEGRATION.md](INTEGRATION.md#terminals-as-documents)); the window, the main process, the runtime and the command line are Noldova Desktop's.
+- The app has no agents of its own, so it serves no agent tools; its terminals are the person's.
 
 ### The module in an app
 
