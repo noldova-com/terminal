@@ -1543,6 +1543,24 @@ describe("TerminalPager", () => {
       expect(output.shown().slice(0, -1)).toEqual(Array.from({ length: 6000 }, (_t, index) => 100 + index));
   });
 
+  it("keeps the line that is read when the screen comes back below a page with a line in two pieces above it", async () => {
+    await PagerSteps.startAsync(runtime, pager, terminal, 6500);
+    runtime.storedLines[5600] = new TerminalLine("stored 5600", true, [new TerminalTextRun(11, -1, -1, 0)]);
+    await PagerSteps.scrollToTopAsync(terminal, 530);
+    for (let page: number = 2; page <= 12; page++)
+      await PagerSteps.scrollToTopAsync(terminal, 500 * page + 29);
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect([PagerBuffer.lines(terminal).length, pager.isLive]).toEqual([5999, false]), drawn);
+
+    terminal.scrollToLine(terminal.buffer.active.baseY);
+    const read: string = PagerBuffer.top(terminal);
+    await vi.waitFor(() => expect(pager.isLive).toBe(true), drawn);
+    await settledAsync();
+
+    expect([read, PagerBuffer.top(terminal), terminal.buffer.active.viewportY]).toEqual(["stored 5977", read, 5476]);
+    expect([PagerBuffer.lines(terminal)[5099], PagerBuffer.lines(terminal).length]).toEqual(["stored 5599stored 5600", 6029]);
+  });
+
   it("draws the screen of an attach that comes between two pages of old lines alone, after them", async () => {
     await PagerSteps.startAsync(runtime, pager, terminal, 6500);
     for (let page: number = 1; page <= 12; page++)
