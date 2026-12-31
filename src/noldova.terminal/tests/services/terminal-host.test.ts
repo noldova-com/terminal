@@ -4591,16 +4591,38 @@ describe("TerminalHost", () => {
       const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
       const sessionId: string = await openFirstAsync(fixture);
 
-      await fixture.host.handleAsync("terminal.input", { sessionId, data: "echo " }, APP);
-      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
-      await fixture.spawner.held.promise;
-      await fixture.host.handleAsync("terminal.input", { sessionId, data: "da" }, APP);
-      await fixture.host.handleAsync("terminal.write", { sessionId, text: "te", enter: false }, APP);
-      hold.resolve();
-      const process: FakePtyProcess = await readAsync(spawning);
+      try {
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "echo " }, APP);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        await fixture.spawner.held.promise;
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "da" }, APP);
+        await fixture.host.handleAsync("terminal.write", { sessionId, text: "te", enter: false }, APP);
+      }
+      finally {
+        hold.resolve();
+      }
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.writes.length, 3));
       await fixture.host.handleAsync("terminal.input", { sessionId, data: "\r" }, APP);
 
       assert.deepEqual(process.writes, ["echo ", "da", "te", "\r"]);
+      await fixture.endAllAsync();
+    });
+
+    it("answers a Windows shell that asked for the cursor's place before anyone listened, and only then types what the person began before it ran", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.spawner.early = "\u001b[6n";
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open",
+        { shellId: null, folder: "C:\\work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true }, APP)).sessionId;
+
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "e" }, APP);
+      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.writes.length, 2));
+
+      assert.deepEqual(process.writes, ["\u001b[1;1R", "e"]);
       await fixture.endAllAsync();
     });
 
@@ -4610,12 +4632,16 @@ describe("TerminalHost", () => {
       fixture.spawner.hold = hold.promise;
       const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
       const sessionId: string = await openFirstAsync(fixture);
-      await fixture.host.handleAsync("terminal.input", { sessionId, data: "date\r" }, APP);
-      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
-      await fixture.spawner.held.promise;
-
-      const closing: Promise<JsonValue> = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
-      hold.resolve();
+      let closing: Promise<JsonValue>;
+      try {
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "date\r" }, APP);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        await fixture.spawner.held.promise;
+        closing = fixture.host.handleAsync("terminal.close", { sessionId }, APP);
+      }
+      finally {
+        hold.resolve();
+      }
       await closing;
       const process: FakePtyProcess = await spawning;
 

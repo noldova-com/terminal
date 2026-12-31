@@ -18,6 +18,7 @@ export class DeferredPtyProcess implements IPtyProcess {
   private readonly dataListeners: Set<(data: string) => void> = new Set();
   private readonly exitListeners: Set<(event: IPtyExitEvent) => void> = new Set();
   private readonly startProcessAsync: (columns: number, rows: number) => Promise<IPtyProcess>;
+  private readonly failed: (error: unknown) => void;
   private process: IPtyProcess | undefined;
   private starting: Promise<void> | undefined;
   private columns: number;
@@ -25,10 +26,13 @@ export class DeferredPtyProcess implements IPtyProcess {
   private isPaused: boolean = false;
   private isEnded: boolean = false;
   private hasExited: boolean = false;
-  private earlyInput: string[] | null = null;
+  private readonly earlyInput: string[] = [];
+  private typeEarly: ((data: string) => void) | null = null;
 
-  public constructor(startProcessAsync: (columns: number, rows: number) => Promise<IPtyProcess>, columns: number, rows: number) {
+  /** `failed` hears why the shell didn't start, or why it was ended while it did, and why that end failed. */
+  public constructor(startProcessAsync: (columns: number, rows: number) => Promise<IPtyProcess>, columns: number, rows: number, failed: (error: unknown) => void) {
     this.startProcessAsync = startProcessAsync;
+    this.failed = failed;
     this.columns = columns;
     this.rows = rows;
     this.process = undefined;
@@ -57,16 +61,16 @@ export class DeferredPtyProcess implements IPtyProcess {
     return { dispose: () => this.exitListeners.delete(listener) };
   }
 
-  /** Keeps what is written before the shell runs, and types it into the shell once it does. Without this it is dropped. */
-  public keepInput(): void {
-    this.earlyInput = [];
+  /** Keeps what is written before the shell runs, and gives it to `type`, in order, once it does. Without this it is dropped. */
+  public keepInput(type: (data: string) => void): void {
+    this.typeEarly = type;
   }
 
   public write(data: string): void {
-    if (Object.isUndefined(this.process))
-      this.earlyInput?.push(data);
+    if (Object.isNull(this.typeEarly))
+      this.process?.write(data);
     else
-      this.process.write(data);
+      this.earlyInput.push(data);
   }
 
   public resize(columns: number, rows: number): void {
@@ -95,7 +99,7 @@ export class DeferredPtyProcess implements IPtyProcess {
 
   public async endAsync(): Promise<boolean> {
     this.isEnded = true;
-    this.earlyInput = null;
+    this.dropKept();
     await this.starting;
     if (!Object.isUndefined(this.process))
       return this.process.endAsync();
@@ -104,11 +108,23 @@ export class DeferredPtyProcess implements IPtyProcess {
   }
 
   public start(): void {
-    if (!Object.isUndefined(this.starting) || this.isEnded)
+    if (Object.isUndefined(this.starting) && !this.isEnded)
+      this.starting = this.startAsync(this.columns, this.rows);
+  }
+
+  private async startAsync(columns: number, rows: number): Promise<void> {
+    let process: IPtyProcess;
+    try {
+      process = await this.startProcessAsync(columns, rows);
+    }
+    catch (error: unknown) {
+      this.failed(error);
+      this.exit({ exitCode: undefined });
       return;
-    const columns: number = this.columns;
-    const rows: number = this.rows;
-    this.starting = this.startProcessAsync(columns, rows).then(process => {
+    }
+    // Set first, so that an end reaches the shell also when a step below fails.
+    this.process = process;
+    try {
       process.onData(t => {
         for (const listener of this.dataListeners)
           listener(t);
@@ -118,18 +134,35 @@ export class DeferredPtyProcess implements IPtyProcess {
         process.pause();
       if (this.columns !== columns || this.rows !== rows)
         process.resize(this.columns, this.rows);
-      for (const data of this.earlyInput ?? [])
-        process.write(data);
-      this.earlyInput = null;
-      this.process = process;
-    }, () => this.exit({ exitCode: undefined }));
+      // Output that came before the listener is passed on in a microtask, and may ask for the cursor's place, which holds the keys.
+      await Promise.resolve();
+      this.typeKept();
+    }
+    catch (error: unknown) {
+      this.dropKept();
+      this.failed(error);
+      await process.endAsync().catch((endError: unknown) => this.failed(endError));
+    }
+  }
+
+  private typeKept(): void {
+    const type: ((data: string) => void) | null = this.typeEarly;
+    this.typeEarly = null;
+    if (!Object.isNull(type))
+      for (const data of this.earlyInput.splice(0))
+        type(data);
+  }
+
+  private dropKept(): void {
+    this.typeEarly = null;
+    this.earlyInput.length = 0;
   }
 
   private exit(event: IPtyExitEvent): void {
     if (this.hasExited)
       return;
     this.hasExited = true;
-    this.earlyInput = null;
+    this.dropKept();
     for (const listener of this.exitListeners)
       listener(event);
   }

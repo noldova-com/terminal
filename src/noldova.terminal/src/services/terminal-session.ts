@@ -233,6 +233,11 @@ export class TerminalSession {
     this.terminal.write(data);
   }
 
+  /** Types what `write` took before the shell ran. */
+  public typeKept(data: string): void {
+    this.terminal.write(data);
+  }
+
   public sendFolder(keys: string, folder: string): void {
     this.options.cancel();
     this.beforeInput();

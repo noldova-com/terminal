@@ -368,7 +368,7 @@ describe("PseudoTerminal's cursor requests on ConPTY", () => {
   it("expects no cursor request from the fit that starts a deferred shell", async () => {
     const recorder: Recorder = new Recorder();
     const shell: FakePtyProcess = new FakePtyProcess();
-    const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(shell), 80, 24);
+    const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(shell), 80, 24, () => undefined);
     const terminal: PseudoTerminal = recorder.create(deferred, true);
 
     terminal.resize(new TerminalSize(100, 30));

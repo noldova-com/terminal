@@ -1384,7 +1384,7 @@ export class TerminalHost {
    * runs is kept for it, since a lost start of a line would leave its rest to run as another command.
    */
   private startAtFit(terminal: HostedTerminal, client: RequestClient): void {
-    terminal.deferredShell?.keepInput();
+    terminal.deferredShell?.keepInput(t => terminal.session.typeKept(t));
     terminal.fitWindow = client;
     this.startIfUnshown(terminal);
     setTimeout(() => {
@@ -1536,16 +1536,9 @@ export class TerminalHost {
       if (Object.isNull(deferredSessionId))
         process = await this.spawnFromAsync(environment, launch.file, launch.args, folder, size, launch.environment, inheritsCursor);
       else {
-        deferred = new DeferredPtyProcess(async (columns, rows) => {
-          try {
-            return await this.spawnFromAsync(environment, launch.file, launch.args, folder, new TerminalSize(columns, rows), launch.environment,
-              inheritsCursor);
-          }
-          catch (error: unknown) {
-            this.log.write(Resources.formatDeferredShellNotStarted(deferredSessionId, FailureText.read(error)));
-            throw error;
-          }
-        }, size.columns, size.rows);
+        deferred = new DeferredPtyProcess(
+          (columns, rows) => this.spawnFromAsync(environment, launch.file, launch.args, folder, new TerminalSize(columns, rows), launch.environment, inheritsCursor),
+          size.columns, size.rows, t => this.log.write(Resources.formatDeferredShellNotStarted(deferredSessionId, FailureText.read(t))));
         process = deferred;
       }
     }
