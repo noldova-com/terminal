@@ -93,12 +93,12 @@ export class TerminalPager {
       return;
     }
     this.connection.input(data);
-    if (this.isAttached)
+    if (Resources.terminalReport.test(data))
       return;
-
-    this.isReturning = true;
-    if (!this.isRebuilding)
-      void this.extendAsync(() => this.comeBackAsync());
+    // Typing goes to the bottom, also while the terminal is drawn anew.
+    this.isReturning = !this.isAttached || this.isRebuilding;
+    if (!this.isAttached && !this.isRebuilding)
+      void this.extendAsync(() => this.comeBackAsync(), true);
   }
 
   public paste(text: string): void {
@@ -108,7 +108,7 @@ export class TerminalPager {
       this.waiting = [() => this.terminal.paste(text)];
       this.isReturning = true;
       if (!this.isRebuilding)
-        void this.extendAsync(() => this.comeBackAsync());
+        void this.extendAsync(() => this.comeBackAsync(), true);
     }
     else
       this.sendOrHold(() => this.terminal.paste(text));
@@ -156,7 +156,7 @@ export class TerminalPager {
     this.isLoaded = true;
   }
 
-  private async extendAsync(operation: () => Promise<void>): Promise<void> {
+  private async extendAsync(operation: () => Promise<void>, isComingBack: boolean = false): Promise<void> {
     this.isRebuilding = true;
     try {
       await operation();
@@ -171,12 +171,12 @@ export class TerminalPager {
         this.window.follow(this.followed);
       this.followed = null;
     }
-    if (Object.isNull(this.waiting))
-      return;
-    if (this.isAttached)
+    if (this.isAttached) {
+      this.isReturning = false;
       this.sendWaiting();
-    else
-      void this.extendAsync(() => this.comeBackAsync());
+    }
+    else if (!isComingBack && (this.isReturning || !Object.isNull(this.waiting)))
+      void this.extendAsync(() => this.comeBackAsync(), true);
   }
 
   private async refreshAsync(drawPagesAsync: (attachment: TerminalAttachment, missed: string) => Promise<void>): Promise<void> {
@@ -267,6 +267,8 @@ export class TerminalPager {
       return;
     }
     const { viewportY, baseY }: IBuffer = this.terminal.buffer.active;
+    if (this.isReturning && this.isAttached)
+      return;
     if (viewportY > 0 && !this.isReturning) {
       if (!this.isAttached && viewportY >= baseY)
         await this.extendDownAsync();
@@ -384,7 +386,7 @@ export class TerminalPager {
 
   private rowOf(place: PagePlace | LinePlace, read: string): number {
     if (place instanceof PagePlace)
-      return place.offset + (this.pageRows.get(place.page)?.line ?? 0);
+      return place.offset + Math.max(0, ...[...this.pageRows].filter(([page]) => page === place.page).map(([, marker]) => marker.line));
     const row: number = this.rowAbove(place.lines) - place.rows;
     // A line that goes on from the stored lines into the screen is two lines here, where it was one.
     const above: number = this.rowAbove(place.lines + 1) - place.rows;
