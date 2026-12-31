@@ -612,6 +612,23 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  it("reads the new shell's first text and password prompt after a restart, also when the old shell ended within a title", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24));
+    process.emitData("old\u001b]0;unfinished");
+    process.exit(1);
+    const next: FakePtyProcess = new FakePtyProcess(4_243);
+
+    session.restart(next, null, new TerminalSize(80, 24));
+    const start: number = session.text.endOffset;
+    next.emitData("Password: ");
+
+    assert.equal(session.text.readRange(start, session.text.endOffset), "Password: ");
+    assert.equal(session.text.isAwaitingSecret, true);
+    next.exit(0);
+    await session.disposeAsync();
+  });
+
   it("keeps its panes across a restart, and starts the new shell paused while one is still behind", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder());

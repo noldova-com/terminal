@@ -53,6 +53,65 @@ describe("OutputLog", () => {
     assert.equal(log.isAwaitingSecret, true);
   });
 
+  it("holds a password prompt until its line ends, whatever the program draws there, or until the program is over", () => {
+    const log: OutputLog = new OutputLog();
+    const seen: boolean[] = [];
+    const add = (text: string): void => {
+      log.append(text);
+      seen.push(log.isAwaitingSecret);
+    };
+
+    for (const text of ["Password: ", "x", "\r\u001b[K", "[hidden] 2", "\u001b]0;a\nb\u0007", "\u001b[1G> xx", "\n", "x"])
+      add(text);
+    add("\nPassword: ***");
+    add("^C");
+    log.endSecret();
+    seen.push(log.isAwaitingSecret);
+    add("$ ");
+
+    assert.deepEqual(seen, [true, true, true, true, true, true, false, false, true, true, false, false]);
+  });
+
+  it("still tells a password prompt while a star is drawn for each character, one taken back too, until the answer is entered", () => {
+    const log: OutputLog = new OutputLog();
+    const seen: boolean[] = [];
+
+    for (const text of ["Password: ", "*", "*", "\b \b", "**", "\r\n", "got 3\r\n"]) {
+      log.append(text);
+      seen.push(log.isAwaitingSecret);
+    }
+
+    assert.deepEqual(seen, [true, true, true, true, true, false, false]);
+  });
+
+  it.each(["\u001b]0;unfinished", "\u001bPunfinished", "\u001b", "\u001b(", "\u001b[?10", "\u009b1", "\r", "\u001b[?1049h", "Password: "])(
+    "starts afresh after a restart, whatever the old program left as %j, with the text kept", left => {
+      const log: OutputLog = new OutputLog();
+      const seen: boolean[] = [];
+
+      log.append(`old${left}`);
+      const start: number = log.endOffset;
+      log.restart();
+      for (const text of ["49h Name: ", "\r\nPassword: ", "*"]) {
+        log.append(text);
+        seen.push(log.isAwaitingSecret);
+      }
+
+      assert.deepEqual(seen, [false, true, true]);
+      assert.equal(log.readRange(0, 3), "old");
+      assert.equal(log.readRange(start, log.endOffset), "49h Name: \nPassword: *");
+    });
+
+  it("shows a line end for a carriage return before other text, also when the cursor was placed in between", () => {
+    for (const texts of [["one\r\u001b[5Gtwo\r\tthree\r\u001b[Kfour\r\n"], [..."one\r\u001b[5Gtwo\r\tthree\r\u001b[Kfour\r\n"]]) {
+      const log: OutputLog = new OutputLog();
+      for (const text of texts)
+        log.append(text);
+
+      assert.equal(log.readRange(0, log.endOffset), "one\ntwo\n\tthree\nfour\n");
+    }
+  });
+
   it("tells its listeners the text it adds, until they leave", () => {
     const log: OutputLog = new OutputLog();
     const texts: string[] = [];

@@ -365,6 +365,7 @@ export class TerminalSession {
 
   public restart(process: IPtyProcess, nonce: string | null, size: TerminalSize): void {
     this.restartOffsets.push(this.text.endOffset);
+    this.text.restart();
     this.commandPrompt?.stop();
     this.endsInput = false;
     this.wakeup?.stop();
@@ -443,8 +444,10 @@ export class TerminalSession {
       else if (edge === TerminalInputEdge.End)
         this.endInput(mark.kind === MarkKind.OutputStart, mark.value);
       this.applyMark(new ShellMark(mark.kind, mark.value, this.text.endOffset, mark.values));
-      if (mark.kind === MarkKind.CommandEnd || mark.kind === MarkKind.PromptStart)
+      if (mark.kind === MarkKind.CommandEnd || mark.kind === MarkKind.PromptStart) {
         this.idleAt = Date.now();
+        this.text.endSecret();
+      }
       if (mark.kind === MarkKind.OutputStart)
         this.startOutput(mark, outputStart + end);
     }

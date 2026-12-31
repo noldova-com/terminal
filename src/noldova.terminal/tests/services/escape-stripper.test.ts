@@ -41,7 +41,8 @@ describe("EscapeStripper", () => {
 
   it("drops strings ended by a bell or a string terminator", () => {
     assert.equal(StrippedText.strip("\u001b]0;title\u0007a\u001b]6973;C;n1\u001b", "\\b"), "ab");
-    assert.equal(StrippedText.strip("\u001bPdata\u001bxmore\u001b\\c\u001bX\u0007\u001b^\u0007\u001b_\u0007d"), "cd");
+    assert.equal(StrippedText.strip("\u001bPdata\u001bxmore\u001b\\c\u001bX\u0007\u001b^\u0007\u001b_\u0007d"), "morecd");
+    assert.deepEqual(["\u0018", "\u001a", "\u009c", "\u001b[1m"].map(t => StrippedText.strip(`\u001b]0;title${t}a`)), ["a", "a", "a", "a"]);
   });
 
   it("drops escapes with intermediates and single-character escapes", () => {

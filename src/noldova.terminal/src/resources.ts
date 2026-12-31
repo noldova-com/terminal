@@ -19,6 +19,7 @@ import { PowerShellCmdlet } from "./models/powershell-cmdlet.ts";
 import { PowerShellParameter } from "./models/powershell-parameter.ts";
 import { ToolCommand } from "./models/tool-command.ts";
 import { ToolWord } from "./models/tool-word.ts";
+import { WordPattern } from "./models/word-pattern.ts";
 import { InterruptOutcome } from "./tools/enums/interrupt-outcome.ts";
 
 export class Resources {
@@ -97,7 +98,41 @@ export class Resources {
   public static readonly suffixStart: string = ".";
   public static readonly commandProperty: string = "Cmd=";
   public static readonly maximumAgentTextLength: number = 2_097_152;
-  public static readonly secretPromptPattern: RegExp = /(?:password|passphrase|pin)[^\n]*:\s*$/iu;
+  /**
+   * The words a prompt for a secret has. Those for a password in other languages are the ones Linux-PAM asks with, and those of the systems' own sign-ins. They are
+   * compared in Unicode's composed form, since some of them can be written with different characters.
+   */
+  public static readonly secretWordPattern: RegExp = new RegExp(WordPattern.spread([
+    "password|passphrase|passcode|api ?key",
+    "парол|лозинка|lozinka|passwort|kennwort|passord|adgangskode|lösenord|wachtwoord|mot de passe|contraseña|contrasenya|contrasigno",
+    "senha|palavra-passe|parola|parole|parool|heslo|geslo|hasło|jelszó|salasana|slaptažodis|şifr[eə]",
+    "pasahitza|pasvorto|focal faire|awal n uɛeddi|iphasiwedi|kata sandi|mật khẩu|κωδικός|كلمة السر|كلمة المرور|ססמה|סיסמה|密碼|密码|パスワード",
+    "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|ପ୍ରବେଶ ସଙ୍କେତ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
+    "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់"
+  ].join("|").normalize()) + `|(?<![a-z])(?:${WordPattern.spread("pin|token|secret|code|key|2fa|otp")})(?:\\u0000?s)?(?![a-z])`, "iu");
+  /** Blanks and marks in a row are joined before these patterns read them. */
+  private static readonly blank: string = "[ \\u0000]?";
+  /** The answers yes and no as a question offers them. The cursor may have been placed anywhere within them. */
+  private static readonly yesNo: string =
+    `${Resources.blank}y(?:\\u0000?e\\u0000?s)?${Resources.blank}/${Resources.blank}n(?:\\u0000?o)?${Resources.blank}`;
+  private static readonly yesNoInBrackets: string = `(?:\\[${Resources.yesNo}\\]|\\(${Resources.yesNo}\\))`;
+  /** What can end a prompt after its word: a colon, a question mark, or the answers yes and no. */
+  public static readonly secretPromptEndPattern: RegExp = new RegExp(`[:：៖?？]|${Resources.yesNoInBrackets}`, "iu");
+  public static readonly secretColonPattern: RegExp = /^[:：៖]$/u;
+  public static readonly secretQuestionPattern: RegExp = /^[?？]$/u;
+  /** The answers yes and no right after a question mark, which belong to that question. */
+  public static readonly yesNoAnswersPattern: RegExp = new RegExp(`^${Resources.blank}${Resources.yesNoInBrackets}`, "iu");
+  /** The same answers while they are still arriving. */
+  public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^${Resources.blank}(?:[[(]${Resources.blank}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.blank}(?:/${Resources.blank}(?:n(?:\\u0000?o?)?${Resources.blank})?)?)?)?$`, "iu");
+  /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
+  public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.blank})[:：៖?？]${Resources.blank}$`, "iu");
+  /** The words that count whatever stands around them, once their line ends in a colon. */
+  public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
+  /** The same words with a mark between any two of their letters. */
+  public static readonly placedPlainSecretWordPattern: RegExp = new RegExp(WordPattern.spread("password|passphrase|pin"), "iu");
+  public static readonly maximumPlainSecretWordLength: number = 10;
+  public static readonly plainPromptEndPattern: RegExp = /:\s*$/u;
+  public static readonly maximumSecretPromptLength: number = 1_024;
   public static readonly agentColumns: number = 120;
   public static readonly agentRows: number = 30;
   public static readonly integrationWaitMilliseconds: number = 10_000;
@@ -1354,9 +1389,30 @@ exit 0
   public static readonly escapeStripperLastIntermediate: number = 0x2f;
   public static readonly escapeStripperFirstControlSequenceFinal: number = 0x40;
   public static readonly escapeStripperLastControlSequenceFinal: number = 0x7e;
-  public static readonly escapeStripperSpecial: RegExp = /[\u0000-\u0008\u000a-\u001f\u007f]/gu;
+  public static readonly escapeStripperSpecial: RegExp = /[\u0000-\u0008\u000a-\u001f\u007f\u009b]/gu;
+  /** The private modes that switch between the normal and the alternate screen, among others in one sequence, of which the terminal reads the first 32. */
+  public static readonly screenSwitchPattern: RegExp = /^\?(?:[\d:]*;){0,31}0*(?:47|1047|1049)(?:[:;][\d:;]*)?$/u;
+  public static readonly maximumScreenSwitchLength: number = 256;
+  public static readonly setModeFinal: string = "h";
+  public static readonly resetModeFinal: string = "l";
   public static readonly escapeStripperSilent: RegExp = /[\u0000-\u0008\u000b-\u001a\u001c-\u001f\u007f]+/yu;
-  public static readonly escapeStripperStringTerminatorFinal: string = "\\";
+  /** Stands where a program placed the cursor or erased what was before it. No text has it, since the controls are dropped. */
+  public static readonly placementMark: string = "\u0000";
+  /** Stands for a carriage return after which the cursor was placed within the row. */
+  public static readonly placedReturnMark: string = "\u0001";
+  public static readonly placementsAndBlanks: RegExp = /[\s\u0000]+/gu;
+  public static readonly placements: RegExp = /^\u0000[\u0000\t]*$/u;
+  /** What goes on with the character before it: an accent, a vowel sign, or the vowel and the end of a Korean syllable. The cursor may have been placed before it. */
+  public static readonly placedCharacterEnds: RegExp = /(?:\u0000[\p{M}\u1160-\u11ff]+)+/gu;
+  /** The parameters and the final of a control sequence that does so. */
+  public static readonly placingSequencePattern: RegExp = /^(?:[\d:;]*[A-ILMSTZ`adefru]|\??[12][JK]|\?(?:[\d:;]*[:;])?0*(?:6|1048)(?:[:;][\d:;]*)?[hl])$/u;
+  /** Those of them that can take the cursor away from the row's start. */
+  public static readonly columnSequencePattern: RegExp = /^(?:[\d:;]*[CGHI`afu]|\?(?:[\d:;]*[:;])?0*1048(?:[:;][\d:;]*)?l)$/u;
+  public static readonly placingEscapeFinals: string = "DEM8c";
+  public static readonly restoreCursorFinal: string = "8";
+  public static readonly placingControlPattern: RegExp = /[\u0008\u000b\u000c]/u;
+  /** Cancel, substitute and the string terminator. */
+  public static readonly escapeStripperCancels: readonly number[] = [0x18, 0x1a, 0x9c];
   public static readonly escapeStripperControlSequenceIntroducer: string = "[";
   public static readonly escapeStripperOperatingSystemCommandIntroducer: string = "]";
   public static readonly escapeStripperDeviceControlIntroducer: string = "P";

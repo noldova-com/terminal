@@ -599,6 +599,33 @@ describe("AgentTerminal", () => {
     assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", null, true, 0));
   });
 
+  it("waits for the password while stars are drawn for it, until the command ends, also in the middle of that line", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.openBashAsync();
+    const seen: boolean[] = [];
+
+    for (const text of [`login\r\n${fixture.mark("C")}Password: `, "*", "*", "\b \b", "^C", fixture.mark("D", "130")]) {
+      fixture.process.emitData(text);
+      seen.push(terminal.isAwaitingSecret);
+    }
+
+    assert.deepEqual(seen, [true, true, true, true, true, false]);
+  });
+
+  it("no longer waits for a password once its shell is restarted", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.openBashAsync();
+    const hosted: HostedTerminal | undefined = fixture.host.findTerminal(terminal.id);
+    assert.ok(!Object.isUndefined(hosted));
+    fixture.process.emitData(`login\r\n${fixture.mark("C")}Password: *`);
+    const before: boolean = terminal.isAwaitingSecret;
+
+    fixture.process.exit(0);
+    hosted.session.restart(new FakePtyProcess(4_243), null, new TerminalSize(120, 30));
+
+    assert.deepEqual([before, terminal.isRunning, terminal.isAwaitingSecret], [true, true, false]);
+  });
+
   it("refuses to run, write or interrupt at a prompt other than the one it showed, and sends nothing", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
     const terminal: AgentTerminal = await fixture.openBashAsync();

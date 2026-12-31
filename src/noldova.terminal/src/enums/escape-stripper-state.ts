@@ -11,8 +11,7 @@ export const EscapeStripperState = {
   Escape: "Escape",
   Intermediate: "Intermediate",
   Control: "Control",
-  String: "String",
-  StringEscape: "StringEscape"
+  String: "String"
 } as const;
 
 export type EscapeStripperState = (typeof EscapeStripperState)[keyof typeof EscapeStripperState];
