@@ -86,7 +86,7 @@ describe("AppStartCheck", () => {
   it.each([
     ["refuses", "refuses to quit and goes on", "Quitting the app ended with exit code 4: It has work."],
     ["fails", "ends with a failure after it was quit", "The app ended with exit code 5 after it was quit."],
-    ["exits", "exits by itself after it saved a tab", "The app exited"]
+    ["exits", "exits by itself before it opened a tab", "The app exited by itself"]
   ])("fails for an app that %s: it %s, and leaves nothing of it", async (mode, _what, message) => {
     await expect(app.checkAsync(mode)).rejects.toThrow(message);
 

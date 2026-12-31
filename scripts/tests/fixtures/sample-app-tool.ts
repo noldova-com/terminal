@@ -11,10 +11,15 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const mode: string = readFileSync("mode.txt", "utf8");
 
-if (process.argv.includes("status"))
-  process.stdout.write(existsSync("app.txt")
+if (process.argv.includes("status")) {
+  // Looked up once, so that the app ends whenever this says that it has started.
+  const hasStarted: boolean = existsSync("app.txt");
+  if (mode === "exits" && hasStarted)
+    writeFileSync("seen.txt", "");
+  process.stdout.write(hasStarted
     ? JSON.stringify({ modules: [{ id: "terminal", state: "Active" }], window: { title: "Sample", isPainted: true } })
     : JSON.stringify({ code: "NoRuntime" }));
+}
 else if (mode === "refuses") {
   process.stdout.write("It has work.");
   process.exitCode = 4;
