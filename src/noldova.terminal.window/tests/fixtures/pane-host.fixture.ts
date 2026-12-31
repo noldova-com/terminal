@@ -174,6 +174,16 @@ export class PaneHost<T> {
     await PaneHost.boundAsync(this.attached, "The pane never sent terminal.visibility");
   }
 
+  /**
+   * Gives the pane its box and tells it that it shows before the next frame, as a window does: in a frame between the two it would still draw without WebGL,
+   * whose cells are wider, and would send a size for that first.
+   */
+  public show(): void {
+    this.element.style.display = "block";
+    this.shown.set(true);
+    TestBed.tick();
+  }
+
   public async settleAsync(): Promise<void> {
     TestBed.tick();
     await this.fixture.whenStable();
