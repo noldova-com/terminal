@@ -166,10 +166,12 @@ describe("SavedTerminals", () => {
     saved.moveTo("s1", "/work/src");
     saved.rename("s1", "Server");
     saved.resize("s1", new TerminalSize(173, 36));
+    saved.moveToWindow("s1", "main");
     saved.forget("s1");
     saved.forgetOwner("example.chat/42");
 
     assert.deepEqual(log.callsOf("write").map(t => t[0]), [
+      "Terminal s1 could not be kept for the next run: no such table: terminals",
       "Terminal s1 could not be kept for the next run: no such table: terminals",
       "Terminal s1 could not be kept for the next run: no such table: terminals",
       "Terminal s1 could not be kept for the next run: no such table: terminals",
