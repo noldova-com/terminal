@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import { type IModuleDatabase, type IModuleLog, Migration } from "@noldova/desktop.runtime";
+import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.protocol";
 
 import { SavedTerminal } from "../models/saved-terminal.ts";
 import { Resources } from "../resources.ts";
@@ -20,7 +21,8 @@ export class SavedTerminals {
     new Migration(Resources.savedTerminalsAddOwnerMigration, [Resources.savedTerminalsAddOwnerStatement]),
     new Migration(Resources.savedTerminalsAddOpensTabMigration, [Resources.savedTerminalsAddOpensTabStatement]),
     new Migration(Resources.savedTerminalsAddNameMigration, [Resources.savedTerminalsAddNameStatement]),
-    new Migration(Resources.savedTerminalsAddFolderReportedMigration, [Resources.savedTerminalsAddFolderReportedStatement])
+    new Migration(Resources.savedTerminalsAddFolderReportedMigration, [Resources.savedTerminalsAddFolderReportedStatement]),
+    new Migration(Resources.savedTerminalsAddSizeMigration, [Resources.savedTerminalsAddColumnsStatement, Resources.savedTerminalsAddRowsStatement])
   ];
 
   private readonly database: IModuleDatabase;
@@ -39,7 +41,8 @@ export class SavedTerminals {
         Object.isNull(t[Resources.savedTerminalsOwnerColumn]) ? null : String(t[Resources.savedTerminalsOwnerColumn]),
         Number(t[Resources.savedTerminalsOpensTabColumn]) === 1,
         Object.isNull(t[Resources.savedTerminalsNameColumn]) ? null : String(t[Resources.savedTerminalsNameColumn]),
-        Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1));
+        Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1,
+        SavedTerminals.readSize(t[Resources.savedTerminalsColumnsColumn], t[Resources.savedTerminalsRowsColumn])));
   }
 
   public save(terminal: SavedTerminal): void {
@@ -53,6 +56,12 @@ export class SavedTerminals {
       folder, isReported ? 1 : 0, sessionId));
   }
 
+  /** Keeps the size a terminal had, so that its shell starts at it in the next run. */
+  public resize(sessionId: string, size: TerminalSize): void {
+    this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsResizeStatement,
+      size.columns, size.rows, sessionId));
+  }
+
   public rename(sessionId: string, name: string | null): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsRenameStatement,
       name, sessionId));
@@ -64,6 +73,16 @@ export class SavedTerminals {
 
   public forgetOwner(owner: string): void {
     this.write(t => Resources.formatOwnerTerminalsUnwritable(owner, t), () => this.database.run(Resources.savedTerminalsForgetOwnerStatement, owner));
+  }
+
+  /** A size no terminal can have counts as none, so that it costs no terminal its place. */
+  private static readSize(columns: unknown, rows: unknown): TerminalSize | null {
+    return SavedTerminals.isWithin(columns, ProtocolResources.minimumColumns, ProtocolResources.maximumColumns)
+      && SavedTerminals.isWithin(rows, ProtocolResources.minimumRows, ProtocolResources.maximumRows) ? new TerminalSize(columns, rows) : null;
+  }
+
+  private static isWithin(value: unknown, least: number, most: number): value is number {
+    return Object.isNumber(value) && value >= least && value <= most;
   }
 
   private write(format: (message: string) => string, action: () => void): void {

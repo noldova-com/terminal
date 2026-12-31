@@ -228,6 +228,7 @@ export class TerminalHost {
 
   public async endAllAsync(): Promise<void> {
     this.hasEnded = true;
+    this.keepSizes(this.terminals);
     for (const terminal of this.terminals) {
       terminal.cancelCommand();
       this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
@@ -464,6 +465,7 @@ export class TerminalHost {
       if (this.hasEnded)
         return;
       const ending: readonly HostedTerminal[] = this.terminals.filter(isEnding);
+      this.keepSizes(ending);
       for (const terminal of ending) {
         this.sessions.delete(terminal.session.sessionId);
         terminal.cancelCommand();
@@ -931,7 +933,7 @@ export class TerminalHost {
       ? hasFolder ? null : TerminalHost.toFolderNote(saved.folder, !Object.isNull(place))
       : hasFolder ? Resources.formatRestoredShellNote(saved.shellId) : TerminalHost.toShellAndFolderNote(saved, !Object.isNull(place));
     const terminal: HostedTerminal = await this.openTerminalAsync(hasShell ? saved.shellId : fallback, hasFolder ? saved.folder : this.homeFolder,
-      params.size, null, params.storedLimit, note, saved.isPanelTerminal, saved.owner, client, saved.sessionId, null, false, saved.opensTab, saved);
+      saved.size ?? params.size, null, params.storedLimit, note, saved.isPanelTerminal, saved.owner, client, saved.sessionId, null, false, saved.opensTab, saved);
     const name: string | null = saved.name;
     terminal.name = !Object.isNull(name) && name.trim() !== String.empty && name.length <= ProtocolResources.maximumTitleLength ? name : null;
     if (!hasShell)
@@ -959,6 +961,13 @@ export class TerminalHost {
       return;
     terminal.hasMoved = true;
     this.saved.moveTo(terminal.session.sessionId, cwd, isReported);
+  }
+
+  /** Only a size a pane had is kept, and only for a terminal that has a row. */
+  private keepSizes(terminals: readonly HostedTerminal[]): void {
+    for (const { paneSize, session } of terminals)
+      if (!Object.isNull(paneSize))
+        this.saved.resize(session.sessionId, paneSize);
   }
 
   private toVariableKey(name: string): string {
@@ -1317,6 +1326,9 @@ export class TerminalHost {
 
   private resize(params: TerminalResizeParams, client: RequestClient): void {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
+    terminal.paneSize = params.size;
+    if (terminal.session.hasExited)
+      return;
     terminal.session.resize(params.size);
     terminal.deferredShell?.start();
     terminal.isSized = true;

@@ -19,7 +19,7 @@ import { ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, PermissionDecision, RequestContext, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
 import { RuntimeTerminalOwners, TerminalAttachment, TerminalCommandEnded, TerminalExited, TerminalLaunched, TerminalOutput, TerminalReference, TerminalRunEnded, TerminalRunOutput, TerminalRunResult, TerminalSessions, TerminalShells, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import type { IBuffer, Terminal as XtermTerminal } from "@xterm/headless";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it, type TestContext, vi } from "vitest";
 
 import { RuntimePart } from "../src/api/index.ts";
 import { InheritedEnvironment } from "../src/services/inherited-environment.ts";
@@ -967,20 +967,28 @@ describe("the runtime part with real shells", () => {
   const promptShells: readonly PromptShellCase[] = IS_WINDOWS
     ? [new PromptShellCase("powershell", String.empty), new PromptShellCase("git-bash", "\\w\\$ ")]
     : [new PromptShellCase("bash", "\\w\\$ "), new PromptShellCase("zsh", "%~%# ")];
+  const startWithPromptAsync = async (context: TestContext, shellId: string, prompt: string): Promise<RuntimeFixture> => {
+    const home: string = join(folder, `${shellId}-home`);
+    await mkdir(join(home, ".config", "git"), { recursive: true });
+    await writeFile(join(home, ".config", "git", "git-prompt.sh"), `PS1='${prompt}'\n`);
+    const fixture: RuntimeFixture = new RuntimeFixture(false, prompt === String.empty
+      ? process.env
+      : { ...process.env, PS1: prompt, ...shellId === "git-bash" ? { HOME: home } : {} });
+    await fixture.part.activateAsync(fixture.context);
+    const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));
+    context.skip(!shells.shells.some(t => t.id === shellId), `${shellId} is not installed.`);
+    return fixture;
+  };
+  const makeLongFolderAsync = async (shellId: string): Promise<string> => {
+    const longFolder: string = join(folder, `${shellId}-${"p".repeat(90)}`);
+    await mkdir(longFolder, { recursive: true });
+    return longFolder;
+  };
   for (const { shellId, prompt } of promptShells) {
     it(`[${shellId}] draws a Run's command on its prompt's row in a new ${shellId} terminal whose prompt is over 80 columns`,
       async context => {
-      const home: string = join(folder, `${shellId}-home`);
-      await mkdir(join(home, ".config", "git"), { recursive: true });
-      await writeFile(join(home, ".config", "git", "git-prompt.sh"), `PS1='${prompt}'\n`);
-      const fixture: RuntimeFixture = new RuntimeFixture(false, prompt === String.empty
-        ? process.env
-        : { ...process.env, PS1: prompt, ...shellId === "git-bash" ? { HOME: home } : {} });
-      await fixture.part.activateAsync(fixture.context);
-      const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));
-      context.skip(!shells.shells.some(t => t.id === shellId), `${shellId} is not installed.`);
-      const runFolder: string = join(folder, `${shellId}-${"p".repeat(90)}`);
-      await mkdir(runFolder, { recursive: true });
+      const fixture: RuntimeFixture = await startWithPromptAsync(context, shellId, prompt);
+      const runFolder: string = await makeLongFolderAsync(shellId);
       const word: string = `ran-${randomUUID().slice(0, 8)}`;
       const pane: TerminalSize = new TerminalSize(200, 30);
       await fixture.callAsync("terminal.showOwner", { owner: OWNER });
@@ -998,6 +1006,34 @@ describe("the runtime part with real shells", () => {
 
       assert.ok(lines.some(t => new RegExp(`[$%#>] echo ${word}`, "u").test(t)), `The command was not drawn after its prompt:\n${lines.join("\n")}`);
       await fixture.callAsync("terminal.close", { sessionId });
+      await fixture.part.deactivateAsync();
+    });
+
+    it(`[${shellId}] draws the first command typed into a restored ${shellId} terminal on its prompt's row when the prompt is over 80 columns`,
+      async context => {
+      const fixture: RuntimeFixture = await startWithPromptAsync(context, shellId, prompt);
+      const longFolder: string = await makeLongFolderAsync(shellId);
+      const pane: TerminalSize = new TerminalSize(200, 30);
+      const sessionId: string = TerminalReference.fromJson(await fixture.callAsync("terminal.open",
+        { shellId, folder: longFolder, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 })).sessionId;
+      await fixture.callAsync("terminal.resize", { sessionId, size: pane.toJson() });
+      await fixture.waitForOutputAsync(`Terminal ${sessionId}'s first prompt`, () => fixture.countPromptEnds(sessionId) > 0);
+      await fixture.context.closeClientAsync(1, null);
+      const drawn: number = fixture.countPromptEnds(sessionId);
+      const word: string = `typed-${randomUUID().slice(0, 8)}`;
+
+      await fixture.callAsync("terminal.restore", RESTORE, ShellClients.mainProcess, 3, 1);
+      await fixture.waitForOutputAsync(`Terminal ${sessionId}'s restored prompt`, () => fixture.countPromptEnds(sessionId) > drawn);
+      await fixture.callAsync("terminal.resize", { sessionId, size: pane.toJson() }, ShellClients.mainProcess, 3, 1);
+      const restored: number = fixture.countPromptEnds(sessionId);
+      await fixture.callAsync("terminal.input", { sessionId, data: `echo ${word}\r` }, ShellClients.mainProcess, 3, 1);
+      await fixture.waitForTextAsync(sessionId, `${word}\r\n`);
+      await fixture.waitForOutputAsync(`Terminal ${sessionId}'s prompt after the command`, () => fixture.countPromptEnds(sessionId) > restored);
+      const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId: "p1" },
+        ShellClients.mainProcess, 3, 1));
+      const lines: readonly string[] = await DrawnSnapshot.drawAsync(attachment.snapshot, pane.columns, pane.rows);
+
+      assert.ok(lines.some(t => new RegExp(`[$%#>] echo ${word}`, "u").test(t)), `The command was not drawn after its prompt:\n${lines.join("\n")}`);
       await fixture.part.deactivateAsync();
     });
   }

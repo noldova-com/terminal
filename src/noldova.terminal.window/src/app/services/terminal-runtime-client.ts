@@ -25,6 +25,9 @@ import { TerminalTabs } from "./terminal-tabs.ts";
 export class TerminalRuntimeClient {
   private static readonly unnamedByWindow: WeakMap<IWindowPartContext, Set<string>> = new WeakMap<IWindowPartContext, Set<string>>();
   private static readonly launchTitlesByWindow: WeakMap<IWindowPartContext, Map<string, string>> = new WeakMap<IWindowPartContext, Map<string, string>>();
+  /** The size each window's terminals had last, in a tab and in the panel, at which the next one there opens. */
+  private static readonly tabSizes: WeakMap<IWindowPartContext, TerminalSize> = new WeakMap<IWindowPartContext, TerminalSize>();
+  private static readonly panelSizes: WeakMap<IWindowPartContext, TerminalSize> = new WeakMap<IWindowPartContext, TerminalSize>();
   private readonly context: IWindowPartContext;
   private readonly unnamed: Set<string>;
   private readonly launchTitles: Map<string, string>;
@@ -76,7 +79,7 @@ export class TerminalRuntimeClient {
   public async runAsync(owner: string, command: string, folder: string | null, shellKinds: readonly TerminalShellKind[],
     target: TerminalRunTarget | null = null, opensTab: boolean = true): Promise<TerminalRunResult> {
     const params: TerminalRunParams = new TerminalRunParams(owner, command, folder ?? TerminalStartFolder.read(), shellKinds, this.readDefaultShell(),
-      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), target?.sessionId ?? null, target?.whenBusy, opensTab);
+      this.openingSize(opensTab ? TerminalRuntimeClient.tabSizes : null), this.readStoredLimit(), target?.sessionId ?? null, target?.whenBusy, opensTab);
     return TerminalRunResult.fromJson(await this.context.requestAsync(TerminalNames.runMethod, params.toJson()));
   }
 
@@ -119,6 +122,10 @@ export class TerminalRuntimeClient {
   public async showOwnerAsync(owner: string | null): Promise<void> {
     const isHidden: boolean = document.visibilityState === Resources.hiddenVisibility;
     await this.context.requestAsync(TerminalNames.showOwnerMethod, new TerminalShowOwnerParams(isHidden ? null : owner, isHidden).toJson());
+  }
+
+  public rememberSize(size: TerminalSize, isPanelTerminal: boolean = false): void {
+    (isPanelTerminal ? TerminalRuntimeClient.panelSizes : TerminalRuntimeClient.tabSizes).set(this.context, size);
   }
 
   public async restoreAsync(): Promise<void> {
@@ -243,15 +250,20 @@ export class TerminalRuntimeClient {
 
   private async openWithAsync(shellId: string | null, folder: string | null, isPanelTerminal: boolean, owner: string | null): Promise<string> {
     const params: TerminalOpenParams = new TerminalOpenParams(shellId, folder ?? TerminalStartFolder.read(),
-      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), isPanelTerminal, owner);
+      this.openingSize(isPanelTerminal ? TerminalRuntimeClient.panelSizes : TerminalRuntimeClient.tabSizes), this.readStoredLimit(), isPanelTerminal, owner);
     return TerminalReference.fromJson(await this.context.requestAsync(TerminalNames.openMethod, params.toJson())).sessionId;
   }
 
   private async launchWithAsync(shellId: string | null, folder: string | null, environment: Readonly<Record<string, string>>,
     notice: string | null, command: string | null, opensTab: boolean, shellKinds: readonly TerminalShellKind[], keepsAlive: boolean): Promise<TerminalLaunched> {
     const params: TerminalLaunchParams = new TerminalLaunchParams(shellId, folder ?? TerminalStartFolder.read(),
-      new TerminalSize(Resources.openingColumns, Resources.openingRows), this.readStoredLimit(), environment, notice, command, opensTab, shellKinds, keepsAlive);
+      this.openingSize(opensTab ? TerminalRuntimeClient.tabSizes : null), this.readStoredLimit(), environment, notice, command, opensTab, shellKinds, keepsAlive);
     return TerminalLaunched.fromJson(await this.context.requestAsync(TerminalNames.launchMethod, params.toJson()));
+  }
+
+  /** A shell that starts at its pane's size draws its first prompt only once. Bash 5.3 loses its place in a long prompt that a wider pane makes it draw again. */
+  private openingSize(sizes: WeakMap<IWindowPartContext, TerminalSize> | null): TerminalSize {
+    return sizes?.get(this.context) ?? new TerminalSize(Resources.openingColumns, Resources.openingRows);
   }
 
   private readDefaultShell(): string | null {

@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
+import { TerminalRuntimeClient } from "../../../../src/app/services/terminal-runtime-client.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
@@ -86,6 +87,20 @@ describe("TerminalPanelComponent", () => {
     expect(host.runtime.context.sent(TerminalNames.openMethod)).toEqual([
       { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null }
     ]);
+  });
+
+  it("gives the panel's next terminal the size its own pane has, and a tab's none", async () => {
+    const host: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    await host.startAsync();
+    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), { timeout: SpecWait.milliseconds });
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(host.runtime.context);
+
+    await client.openAsync(null, null, true);
+    await client.openAsync(null, null);
+
+    const [columns, rows] = PaneHost.lastSize(host.runtime).split("x").map(Number);
+    expect(columns).not.toBe(80);
+    expect(host.runtime.context.sent(TerminalNames.openMethod).slice(-2)).toMatchObject([{ size: { cols: columns, rows } }, { size: { cols: 80, rows: 24 } }]);
   });
 
   it("shows one panel terminal in two panels that start while the first one's open is pending", async () => {

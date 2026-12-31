@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { TerminalSize } from "@noldova/terminal.protocol";
+
 export class SavedTerminal {
   public readonly sessionId: string;
   public readonly shellId: string;
@@ -15,9 +17,11 @@ export class SavedTerminal {
   public readonly opensTab: boolean;
   public readonly name: string | null;
   public readonly isFolderReported: boolean;
+  /** The size it had when its last run ended, or null before the first one has. */
+  public readonly size: TerminalSize | null;
 
   public constructor(sessionId: string, shellId: string, folder: string, isPanelTerminal: boolean, owner: string | null = null,
-    opensTab: boolean = true, name: string | null = null, isFolderReported: boolean = false) {
+    opensTab: boolean = true, name: string | null = null, isFolderReported: boolean = false, size: TerminalSize | null = null) {
     this.sessionId = sessionId;
     this.shellId = shellId;
     this.folder = folder;
@@ -26,5 +30,6 @@ export class SavedTerminal {
     this.opensTab = opensTab;
     this.name = name;
     this.isFolderReported = isFolderReported;
+    this.size = size;
   }
 }

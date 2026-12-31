@@ -31,7 +31,6 @@ import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.
 })
 export class TerminalPanelComponent implements ITerminalRestartTarget, ITerminalFocusTarget {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
-  private readonly client: TerminalRuntimeClient = new TerminalRuntimeClient(this.context);
   private readonly pane: Signal<TerminalPaneComponent | undefined> = viewChild(TerminalPaneComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown);
@@ -41,6 +40,7 @@ export class TerminalPanelComponent implements ITerminalRestartTarget, ITerminal
   private hasStarted: boolean = false;
   private isRestarting: boolean = false;
 
+  protected readonly client: TerminalRuntimeClient = new TerminalRuntimeClient(this.context);
   protected readonly resources: typeof Resources = Resources;
   protected readonly buttonVariant: typeof ButtonVariant = ButtonVariant;
   protected readonly sessionId: WritableSignal<string | null> = signal<string | null>(null);

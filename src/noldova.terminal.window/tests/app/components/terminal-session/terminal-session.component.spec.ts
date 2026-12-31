@@ -68,6 +68,18 @@ describe("TerminalSessionComponent", () => {
     expect(host.runtime.context.updates).toEqual([]);
   });
 
+  it("gives the next terminal the size its own pane has", async () => {
+    const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe(String.empty), SOON);
+
+    await new TerminalRuntimeClient(host.runtime.context).openAsync(null, null);
+
+    const [columns, rows] = PaneHost.lastSize(host.runtime).split("x").map(Number);
+    expect(columns).not.toBe(80);
+    expect(host.runtime.context.sent(TerminalNames.openMethod)).toMatchObject([{ size: { cols: columns, rows } }]);
+  });
+
   it("grows its tab's bottom dock once for a launch's minimum rows, as Noldova Desktop names the dock that holds it, in rem, a height at which the pane shows all those rows inside its screen's inset, until the ask is released", async () => {
     const release: () => void = TerminalDockGrowths.ask("s1", 30);
     try {

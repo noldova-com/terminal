@@ -54,6 +54,24 @@ describe("TerminalRuntimeClient", () => {
     ]);
   });
 
+  it("opens a terminal at the size the window's last one had there, in a tab or in the panel, and any other at the opening size", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    const other: FakeRuntime = new FakeRuntime();
+    new TerminalRuntimeClient(runtime.context).rememberSize(new TerminalSize(173, 36));
+    new TerminalRuntimeClient(runtime.context).rememberSize(new TerminalSize(150, 12), true);
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+
+    await client.openAsync(null, null);
+    await client.openAsync(null, null, true);
+    await client.launchAsync(null, {}, null);
+    await client.launchAsync(null, {}, null, null, false);
+    await new TerminalRuntimeClient(other.context).openAsync(null, null);
+
+    expect([...runtime.context.sent(TerminalNames.openMethod), ...runtime.context.sent(TerminalNames.launchMethod), ...other.context.sent(TerminalNames.openMethod)])
+      .toMatchObject([{ size: { cols: 173, rows: 36 } }, { size: { cols: 150, rows: 12 } }, { size: { cols: 173, rows: 36 } }, { size: { cols: 80, rows: 24 } },
+        { size: { cols: 80, rows: 24 } }]);
+  });
+
   it("opens in the app's start folder, and in a folder of its own when given one", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
