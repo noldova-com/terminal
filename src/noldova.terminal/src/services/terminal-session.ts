@@ -583,7 +583,7 @@ export class TerminalSession {
   }
 
   private keepStartKeys(): StartKeys {
-    return new StartKeys(() => this.hasIntegration && !this.hasExited, t => this.listener.onFailed(this.sessionId, FailureText.read(t)));
+    return new StartKeys(() => this.hasIntegration && !this.hasExited, t => this.listener.onInputFailed(this.sessionId, FailureText.read(t)));
   }
 
   /** Whether an interrupt no longer takes the marks away: once a prompt is there, since one that comes while a shell gets its first prompt ready leaves it without them. */

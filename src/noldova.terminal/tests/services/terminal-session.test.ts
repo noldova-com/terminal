@@ -148,6 +148,22 @@ describe("TerminalSession", () => {
     await sessions[0]?.disposeAsync();
   });
 
+  it("tells why the shell didn't take a key that waited for its start, and types the rest", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    session.write("\u0003");
+    session.write("ls\r");
+    vi.spyOn(process, "write").mockImplementationOnce(() => {
+      throw new Error("The shell takes nothing.");
+    });
+
+    process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
+
+    assert.deepEqual([recorder.inputFailures, process.writes], [["s1: The shell takes nothing."], ["ls\r"]]);
+    await session.disposeAsync();
+  });
+
   it("tells in its summary that its shell marks prompts, and from its first prompt's mark on that it has shown one, until it restarts", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();

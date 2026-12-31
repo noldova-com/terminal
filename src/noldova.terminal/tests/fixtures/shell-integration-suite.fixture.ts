@@ -124,8 +124,9 @@ class InterruptedStart {
 const POSIX_START: InterruptedStart = new InterruptedStart("echo \"[alive-$((1+1))]\"", "echo", { program: "sleep 8", loop: "while [ $SECONDS -lt 8 ]; do :; done" });
 const FISH_START: InterruptedStart = new InterruptedStart("echo \"[alive-\"(math 1+1)\"]\"", "echo",
   { program: "sleep 8", loop: "set -l end (math (date +%s) + 8); while test (date +%s) -lt $end; end" });
+/** PowerShell can go on in the file once the interrupt has ended its program, so the file itself ends when the program ran too short. */
 const POWERSHELL_START: InterruptedStart = new InterruptedStart("\"[alive-$(1+1)]\"", "Write-Host", {
-  program: process.platform === "win32" ? "ping.exe -n 9 127.0.0.1 | Out-Null" : "sleep 8",
+  program: `$due = (Get-Date).AddSeconds(7); ${process.platform === "win32" ? "ping.exe -n 9 127.0.0.1 | Out-Null" : "sleep 8"}; if ((Get-Date) -lt $due) { return }`,
   loop: "$end = (Get-Date).AddSeconds(8); while ((Get-Date) -lt $end) { }"
 });
 /** When the interrupt comes, what the terminal has printed then, and what the person's file runs. */

@@ -21,5 +21,8 @@ export interface ITerminalSessionListener extends Required<ITerminalSessionEvent
 
   onResizeUnasked(sessionId: string): void;
 
+  /** A shell didn't take a key that waited for its start. */
+  onInputFailed(sessionId: string, message: string): void;
+
   onEndFailed(sessionId: string, message: string): void;
 }

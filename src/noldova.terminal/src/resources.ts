@@ -1140,6 +1140,10 @@ exit 0
     return `The ended terminal ${sessionId} could not be put away: ${message}`;
   }
 
+  public static formatStartInputFailed(sessionId: string, message: string): string {
+    return `The shell of terminal ${sessionId} didn't take a key typed while it started: ${message}`;
+  }
+
   public static formatStartedCommandUnread(sessionId: string, message: string): string {
     return `The command started in terminal ${sessionId} could not be kept: ${message}`;
   }

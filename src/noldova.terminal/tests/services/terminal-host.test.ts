@@ -1089,6 +1089,20 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  it("logs, naming the terminal and the reason but not the key, a key its shell didn't take once it had started", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    await fixture.host.handleAsync("terminal.input", { sessionId, data: "\u0003" }, APP);
+    vi.spyOn(fixture.process, "write").mockImplementationOnce(() => {
+      throw new Error("The shell's input is closed.");
+    });
+
+    HostSteps.emitMarks(fixture, fixture.process, "A;", "$ ", "B;");
+
+    assert.deepEqual(fixture.log.messages, [`The shell of terminal ${sessionId} didn't take a key typed while it started: The shell's input is closed.`]);
+    await fixture.endAllAsync();
+  });
+
   it("logs, naming the terminal and the reason, a shell that exited but whose end failed", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     const sessionId: string = await fixture.openAsync();

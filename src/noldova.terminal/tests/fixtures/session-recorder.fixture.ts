@@ -29,6 +29,7 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly failures: string[] = [];
   public readonly unaskedResizes: string[] = [];
   public readonly endFailures: string[] = [];
+  public readonly inputFailures: string[] = [];
   private readonly failureWaiters: ((message: string) => void)[] = [];
 
   public get text(): string {
@@ -92,6 +93,10 @@ export class SessionRecorder implements ITerminalSessionListener {
 
   public onResizeUnasked(sessionId: string): void {
     this.unaskedResizes.push(sessionId);
+  }
+
+  public onInputFailed(sessionId: string, message: string): void {
+    this.inputFailures.push(`${sessionId}: ${message}`);
   }
 
   public onEndFailed(sessionId: string, message: string): void {
