@@ -160,6 +160,15 @@ describe("ShellAdapters", () => {
     assert.notEqual(adapters.of(ShellFixture.ofDistribution("Ubuntu")), adapters.of(ShellFixture.ofDistribution("Debian")));
   });
 
+  it("reads Git Bash's own paths in the folder Git is installed in, and none for a bash elsewhere", () => {
+    const adapters: ShellAdapters = new ShellAdapters(true);
+    const etcOf: (file: string) => string | null | undefined = t => adapters.of(ShellFixture.ofBash(t))?.toLocalPath("/etc", null);
+
+    assert.deepEqual(["C:\\Program Files\\Git\\bin\\bash.exe", "D:\\Tools\\usr\\bin\\bash.exe", "C:\\Git\\BIN\\bash.exe", "C:\\Windows\\System32\\bash.exe",
+      "bash.exe", "\\bin\\bash.exe"].map(etcOf), ["C:\\Program Files\\Git\\etc", "D:\\Tools\\usr\\etc", "C:\\Git\\etc", null, null, null]);
+    assert.equal(adapters.of(ShellFixture.ofBash("C:\\Git\\bin\\bash.exe")), adapters.of(ShellFixture.ofBash("C:\\Git\\bin\\bash.exe")));
+  });
+
   it("asks PowerShell, zsh and fish for options with their own keys, and bash for none", () => {
     const adapters: ShellAdapters = new ShellAdapters(false);
 

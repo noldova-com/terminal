@@ -49,6 +49,37 @@ describe("PosixShellAdapter", () => {
       adapter.takesBareNames], [path.win32.join("C:", "work", "src"), path.win32.join(temporary, "x"), temporary, null, null, null, "src", true]);
   });
 
+  it("reads Git Bash's other absolute paths under Git's folder, with /bin as Git's usr/bin, and keeps drives and the temporary folder first", () => {
+    const root: string = path.win32.join("C:", "Program Files", "Git");
+    const adapter: PosixShellAdapter = new PosixShellAdapter(true, null, null, true, root);
+    const temporary: string = path.win32.join("C:", "Temp");
+
+    assert.deepEqual([adapter.toLocalPath("/", temporary), adapter.toLocalPath("/etc/profile.d/", temporary), adapter.toLocalPath("/bin", temporary),
+      adapter.toLocalPath("/bin/ls", temporary), adapter.toLocalPath("/binx", temporary), adapter.toLocalPath("/c/work", temporary), adapter.toLocalPath("/tmp/x", temporary),
+      adapter.toLocalPath("/tmp/x", null), adapter.toLocalPath("/tmp", "Temp"), adapter.toLocalPath("/tmpx", temporary)],
+    [root, path.win32.join(root, "etc", "profile.d"), path.win32.join(root, "usr", "bin"), path.win32.join(root, "usr", "bin", "ls"), path.win32.join(root, "binx"),
+      path.win32.join("C:", "work"), path.win32.join(temporary, "x"), null, null, path.win32.join(root, "tmpx")]);
+  });
+
+  it.each([
+    ["/./bin/ls", "C:\\Git\\usr\\bin\\ls"], ["/usr/../bin/", "C:\\Git\\usr\\bin"], ["/../etc", "C:\\Git\\etc"], ["/etc/../..", "C:\\Git"], ["/./tmp/x", "C:\\Temp\\x"], ["/./c/work", "C:\\work"],
+    ["/c/../etc", "C:\\Git\\etc"], ["/c/work/../src", "C:\\src"], ["//usr/bin/", null], ["//server/share", null], ["//c/work", null], ["//tmp", null]
+  ])("resolves the dots in Git Bash's path %s before it looks where that lies, and leaves a share alone", (value, expected) => {
+    const adapter: PosixShellAdapter = new PosixShellAdapter(true, null, null, true, "C:\\Git");
+
+    assert.equal(adapter.toLocalPath(value, "C:\\Temp"), expected);
+  });
+
+  it.each([
+    ["/c/work", "C:\\work", "C:\\work"], ["/tmp", "C:\\Temp", "C:\\Temp"], ["/tmp/x", "C:\\Temp\\x", "C:\\Temp\\x"], ["/./c/work", "C:\\work", null],
+    ["/./c/work/", "C:\\work\\", null], ["/./tmp", "C:\\Temp", null], ["/./tmp/x", "C:\\Temp\\x", null], ["/usr/../tmp/x", "C:\\Temp\\x", null]
+  ])("reads %s as a drive or temporary folder with Git's folder known, and only without dots before it when not", (value, known, unknown) => {
+    const git: PosixShellAdapter = new PosixShellAdapter(true, null, null, true, "C:\\Git");
+    const other: PosixShellAdapter = new PosixShellAdapter(true, null, null, true);
+
+    assert.deepEqual([git.toLocalPath(value, "C:\\Temp"), other.toLocalPath(value, "C:\\Temp")], [known, unknown]);
+  });
+
   it("keeps a bash's paths as they are off Windows", () => {
     const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, null, true);
 
