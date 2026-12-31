@@ -66,6 +66,10 @@ export class PseudoTerminal {
     return this.openRequests > 0;
   }
 
+  public get isKeepingInput(): boolean {
+    return this.process.isKeepingInput === true;
+  }
+
   /** `failed` hears why the process didn't take the data, also when it was held first. Without it the error is thrown. */
   public write(data: string, failed: ((error: unknown) => void) | null = null): void {
     if (this.hasExited)

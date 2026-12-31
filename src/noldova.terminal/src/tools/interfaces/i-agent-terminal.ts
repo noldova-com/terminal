@@ -33,6 +33,7 @@ export interface IAgentTerminal extends IOutputSource {
   run(command: string, expected: ITerminalPrompt, timeoutMilliseconds: number): IAgentCommand;
   write(keys: string, expected: ITerminalPrompt): void;
   interruptAsync(expected: ITerminalPrompt, requireStill: () => void, signal: AbortSignal): Promise<InterruptOutcome>;
+  waitForInputAsync(signal: AbortSignal): Promise<void>;
   waitForIntegrationAsync(signal: AbortSignal): Promise<void>;
   closeAsync(): Promise<void>;
 }

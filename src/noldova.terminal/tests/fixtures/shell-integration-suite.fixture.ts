@@ -523,18 +523,11 @@ function defineRealShellTests(covered: readonly string[]): void {
     await rm(folder, { force: true, recursive: true });
   });
 
-  /** Runs a command after an interrupt. A shell drops keys that come while it handles the interrupt, so a command that lost some is typed again. */
+  /** Runs a command once the shell has dealt with the interrupt, which can bring another prompt: it drops keys that come before. */
   async function runAfterInterruptAsync(sessionId: string, start: InterruptedStart): Promise<void> {
-    const waitAsync = (): Promise<unknown> => fixture.waitForAsync(sessionId,
-      t => t.includes("[alive-2]") && /D.*B$/u.test(fixture.kinds(sessionId)), "The shell did not mark a command.", WAIT_MS / 4);
+    await fixture.waitForQuietAsync(sessionId);
     await fixture.typeAsync(sessionId, `${start.command}\r`);
-    try {
-      await waitAsync();
-    }
-    catch {
-      await fixture.typeAsync(sessionId, `\r${start.command}\r`);
-      await waitAsync();
-    }
+    await fixture.waitForAsync(sessionId, t => t.includes("[alive-2]") && /D.*B$/u.test(fixture.kinds(sessionId)), "The shell did not mark a command.");
   }
 
   async function withStartupAsync(context: TestContext, shellId: string, text: string, check: () => Promise<void>): Promise<void> {
@@ -580,6 +573,7 @@ function defineRealShellTests(covered: readonly string[]): void {
 
         await fixture.typeAsync(sessionId, "\u0003\u0003");
 
+        await fixture.waitForAsync(sessionId, t => t.lastIndexOf(BRACKETED_PASTE_ON) > t.lastIndexOf("[file-began]"), "The shell reads no line.", SHELL_COLD_START_MS);
         await runAfterInterruptAsync(sessionId, FISH_START);
         assert.ok(!fixture.text(sessionId).includes("[file-ended]"), "The interrupts did not end what the person's file ran.");
         await fixture.callAsync("terminal.close", { sessionId });

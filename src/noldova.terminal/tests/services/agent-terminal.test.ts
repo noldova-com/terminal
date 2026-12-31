@@ -20,6 +20,7 @@ import { Shell } from "../../src/models/shell.ts";
 import { TerminalPrompt } from "../../src/models/terminal-prompt.ts";
 import { AgentTerminal } from "../../src/services/agent-terminal.ts";
 import type { InterruptOutcome } from "../../src/tools/enums/interrupt-outcome.ts";
+import { HeldTerminalException } from "../../src/tools/exceptions/held-terminal.exception.ts";
 import { StaleTerminalException } from "../../src/tools/exceptions/stale-terminal.exception.ts";
 import type { IAgentCommand } from "../../src/tools/interfaces/i-agent-command.ts";
 import type { ITerminalPrompt } from "../../src/tools/interfaces/i-terminal-prompt.ts";
@@ -638,6 +639,49 @@ describe("AgentTerminal", () => {
     await assert.rejects(terminal.interruptAsync(shown, () => undefined, SIGNAL), t => StaleRefusal.check(t, terminal.id));
     assert.deepEqual(fixture.process.writes, []);
     assert.equal(fixture.writer.files.has(path.join(LOGS, `${terminal.id}.log`)), false);
+  });
+
+  it("sends no text while the terminal holds input, so none reaches a password prompt that comes meanwhile, but lets an interrupt through", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const held: AgentTerminal = await fixture.openAsync(null);
+    const process: FakePtyProcess = fixture.process;
+    const other: AgentTerminal = await fixture.openBashAsync();
+    const otherProcess: FakePtyProcess = fixture.process;
+    await fixture.typeAsync(held, "\u0003");
+
+    assert.throws(() => held.write("synthetic\r", held.readPrompt()), t => t instanceof HeldTerminalException && t.terminalId === held.id);
+    other.write("synthetic\r", other.readPrompt());
+    process.emitData(`${fixture.markFor(process, "C")}Password: `);
+    const asked: readonly unknown[] = [held.isAwaitingSecret, ...process.writes];
+    held.write("\u0003", held.readPrompt());
+
+    assert.deepEqual([asked, process.writes, otherProcess.writes], [[true, "\u0003"], ["\u0003", "\u0003"], ["synthetic\r"]]);
+  });
+
+  it("sends its text at an ordinary prompt that comes after the hold, and lets its own interrupt wait for the start", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+    const terminal: AgentTerminal = await fixture.openAsync(null);
+    terminal.write("\u0003", terminal.readPrompt());
+    const before: number = fixture.process.writes.length;
+    assert.throws(() => terminal.write("ls\r", terminal.readPrompt()), HeldTerminalException);
+
+    fixture.showPrompt();
+    await terminal.waitForInputAsync(SIGNAL);
+    terminal.write("ls\r", terminal.readPrompt());
+
+    assert.deepEqual([before, fixture.process.writes], [0, ["\u0003", "ls\r"]]);
+  });
+
+  it("runs nothing while a Windows shell waits for the cursor's place, and runs once it has it", async () => {
+    const fixture: AgentTerminalFixture = new AgentTerminalFixture("win32");
+    const terminal: AgentTerminal = await fixture.openBashAsync();
+    fixture.process.emitData("\u001b[6n");
+
+    assert.throws(() => terminal.run("make", terminal.readPrompt(), 0), HeldTerminalException);
+    await terminal.waitForInputAsync(SIGNAL);
+    terminal.run("make", terminal.readPrompt(), 0);
+
+    assert.deepEqual(fixture.process.writes.filter(t => !t.startsWith("\u001b")), ["make\r"]);
   });
 
   it("reads the terminal's text since an offset and waits for more, or for the shell's end", async () => {

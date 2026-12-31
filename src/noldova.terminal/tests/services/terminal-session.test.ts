@@ -112,14 +112,13 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
-  it("types an interrupt only once the shell's first prompt is there, also after a restart, and hands the last shell what it kept", async () => {
+  it("types an interrupt only once the shell's first prompt is there, also after a restart, and gives neither shell what the restart left", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const next: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
     session.write("a");
     session.write("\u0003");
     session.typeKept("b", () => undefined);
-    const kept: readonly string[] = [...process.writes];
 
     session.restart(next, "n2", new TerminalSize(80, 24));
     session.write("\u0003");
@@ -128,27 +127,40 @@ describe("TerminalSession", () => {
     const keptLoaded: readonly string[] = [...next.writes];
     next.emitData("\u001b]6973;B;n2\u0007");
 
-    assert.deepEqual([kept, process.writes, keptNext, keptLoaded, next.writes], [["a"], ["a", "\u0003", "b"], [], [], ["\u0003"]]);
+    assert.deepEqual([process.writes, keptNext, keptLoaded, next.writes], [["a"], [], [], ["\u0003"]]);
     await session.disposeAsync();
   });
 
-  it("lets a second interrupt stop a start that hangs, and hands an ending shell all that was typed", async () => {
-    const hanging: FakePtyProcess = new FakePtyProcess();
-    const ending: FakePtyProcess = new FakePtyProcess();
-    const sessions: readonly TerminalSession[] = [hanging, ending].map(t => createSession(t, new SessionRecorder(), new TerminalSize(80, 24), null, "n1"));
-    for (const session of sessions) {
-      session.write("\u0003");
-      session.write("ls\r");
-    }
+  it("lets a second interrupt stop a start that hangs, with all that was typed before it", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
 
-    sessions[0]?.write("\u0003");
-    await sessions[1]?.disposeAsync();
+    for (const keys of ["\u0003", "ls\r", "\u0003"])
+      session.write(keys);
 
-    assert.deepEqual([hanging.writes, ending.writes], [["\u0003", "ls\r", "\u0003"], ["\u0003", "ls\r"]]);
-    await sessions[0]?.disposeAsync();
+    assert.deepEqual(process.writes, ["\u0003ls\r\u0003"]);
+    await session.disposeAsync();
   });
 
-  it("tells why the shell didn't take a key that waited for its start, and types the rest", async () => {
+  it.each(["a prompt", "the time limit"])("types nothing that waited for the start once its terminal closes, though the shell doesn't end and %s comes", async release => {
+    vi.useFakeTimers();
+    const process: FakePtyProcess = new FakePtyProcess();
+    process.isEndable = false;
+    const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
+    session.write("\u0003");
+    session.write("ls\r");
+
+    const ending: Promise<boolean> = session.endAsync();
+    if (release === "a prompt")
+      process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
+    await vi.advanceTimersByTimeAsync(Resources.startInterruptMilliseconds);
+    const hasEnded: boolean = await ending;
+    await session.disposeAsync();
+
+    assert.deepEqual([hasEnded, process.writes], [false, []]);
+  });
+
+  it("tells once why the shell didn't take the keys that waited for its start, and types no later part of them", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();
     const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
@@ -160,7 +172,142 @@ describe("TerminalSession", () => {
 
     process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
 
-    assert.deepEqual([recorder.inputFailures, process.writes], [["s1: The shell takes nothing."], ["ls\r"]]);
+    assert.deepEqual([recorder.inputFailures, process.writes], [["s1: The shell takes nothing."], []]);
+    await session.disposeAsync();
+  });
+
+  it.each(["the answer", "the limit"])("tells once why a Windows shell didn't take the keys that waited for its start and then for %s about the cursor", async release => {
+    vi.useFakeTimers();
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), new WindowsPty(26_100), "n1", TerminalShellKind.Other, "other");
+    process.onWrite = t => {
+      if (t.startsWith("\u0003"))
+        throw new Error("The shell takes nothing.");
+    };
+    process.emitData("Hello. ");
+    session.write("\u0003");
+    session.write("ls\r");
+    if (release === "the limit")
+      session.resize(new TerminalSize(100, 30));
+
+    process.emitData(`\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007${release === "the answer" ? "\u001b[6n" : String.empty}`);
+    const before: number = process.writes.length;
+    await vi.advanceTimersByTimeAsync(Resources.cursorAnswerMilliseconds);
+
+    assert.deepEqual([before, recorder.inputFailures, process.writes.filter(t => !isCursorAnswer(t))], [0, ["s1: The shell takes nothing."], ["\u0003ls\r"]]);
+    await session.disposeAsync();
+  });
+
+  describe("after an interrupt went to a starting shell before it was ready", () => {
+    const NOTE: string = "\r\n\u001b[2;3mThis shell was interrupted while it started, so Terminal may not see where its commands start and end. If that stays so, restart the terminal.\u001b[0m\r\n";
+    let process: FakePtyProcess;
+    let recorder: SessionRecorder;
+    let session: TerminalSession;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      process = new FakePtyProcess();
+      recorder = new SessionRecorder();
+      session = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
+    });
+
+    afterEach(async () => {
+      await session.disposeAsync();
+    });
+
+    async function interruptAsync(release: string): Promise<void> {
+      session.write("\u0003");
+      if (release === "a second interrupt")
+        session.write("\u0003");
+      else
+        await vi.advanceTimersByTimeAsync(Resources.startInterruptMilliseconds);
+    }
+
+    function told(): readonly unknown[] {
+      return [recorder.missingMarks.length, recorder.text.split(NOTE).length - 1];
+    }
+
+    it.each(["a second interrupt", "the time limit"])("tells the person once when the shell goes on without marks after %s", async release => {
+      await interruptAsync(release);
+      process.emitData("$ ");
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds - 1);
+      const before: readonly unknown[] = told();
+
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+
+      assert.deepEqual([before, told(), recorder.missingMarks], [[0, 0], [1, 1], ["s1"]]);
+    });
+
+    it.each(["a second interrupt", "the time limit"])("tells nothing when a marked prompt comes soon after %s", async release => {
+      await interruptAsync(release);
+      process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
+
+      await vi.advanceTimersByTimeAsync(Resources.shellStartMilliseconds);
+
+      assert.deepEqual(told(), [0, 0]);
+    });
+
+    it("waits longer for the prompt of a shell that read Terminal's script, as while a slow profile runs", async () => {
+      process.emitData("\u001b]6973;L;n1\u0007");
+      await interruptAsync("a second interrupt");
+      await vi.advanceTimersByTimeAsync(Resources.shellStartMilliseconds - 1);
+      const before: readonly unknown[] = told();
+
+      await vi.advanceTimersByTimeAsync(1 + Resources.batchMilliseconds);
+
+      assert.deepEqual([before, told()], [[0, 0], [1, 1]]);
+    });
+
+    it("writes nothing into a program's output or a full screen, and tells once the shell is in front again", async () => {
+      await interruptAsync("a second interrupt");
+      process.foregroundProcessGroup = 7;
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds * 2);
+      const inProgram: readonly unknown[] = told();
+      process.foregroundProcessGroup = process.pid;
+      process.emitData("\u001b[?1049h");
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      const inFullScreen: readonly unknown[] = told();
+
+      process.emitData("\u001b[?1049l");
+      await vi.advanceTimersByTimeAsync(Resources.foregroundWorkPollMilliseconds + Resources.batchMilliseconds);
+
+      assert.deepEqual([inProgram, inFullScreen, told()], [[0, 0], [0, 0], [1, 1]]);
+    });
+
+    it("tells nothing when the shell ends while its foreground program is read, and why that program can't be read", async () => {
+      await interruptAsync("a second interrupt");
+      vi.spyOn(process, "readForegroundProcessAsync").mockImplementationOnce(() => {
+        process.exit(0);
+        return Promise.resolve(null);
+      });
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+      const next: FakePtyProcess = new FakePtyProcess();
+      session.restart(next, "n2", new TerminalSize(80, 24));
+      await interruptAsync("a second interrupt");
+      vi.spyOn(next, "readForegroundProcessAsync").mockRejectedValueOnce(new Error("No such process."));
+
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+
+      assert.deepEqual([told(), recorder.failures], [[0, 0], ["s1: No such process."]]);
+    });
+  });
+
+  it("holds keys while its shell doesn't run yet, or waits for the cursor's place, and tells when that wait is over", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), new WindowsPty(26_100));
+    process.isKeepingInput = true;
+    const held: boolean[] = [session.holds("a")];
+    process.isKeepingInput = false;
+    held.push(session.holds("a"));
+    process.emitData("\u001b[6n");
+    held.push(session.holds("a"));
+    await session.waitForCursorAnswerAsync(AbortSignal.abort());
+    held.push(session.holds("a"));
+
+    await session.waitForCursorAnswerAsync(new AbortController().signal);
+
+    assert.deepEqual([held, session.holds("a")], [[true, false, true, true], false]);
     await session.disposeAsync();
   });
 

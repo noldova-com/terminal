@@ -13,6 +13,7 @@ import { JsonException } from "@noldova/context.json";
 import { type IToolDescriptor, type IToolHandler, type ToolCall, ToolFailureCode, type ToolFailureException, type ToolResult } from "@noldova/desktop.runtime";
 
 import { Resources } from "../../resources.ts";
+import { HeldTerminalException } from "../exceptions/held-terminal.exception.ts";
 import { StaleTerminalException } from "../exceptions/stale-terminal.exception.ts";
 import type { IAgentCommand } from "../interfaces/i-agent-command.ts";
 import type { AgentTerminalAccess } from "../models/agent-terminal-access.ts";
@@ -64,6 +65,8 @@ export abstract class TerminalTool<TInput> implements IToolHandler {
   }
 
   private static toStaleFailure(terminalId: string, error: unknown): unknown {
+    if (error instanceof HeldTerminalException)
+      return ToolFailures.create(ToolFailureCode.Unavailable, Resources.inputHeldCode, Resources.formatInputHeld(terminalId));
     return error instanceof StaleTerminalException
       ? ToolFailures.create(ToolFailureCode.Stale, Resources.staleCode, Resources.formatTerminalStale(terminalId))
       : error;

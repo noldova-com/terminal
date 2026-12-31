@@ -117,6 +117,7 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public interruptOutcome: InterruptOutcome = InterruptOutcome.Sent;
   public onInterrupting: (() => void) | null = null;
   public onClosing: (() => void) | null = null;
+  public onWaitingForInput: (() => void) | null = null;
   public closes: number = 0;
 
   public constructor(id: string, ownerSessionId: string | null, owner: string | null = null) {
@@ -154,6 +155,11 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
     }
     this.interrupts++;
     return this.interruptOutcome;
+  }
+
+  public async waitForInputAsync(): Promise<void> {
+    this.onWaitingForInput?.();
+    await Promise.resolve();
   }
 
   public finishStart(): void {

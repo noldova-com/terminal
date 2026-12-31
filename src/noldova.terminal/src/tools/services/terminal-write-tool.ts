@@ -70,6 +70,7 @@ export class TerminalWriteTool extends TerminalTool<TerminalWriteInput> {
     TerminalWriteTool.refusePendingLine(access);
     const prompt: ITerminalPrompt = access.terminal.readPrompt();
     await this.gate.requireGrantAsync(TerminalWriteTool.askFor(input, access, prompt, context), context);
+    await access.terminal.waitForInputAsync(context.signal);
     this.accessPolicy.requireStill(access, context);
     TerminalTool.actOnGrantedState(input.terminalId, context, () => access.terminal.write(input.keys.text, prompt));
     return ToolResults.create(Resources.formatKeysSent(input.terminalId), {

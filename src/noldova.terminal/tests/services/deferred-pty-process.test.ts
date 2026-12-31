@@ -104,6 +104,25 @@ describe("DeferredPtyProcess", () => {
     assert.equal(await deferred.endAsync(), true);
   });
 
+  it("keeps input until its shell runs, when told to, and not once that shell refused some", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    const kept: boolean[] = [deferred.isKeepingInput];
+    deferred.keepInput((_data, failed) => {
+      kept.push(deferred.isKeepingInput);
+      failed(new Error("write failed"));
+    });
+    kept.push(deferred.isKeepingInput);
+
+    deferred.write("a");
+    deferred.start();
+    await starter.startedAsync();
+    await vi.waitFor(() => assert.equal(kept.length, 3));
+
+    assert.deepEqual([...kept, deferred.isKeepingInput], [false, true, false, false]);
+    await deferred.endAsync();
+  });
+
   it("gives what it kept only once the output from before it listened has passed", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();

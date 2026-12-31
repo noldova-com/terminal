@@ -1103,6 +1103,22 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  it("logs, naming the terminal, a shell that shows no marked prompt after two interrupts while it started", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    vi.useFakeTimers();
+    try {
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "\u0003\u0003" }, APP);
+      await vi.advanceTimersByTimeAsync(Resources.integrationWaitMilliseconds);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+
+    assert.deepEqual(fixture.log.messages, [`The shell of terminal ${sessionId} was interrupted while it started and has shown no marked prompt since.`]);
+    await fixture.endAllAsync();
+  });
+
   it("logs, naming the terminal and the reason, a shell that exited but whose end failed", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     const sessionId: string = await fixture.openAsync();
@@ -4620,6 +4636,43 @@ describe("TerminalHost", () => {
       await fixture.host.handleAsync("terminal.input", { sessionId, data: "\r" }, APP);
 
       assert.deepEqual(process.writes, ["echo ", "da", "te", "\r"]);
+      await fixture.endAllAsync();
+    });
+
+    it.each(["linux", "win32"])("types a line begun before the shell ran, an interrupt and what followed it once and in that order on %s, the interrupt at the first prompt", async platform => {
+      const isWindows: boolean = platform === "win32";
+      const fixture: HostFixture = isWindows ? await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" }) : await HostFixture.createAsync();
+      const folder: string = isWindows ? "C:\\work" : "/work";
+      fixture.fileSystem.folders.add(folder);
+      if (isWindows) {
+        fixture.fileSystem.files.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", String.empty);
+        fixture.spawner.early = "\u001b[6n";
+      }
+      const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      fixture.spawner.hold = hold.promise;
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open",
+        { shellId: isWindows ? "powershell" : null, folder, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true }, APP)).sessionId;
+      const paste: string = "\u001b[200~a\rb\u001b[201~";
+      try {
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "echo " }, APP);
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "\u0003" }, APP);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+        await fixture.spawner.held.promise;
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: paste }, APP);
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "\r" }, APP);
+      }
+      finally {
+        hold.resolve();
+      }
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.writes.includes("echo "), true));
+      const before: readonly string[] = [...process.writes];
+
+      HostSteps.emitMarks(fixture, process, "A;", "$ ", "B;");
+
+      const answers: readonly string[] = isWindows ? ["\u001b[1;1R"] : [];
+      assert.deepEqual([before, process.writes], [[...answers, "echo "], [...answers, "echo ", `\u0003${paste}\r`]]);
       await fixture.endAllAsync();
     });
 

@@ -154,6 +154,8 @@ export class Resources {
   public static readonly noteStyle: string = "\u001b[2;3m";
   public static readonly styleReset: string = "\u001b[0m";
   public static readonly noteLineBreak: string = "\r\n";
+  public static readonly marksMissingNote: string =
+    "This shell was interrupted while it started, so Terminal may not see where its commands start and end. If that stays so, restart the terminal.";
   public static readonly lineBreaks: RegExp = /\r\n|\r|\n/u;
   public static readonly escapesOnly: RegExp = /^(?:\u001b\[[0-9;?]*[A-Za-z])*(?:\u001b(?:\[[0-9;?]*)?)?$/u;
   public static readonly resizeStall: RegExp = /^(?:\u001b\[[0-9;?]*[A-Za-z])*\u001b\[6n(?:\u001b(?:\[[0-9;]*H?)?)?$/u;
@@ -689,6 +691,7 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly staleCode: string = "terminal.stale";
   public static readonly awaitingSecretCode: string = "terminal.awaitingSecret";
   public static readonly lineInUseCode: string = "terminal.lineInUse";
+  public static readonly inputHeldCode: string = "terminal.inputHeld";
   public static readonly uncertainCode: string = "terminal.outcomeUncertain";
   public static readonly invalidBindingCode: string = "terminal.invalidBinding";
   public static readonly requestTooLargeCode: string = "terminal.requestTooLarge";
@@ -1140,6 +1143,10 @@ exit 0
     return `The ended terminal ${sessionId} could not be put away: ${message}`;
   }
 
+  public static formatMarksMissing(sessionId: string): string {
+    return `The shell of terminal ${sessionId} was interrupted while it started and has shown no marked prompt since.`;
+  }
+
   public static formatStartInputFailed(sessionId: string, message: string): string {
     return `The shell of terminal ${sessionId} didn't take a key typed while it started: ${message}`;
   }
@@ -1284,6 +1291,10 @@ exit 0
 
   public static formatTerminalNotIdle(terminalId: string): string {
     return `Terminal ${terminalId} isn't waiting at an empty prompt. Read it with terminal_read, interrupt it, or open another terminal.`;
+  }
+
+  public static formatInputHeld(terminalId: string): string {
+    return `Terminal ${terminalId} isn't ready for keys yet, so nothing was sent. Read it with terminal_read, then try again.`;
   }
 
   public static formatTerminalStale(terminalId: string): string {

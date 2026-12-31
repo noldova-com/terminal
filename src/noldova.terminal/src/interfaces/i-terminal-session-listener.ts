@@ -24,5 +24,8 @@ export interface ITerminalSessionListener extends Required<ITerminalSessionEvent
   /** A shell didn't take a key that waited for its start. */
   onInputFailed(sessionId: string, message: string): void;
 
+  /** An interrupt went to a starting shell before it was ready, and no marked prompt followed. */
+  onMarksMissing(sessionId: string): void;
+
   onEndFailed(sessionId: string, message: string): void;
 }

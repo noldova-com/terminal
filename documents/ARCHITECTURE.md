@@ -313,11 +313,14 @@ The scanner drops any mark longer than 20 KiB, from its introducer to its termin
 A value escapes the C0 controls, `;`, `\`, DEL and the C1 controls, U+0080 to U+009F, as `\xHH`, which the scanner decodes; bash and zsh walk the value's bytes, so a C1 control is UTF-8's `C2 80` to `C2 9F` there.
 The scanner ignores the C0 controls and DEL that arrive inside a mark, as a terminal does: bash 3.2's readline breaks the row of a prompt wider than the terminal inside the prompt's end mark, with CR LF CR in its nonce.
 
-Ctrl+C while a shell starts never takes the marks away.
+Ctrl+C while a shell starts doesn't take the marks away when it comes alone and the shell is ready for it within 2 seconds.
 In bash, zsh and PowerShell it ends what the person's own files run, at worst one of those files or, in PowerShell, all the profiles, and the script always goes on after them; an interrupt handler the person's files set in bash or zsh takes the place of the script's own and stays.
 fish runs the script before the person's `config.fish`, so an interrupt there ends that file alone, but it draws its next prompt without the marks.
-Before the loaded mark, an interrupt would keep a shell from reading the script at all, and one that comes while a shell gets its first prompt ready leaves that prompt without marks. So the runtime keeps it, and what is typed after it, until the first prompt's end mark, at most 2 seconds; an interrupt of what the person's files run waits as long.
-A second interrupt goes to the shell at once with all that was kept, so a start that hangs can always be stopped, though the terminal may then have no marks until its next prompt, or until it restarts; nothing typed is dropped or changes its order, and a key the shell doesn't take then is logged, without what it was.
+Before the loaded mark, an interrupt would keep a shell from reading the script at all, and one that comes while a shell gets its first prompt ready leaves that prompt without marks. So the runtime keeps it, and what is typed after it, until the first prompt's end mark, at most 2 seconds; an interrupt of what the person's files run waits as long, and an interrupt character in a bracketed paste is text.
+Before the shell runs at all, its process keeps everything typed in one order, and the 2 seconds begin once it runs.
+A second interrupt goes to the shell at once with all that was kept, so a start that hangs can always be stopped.
+After either of these two the shell may run without marks until its next prompt, or until it restarts. When no marked prompt comes within 10 seconds, or 60 for a shell that sent its loaded mark, the terminal says so in a note and the log names it, once the shell itself is in front and no full screen shows.
+What was kept is typed in one piece and in its order; when the shell doesn't take it, that is logged once, without what it was, and no later part of it is typed. A terminal that closes or restarts forgets it.
 
 - Each new working folder a prompt reports goes to windows as `terminal.cwdChanged`, and `terminal.attach` gives the last one, or null before the first and for a shell without integration; a blank folder, or one over 4,096 characters, isn't sent and leaves the last one.
   Command Prompt's comes from Windows, as [Command Prompt's folder](#command-prompts-folder) says.
@@ -828,6 +831,10 @@ A password prompt is for the person: a terminal waiting for one refuses `termina
 Keys an agent writes join whatever waits on the line, so after the person types `rm -rf `, a write of `make` and Enter would run both.
 `terminal_write` fails as `Unavailable` with `terminal.lineInUse` while the person typed in the terminal under the echo's settle, a second, ago, or, at the prompt of a shell with integration, text waits on its line, the agent's own included.
 While a command runs, or without integration, the line can't be read, so only the settle tells.
+
+Text an agent sends never waits in the runtime, since the terminal may ask for something else, such as a password, by the time it is typed.
+So `terminal_write` and `terminal_run` wait up to half a second for the answer to a shell's cursor request, compare the prompt with the one the request showed after that, and fail as `Unavailable` with `terminal.inputHeld` while input is still held: before the shell runs, after an interrupt during its start, or for the cursor's place.
+An interrupt alone is always taken.
 
 ### Commands and their output
 

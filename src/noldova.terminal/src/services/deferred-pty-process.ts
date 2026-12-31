@@ -53,6 +53,10 @@ export class DeferredPtyProcess implements IPtyProcess {
     return this.process?.isEndForced ?? false;
   }
 
+  public get isKeepingInput(): boolean {
+    return !Object.isNull(this.typeEarly) && !this.hasFailed;
+  }
+
   public onData(listener: (data: string) => void): IDisposable {
     this.dataListeners.add(listener);
     return { dispose: () => this.dataListeners.delete(listener) };

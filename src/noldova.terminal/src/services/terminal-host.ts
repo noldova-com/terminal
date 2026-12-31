@@ -416,6 +416,7 @@ export class TerminalHost {
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t)),
       onInputFailed: (id, message) => this.log.write(Resources.formatStartInputFailed(id, message)),
+      onMarksMissing: t => this.log.write(Resources.formatMarksMissing(t)),
       onEndFailed: (id, message) => this.log.write(Resources.formatShellEndFailed(id, message))
     }, Resources.maximumAgentTextLength, shell.kind, Object.isNull(ownerSessionId)), shell, folder, ownerSessionId, isPanelTerminal, owner, client?.connection ?? null, environment);
     if (this.usesConPty && shell.kind === TerminalShellKind.CommandPrompt)

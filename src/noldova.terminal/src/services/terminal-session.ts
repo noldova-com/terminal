@@ -69,6 +69,7 @@ export class TerminalSession {
   private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
   private startKeys: StartKeys = this.keepStartKeys();
+  private isFullScreen: boolean = false;
   private readonly disposal: AbortController = new AbortController();
 
   public readonly sessionId: string;
@@ -115,7 +116,10 @@ export class TerminalSession {
         this.promptFolder?.changeTitle(t);
         this.listener.onTitleChanged(new TerminalTitle(this.sessionId, t));
       },
-      onScreenChanged: t => this.listener.onScreenChanged(new TerminalScreen(this.sessionId, t))
+      onScreenChanged: t => {
+        this.isFullScreen = t;
+        this.listener.onScreenChanged(new TerminalScreen(this.sessionId, t));
+      }
     });
     this.batcher = new OutputBatcher({
       onBatch: (offset, data, inputs) => this.listener.onOutput(new TerminalOutput(this.sessionId, offset, data, this.history.stored, inputs))
@@ -232,12 +236,24 @@ export class TerminalSession {
       this.enteredAt = Date.now();
     }
     this.commandPrompt?.type(data, isPerson);
-    this.startKeys.type(data, () => this.terminal.write(data));
+    this.startKeys.type(data);
   }
 
   /** Types what `write` took before the shell ran. `failed` hears why the shell didn't take it. */
   public typeKept(data: string, failed: (error: unknown) => void): void {
-    this.startKeys.type(data, () => this.terminal.write(data, failed));
+    this.startKeys.type(data, failed);
+  }
+
+  /** Whether these keys would wait instead of going to the shell now. */
+  public holds(keys: string): boolean {
+    return this.terminal.isKeepingInput || this.terminal.isHoldingKeys || this.startKeys.holds(keys);
+  }
+
+  /** Waits while keys are held for the answer to the shell's cursor request, which comes at once or is given up soon. */
+  public async waitForCursorAnswerAsync(signal: AbortSignal): Promise<void> {
+    const deadline: number = Date.now() + Resources.cursorAnswerMilliseconds;
+    while (this.terminal.isHoldingKeys && Date.now() < deadline && !signal.aborted)
+      await this.changes.waitUntilAsync(() => !this.terminal.isHoldingKeys, Resources.foregroundPollMilliseconds, signal);
   }
 
   public sendFolder(keys: string, folder: string): void {
@@ -367,6 +383,7 @@ export class TerminalSession {
 
   public async endAsync(): Promise<boolean> {
     this.isClosing = true;
+    this.startKeys.drop();
     this.terminal.dropHeldKeys();
     if (this.commands.hasMarks && !this.commands.isWaitingAtPrompt)
       await this.changes.waitUntilAsync(() => this.commands.isWaitingAtPrompt || this.hasExited, Resources.promptSettleMilliseconds, this.disposal.signal);
@@ -379,7 +396,7 @@ export class TerminalSession {
     this.commandPrompt?.stop();
     this.endsInput = false;
     this.wakeup?.stop();
-    this.startKeys.release();
+    this.startKeys.drop();
     this.terminal = this.startTerminal(process);
     if (this.flow.isPaused)
       this.terminal.pause();
@@ -415,7 +432,7 @@ export class TerminalSession {
 
   public disposeAsync(): Promise<readonly unknown[]> {
     this.disposal.abort();
-    this.startKeys.release();
+    this.startKeys.drop();
     this.wakeup?.stop();
     this.batcher.dispose();
     this.flow.dispose();
@@ -583,7 +600,31 @@ export class TerminalSession {
   }
 
   private keepStartKeys(): StartKeys {
-    return new StartKeys(() => this.hasIntegration && !this.hasExited, t => this.listener.onInputFailed(this.sessionId, FailureText.read(t)));
+    // While the shell doesn't run yet, its process keeps all input in one order, and hands it over here once the shell runs.
+    return new StartKeys(() => this.hasIntegration && !this.hasExited && !this.terminal.isKeepingInput, (keys, failed) => this.terminal.write(keys, failed),
+      t => this.listener.onInputFailed(this.sessionId, FailureText.read(t)),
+      () => void this.tellMissingMarksAsync().catch((error: unknown) => this.listener.onFailed(this.sessionId, FailureText.read(error))));
+  }
+
+  /** Tells the person when no marked prompt follows an interrupt that didn't wait for one, once the shell itself is in front, so the note goes into no program's screen. */
+  private async tellMissingMarksAsync(): Promise<void> {
+    const { commands } = this;
+    const { signal } = this.disposal;
+    const isSettled = (): boolean => this.hasPrompted || this.hasExited || this.isClosing || this.commands !== commands || signal.aborted;
+    await this.changes.waitUntilAsync(isSettled, Resources.integrationWaitMilliseconds, signal);
+    if (commands.isLoaded)
+      await this.changes.waitUntilAsync(isSettled, Resources.shellStartMilliseconds - Resources.integrationWaitMilliseconds, signal);
+    while (!isSettled()) {
+      const foreground: ForegroundProcess | null = await this.readForegroundProcessAsync();
+      if (isSettled())
+        return;
+      if (!this.isFullScreen && (Object.isNull(foreground) || foreground.group === this.pid)) {
+        this.insert(Resources.noteLineBreak + TerminalSession.toNote(Resources.marksMissingNote));
+        this.listener.onMarksMissing(this.sessionId);
+        return;
+      }
+      await this.changes.waitUntilAsync(isSettled, Resources.foregroundWorkPollMilliseconds, signal);
+    }
   }
 
   /** Whether an interrupt no longer takes the marks away: once a prompt is there, since one that comes while a shell gets its first prompt ready leaves it without them. */
@@ -592,7 +633,7 @@ export class TerminalSession {
   }
 
   private end(exitCode: number | null): void {
-    this.startKeys.release();
+    this.startKeys.drop();
     this.wakeup?.stop();
     this.options.reset();
     this.batcher.flush();
