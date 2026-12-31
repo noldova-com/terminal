@@ -30,3 +30,4 @@ jobs:
     with:
       commit: ${{ inputs.commit }}
       request: ${{ inputs.request }}
+      lock-scripts: app/package-lock.json=relock:app
