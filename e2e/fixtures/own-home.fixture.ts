@@ -14,7 +14,7 @@ import path from "node:path";
 /** A home folder that stands in for the person's, with all a shell reads at its start and writes its history to. */
 export class OwnHome {
   /** What names a shell's startup files or its history at a place of its own, and what would make the app start as something else. */
-  private static readonly left: RegExp = /^(?:ELECTRON_RUN_AS_NODE|NODE_OPTIONS|HISTFILE|ZDOTDIR|BASH_ENV|ENV|INPUTRC|VITEST.*)$/u;
+  private static readonly left: RegExp = /^(?:ELECTRON_RUN_AS_NODE|NODE_OPTIONS|HISTFILE|fish_history|ZDOTDIR|BASH_ENV|ENV|INPUTRC|VITEST.*)$/u;
 
   public readonly folder: string;
 

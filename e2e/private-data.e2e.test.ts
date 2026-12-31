@@ -55,9 +55,10 @@ describe("The terminal's data in the app", () => {
 
 describe.runIf(process.platform === "win32")("Who may read a file on Windows", () => {
   const guests: string = "S-1-5-32-546";
+  const users: string = "S-1-5-32-545";
 
   it("is one more account once it may read, though the folder names it already, and no other for a denial", async () => {
-    const folder: string = await mkdtemp(path.join(tmpdir(), "readers-"));
+    const folder: string = await makeFolderAsync();
     try {
       await grantAsync(folder, "/grant", "(OI)(CI)(RA)");
       const [control, granted, denied] = ["control", "granted", "denied"].map(t => path.join(folder, t));
@@ -75,19 +76,33 @@ describe.runIf(process.platform === "win32")("Who may read a file on Windows", (
   });
 
   it("is one more account once a denial is gone that kept it out, itself or a group it can be in", async () => {
-    const folder: string = await mkdtemp(path.join(tmpdir(), "readers-"));
+    const folder: string = await makeFolderAsync();
     try {
       await grantAsync(folder, "/grant", "(OI)(CI)(R)");
       const [open, control, groupControl] = [await makeAsync(folder, "open", null), await makeAsync(folder, "control", guests),
         await makeAsync(folder, "group", "S-1-5-32-547")];
 
-      assert.deepEqual([await WindowsReaders.readAddedAsync(open, control), await WindowsReaders.readAddedAsync(open, groupControl)], [[guests], [guests]]);
+      // Who is in the group a denial names isn't known, so each account that is let in after it counts.
+      for (const file of [control, groupControl])
+        assert.deepEqual([...await WindowsReaders.readAddedAsync(open, file)].sort(), [users, guests]);
       assert.deepEqual(await WindowsReaders.readAddedAsync(control, open), []);
     }
     finally {
       await rm(folder, { recursive: true, force: true });
     }
   });
+
+  /** A folder whose readers are known, whatever the folder it is in lets in: the person, the ones nothing keeps out, and the computer's users. */
+  async function makeFolderAsync(): Promise<string> {
+    const folder: string = await mkdtemp(path.join(tmpdir(), "readers-"));
+    // Git for Windows has a program of the same name, which can come first on the search path.
+    const whoami: string = path.join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "whoami.exe");
+    const { stdout } = await promisify(execFile)(whoami, ["/user", "/fo", "csv", "/nh"]);
+    const person: string | undefined = /S-1-[\d-]+/u.exec(stdout)?.[0];
+    assert.ok(!Object.isUndefined(person));
+    await promisify(execFile)("icacls.exe", [folder, "/inheritance:r", "/grant:r", ...[person, "S-1-5-18", "S-1-5-32-544"].map(t => `*${t}:(OI)(CI)(F)`), `*${users}:(OI)(CI)(R)`]);
+    return folder;
+  }
 
   /** A file with the rules of its folder and, before them, a denial for `denied`. */
   async function makeAsync(folder: string, name: string, denied: string | null): Promise<string> {

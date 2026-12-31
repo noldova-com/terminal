@@ -8,7 +8,6 @@
 
 import "@noldova/context.core";
 
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,8 +16,10 @@ import path from "node:path";
 import { ProcessIdentity } from "@noldova/context.processes";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { ICommandRunner } from "../src/noldova.terminal/src/interfaces/i-command-runner.ts";
 import { OwnHome } from "./fixtures/own-home.fixture.ts";
 import { PowerShellCheck } from "./fixtures/power-shell-check.fixture.ts";
+import { Probe } from "./fixtures/probe.fixture.ts";
 import { TerminalApp } from "./fixtures/terminal-app.fixture.ts";
 
 describe("A test of the app", () => {
@@ -40,9 +41,12 @@ describe("A test of the app", () => {
         await mkdir(path.dirname(file), { recursive: true });
         await writeFile(file, text);
       }
-    const hasFish: boolean = spawnSync("fish", ["--version"]).status === 0;
+    const hasFish: boolean = Probe.run("whether fish is there", "fish", ["--version"]).status === 0;
+    const personal: Record<string, string> = { ...person.environment };
     await TerminalApp.useAsync(async app => {
-      for (const word of ["typed-in-a-test", "typed-in-a-test-again"]) {
+      // The person can have a name for fish's history, and an empty one for none.
+      for (const [word, session] of [["typed-in-a-test", "work"], ["typed-in-a-test-again", String.empty]] as const) {
+        personal["fish_history"] = session;
         await app.startAsync();
         await app.runAsync(`echo ${word}`);
         if (hasFish) {
@@ -53,7 +57,7 @@ describe("A test of the app", () => {
         }
         await app.quitAsync([]);
       }
-    }, person.environment);
+    }, personal);
 
     expect(existsSync(mark)).toBe(false);
     expect(await Promise.all(person.histories.map(async t => await readFile(t, "utf8")))).toEqual(person.histories.map(() => "kept\n"));
@@ -72,6 +76,39 @@ describe("A test of the app", () => {
     expect(found.map(t => path.basename(t).toLowerCase())).toEqual(["powershell.exe"]);
     await expect(PowerShellCheck.requireAsync(home, { ...environment, ProgramFiles: path.join(folder, "programs") }))
       .rejects.toThrow(`since ${installed} doesn't say where`);
+  });
+
+  it.runIf(process.platform === "win32").each(["machine", "user"])("doesn't start where Windows keeps a folder of the person for the %s, which each shell would get", async scope => {
+    const home: OwnHome = await OwnHome.createAsync(path.join(folder, "home"));
+    const kept: string = path.join(folder, "kept");
+    // Stands in for the program that writes the variables Windows keeps to a file, so the computer's own stay as they are.
+    const keep = (name: string): ICommandRunner => ({
+      ...PowerShellCheck.registry,
+      runAsync: async (_, [, key = String.empty, file = String.empty]) => {
+        const line: string = key.startsWith("HKLM") === (scope === "machine") ? `"${name}"="${kept.replaceAll("\\", "\\\\")}"\r\n` : String.empty;
+        await writeFile(file, `\uFEFFWindows Registry Editor Version 5.00\r\n\r\n[${key}]\r\n${line}`, "utf16le");
+        return String.empty;
+      }
+    });
+
+    for (const name of ["UserProfile", "AppData", "LocalAppData"])
+      await expect(PowerShellCheck.requireAsync(home, process.env, keep(name))).rejects.toThrow(`leads each shell out of the test's home: ${kept}`);
+    expect(await PowerShellCheck.requireAsync(home, process.env, keep("SomethingElse"))).not.toHaveLength(0);
+  });
+
+  it("stops a program that stays open when it is asked something, and says which", async () => {
+    let message: string = String.empty;
+    try {
+      Probe.run("nothing", process.execPath, ["--eval", "setInterval(() => undefined, 1_000)"], {}, 500);
+    }
+    catch (error) {
+      message = String(error);
+    }
+
+    const processId: string | undefined = /^Error: The tests asked nothing, and (?<program>.+) was still open after 0\.5 seconds, so its process (?<id>\d+) was stopped\.$/u
+      .exec(message)?.groups?.["id"];
+    expect(processId, message).toBeDefined();
+    expect(await findRunningAsync([Number(processId)])).toEqual([]);
   });
 
   it("leaves no process and no folder of an app that hangs", async () => {
