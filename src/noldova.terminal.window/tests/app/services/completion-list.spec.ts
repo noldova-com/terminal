@@ -689,6 +689,62 @@ describe("CompletionList", () => {
     expect([Object.isNull(listElement()), active(), inputs]).toEqual([false, "--all", []]);
   });
 
+  it.each([["the word and the blank before it", "cd", " fo", 3], ["a part of the word", "cd f", "o", 3]])(
+    "lists the choices for the line as it was typed when they come before the prompt shows %s, under the word, and keeps them as it does", async (_name, drawn, typed, start) => {
+      answerAsync = async () => new TerminalCompletion(3, ["foam", "folder", "fork"].map(t => new TerminalCompletionItem(t, t, TerminalCompletionKind.Folder)));
+      await openAsync(5, true, drawn);
+      terminal.input(typed);
+
+      const element: HTMLElement = await listAsync();
+      const cellWidth: number = (host.querySelector(".xterm-screen")?.getBoundingClientRect().width ?? 0) / terminal.cols;
+      const before: readonly [readonly string[], number] = [ListLabels.of(host), element.offsetLeft];
+      await writeAsync("\u001b[?25h");
+      const waiting: readonly string[] = ListLabels.of(host);
+      await writeAsync(typed);
+      const after: readonly [readonly string[], number] = [ListLabels.of(host), element.offsetLeft];
+
+      expect([before[0], waiting, after[0]]).toEqual(Array(3).fill(["foam", "folder", "fork"]));
+      expect(Math.abs(before[1] - (2 + start) * cellWidth)).toBeLessThanOrEqual(1);
+      expect(after[1]).toBe(before[1]);
+      expect([asked, inputs]).toEqual([[new CompletionAsk("cd fo", 5)], [typed]]);
+    });
+
+  it("narrows the choices for keys typed before the prompt shows the line they are for, and inserts the rest of one for that line", async () => {
+    answerAsync = async () => new TerminalCompletion(3, ["foam", "folder", "fork"].map(t => new TerminalCompletionItem(t, t, TerminalCompletionKind.Folder)));
+    await openAsync(5, true, "cd");
+    terminal.input(" fo");
+    await listAsync();
+
+    terminal.input("l");
+    await writeAsync(" fo");
+    const first: readonly string[] = ListLabels.of(host);
+    await writeAsync("l");
+    const narrowed: readonly string[] = ListLabels.of(host);
+    terminal.input("d");
+    list.take(key("Tab"));
+
+    expect([first, narrowed]).toEqual([["foam", "folder", "fork"], ["folder"]]);
+    expect([asked.length, inputs, listElement()]).toEqual([1, [" fo", "l", "d", "er"], null]);
+  });
+
+  it("closes for a key that deletes before the prompt shows the blank its choices come after, and asks again within the word", async () => {
+    answerAsync = async () => new TerminalCompletion(3, [new TerminalCompletionItem("folder", "folder", TerminalCompletionKind.Folder)]);
+    const seen: boolean[] = [];
+    for (const [drawn, typed] of [["cd", " fo"], ["cd f", "o"]] as const) {
+      await openAsync(5, true, drawn);
+      terminal.input(typed);
+      await listAsync();
+      terminal.input("\u007f");
+      await writeAsync("\u001b[?25h");
+      seen.push(Object.isNull(listElement()));
+      list.dispose();
+      suggestion.dispose();
+      terminal.dispose();
+    }
+
+    expect([seen, asked.map(t => t.line)]).toEqual([[true, false], ["cd fo", "cd fo", "cd f"]]);
+  });
+
   it("drops a reply that comes after the line changed, or after the list closed meanwhile", async () => {
     const releases: (() => void)[] = [];
     answerAsync = line => new Promise<TerminalCompletion>(resolve => releases.push(() => resolve(new TerminalCompletion(line.length - 3, options))));
