@@ -158,9 +158,12 @@ export class PseudoTerminal {
     this.answerLimit = undefined;
     this.openRequests = 0;
     this.isResizeAsking = false;
-    if (this.heldKeys.length > 0)
-      this.listener.onReleasingKeys?.();
-    for (const keys of this.heldKeys.splice(0))
+    const held: readonly HeldKeys[] = this.heldKeys.splice(0);
+    // A shell that is slow to end, or doesn't, would run what the person left by closing its terminal.
+    if (held.length === 0 || this.isEnding)
+      return;
+    this.listener.onReleasingKeys?.();
+    for (const keys of held)
       this.write(keys.data, keys.failed);
   }
 

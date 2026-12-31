@@ -151,9 +151,8 @@ export class DeferredPtyProcess implements IPtyProcess {
     }
   }
 
+  /** Comes once: after it nothing more is written, so nothing more can fail. */
   private failStart(process: IPtyProcess, error: unknown): void {
-    if (this.hasFailed)
-      return;
     this.hasFailed = true;
     this.dropKept();
     this.failed(error);
