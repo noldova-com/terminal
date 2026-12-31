@@ -149,11 +149,14 @@ export class TerminalWindowPart implements IWindowPart {
     context.onTabRenamed(TerminalNames.sessionView, renameTerminal);
   }
 
-  private static async openNewAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu, tabs: TerminalTabRecord,
+  private static openNewAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu, tabs: TerminalTabRecord,
+    options: TerminalNewArguments): Promise<void> {
+    return tabs.trackAsync(TerminalWindowPart.openNowAsync(context, client, shells, options));
+  }
+
+  private static async openNowAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
     options: TerminalNewArguments): Promise<void> {
     const owner: string | null = options.takesNewOwner ? TerminalOwners.readNewOwner() : options.owner;
-    if (Object.isNull(owner) || owner === TerminalOwners.shown)
-      tabs.ask();
     let sessionId: string;
     try {
       sessionId = await client.openAsync(options.shellId, options.folder, false, owner);
@@ -185,7 +188,7 @@ export class TerminalWindowPart implements IWindowPart {
     tabs: TerminalTabRecord): Promise<void> {
     // An app that takes New Terminal opens its own first terminal.
     const opensFirst: boolean = !TerminalNew.isProvided;
-    let reopened: readonly string[] = [];
+    let reopened: readonly string[] | null = null;
     if (TerminalWindowPart.restoresTerminals(context)) {
       await TerminalWindowPart.restoreAsync(context, client);
       try {
@@ -201,8 +204,9 @@ export class TerminalWindowPart implements IWindowPart {
       void TerminalWindowPart.settleDocumentsAsync(context, client, shells, tabs, reopened, opensFirst);
   }
 
+  /** Settles the tabs the saved layout holds, and opens a first terminal when no tab opened. `reopened` is null when the window reopens none, and then no tab stays but those opened since. */
   private static async settleDocumentsAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
-    tabs: TerminalTabRecord, reopened: readonly string[], opensFirst: boolean): Promise<void> {
+    tabs: TerminalTabRecord, reopened: readonly string[] | null, opensFirst: boolean): Promise<void> {
     let kept: readonly string[];
     let live: readonly string[];
     try {
@@ -211,7 +215,7 @@ export class TerminalWindowPart implements IWindowPart {
         return;
       kept = open;
       // Terminals opened and closed while the layout loaded, so only a list asked for after it tells which of its tabs are stale.
-      live = await client.listTabTerminalsAsync(TerminalOwners.shown);
+      live = Object.isNull(reopened) ? [] : await client.listTabTerminalsAsync(TerminalOwners.shown);
     }
     catch (error) {
       context.log(Resources.formatReopenFailed(error));
@@ -221,8 +225,10 @@ export class TerminalWindowPart implements IWindowPart {
       if (!live.includes(sessionId) && !tabs.has(sessionId))
         context.forgetDocument(Resources.sessionDocument, sessionId);
     try {
-      await client.openTabsAsync(reopened.filter(t => tabs.has(t) && live.includes(t) && !kept.includes(t)), null, t => tabs.has(t));
-      if (opensFirst && !tabs.hasOpened && !kept.some(t => live.includes(t)))
+      await client.openTabsAsync((reopened ?? []).filter(t => tabs.has(t) && live.includes(t) && !kept.includes(t)), null, t => tabs.has(t));
+      // One the person asked for meanwhile is the first, unless it fails or its owner isn't shown any more.
+      await tabs.settleAsync();
+      if (opensFirst && !tabs.hasOpened)
         await TerminalWindowPart.openNewAsync(context, client, shells, tabs, TerminalNewArguments.forNewOwner());
     }
     catch (error) {

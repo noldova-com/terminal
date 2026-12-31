@@ -188,9 +188,9 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
  * title, glyph, tab row, rename and Restart a dock tab has, and closing one ends its terminal as closing a dock tab does. New Terminal's key
  * is then Cmd+T on macOS and Ctrl+Shift+T elsewhere; a terminal opened from a terminal document's tab row stands right after it, and
  * `terminal.new`'s `tabGroup` has no effect. Toggle Terminal shows the terminal used last or gives the focus back, and hides nothing. Once the
- * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, whatever the setting Restore terminals at
- * start says, opens the reopened terminals the layout didn't hold, and, when no terminal has a tab, opens one with the default shell in the
- * app's {@link TerminalStartFolder}, unless the app already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the
+ * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, or all of them with the setting Restore
+ * terminals at start off, opens the reopened terminals the layout didn't hold, and, when no terminal has a tab, opens one with the default shell
+ * in the app's {@link TerminalStartFolder}, unless the app already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the
  * window without one, which the module's log says.
  *
  * A window keeps what was asked when its part activated: taking the request back changes only the next activation.

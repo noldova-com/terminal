@@ -119,7 +119,8 @@ TerminalStart.openAsDocuments();
   This document's other sections name the dock's key, Ctrl+Shift+\`.
 - A terminal opened from a terminal document's tab row stands right after that document; `terminal.new`'s `tabGroup` has no effect.
 - Toggle Terminal shows the terminal used last, or gives the focus back from it, and hides nothing.
-- Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, also with Restore terminals at start, `terminal.restoreTerminals`, off, and opens the reopened terminals the layout didn't hold.
+- Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
+  With Restore terminals at start, `terminal.restoreTerminals`, off, it forgets every terminal tab of the saved layout, and leaves a shell that still runs alone.
 - A window in which no terminal has a tab then opens one, unless the app already takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)): the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
 - The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
 - An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
