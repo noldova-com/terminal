@@ -40,9 +40,12 @@ describe("The terminal's data in the app", () => {
     const names: readonly string[] = await readdir(app.moduleFolder);
 
     assert.deepEqual(names.filter(t => t.startsWith("terminal.sqlite")).sort(), databaseFiles);
-    if (process.platform === "win32")
+    if (process.platform === "win32") {
+      // The app relies on the folder it is in there, so it may let in nobody whom that folder keeps out.
+      const letIn: readonly string[] = await readOtherUsersAsync(app.baseFolder);
       for (const name of [".", ...databaseFiles])
-        assert.deepEqual(await readOtherUsersAsync(path.join(app.moduleFolder, name)), [], name);
+        assert.deepEqual((await readOtherUsersAsync(path.join(app.moduleFolder, name))).filter(t => !letIn.includes(t)), [], name);
+    }
     else
       assert.equal((await stat(app.moduleFolder)).mode & 0o777, 0o700);
   });

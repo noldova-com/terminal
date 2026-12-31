@@ -160,6 +160,11 @@ export class TerminalApp {
     return existsSync(elevated) ? elevated : path.join(this.base, "data");
   }
 
+  /** The folder the app was started on, which it didn't make itself. */
+  public get baseFolder(): string {
+    return this.base;
+  }
+
   /** Where the module's database and the rest of its own data are. */
   public get moduleFolder(): string {
     return path.join(this.dataFolder, "modules", "terminal");
