@@ -85,7 +85,9 @@ export class RendererSwitch {
       return;
     RendererSwitch.left.add(this);
     document.addEventListener(Resources.visibilityChangeEvent, this.concealed);
-    this.look();
+    // One that went off the screen since its last look doesn't count, or one that still shows would give its drawing up for it.
+    for (const left of [...RendererSwitch.left])
+      left.look();
     for (const first of [...RendererSwitch.left].slice(0, -Resources.maximumLeftRenderers))
       first.hide();
   }
@@ -117,6 +119,7 @@ export class RendererSwitch {
   }
 
   private look(): void {
+    clearTimeout(this.looking);
     if (document.hidden || this.terminal.element?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== true)
       this.hide();
     else

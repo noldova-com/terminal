@@ -243,6 +243,26 @@ describe("RendererSwitch", () => {
     expect(shown.renderer.isWebgl).toBe(true);
   });
 
+  it("counts no terminal that went off the screen before its next look when one more is left", () => {
+    const left: readonly RendererHarness[] = Array.from({ length: Resources.maximumLeftRenderers + 1 }, () => createHarness());
+    for (const harness of left) {
+      harness.open();
+      harness.renderer.show();
+    }
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    for (const harness of left.slice(0, -1))
+      harness.renderer.leave();
+    const concealed: RendererHarness | undefined = left.at(-2);
+    concealed?.host.style.setProperty("visibility", "hidden");
+
+    left.at(-1)?.renderer.leave();
+
+    expect(left.map(t => t.renderer.isWebgl)).toEqual(left.map(t => t !== concealed));
+    for (const { host } of left)
+      host.style.visibility = "hidden";
+    expect([countLastingTimers(), left.some(t => t.renderer.isWebgl)]).toEqual([0, false]);
+  });
+
   it("gives WebGL up at once when the window is hidden after its tab was left", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
