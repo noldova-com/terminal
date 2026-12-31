@@ -891,6 +891,8 @@ describe("TerminalPager", () => {
   /** A program that numbers its lines, each one or two rows of 80 columns; the runtime's screen always holds the last 30 rows. */
   class NumberedOutput {
     public readonly lines: string[] = [];
+    /** How many rows the runtime's screen holds. */
+    public screenRows: number = 30;
     private readonly rows: TerminalLine[] = [];
     private readonly length: number;
     private readonly ending: string;
@@ -918,6 +920,10 @@ describe("TerminalPager", () => {
     /** Prints a line of a single row, after which the runtime's screen starts within a line of two. */
     public printShort(): void {
       this.send(`\r\n${this.add(1, 0).join(String.empty)}`);
+    }
+
+    public printLong(length: number): void {
+      this.send(`\r\n${this.add(1, length).join(String.empty)}`);
     }
 
     /** Prints two empty lines. */
@@ -979,7 +985,7 @@ describe("TerminalPager", () => {
     }
 
     private store(): void {
-      const end: number = Math.max(0, this.rows.length - 30);
+      const end: number = Math.max(0, this.rows.length - this.screenRows);
       runtime.storedLines = this.rows;
       runtime.stored = new TerminalLineRange(runtime.stored.start, end, runtime.stored.dropped);
       runtime.snapshot = this.rows.slice(end).map((t, index) => (index > 0 && !t.isWrapped ? "\r\n" : String.empty) + t.text).join(String.empty);
@@ -1051,7 +1057,8 @@ describe("TerminalPager", () => {
     await attachesAsync(2);
     await settledAsync();
 
-    expect(output.expectWhole()).toBe(0);
+    // Twenty pages reach the line that is read, 6 below their first one, and the room is for twelve, so no more is loaded.
+    expect([read, output.expectWhole()]).toEqual(["106", 100]);
     expect(PagerBuffer.top(terminal)).toBe(read);
   });
 
@@ -1620,14 +1627,17 @@ describe("TerminalPager", () => {
     expect([PagerBuffer.lines(terminal), pager.isLive, runtime.context.logs]).toEqual([screenRows, true, []]);
   });
 
-  // The terminal starts 24 rows before the end of a line of 500, which is how far the pages have to reach.
-  it.each([[2, 20, 6], [100, 21, 506]])("loads lines of many rows up to the one that is read, and few above it only while it has room for them: %i pages", async (room, loaded, above) => {
+  // The terminal starts 24 rows before the end of a line of 500, or 6 below its start, which is how far the pages have to reach.
+  it.each([[2, 0, 14_970, 20, 6], [100, 0, 14_970, 21, 506], [2, 30, 15_000, 20, 6], [100, 30, 15_000, 21, 506], [2, 29, 14_999, 20, 6], [100, 29, 14_999, 21, 506]])(
+    "loads lines of many rows up to the one that is read, and few above it only while it has room for them: %i pages, with %i short lines at the end", async (room, short, newest, loaded, above) => {
     endPager();
     createPager(room);
     const output: NumberedOutput = new NumberedOutput(40_000);
     await output.startAsync(1);
     for (let time: number = 1; time <= 3; time++)
       output.print(10);
+    for (let line: number = 1; line <= short; line++)
+      output.printShort();
     await PagerBuffer.parsedAsync(terminal);
 
     terminal.scrollToLine(0);
@@ -1635,8 +1645,133 @@ describe("TerminalPager", () => {
     await attachesAsync(2);
     await settledAsync();
 
-    expect(pageRequests()).toEqual(Array.from({ length: loaded }, (_t, index) => new PageRequest(14_970 - 500 * index, 500)));
+    expect(pageRequests()).toEqual(Array.from({ length: loaded }, (_t, index) => new PageRequest(newest - 500 * index, 500)));
     expect([PagerBuffer.top(terminal), terminal.buffer.active.viewportY, terminal.buffer.active.length, pager.isLive]).toEqual([read, above, 500 * loaded + 30, true]);
+  });
+
+  // A line of 500 or 1,000 rows, then one of 500 and 30 short ones. The runtime's screen starts with the first line, or 6 or 700 rows into it, and the
+  // pages that are loaded hold all of those or, at last, only some.
+  it.each([[500, 1030, 1000, 0], [500, 1030, 700, 0], [500, 1030, 300, 0], [500, 1030, 100, 1], [500, 1024, 700, 0], [500, 1024, 300, 0], [500, 1024, 100, 1], [1000, 830, 260, 0], [1000, 830, 100, 1]])(
+    "counts every row above the one that is read on the runtime's screen, and keeps it there: a line of %i rows, a screen of %i, its row %i, with %i pages", async (rows, screenRows, row, loaded) => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    output.screenRows = screenRows;
+    output.printLong(80 * rows);
+    output.printLong(40_000);
+    for (let line: number = 1; line <= 30; line++)
+      output.printShort();
+    await PagerBuffer.parsedAsync(terminal);
+    const buffer: IBuffer = terminal.buffer.active;
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(buffer.length - screenRows + row);
+    const read: string = PagerBuffer.top(terminal);
+    runtime.releaseAttaches();
+    await settledAsync();
+
+    expect(pageRequests()).toHaveLength(loaded);
+    expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500 * loaded + row, 500 * loaded + screenRows, true]);
+  });
+
+  it("keeps the row that is read in a line whose first rows are only loaded by the next page", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    output.screenRows = 830;
+    output.printLong(80_000);
+    output.printLong(40_000);
+    for (let line: number = 1; line <= 30; line++)
+      output.printShort();
+    await PagerBuffer.parsedAsync(terminal);
+    const buffer: IBuffer = terminal.buffer.active;
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(buffer.length - 730);
+    runtime.releaseAttaches();
+    await settledAsync();
+    // The page that was loaded starts 200 rows into the line.
+    expect([buffer.viewportY, buffer.length]).toEqual([600, 1330]);
+    output.print(300);
+    await PagerBuffer.parsedAsync(terminal);
+
+    terminal.scrollToLine(0);
+    const read: string = PagerBuffer.top(terminal);
+    await attachesAsync(3);
+    await settledAsync();
+
+    expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500, 2130, true]);
+  });
+
+  it("loads the page with the empty line that is read, also once the pages without it are full", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(600);
+    output.printEmpty();
+    output.print(9530);
+    await PagerBuffer.parsedAsync(terminal);
+    const buffer: IBuffer = terminal.buffer.active;
+    const rowsAt = (row: number): readonly string[] => Array.from({ length: 4 }, (_t, index) => buffer.getLine(row + index)?.translateToString(true) ?? "none");
+    runtime.holdAttaches();
+    terminal.scrollToLine(0);
+    await attachesAsync(2);
+    terminal.scrollToLine(buffer.length - output.lines.length + 631);
+    const read: readonly string[] = rowsAt(buffer.viewportY);
+    runtime.releaseAttaches();
+    await settledAsync();
+
+    // Nineteen pages start at the line right below the empty one.
+    expect(pageRequests()).toHaveLength(20);
+    expect([read, rowsAt(buffer.viewportY), buffer.viewportY]).toEqual([[String.empty, "632", "633", "634"], read, 499]);
+  });
+
+  it("reads no lines and leaves its terminal alone once its connection closed while the screen was read", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    await PagerBuffer.parsedAsync(terminal);
+    onTestFinished(() => void vi.restoreAllMocks());
+    const held: (() => void)[] = [];
+    const write: Terminal["write"] = Terminal.prototype.write;
+    vi.spyOn(Terminal.prototype, "write").mockImplementation(function (this: Terminal, data: string | Uint8Array, callback?: () => void): void {
+      if (this === terminal)
+        write.call(this, data, callback);
+      else
+        held.push(() => write.call(this, data, callback));
+    });
+    const dispose = vi.spyOn(Terminal.prototype, "dispose");
+    const reset = vi.spyOn(terminal, "reset");
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(held).toHaveLength(1), drawn);
+
+    pager.connection.close();
+    held[0]?.();
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce(), drawn);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect([dispose.mock.contexts.includes(terminal), pageRequests()]).toEqual([false, []]);
+    expect(reset).not.toHaveBeenCalled();
+  });
+
+  it("asks for no further page and leaves its terminal alone once its connection closed while one was read", async () => {
+    const output: NumberedOutput = new NumberedOutput();
+    await output.startAsync(30);
+    output.print(10_100);
+    await PagerBuffer.parsedAsync(terminal);
+    const reset = vi.spyOn(terminal, "reset");
+    runtime.holdLines();
+    terminal.scrollToLine(0);
+    await vi.waitFor(() => expect(pageRequests()).toHaveLength(1), drawn);
+
+    pager.connection.close();
+    runtime.releaseLines();
+    await PagerBuffer.parsedAsync(terminal);
+    await PagerBuffer.parsedAsync(terminal);
+
+    expect(pageRequests()).toHaveLength(1);
+    expect(reset).not.toHaveBeenCalled();
   });
 
   it.each([[80, "a row above it", "a short line"], [80, "its first row", "a short line"], [80, "its second row", "a short line"], [80, "a row above it", "another such line"],
