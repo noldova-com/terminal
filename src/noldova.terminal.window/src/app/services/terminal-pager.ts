@@ -9,13 +9,14 @@
 import "@noldova/context.core";
 
 import { TerminalLinePage, TerminalLineRange, type TerminalAttachment, type TerminalSize } from "@noldova/terminal.protocol";
-import type { IBuffer, IBufferLine, IMarker, IModes, Terminal } from "@xterm/xterm";
+import { Terminal, type IBuffer, type IBufferLine, type IMarker, type IModes } from "@xterm/xterm";
 
 import { Resources } from "../../resources.ts";
 import { DrawnPage } from "../models/drawn-page.ts";
 import { LinePlace } from "../models/line-place.ts";
 import { StoredLinePlace } from "../models/stored-line-place.ts";
 import { StoredLinesWindow } from "../models/stored-lines-window.ts";
+import type { LineText } from "../types/line-text.ts";
 import type { CommandColoring } from "./command-coloring.ts";
 import type { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalLineEncoder } from "./terminal-line-encoder.ts";
@@ -227,7 +228,8 @@ export class TerminalPager {
     if (this.top?.isDisposed === true || attachment.stored.end - this.window.last > this.terminal.buffer.normal.length + Resources.storedPageLines) {
       // Its first line isn't known any more, so the lines are counted from its end, down to the one at the top now: the person may scroll during each read.
       this.window.reset(attachment.stored);
-      while (this.window.hasOlder && this.needsOlder())
+      const screen: readonly LineText[] = await this.readScreenAsync(attachment);
+      while (this.window.hasOlder && this.needsOlder(screen))
         await this.loadOlderAsync();
     }
     else {
@@ -271,18 +273,35 @@ export class TerminalPager {
     return this.fetchPageAsync(Math.max(this.window.first - Resources.storedPageLines, this.window.stored.start), this.window.first);
   }
 
+  /**
+   * The lines the runtime's screen holds, down to the cursor's, which the terminal has too but the stored lines don't. A terminal nobody sees reads them,
+   * so they are the same lines as once they are drawn. The first one goes on from the stored lines when the terminal holds more of it.
+   */
+  private async readScreenAsync({ size, snapshot, pending }: TerminalAttachment): Promise<readonly LineText[]> {
+    const unseen: Terminal = new Terminal({ cols: size.columns, rows: size.rows, scrollback: Resources.scrollback });
+    try {
+      await new Promise<void>(resolve => unseen.write(snapshot + pending, resolve));
+      const lines: readonly string[] = TerminalPager.linesFromEnd(unseen.buffer.normal, Number.POSITIVE_INFINITY);
+      const isSplit: boolean = TerminalPager.isEndOf(lines.slice(-1).join(String.empty), this.lastLines(lines.length).slice(lines.length - 1).join(String.empty));
+      return lines.map((text, index) => ({ text, isWrapped: isSplit && index === lines.length - 1 })).reverse();
+    }
+    finally {
+      unseen.dispose();
+    }
+  }
+
   /** Whether the pages don't reach the row that is read yet, or hold few rows above it while there is room for more. */
-  private needsOlder(): boolean {
-    const above: number | null = this.rowsAbove(this.placeFromEnd());
+  private needsOlder(screen: readonly LineText[]): boolean {
+    const above: number | null = this.rowsAbove(this.placeFromEnd(), screen);
     return Object.isNull(above) || above < Resources.storedPageLines / 2 && this.window.pages.length < this.pages;
   }
 
-  /** How many stored rows the pages hold above a row, or null while they don't reach it. */
-  private rowsAbove(place: LinePlace | null): number | null {
+  /** How many rows the pages, and the screen below them, hold above a row, or null while they don't reach it. */
+  private rowsAbove(place: LinePlace | null, screen: readonly LineText[]): number | null {
     let lines: number = place?.lines ?? 0;
     let length: number = place?.length ?? 0;
     let above: number = 0;
-    for (const { isWrapped, text } of this.window.pages.flatMap(t => t.lines).reverse())
+    for (const { isWrapped, text } of [...this.window.pages.flatMap(t => t.lines), ...screen].reverse())
       if (lines > 0)
         lines -= isWrapped ? 0 : 1;
       else if (length > 0)
@@ -530,7 +549,7 @@ export class TerminalPager {
       below += this.isContinued(row) ? 0 : 1;
     const before: string = last.slice(below, below + 1).join(String.empty);
     const now: string = this.lastLines(below + 1).slice(below).join(String.empty);
-    const isSplit: boolean = before.length > now.length && before.endsWith(now);
+    const isSplit: boolean = TerminalPager.isEndOf(now, before);
     // A line that is split here, or was, may take one row more than it did, so its rows count from its start where that is known.
     if (!Object.isNull(place.offset) && (place.isJoined || isSplit && place.lines === below))
       return this.rowAbove(place.lines + (isSplit && place.lines >= below ? 2 : 1)) + 1 + place.offset;
@@ -539,18 +558,26 @@ export class TerminalPager {
 
   /** What so many lines show, from the cursor's upwards. */
   private lastLines(count: number): readonly string[] {
-    const { baseY, cursorY }: IBuffer = this.terminal.buffer.normal;
+    return TerminalPager.linesFromEnd(this.terminal.buffer.normal, count);
+  }
+
+  private static linesFromEnd(buffer: IBuffer, count: number): readonly string[] {
     const lines: string[] = [];
     let text: string = String.empty;
-    for (let row: number = baseY + cursorY, line: IBufferLine | undefined = this.lineAt(row); lines.length < count && !Object.isUndefined(line); line = this.lineAt(--row)) {
+    for (let row: number = buffer.baseY + buffer.cursorY, line: IBufferLine | undefined = buffer.getLine(row); lines.length < count && !Object.isUndefined(line); line = buffer.getLine(--row)) {
       // Only the last row of a line loses the blanks at its end.
-      text = line.translateToString(!this.isContinued(row + 1)) + text;
-      if (this.isContinued(row))
+      text = line.translateToString(buffer.getLine(row + 1)?.isWrapped !== true) + text;
+      if (line.isWrapped)
         continue;
       lines.push(text);
       text = String.empty;
     }
     return lines;
+  }
+
+  /** Whether a line is only the end of the one it was before. */
+  private static isEndOf(now: string, before: string): boolean {
+    return before.length > now.length && before.endsWith(now);
   }
 
   /** The row right above so many lines, the cursor's being the last of them. */

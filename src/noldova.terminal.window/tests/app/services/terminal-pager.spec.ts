@@ -1051,7 +1051,8 @@ describe("TerminalPager", () => {
     await attachesAsync(2);
     await settledAsync();
 
-    expect(output.expectWhole()).toBe(0);
+    // Twenty pages reach the line that is read, 6 below their first one, and the room is for twelve, so no more is loaded.
+    expect([read, output.expectWhole()]).toEqual(["106", 100]);
     expect(PagerBuffer.top(terminal)).toBe(read);
   });
 
@@ -1620,14 +1621,17 @@ describe("TerminalPager", () => {
     expect([PagerBuffer.lines(terminal), pager.isLive, runtime.context.logs]).toEqual([screenRows, true, []]);
   });
 
-  // The terminal starts 24 rows before the end of a line of 500, which is how far the pages have to reach.
-  it.each([[2, 20, 6], [100, 21, 506]])("loads lines of many rows up to the one that is read, and few above it only while it has room for them: %i pages", async (room, loaded, above) => {
+  // The terminal starts 24 rows before the end of a line of 500, or 6 below its start, which is how far the pages have to reach.
+  it.each([[2, 0, 14_970, 20, 6], [100, 0, 14_970, 21, 506], [2, 30, 15_000, 20, 6], [100, 30, 15_000, 21, 506], [2, 29, 14_999, 20, 6], [100, 29, 14_999, 21, 506]])(
+    "loads lines of many rows up to the one that is read, and few above it only while it has room for them: %i pages, with %i short lines at the end", async (room, short, newest, loaded, above) => {
     endPager();
     createPager(room);
     const output: NumberedOutput = new NumberedOutput(40_000);
     await output.startAsync(1);
     for (let time: number = 1; time <= 3; time++)
       output.print(10);
+    for (let line: number = 1; line <= short; line++)
+      output.printShort();
     await PagerBuffer.parsedAsync(terminal);
 
     terminal.scrollToLine(0);
@@ -1635,7 +1639,7 @@ describe("TerminalPager", () => {
     await attachesAsync(2);
     await settledAsync();
 
-    expect(pageRequests()).toEqual(Array.from({ length: loaded }, (_t, index) => new PageRequest(14_970 - 500 * index, 500)));
+    expect(pageRequests()).toEqual(Array.from({ length: loaded }, (_t, index) => new PageRequest(newest - 500 * index, 500)));
     expect([PagerBuffer.top(terminal), terminal.buffer.active.viewportY, terminal.buffer.active.length, pager.isLive]).toEqual([read, above, 500 * loaded + 30, true]);
   });
 
