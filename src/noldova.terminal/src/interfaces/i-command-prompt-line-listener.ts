@@ -13,7 +13,8 @@ export interface ICommandPromptLineListener {
 
   onEnding(): void;
 
-  onEntered(command: string): void;
+  /** Called as the line is entered. What it returns takes the line once it is read. */
+  onEntering(): (command: string) => void;
 
   onFailed(message: string): void;
 }

@@ -82,10 +82,11 @@ export class CommandPromptLine {
 
   private async enterAsync(): Promise<void> {
     this.isEntering = true;
+    const keep: (command: string) => void = this.listener.onEntering();
     const command: string | null = await this.mirror.enterInputAsync();
     this.isEntering = false;
     void this.mirror.endInput();
     if (!Object.isNull(command))
-      this.listener.onEntered(command);
+      keep(command);
   }
 }

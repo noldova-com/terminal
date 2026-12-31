@@ -64,6 +64,8 @@ export class TerminalSession {
   private readonly options: ShellOptionsQueue = new ShellOptionsQueue();
   private isPromptNew: boolean = false;
   private enteredAt: number | null = null;
+  /** Since when the shell waits at its prompt, or null while it draws one or sent no end of it. */
+  private promptedAt: number | null = null;
   private idleAt: number = 0;
   private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
@@ -120,7 +122,12 @@ export class TerminalSession {
     });
     this.flow = new FlowController({
       onPause: () => this.terminal.pause(),
-      onResume: () => this.terminal.resume(),
+      onResume: () => {
+        // What the shell sent while it was paused comes late, so the wait counts from here.
+        if (!Object.isNull(this.promptedAt))
+          this.promptedAt = Date.now();
+        this.terminal.resume();
+      },
       onStalled: t => this.listener.onDetached(new TerminalPaneReference(this.sessionId, t))
     });
     this.wakeup = !Object.isNull(windowsPty) && shellKind === TerminalShellKind.Bash ? new ResizeWakeup(t => this.terminal.write(t)) : null;
@@ -327,7 +334,7 @@ export class TerminalSession {
     this.mirror.resize(size);
   }
 
-  public async attachAsync(paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
+  public async attachAsync(paneId: string, readCommands: () => readonly string[]): Promise<TerminalAttachment> {
     // A pane that attaches again gets all output up to the snapshot before it, so it can bring its own screen there.
     this.batcher.flush();
     const snapshot: MirrorSnapshot = await this.mirror.snapshotAsync();
@@ -335,7 +342,7 @@ export class TerminalSession {
     if (Object.isNull(this.exit))
       this.redraw();
     return new TerminalAttachment(this.sessionId, snapshot.snapshot, snapshot.pending, snapshot.offset, this.size, this.mirror.title, this.cwd, this.exit, this.windowsPty,
-      this.history.stored, snapshot.input, this.marksInput ? commands : [], this.shellKind);
+      this.history.stored, snapshot.input, this.marksInput ? readCommands() : [], this.shellKind);
   }
 
   public anchorRunAsync(): Promise<MirrorLine> {
@@ -527,8 +534,11 @@ export class TerminalSession {
       this.listener.onCommandEnded(new TerminalCommandEnded(this.sessionId,
         !Object.isNull(exitCode) && exitCode >= ProtocolResources.minimumExitCode && exitCode <= ProtocolResources.maximumExitCode ? exitCode : null));
     }
+    else if (mark.kind === MarkKind.PromptEnd)
+      this.promptedAt = Date.now();
     else if (mark.kind === MarkKind.PromptStart) {
       this.hasPrompted = true;
+      this.promptedAt = null;
       this.listener.onPromptStarted(new TerminalReference(this.sessionId));
     }
     this.reportCwd(this.commands.cwd);
@@ -605,11 +615,15 @@ export class TerminalSession {
   }
 
   private endInput(startsCommand: boolean, command: string | null): void {
+    const keep: ((command: string) => void) | null = startsCommand ? this.listener.expectCommand(Object.isNull(this.promptedAt) ? 0 : Date.now() - this.promptedAt) : null;
     void this.mirror
       .endInput()
       .then(t => {
-        if (startsCommand && !Object.isNull(t))
-          this.listener.onCommandStarted(new TerminalCommandStarted(this.sessionId, TerminalSession.toCommand(command) ?? t));
+        if (Object.isNull(keep) || Object.isNull(t))
+          return;
+        const started: string = TerminalSession.toCommand(command) ?? t;
+        this.listener.onCommandStarted(new TerminalCommandStarted(this.sessionId, started));
+        keep(started);
       })
       .catch((error: unknown) => this.listener.onFailed(this.sessionId, FailureText.read(error)));
   }

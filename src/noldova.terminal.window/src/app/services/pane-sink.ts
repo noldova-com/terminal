@@ -38,11 +38,12 @@ export class PaneSink implements ITerminalSink {
     this.hold = hold;
   }
 
-  public async drawAsync(attachment: TerminalAttachment, isRecovering: boolean, missed: string): Promise<void> {
+  public async drawAsync(attachment: TerminalAttachment, isRecovering: boolean, missed: string, takeCommands: (commands: readonly string[]) => void): Promise<void> {
     const release: () => void = this.hold();
     try {
       await this.pager().drawAsync(attachment, isRecovering, missed);
       this.input.follow(attachment);
+      takeCommands(attachment.commands);
       this.terminal.write(String.empty, () => {
         this.input.startAt(attachment.input);
         release();
@@ -52,6 +53,10 @@ export class PaneSink implements ITerminalSink {
       release();
       throw error;
     }
+  }
+
+  public expectCommands(): (commands: readonly string[] | null) => void {
+    return this.input.expectCommands();
   }
 
   public write(data: string, written: () => void): void {

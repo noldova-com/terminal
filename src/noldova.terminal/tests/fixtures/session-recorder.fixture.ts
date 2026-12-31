@@ -86,8 +86,11 @@ export class SessionRecorder implements ITerminalSessionListener {
       waiter(failure);
   }
 
-  public onLineEntered(command: string): void {
-    this.lines.push(command);
+  public readonly promptWaits: (number | null)[] = [];
+
+  public expectCommand(promptMilliseconds: number | null): (command: string) => void {
+    this.promptWaits.push(promptMilliseconds);
+    return t => this.lines.push(t);
   }
 
   public onResizeUnasked(sessionId: string): void {

@@ -117,7 +117,7 @@ describe("PaneSink with a terminal that is drawn anew", () => {
     const attachment: TerminalAttachment = new TerminalAttachment("s1", text, String.empty, text.length, new TerminalSize(columns, 24), "zsh", null, null, null,
       new TerminalLineRange(0, 0), new TerminalInputStart(Math.ceil((PROMPT.length + COMMAND.length) / columns) - 1, PROMPT.length), [], TerminalShellKind.Zsh);
 
-    await pane.sink.drawAsync(attachment, false, String.empty);
+    await pane.sink.drawAsync(attachment, false, String.empty, () => undefined);
 
     // xterm leaves the line with the cursor as it is wrapped until the shell draws it again, so a part of it can be cut off.
     await vi.waitFor(() => expect([pane.terminal.cols, pane.paintedText[0], pane.paintedText.filter(t => !COMMAND.includes(t))]).toEqual([pane.ownColumns, "npm", []]),

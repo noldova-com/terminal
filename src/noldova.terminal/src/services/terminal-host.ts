@@ -82,6 +82,8 @@ export class TerminalHost {
   private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
   private readonly foregroundWork: Map<string, string> = new Map<string, string>();
   private readonly foregroundWatches: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
+  /** Counts the changes of the suggestions' setting: each begins a stretch. */
+  private suggestionStretch: number = 0;
   /** The shells whose lookups were said to have a PATH without the system's own programs. */
   private readonly shortPathsTold: WeakSet<CommandTracker> = new WeakSet<CommandTracker>();
   private readonly folderKeys: WeakMap<HostedTerminal, TerminalFolderKey> = new WeakMap<HostedTerminal, TerminalFolderKey>();
@@ -122,6 +124,7 @@ export class TerminalHost {
     this.fileSystem = fileSystem;
     this.integration = integration;
     integration.onSuggestingChanged(t => {
+      this.suggestionStretch++;
       if (!t)
         this.commandHistory.clear();
     });
@@ -395,6 +398,7 @@ export class TerminalHost {
         publish(this.events.commandEnded, t.toJson());
       },
       onPromptStarted: t => {
+        terminal.promptStretch = this.suggestionStretch;
         this.endCommandWork(t.sessionId);
         const offset: number | null = terminal.launchCommandOffset;
         if (!Object.isNull(offset) && terminal.session.text.readRange(offset, terminal.session.text.endOffset).includes(Resources.lineFeed))
@@ -406,7 +410,6 @@ export class TerminalHost {
         if (this.commandWork.has(t.sessionId))
           this.beginCommandWork(terminal, t.command);
         publish(this.events.commandStarted, t.toJson());
-        this.addCommand(shell.id, t.command);
       },
       onOutputStarted: t => {
         this.beginCommandWork(terminal, t.command);
@@ -415,7 +418,7 @@ export class TerminalHost {
       onOutputPrinted: t => publish(this.events.outputPrinted, t.toJson()),
       onScreenChanged: t => publish(this.events.screenChanged, t.toJson()),
       onDetached: t => publish(this.events.detached, t.toJson()),
-      onLineEntered: t => this.addCommand(shell.id, t),
+      expectCommand: t => this.expectCommand(terminal, t),
       onFailed: (id, message) => this.log.write(Resources.formatStartedCommandUnread(id, message)),
       onResizeUnasked: t => this.log.write(Resources.formatResizeUnasked(t)),
       onEndFailed: (id, message) => this.log.write(Resources.formatShellEndFailed(id, message))
@@ -424,6 +427,7 @@ export class TerminalHost {
       terminal.session.followCommandPromptFolder(async t => !Object.isNull(await this.promptFolders.readLocalOrNullAsync(t)));
     if (!Object.isNull(kept))
       terminal.keepFolderReports(kept.shellId === shell.id, kept.folder === folder);
+    terminal.suggestedStretch = this.suggestionStretch;
     terminal.deferredShell = started.deferred;
     terminal.startTemporaryFolder = started.temporaryFolder;
     terminal.startPath = started.path;
@@ -1184,6 +1188,8 @@ export class TerminalHost {
         throw new SessionNotFoundException(sessionId);
       }
       session.restart(started.process, started.nonce, size);
+      terminal.promptStretch = null;
+      terminal.suggestedStretch = this.suggestionStretch;
       this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
       terminal.startPath = started.path;
@@ -1224,9 +1230,23 @@ export class TerminalHost {
     return this.find(params.sessionId, client).readLinesAsync(params.start, params.limit);
   }
 
+  /**
+   * What it returns keeps a command only when its whole way lies in one stretch with the suggestions on, from its prompt until its text is read, in a terminal
+   * that is still open. A line typed ahead in an earlier stretch starts as soon as a prompt is there, so after a change a terminal's commands are kept only from
+   * the first prompt on that began since and then waited.
+   */
+  private expectCommand(terminal: HostedTerminal, promptMilliseconds: number | null): (command: string) => void {
+    const stretch: number = this.suggestionStretch;
+    if (terminal.promptStretch === stretch && !Object.isNull(promptMilliseconds) && promptMilliseconds >= Resources.promptWaitMilliseconds)
+      terminal.suggestedStretch = stretch;
+    const isKept: boolean = this.isSuggesting() && (Object.isNull(promptMilliseconds) || terminal.suggestedStretch === stretch);
+    return t => {
+      if (isKept && stretch === this.suggestionStretch && this.sessions.get(terminal.session.sessionId) === terminal)
+        this.addCommand(terminal.shell.id, t);
+    };
+  }
+
   private addCommand(shellId: string, command: string): void {
-    if (!this.isSuggesting())
-      return;
     this.commandHistory.add(shellId, command);
     for (const terminal of this.sessions.values())
       if (terminal.shell.id === shellId && Object.isNull(terminal.ownerSessionId))
@@ -1236,7 +1256,7 @@ export class TerminalHost {
   private async attachAsync(reference: TerminalPaneReference, client: RequestClient): Promise<TerminalAttachment> {
     const terminal: HostedTerminal = this.findHosted(reference.sessionId, client);
     terminal.paneClients.set(reference.paneId, client);
-    const attachment: TerminalAttachment = await terminal.session.attachAsync(reference.paneId, Object.isNull(terminal.ownerSessionId) && this.isSuggesting()
+    const attachment: TerminalAttachment = await terminal.session.attachAsync(reference.paneId, () => Object.isNull(terminal.ownerSessionId) && this.isSuggesting()
       ? this.commandHistory.list(terminal.shell.id)
       : []);
     if (!terminal.paneClients.has(reference.paneId))

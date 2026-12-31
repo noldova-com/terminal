@@ -25,6 +25,10 @@ export class CommandSuggestion {
   private shown: string | null = null;
   private shownAt: string = String.empty;
   private isEnabled: boolean = true;
+  /** How often a list of commands was asked for, so that only the last one is taken. */
+  private asks: number = 0;
+  /** The commands started since the last list was asked for, newest first; null while none is awaited, or once the suggestions were turned off, so that a late list doesn't bring them back. */
+  private added: readonly string[] | null = null;
   private isDrawnByShell: boolean = false;
   private isPowerShell: boolean = false;
   private protectedText: RegExp = Resources.posixProtectedText;
@@ -47,8 +51,10 @@ export class CommandSuggestion {
 
   public enable(isEnabled: boolean): void {
     this.isEnabled = isEnabled;
-    if (!isEnabled)
+    if (!isEnabled) {
       this.commands = [];
+      this.added = null;
+    }
     this.update();
   }
 
@@ -68,13 +74,26 @@ export class CommandSuggestion {
     return this.isPowerShell && Resources.supplementaryCharacter.test(word);
   }
 
-  public setCommands(commands: readonly string[]): void {
-    this.commands = commands;
-    this.update();
+  /** Called as a list of commands is asked for. What it returns takes the list over once it has come, or null once none will come, unless the suggestions were off meanwhile or a newer list was asked for. */
+  public expectCommands(): (commands: readonly string[] | null) => void {
+    const ask: number = ++this.asks;
+    this.added = this.isEnabled ? [] : null;
+    return commands => {
+      if (ask !== this.asks)
+        return;
+      const added: readonly string[] | null = this.added;
+      this.added = null;
+      if (!Object.isNull(commands) && !Object.isNull(added))
+        this.setCommands(CommandSuggestion.join(added, commands));
+    };
   }
 
   public remember(command: string): void {
-    this.setCommands([command, ...this.commands.filter(t => t !== command)].slice(0, ProtocolResources.maximumSuggestedCommands));
+    if (!this.isEnabled)
+      return;
+    if (!Object.isNull(this.added))
+      this.added = CommandSuggestion.join([command], this.added);
+    this.setCommands(CommandSuggestion.join([command], this.commands));
   }
 
   public startInput(): void {
@@ -149,6 +168,11 @@ export class CommandSuggestion {
     this.rightPrompt?.dispose();
     this.rightPrompt = null;
     this.hide();
+  }
+
+  private setCommands(commands: readonly string[]): void {
+    this.commands = commands;
+    this.update();
   }
 
   private hold(input: string): void {
@@ -282,5 +306,9 @@ export class CommandSuggestion {
       else if (found !== -1)
         return -1;
     }
+  }
+
+  private static join(newer: readonly string[], older: readonly string[]): readonly string[] {
+    return [...newer, ...older.filter(t => !newer.includes(t))].slice(0, ProtocolResources.maximumSuggestedCommands);
   }
 }

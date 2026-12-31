@@ -461,6 +461,10 @@ Command Prompt shows it too, without the integration, as [Command Prompt's line]
 - → or End with no modifier, while the rest shows, sends it to the shell as typed; any other key goes to the shell as before.
 - The setting Suggest earlier commands, `terminal.suggestions`, on by default, turns it off in every pane at once.
   Turning it off drops the commands the runtime and each pane kept, at once; while it is off, the runtime keeps no command and sends none.
+  Each change begins a new stretch, and a command is kept only when its whole way lies in one stretch with the setting on, from its prompt until the terminal has read its text, and its terminal is still open.
+  A shell doesn't say when a line it runs was typed, but it takes one typed ahead as soon as its prompt is there. So after a change, a terminal's commands are kept only from the first prompt on that began since and waited a second before its command started, or once its shell restarts. That second is a limit, not a proof: in a shell that starts its commands slowly, a line from before the change can still be suggested.
+  Command Prompt's line is read as it is entered, so there the moment of Enter decides.
+  A pane that asked for its terminal's commands before takes none of the answer, also when the setting is on again by the time the answer comes or is drawn.
   The setting is shared, not for one device, because the runtime reads it and has no device of its own.
 - The runtime leaves PSReadLine's own predictions as the person's profile sets them.
   A prediction PSReadLine draws inline is text after the cursor, so the rest shows nothing while it is there, and only one suggestion shows.
