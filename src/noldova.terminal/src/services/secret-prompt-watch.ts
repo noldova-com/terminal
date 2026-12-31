@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { PlacedText } from "../models/placed-text.ts";
 import { Resources } from "../resources.ts";
 
 /**
@@ -48,7 +49,7 @@ export class SecretPromptWatch {
       }
       if (this.isHeld)
         return;
-      this.rest = (this.rest + row).normalize().replace(Resources.placementMarks, Resources.placementMark);
+      this.rest = PlacedText.compose(this.rest + row);
       let isMoving: boolean = true;
       while (isMoving)
         isMoving = this.readNext();

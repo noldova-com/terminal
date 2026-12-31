@@ -8,6 +8,7 @@
 
 import "@noldova/context.core";
 
+import { PlacedText } from "../models/placed-text.ts";
 import { Resources } from "../resources.ts";
 
 /** Tells whether what a full-screen program printed last asks for a secret. */
@@ -28,7 +29,7 @@ export class FullScreenPromptWatch {
     const start: number = text.lastIndexOf(Resources.lineFeed) + 1;
     if (start > 0)
       this.reset();
-    const row: string = (this.rest + text.slice(start)).normalize().replace(Resources.placementMarks, Resources.placementMark);
+    const row: string = PlacedText.compose(this.rest + text.slice(start));
     // A word at the very end can be the start of a longer one.
     const word: RegExpExecArray | null = Resources.secretWordPattern.exec(row);
     this.hasWord ||= !Object.isNull(word) && word.index + word[0].length < row.length;

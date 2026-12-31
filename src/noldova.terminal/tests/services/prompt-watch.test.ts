@@ -84,6 +84,47 @@ describe("PromptWatch", () => {
       }
   });
 
+  it.each(["mật khẩu", "mot de passe", "Şifrə", "contraseña", "비밀번호", "パスワード", "পাসওয়ার্ড"])("knows %s composed and decomposed, with the cursor placed at each place and at every one, once and twice", word => {
+    const missed: string[] = [];
+    for (const text of [word.normalize("NFC"), word.normalize("NFD")]) {
+      const characters: readonly string[] = [...text];
+      const blanks: readonly number[] = [...characters.keys()].filter(t => characters[t] === " ");
+      for (const move of ["\u001b[7;9H", "\u001b[7;9H\u001b[7;9H"])
+        for (const cuts of [...[...characters.keys()].map(t => [0, t, ...blanks]), [...characters.keys()]])
+          for (const screen of SCREENS) {
+            // A gap the cursor passes over stands for the blank.
+            const drawn: string = characters.map((t, index) => (cuts.includes(index) ? move : String.empty) + (t === " " ? String.empty : t)).join(String.empty);
+            const data: string = `${screen}Login${drawn}: `;
+            if (!Labels.asksAfter([data]) || !Labels.asksAfter([...data]))
+              missed.push(data);
+          }
+    }
+
+    assert.deepEqual(missed, []);
+  });
+
+  it.each(["yes/no", "y/n", "Yes / No"])("takes a question for none with the cursor placed anywhere within its answers %s", answers => {
+    const held: string[] = [];
+    for (const move of ["\u001b[7;9H", "\u001b[7;9H\u001b[7;9H"])
+      for (let cut: number = 0; cut <= answers.length + 2; cut++)
+        for (const [start, end] of [["[", "]"], ["(", ")"]] as const)
+          for (const screen of SCREENS) {
+            const offered: string = start + answers + end;
+            const data: string = `${screen}Delete this token? ${offered.slice(0, cut)}${move}${offered.slice(cut)}: `;
+            if (Labels.asksAfter([data]) || Labels.asksAfter([...data]))
+              held.push(data);
+          }
+
+    assert.deepEqual(held, []);
+  });
+
+  it("keeps what it holds of a line short, however often the cursor is placed", () => {
+    const placed: string = "\u001b[7;9H".repeat(20_000);
+
+    assert.deepEqual(SCREENS.map(t => [Labels.asksAfter([`${t}Log`, placed, "To", placed, placed, "ken", placed, ": "]), Labels.asksAfter([`${t}Log`, placed, "To", placed, "ny: "])]),
+      [[true, false], [true, false]]);
+  });
+
   it.each(["LoginPIN: ", "Login\u001b[7;1HTo\u001b[7;3Hken: ", "Login\u001b[7;1HP\u001b[7;2HIN: ", "Smartcardpin:", "Login\u001b[7;1HPass\u001b[7;5Hword: "])(
     "holds %j on the normal screen while something is drawn for what is typed, until its line ends", prompt => {
       const log: OutputLog = new OutputLog();
@@ -98,7 +139,7 @@ describe("PromptWatch", () => {
     });
 
   it("lets go of a question that offers yes and no once it is answered, also when its word is part of another one", () => {
-    const answered: readonly string[] = ["Stop pinging? [y/N]: y", "Use the mapping (y/n): y", "Save the PIN? [y/N]: y", "Delete\u001b[7;1HTo\u001b[7;3Hken?\u001b[7;8H[y/N]\u001b[7;14H: y"];
+    const answered: readonly string[] = ["Stop pinging? [y/N]: y", "Use the mapping (y/n): y", "Save the PIN? [y/N]: y", "Save the password? [y/N]: y", "Delete\u001b[7;1HTo\u001b[7;3Hken?\u001b[7;8H[y/N]\u001b[7;14H: y"];
 
     assert.deepEqual(answered.filter(t => Labels.asksAfter([t]) || Labels.asksAfter([...t])), []);
     assert.deepEqual(["Stop pinging? ", "Is this your opinion? "].filter(t => Labels.asksAfter([t]) || Labels.asksAfter([...t])), []);
