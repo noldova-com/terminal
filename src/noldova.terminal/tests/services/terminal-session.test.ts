@@ -13,16 +13,19 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { Resources as ProtocolResources, TerminalShellKind, TerminalSize, WindowsPty, type TerminalAttachment, type TerminalCommandStarted, type TerminalLinePage, type TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import { StoredLinesUnwritableException } from "../../src/exceptions/stored-lines-unwritable.exception.ts";
+import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import type { MirrorLine } from "../../src/models/mirror-line.ts";
 import { ShellOptionsReply } from "../../src/models/shell-options-reply.ts";
 import { TerminalHistoryPaths } from "../../src/models/terminal-history-paths.ts";
 import { TrackedCommand } from "../../src/models/tracked-command.ts";
 import { Resources } from "../../src/resources.ts";
+import { DeferredPtyProcess } from "../../src/services/deferred-pty-process.ts";
 import { TerminalSession } from "../../src/services/terminal-session.ts";
 import { FakePtyProcess } from "../fixtures/fake-pty-process.fixture.ts";
 import { SessionRecorder } from "../fixtures/session-recorder.fixture.ts";
@@ -39,7 +42,7 @@ class RefusingRecorder extends SessionRecorder {
 }
 
 function createSession(
-  process: FakePtyProcess,
+  process: IPtyProcess,
   recorder: SessionRecorder,
   size: TerminalSize = new TerminalSize(80, 24),
   windowsPty: WindowsPty | null = null,
@@ -832,7 +835,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
   const PROMPT: string = "\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007";
   const STALL: string = "\u001b[6n\u001b[24;3H";
 
-  function createWindowsBash(process: FakePtyProcess, shellKind: TerminalShellKind = TerminalShellKind.Bash,
+  function createWindowsBash(process: IPtyProcess, shellKind: TerminalShellKind = TerminalShellKind.Bash,
     windowsPty: WindowsPty | null = new WindowsPty(26_100), shellId: string = "git-bash"): TerminalSession {
     return createSession(process, new SessionRecorder(), new TerminalSize(80, 24), windowsPty, "n1", shellKind, shellId);
   }
@@ -972,6 +975,40 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     assert.deepEqual([written.map(t => isCursorAnswer(t)), keysOf(written)], [[true, false, false, false], ["\u0007", "e", "c"]]);
     await session.disposeAsync();
   });
+
+  for (const source of ["typed at the prompt", "kept from before the shell ran"])
+    for (const release of ["the answer", "the limit"])
+      it(`types no part of a line ${source} and held until ${release}, which comes while its closed terminal waits for the next prompt`, async () => {
+        vi.useFakeTimers();
+        const process: FakePtyProcess = new FakePtyProcess();
+        process.early = `${PROMPT}\u001b[6n`;
+        const deferred: DeferredPtyProcess = new DeferredPtyProcess(() => Promise.resolve(process), 80, 24, () => undefined);
+        const isKept: boolean = source === "kept from before the shell ran";
+        const session: TerminalSession = createWindowsBash(deferred);
+        deferred.keepInput((data, failed) => session.typeKept(data, failed));
+        if (isKept)
+          session.write("date\r");
+        deferred.start();
+        // Passes the shell's first output on without a timer, so the request in it has no answer yet.
+        await setImmediate();
+        if (!isKept)
+          session.write("date\r");
+        if (release === "the limit") {
+          // The answer to the first request leaves the one the resize waits for open.
+          session.resize(new TerminalSize(100, 24));
+          await vi.advanceTimersByTimeAsync(1);
+        }
+        const before: readonly string[] = keysOf(process.writes);
+
+        const ending: Promise<boolean> = session.endAsync();
+        await passUnderAnswerLimitAsync();
+        const waiting: readonly unknown[] = [process.ends, keysOf(process.writes), process.writes.length];
+        await vi.advanceTimersByTimeAsync(1);
+
+        assert.equal(await ending, true);
+        assert.deepEqual([before, waiting, process.ends, keysOf(process.writes)], [[], [0, [], 1], 1, []]);
+        await session.disposeAsync();
+      });
 
   it("sends the shell that replaced another nothing when the one it replaced lets go of its held keys as it exits", async () => {
     vi.useFakeTimers();

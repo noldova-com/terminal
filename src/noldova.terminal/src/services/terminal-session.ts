@@ -365,6 +365,7 @@ export class TerminalSession {
 
   public async endAsync(): Promise<boolean> {
     this.isClosing = true;
+    this.terminal.dropHeldKeys();
     if (this.commands.hasMarks && !this.commands.isWaitingAtPrompt)
       await this.changes.waitUntilAsync(() => this.commands.isWaitingAtPrompt || this.hasExited, Resources.promptSettleMilliseconds, this.disposal.signal);
     return this.terminal.endAsync();

@@ -25,6 +25,7 @@ export class PseudoTerminal {
   private readonly heldKeys: HeldKeys[] = [];
   private hasExited: boolean = false;
   private isEnding: boolean = false;
+  private dropsHeldKeys: boolean = false;
   private openRequests: number = 0;
   private isResizeAsking: boolean = false;
   private isRequestShared: boolean = false;
@@ -124,8 +125,17 @@ export class PseudoTerminal {
       this.process.resume();
   }
 
+  /**
+   * Has the answer or the limit drop the held keys instead of writing them, for a terminal that closes: a shell that is slow to end, or doesn't, would run
+   * what the person left by closing it.
+   */
+  public dropHeldKeys(): void {
+    this.dropsHeldKeys = true;
+  }
+
   public endAsync(): Promise<boolean> {
     this.isEnding = true;
+    this.dropHeldKeys();
     this.resume();
     return this.process.endAsync();
   }
@@ -159,8 +169,7 @@ export class PseudoTerminal {
     this.openRequests = 0;
     this.isResizeAsking = false;
     const held: readonly HeldKeys[] = this.heldKeys.splice(0);
-    // A shell that is slow to end, or doesn't, would run what the person left by closing its terminal.
-    if (held.length === 0 || this.isEnding)
+    if (held.length === 0 || this.dropsHeldKeys)
       return;
     this.listener.onReleasingKeys?.();
     for (const keys of held)
