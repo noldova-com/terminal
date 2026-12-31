@@ -273,8 +273,7 @@ describe("TerminalPaneComponent", () => {
 
     await host.attachedAsync();
     await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).toBe("80x24"), { timeout: SpecWait.milliseconds });
-    host.element.style.display = "block";
-    host.shown.set(true);
+    host.show();
     await host.settleAsync();
 
     await vi.waitFor(() => expect(PaneHost.lastSize(host.runtime)).not.toBe("80x24"), { timeout: SpecWait.milliseconds });
@@ -299,8 +298,7 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(PaneHost.lastSize(runtime)).toBe(`${size.columns}x${size.rows}`), { timeout: SpecWait.milliseconds });
     const hidden: number = fitted.length;
 
-    host.element.style.display = "block";
-    host.shown.set(true);
+    host.show();
 
     await vi.waitFor(() => expect(fitted.at(-1)).toEqual(size), { timeout: SpecWait.milliseconds });
     expect([hidden, runtime.context.sent(TerminalNames.resizeMethod).length]).toEqual([0, 1]);
