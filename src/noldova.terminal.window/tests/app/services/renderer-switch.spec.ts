@@ -197,6 +197,13 @@ describe("RendererSwitch", () => {
     expect(pixel[0]).toBeGreaterThan(200);
   });
 
+  it("draws nothing for a terminal that isn't open yet", () => {
+    const harness: RendererHarness = createHarness();
+
+    expect(() => RendererSwitch.drawNow(harness.terminal)).not.toThrow();
+    expect(harness.canvasCount).toBe(0);
+  });
+
   it("goes on drawing with WebGL after its tab was left for as long as the window still shows it", async () => {
     const harness: RendererHarness = createHarness();
     harness.open();
