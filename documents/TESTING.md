@@ -65,6 +65,13 @@ A window spec, named from the repository root with forward slashes, such as `src
 A file under `src/noldova.terminal.protocol/`, such as `src/noldova.terminal.protocol/tests/models/terminal-size.test.ts`, runs through the protocol's step, which passes its name without `.ts` to context.testing's filters, so the test classes compiled from a file of that name run, without the coverage gate.
 Vitest takes the other arguments as the root suite's filters and still measures coverage, so a test runs as slowly as in the whole suite, but the coverage gates are off, since only the whole suite can meet them; the root suite runs only when such an argument is given, and a filtered run is not the gate.
 
+## The app's tests
+
+`e2e` holds the tests of the built app, which they drive with the keyboard and the mouse as a person does: how it opens, its keys, its terminals after quitting, and who may read the module's database.
+Run them with `npm run test:app`, after `npm run install:app` and `npm run build:app`; on Linux they need a display.
+Each test starts the app with a data folder of its own, and a home folder of its own but on Windows, so it never reads or changes the person's data; the files run one after another, since windows would take the focus from each other.
+They wait for what the app shows or writes, never for a time.
+
 ## Coverage
 
 `npm test` without arguments measures the module's coverage with Vitest's V8 coverage and the protocol's with context.testing's coverage analyzer, and fails below 100% of the statements, lines, branches and functions.

@@ -1,0 +1,138 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+export class AppResources {
+  public static readonly installCommand: string = "install";
+  public static readonly lockCommand: string = "lock";
+  public static readonly buildCommand: string = "build";
+  public static readonly packageCommand: string = "package";
+  public static readonly packageSmokeCommand: string = "package-smoke";
+  public static readonly startCommand: string = "start";
+  public static readonly startCheckCommand: string = "start-check";
+  public static readonly usage: string = "Usage: npm run install:app | npm run lock:app | npm run build:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run start:check\n";
+  public static readonly usageExitCode: number = 2;
+  public static readonly folder: string = "app";
+  public static readonly manifestName: string = "package.json";
+  public static readonly lockfileName: string = "package-lock.json";
+  public static readonly configurationName: string = ".npmrc";
+  public static readonly installedLockfile: string = "node_modules/.package-lock.json";
+  public static readonly modulePackage: string = "@noldova/terminal";
+  public static readonly windowAppFolder: readonly string[] = ["src", "noldova.terminal.window.app"];
+  public static readonly dependenciesField: string = "dependencies";
+  public static readonly archiveAgeCheck: string = "scripts/checks/archive-age-check.ts";
+  public static readonly installArguments: readonly string[] = ["ci", "--legacy-peer-deps", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+  public static readonly lockArguments: readonly string[] =
+    ["install", "--package-lock-only", "--legacy-peer-deps", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"];
+  public static readonly lockFolderPrefix: string = "terminal-app-lock-";
+  public static readonly archivesSpecStart: string = "file:../_packages/";
+  public static readonly listedUnlocked: number = 5;
+  public static readonly windowInstallArguments: readonly string[] = ["run", "install:window"];
+  public static readonly appBuildArguments: readonly string[] = ["run", "build"];
+  public static readonly appPackageArguments: readonly string[] = ["run", "package"];
+  public static readonly appPackageSmokeArguments: readonly string[] = ["run", "package:smoke"];
+  public static readonly appStartArguments: readonly string[] = ["start", "--"];
+  public static readonly copyOfFolder: string = "a copy of app/";
+  public static readonly runThroughNpm: string = "npm_execpath is not set; run this through npm, such as npm run build:app or npm start.";
+  public static readonly shortTemporaryRoot: string = "/tmp";
+  public static readonly removeRetries: number = 10;
+  public static readonly removeRetryMilliseconds: number = 100;
+  public static readonly moduleId: string = "terminal";
+  public static readonly startDataPrefix: string = "terminal-start-data-";
+  public static readonly startDevicePrefix: string = "terminal-start-device-";
+  public static readonly buildTool: readonly string[] = ["node_modules", "@noldova", "desktop.build", "services", "build-command-line.js"];
+  public static readonly statusArguments: readonly string[] = ["desktop-tools", "status", "--json"];
+  public static readonly quitArguments: readonly string[] = ["desktop-tools", "quit", "--json", "--timeout", "30"];
+  public static readonly moduleDatabase: readonly string[] = ["modules", "terminal", "terminal.sqlite"];
+  public static readonly tabCountQuery: string = "select count(*) as tabs from terminals where opens_tab = 1";
+  public static readonly tabCountColumn: string = "tabs";
+  public static readonly startLimit: number = 120_000;
+  public static readonly tabLimit: number = 30_000;
+  public static readonly toolLimit: number = 60_000;
+  public static readonly pollMilliseconds: number = 1_000;
+  public static readonly activeModuleState: string = "Active";
+  public static readonly failedModuleStates: readonly string[] = ["Failed", "Blocked", "Off", "Unavailable"];
+  public static readonly statusModulesField: string = "modules";
+  public static readonly statusIdField: string = "id";
+  public static readonly statusStateField: string = "state";
+  public static readonly statusWindowField: string = "window";
+  public static readonly statusTitleField: string = "title";
+  public static readonly statusPaintedField: string = "isPainted";
+  public static readonly untitled: string = "an untitled window";
+  public static readonly appExited: string = "The app exited before its window showed with the terminal module active.";
+  public static readonly noTab: string = "The app started, but its terminal module saved no terminal that opens a tab within 30 seconds.";
+  public static readonly packagesField: string = "packages";
+  public static readonly rootEntry: string = "";
+  public static readonly modulesFolder: string = "node_modules/";
+  public static readonly pinnedSections: readonly string[] = ["dependencies", "devDependencies"];
+  public static readonly dependencySections: readonly string[] = ["dependencies", "optionalDependencies", "peerDependencies"];
+  public static readonly comparedFields: readonly string[] = ["version", "resolved", "integrity"];
+  public static readonly checksumField: string = "integrity";
+  public static readonly noteField: string = "deprecated";
+  public static readonly sourceField: string = "resolved";
+
+  public static formatLockfileMissing(file: string): string {
+    return `${file} is missing, so the app's install would take the newest versions in range; run npm run lock:app, which writes it, and commit it.`;
+  }
+
+  public static formatPinDiffers(packageName: string, pin: string, version: string): string {
+    return `app/package.json pins ${packageName} at ${pin}, but this checkout builds ${version}; pin the app at version.json's version.`;
+  }
+
+  public static formatInstalling(count: number): string {
+    return `Installing the app in app/, with this checkout's ${count} Terminal packages.\n`;
+  }
+
+  public static formatNpmFailed(npmArguments: readonly string[], folder: string, exitCode: number | null, errorOutput: string): string {
+    return `"npm ${npmArguments.join(" ")}" in ${folder} failed with exit code ${exitCode}: ${errorOutput.trim()}`;
+  }
+
+  public static formatInstalledLockfileMissing(installed: string, lockfile: string): string {
+    return `npm left no ${installed} after installing the app, so what it installed can't be compared with ${lockfile}.`;
+  }
+
+  public static formatUnlocked(lockfile: string, unlocked: readonly string[], listed: number): string {
+    return `The app's install put packages in app/node_modules that ${lockfile} doesn't lock at the version it installed, ${unlocked.length} in all, `
+      + `such as ${unlocked.slice(0, listed).join(", ")}; run npm run lock:app and commit ${lockfile}.`;
+  }
+
+  public static formatLocked(lockfile: string, count: number): string {
+    return `Wrote ${lockfile}, which locks every package the app installs, this checkout's ${count} Terminal packages at their archives in _packages/ without a checksum.\n`;
+  }
+
+  public static foldersArguments(data: string, device: string): readonly string[] {
+    return ["--data-dir", data, "--device-dir", device];
+  }
+
+  public static formatDataArgument(folder: string): string {
+    return `--data-dir=${folder}`;
+  }
+
+  public static formatDeviceArgument(folder: string): string {
+    return `--device-dir=${folder}`;
+  }
+
+  public static formatStarted(title: string, tabs: number): string {
+    return `The app started on folders of its own: the terminal module is active, its window shows "${title}", and ${tabs} terminal${tabs === 1 ? "" : "s"} opened a tab.`;
+  }
+
+  public static formatModuleNotActive(state: string): string {
+    return `The app started, but its terminal module is ${state}; the module's log in the data folder says why.`;
+  }
+
+  public static formatNotStarted(state: string | null, isPainted: boolean): string {
+    return `The app didn't start within 120 seconds: the terminal module is ${state ?? "not listed"}, and its window is ${isPainted ? "painted" : "not painted"}.`;
+  }
+
+  public static formatQuitFailed(exitCode: number | null, answer: string): string {
+    return `Quitting the app ended with exit code ${exitCode ?? "none"}: ${answer}`;
+  }
+
+  public static formatArchivesStale(exitCode: number): string {
+    return `The module's archives in _packages are missing or older than their sources (exit code ${exitCode}); run npm run build first.`;
+  }
+}
