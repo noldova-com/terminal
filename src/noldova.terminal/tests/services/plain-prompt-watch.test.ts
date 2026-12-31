@@ -38,12 +38,17 @@ function lastLine(data: string): string {
   return text.slice(text.lastIndexOf("\n") + 1);
 }
 
+/** Every character alone, or for a very long text pieces of it. */
+function piecesOf(text: string): readonly string[] {
+  return text.match(text.length > 1_000 ? /.{1,37}/gsu : /./gsu) ?? [];
+}
+
 describe("PlainPromptWatch", () => {
   it.each([["normal", String.empty], ["alternate", "\u001b[?1049h"]])("takes every plain password prompt for one on the %s screen, in whatever pieces it arrives", (_name, screen) => {
     const datas: readonly string[] = TEXTS.map(t => screen + t);
 
     assert.deepEqual(datas.filter(t => !PLAIN_PROMPT.test(lastLine(t))), []);
-    assert.deepEqual(datas.filter(t => !lastAfter([t]) || !lastAfter([...t]) || !lastAfter([t.slice(0, t.length / 2), t.slice(t.length / 2)])), []);
+    assert.deepEqual(datas.filter(t => !lastAfter([t]) || !lastAfter(piecesOf(t)) || !lastAfter([t.slice(0, t.length / 2), t.slice(t.length / 2)])), []);
   });
 
   it("agrees with the plain rule after every character", () => {

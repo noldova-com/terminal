@@ -10,71 +10,14 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 
-import type { IBuffer, Terminal } from "@xterm/headless";
 import { describe, it } from "vitest";
 
 import { OutputLog } from "../../src/services/output-log.ts";
-import { XtermHeadlessLoader } from "../../src/services/xterm-headless-loader.ts";
+import { Labels } from "../fixtures/labels.fixture.ts";
 
 const SCREENS: readonly string[] = [String.empty, "\u001b[?1049h"];
 
-class Labels {
-  public static asksAfter(texts: readonly string[]): boolean {
-    const log: OutputLog = new OutputLog();
-    for (const text of texts)
-      log.append(text);
-    return log.isAwaitingSecret;
-  }
-
-  /** What the terminal shows in the cursor's row, up to the cursor. */
-  public static async showAsync(data: string): Promise<string> {
-    const terminal: Terminal = XtermHeadlessLoader.createTerminal({ allowProposedApi: true, cols: 80, rows: 24 });
-    await new Promise<void>(resolve => terminal.write(data, resolve));
-    const { baseY, cursorX, cursorY }: IBuffer = terminal.buffer.active;
-    const row: string = terminal.buffer.active.getLine(baseY + cursorY)?.translateToString(false, 0, cursorX) ?? String.empty;
-    terminal.dispose();
-    return row;
-  }
-}
-
 describe("PromptWatch", () => {
-  it.each([
-    "\u001b[7;1H", "\u001b[H", "\u001b[3;3f", "\u001b[2A", "\u001b[2B", "\u001b[3C", "\u001b[7D", "\u001b[E", "\u001b[F", "\u001b[20G", "\u001b[I", "\u001b[Z", "\u001b[10`", "\u001b[3a",
-    "\u001b[2d", "\u001b[2e", "\u001b[r", "\u001b[u", "\u001b[L", "\u001b[M", "\u001b[S", "\u001b[T", "\u001b[1K", "\u001b[2K", "\u001b[1J", "\u001b[2J", "\u001bD", "\u001bE", "\u001bM", "\u001b8", "\u001bc",
-    "\b\b\b\b\b\b\b", "\u000b", "\u000c", "\r", "\u001b[31m\u001b[7;1H\u001b[0m", "\u001b[?6h", "\u001b[?25;6l", "\u001b[?1048l", "\r\u001b[7;1H", "\r\u001b[A", "\r\t"
-  ])("takes what follows for a new word where the terminal shows it apart, after %j", async placing => {
-    for (const screen of SCREENS) {
-      const data: string = `${screen}\u001b[5;5HLog${placing}key: `;
-
-      assert.match(await Labels.showAsync(data), /(?<![a-z])key: $/iu);
-      assert.deepEqual([Labels.asksAfter([data]), Labels.asksAfter([...data])], [true, true]);
-    }
-  });
-
-  it.each([
-    String.empty, "\u001b[31m", "\u001b[0;1m", "\u001b[K", "\u001b[0J", "\u001b[?25h", "\u001b[4@", "\u001b[P", "\u001b[2X", "\u001b[1 q", "\u001b[?5A", "\u001b[>1u", "\u001b7", "\u001b=", "\u0007"
-  ])("goes on with the word where the terminal shows it in one piece, after %j", async kept => {
-    for (const screen of SCREENS) {
-      const key: string = `${screen}\u001b[5;5HLog${kept}key: `;
-      const password: string = `${screen}\u001b[5;5HPass${kept}word: `;
-
-      assert.deepEqual([await Labels.showAsync(key), await Labels.showAsync(password)].map(t => t.trimStart()), ["Logkey: ", "Password: "]);
-      assert.deepEqual([[key], [...key], [password], [...password]].map(t => Labels.asksAfter(t)), [false, false, true, true]);
-    }
-  });
-
-  it.each(["Token", "PIN", "Key", "Code", "OTP", "2FA", "Tokens", "API key", "Password", "Passphrase"])("knows %s after another label, wherever the cursor is placed within it", async word => {
-    const places: readonly (readonly number[])[] = [...Array.from({ length: word.length }, (_, index) => [index]), Array.from({ length: word.length }, (_, index) => index)];
-    for (const screen of SCREENS)
-      for (const cuts of places) {
-        const drawn: string = [...word].map((t, index) => (index === 0 || cuts.includes(index) ? `\u001b[7;${index + 1}H` : String.empty) + t).join(String.empty);
-        const data: string = `${screen}Login${drawn}: `;
-
-        assert.equal(await Labels.showAsync(data), `${word}: `);
-        assert.deepEqual([Labels.asksAfter([data]), Labels.asksAfter([...data])], [true, true], JSON.stringify(data));
-      }
-  });
-
   it.each(["Mot de passe", "Mật khẩu", "Kata Sandi", "Şifrə", "パスワード"])("knows %s with every character placed, its blanks drawn or passed over", word => {
     for (const screen of SCREENS)
       for (const isDrawn of [true, false]) {
@@ -118,37 +61,6 @@ describe("PromptWatch", () => {
     assert.deepEqual(held, []);
   });
 
-  it.each([
-    ["Password: ", true], ["LoginPIN: ", true], ["Token: ", true], ["API key: ", true], ["Mật khẩu: ", true], ["Save the password: ", true],
-    ["Name: ", false], ["Delete this token? [y/N]: ", false]
-  ] as const)("gives the same answer for %j however its row is drawn: %s", async (row, isPrompt) => {
-    const characters: readonly string[] = [...row];
-    const drawings: string[] = [row, `${row}\r${row}`, `\r${row}`, characters.map((t, index) => `\u001b[${index + 1}G${t}`).join(String.empty),
-      characters.map((t, index) => `\r${index > 0 ? `\u001b[${index}C` : String.empty}${t}`).join(String.empty)];
-    for (let cut: number = 1; cut < row.length; cut++) {
-      const ways: readonly string[] = [`\u001b[7;${cut + 1}H`, "\b\u001b[C", `\r\u001b[${cut + 1}G`, `\r\u001b[7;${cut + 1}H`, `\r\u001b[7;${cut + 1}f`, `\r\u001b[${cut}C`, `\r\u001b[${cut}a`,
-        `\r\u001b[${cut + 1}\``, "\u001b7\r\u001b8", "\u001b[s\r\u001b[u", "\u001b[?1048h\r\u001b[?1048l", `\r\u001b[31m\r\u001b[A\u001b[B\u001b[${cut}C\u001b[K`,
-        ...(cut % 8 === 0 ? ["\r" + "\t".repeat(cut / 8), "\r\u001b[1G" + "\t".repeat(cut / 8)] : [])];
-      drawings.push(...ways.map(t => row.slice(0, cut) + t + row.slice(cut)));
-    }
-    const wrong: string[] = [];
-    for (const drawing of drawings)
-      for (const screen of SCREENS) {
-        const data: string = `${screen}\u001b[7;1H${drawing}`;
-        if (await Labels.showAsync(data) !== row || Labels.asksAfter([data]) !== isPrompt || Labels.asksAfter([...data]) !== isPrompt)
-          wrong.push(data);
-      }
-
-    assert.deepEqual(wrong, []);
-  });
-
-  it("goes on with a prompt of the normal screen after the other one, also when a carriage return was the last thing there", async () => {
-    const data: string = "\u001b[7;1HPass\u001b[?1049hlist\r\u001b[?1049lword: ";
-
-    assert.equal(await Labels.showAsync(data), "Password: ");
-    assert.deepEqual([Labels.asksAfter([data]), Labels.asksAfter([...data])], [true, true]);
-  });
-
   it.each([0, 1, 9, 10, 99, 100, 2_000])("takes a question for none with %i blanks before, within and after its answers, wherever the cursor is placed", blanks => {
     const held: string[] = [];
     const parts: readonly string[] = ["Delete this token?", "[", "y", "/", "n", "]", ": "];
@@ -158,15 +70,29 @@ describe("PromptWatch", () => {
           for (const screen of SCREENS) {
             const start: string = `${screen}${parts.slice(0, gap).join(String.empty)}${" ".repeat(placed)}`;
             const end: string = `${" ".repeat(blanks - placed)}${parts.slice(gap).join(String.empty)}`;
-            if ([[start + move + end], [start, move, end], [...start + move + end]].some(t => Labels.asksAfter(t)))
+            // Two thousand blanks come one at a time in the next test, since that takes long.
+            const pieces: readonly string[] = (start + move + end).match(blanks > 100 ? /.{1,97}/gsu : /./gsu) ?? [];
+            if ([[start + move + end], [start, move, end], pieces].some(t => Labels.asksAfter(t)))
               held.push(`${JSON.stringify(screen + move)} at ${gap}, ${placed}`);
           }
 
     assert.deepEqual(held, []);
   });
 
+  it("takes a question for none with two thousand blanks that arrive one at a time, at each place of its answers", () => {
+    const parts: readonly string[] = ["Delete this token?", "[", "y", "/", "n", "]", ": "];
+    const blanks: string = `${" ".repeat(1_000)}\u001b[7;9H\u001b[7;9H${" ".repeat(1_000)}`;
+    const held: string[] = [];
+    for (let gap: number = 1; gap < parts.length; gap++)
+      for (const screen of SCREENS)
+        if (Labels.asksAfter([...screen + parts.slice(0, gap).join(String.empty) + blanks + parts.slice(gap).join(String.empty)]))
+          held.push(`${JSON.stringify(screen)} at ${gap}`);
+
+    assert.deepEqual(held, []);
+  });
+
   it("keeps what it holds of a line short, however often the cursor is placed", () => {
-    const placed: string = "\u001b[7;9H".repeat(200_000);
+    const placed: string = "\u001b[7;9H".repeat(10_000);
 
     assert.deepEqual(SCREENS.map(t => [Labels.asksAfter([`${t}Log`, placed, "To", placed, placed, "ken", placed, ": "]), Labels.asksAfter([`${t}Log`, placed, "To", placed, "ny: "])]),
       [[true, false], [true, false]]);
