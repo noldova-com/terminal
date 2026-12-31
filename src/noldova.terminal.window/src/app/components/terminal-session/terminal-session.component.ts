@@ -35,13 +35,13 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
 
   private readonly isOwnTerminal: WritableSignal<boolean> = signal<boolean>(false);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
-  private readonly client: TerminalRuntimeClient = new TerminalRuntimeClient(this.context);
   private readonly pane: Signal<TerminalPaneComponent | undefined> = viewChild(TerminalPaneComponent);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly shown: Signal<boolean> = inject(WindowPartTokens.shown);
   private isRestarting: boolean = false;
 
+  protected readonly client: TerminalRuntimeClient = new TerminalRuntimeClient(this.context);
   protected readonly isRestartable: WritableSignal<boolean> = signal<boolean>(true);
 
   public readonly instance: InputSignal<string> = input.required<string>();

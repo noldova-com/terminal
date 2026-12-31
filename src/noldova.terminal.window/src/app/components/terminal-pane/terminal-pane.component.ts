@@ -124,6 +124,8 @@ export class TerminalPaneComponent {
   public readonly titleChanged: OutputEmitterRef<string> = output<string>();
   public readonly cwdChanged: OutputEmitterRef<string> = output<string>();
   public readonly restartRequested: OutputEmitterRef<TerminalSize> = output<TerminalSize>();
+  /** Each size the pane gives its terminal while it shows. */
+  public readonly fitted: OutputEmitterRef<TerminalSize> = output<TerminalSize>();
   public readonly hasEnded: Signal<boolean> = computed(() => !Object.isNull(this.ended()));
   public readonly drawnRows: Signal<number> = this.drawn.asReadonly();
   public readonly rowHeight: Signal<number> = this.height.asReadonly();
@@ -223,6 +225,8 @@ export class TerminalPaneComponent {
     const fitter: PaneFitter = new PaneFitter(terminal, fit, size => {
       SessionSizing.resized(sessionId, sized, size);
       this.resize(pager.connection, size);
+      if (untracked(this.shown))
+        this.fitted.emit(size);
     }, () => SessionSizing.isSizing(sessionId, sized), () => untracked(this.fixedRows), () => untracked(this.shown));
     const drawnScreens: NodeListOf<Element> = this.host.querySelectorAll(Resources.xtermScreenSelector);
     terminal.onRender(() => this.measure(terminal, drawnScreens));

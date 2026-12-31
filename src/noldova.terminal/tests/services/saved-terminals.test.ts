@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import type { Migration } from "@noldova/desktop.runtime";
 import { FakeModuleDatabase, FakeModuleLog } from "@noldova/desktop.runtime/testing";
+import { TerminalSize } from "@noldova/terminal.protocol";
 import { describe, it } from "vitest";
 
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
@@ -59,7 +60,7 @@ describe("SavedTerminals", () => {
     assert.deepEqual(saved.list(), [new SavedTerminal("s2", "bash", "/work", false)]);
   });
 
-  it("gives the terminals an earlier version kept no owner, a tab and no name", () => {
+  it("gives the terminals an earlier version kept no owner, a tab, no name and no size", () => {
     const [create, ...later] = SavedTerminals.migrations;
     assert.ok(!Object.isUndefined(create));
     const database: FakeModuleDatabase = databaseOf([create]);
@@ -69,7 +70,7 @@ describe("SavedTerminals", () => {
       database.run(statement);
 
     assert.deepEqual(SavedTerminals.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
-      "add-terminal-folder-reported"]);
+      "add-terminal-folder-reported", "add-terminal-size"]);
     assert.deepEqual(new SavedTerminals(database, new FakeModuleLog()).list(), [new SavedTerminal("s1", "bash", "/work", false, null, true, null)]);
   });
 
@@ -118,6 +119,18 @@ describe("SavedTerminals", () => {
     assert.deepEqual(saved.list().map(t => t.sessionId), ["s1", "s3"]);
   });
 
+  it("keeps each terminal's last size through a later save", () => {
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    saved.save(new SavedTerminal("s1", "bash", "/work", false));
+    saved.save(new SavedTerminal("s2", "bash", "/work", false));
+
+    saved.resize("s1", new TerminalSize(173, 36));
+    saved.resize("gone", new TerminalSize(100, 30));
+    saved.save(new SavedTerminal("s1", "zsh", "/work", false));
+
+    assert.deepEqual(saved.list().map(t => t.size), [new TerminalSize(173, 36), null]);
+  });
+
   it("logs each write it can't make instead of throwing it", () => {
     const database: FakeModuleDatabase = databaseOf(SavedTerminals.migrations);
     const log: FakeModuleLog = new FakeModuleLog();
@@ -127,10 +140,12 @@ describe("SavedTerminals", () => {
     saved.save(new SavedTerminal("s1", "bash", "/work", false));
     saved.moveTo("s1", "/work/src");
     saved.rename("s1", "Server");
+    saved.resize("s1", new TerminalSize(173, 36));
     saved.forget("s1");
     saved.forgetOwner("example.chat/42");
 
     assert.deepEqual(log.callsOf("write").map(t => t[0]), [
+      "Terminal s1 could not be kept for the next run: no such table: terminals",
       "Terminal s1 could not be kept for the next run: no such table: terminals",
       "Terminal s1 could not be kept for the next run: no such table: terminals",
       "Terminal s1 could not be kept for the next run: no such table: terminals",

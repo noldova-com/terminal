@@ -2322,6 +2322,30 @@ describe("TerminalHost", () => {
       assert.deepEqual(fixture.exited.published, []);
     });
 
+    it("starts a restored terminal at the size its pane had, and one no pane ever sized at the size the restore gives", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sized: string = await fixture.openAsync();
+      await fixture.openAsync();
+      await fixture.host.handleAsync("terminal.resize", { sessionId: sized, size: { cols: 173, rows: 36 } }, APP);
+      await fixture.host.closeConnectionAsync(1, null);
+      const opened: number = fixture.spawner.calls.length;
+
+      await fixture.host.handleAsync("terminal.restore", RESTORE, new RequestClient(3, 1, true));
+
+      assert.deepEqual(fixture.spawner.calls.slice(opened).map(t => t.split(" at ").at(-1)).sort(), ["173x36", "80x24"]);
+      await fixture.endAllAsync();
+    });
+
+    it("keeps the size each terminal had when the runtime ends", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const sessionId: string = await fixture.openAsync();
+      await fixture.host.handleAsync("terminal.resize", { sessionId, size: { cols: 173, rows: 36 } }, APP);
+
+      await fixture.endAllAsync();
+
+      assert.deepEqual(fixture.saved.list().map(t => t.size), [new TerminalSize(173, 36)]);
+    });
+
     it("ends a terminal whose open was under way as its connection closed, once its shell has started", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();

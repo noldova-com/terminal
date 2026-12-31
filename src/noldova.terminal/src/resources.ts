@@ -1465,14 +1465,18 @@ exit 0
   public static readonly savedTerminalsAddFolderReportedMigration: string = "add-terminal-folder-reported";
   public static readonly savedTerminalsAddFolderReportedStatement: string =
     "ALTER TABLE terminals ADD COLUMN is_folder_reported INTEGER NOT NULL DEFAULT 0";
+  public static readonly savedTerminalsAddSizeMigration: string = "add-terminal-size";
+  public static readonly savedTerminalsAddColumnsStatement: string = "ALTER TABLE terminals ADD COLUMN columns INTEGER";
+  public static readonly savedTerminalsAddRowsStatement: string = "ALTER TABLE terminals ADD COLUMN rows INTEGER";
   public static readonly savedTerminalsListQuery: string =
-    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported FROM terminals ORDER BY position";
+    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows FROM terminals ORDER BY position";
   public static readonly savedTerminalsSaveStatement: string =
     "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, position) " +
     "VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
     "ON CONFLICT (session_id) DO UPDATE SET shell_id = excluded.shell_id, folder = excluded.folder, is_panel_terminal = excluded.is_panel_terminal, " +
     "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported";
   public static readonly savedTerminalsMoveStatement: string = "UPDATE terminals SET folder = ?, is_folder_reported = ? WHERE session_id = ?";
+  public static readonly savedTerminalsResizeStatement: string = "UPDATE terminals SET columns = ?, rows = ? WHERE session_id = ?";
   public static readonly savedTerminalsRenameStatement: string = "UPDATE terminals SET name = ? WHERE session_id = ?";
   public static readonly savedTerminalsForgetStatement: string = "DELETE FROM terminals WHERE session_id = ?";
   public static readonly savedTerminalsForgetOwnerStatement: string = "DELETE FROM terminals WHERE owner = ?";
@@ -1484,6 +1488,8 @@ exit 0
   public static readonly savedTerminalsOpensTabColumn: string = "opens_tab";
   public static readonly savedTerminalsNameColumn: string = "name";
   public static readonly savedTerminalsIsFolderReportedColumn: string = "is_folder_reported";
+  public static readonly savedTerminalsColumnsColumn: string = "columns";
+  public static readonly savedTerminalsRowsColumn: string = "rows";
 
   public static readonly shellIntegrationLoginValue: string = "1";
   public static readonly hexEncoding: BinaryToTextEncoding = "hex";
