@@ -49,6 +49,18 @@ describe("PosixShellAdapter", () => {
       adapter.takesBareNames], [path.win32.join("C:", "work", "src"), path.win32.join(temporary, "x"), temporary, null, null, null, "src", true]);
   });
 
+  it("reads Git Bash's other absolute paths under Git's folder, with /bin as Git's usr/bin, and keeps drives and the temporary folder first", () => {
+    const root: string = path.win32.join("C:", "Program Files", "Git");
+    const adapter: PosixShellAdapter = new PosixShellAdapter(true, null, null, true, root);
+    const temporary: string = path.win32.join("C:", "Temp");
+
+    assert.deepEqual([adapter.toLocalPath("/", temporary), adapter.toLocalPath("/etc/profile.d/", temporary), adapter.toLocalPath("/bin", temporary),
+      adapter.toLocalPath("/bin/ls", temporary), adapter.toLocalPath("/binx", temporary), adapter.toLocalPath("/c/work", temporary), adapter.toLocalPath("/tmp/x", temporary),
+      adapter.toLocalPath("/tmp/x", null), adapter.toLocalPath("/tmp", "Temp"), adapter.toLocalPath("/tmpx", temporary)],
+    [root, path.win32.join(root, "etc", "profile.d"), path.win32.join(root, "usr", "bin"), path.win32.join(root, "usr", "bin", "ls"), path.win32.join(root, "binx"),
+      path.win32.join("C:", "work"), path.win32.join(temporary, "x"), null, null, path.win32.join(root, "tmpx")]);
+  });
+
   it("keeps a bash's paths as they are off Windows", () => {
     const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, null, true);
 

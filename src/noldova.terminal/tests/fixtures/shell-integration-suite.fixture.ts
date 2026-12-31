@@ -1347,6 +1347,21 @@ function defineRealShellTests(covered: readonly string[]): void {
         }
       });
 
+    it("[git-bash] completes Git Bash's own paths with the files it shows there", async context => {
+      context.skip(!shellIds.includes("git-bash"), "Git Bash is not installed.");
+      const sessionId: string = await fixture.openAsync("git-bash", workFolder);
+      await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+      const completed: (readonly string[])[] = [];
+      for (const path of ["/etc/bash.bashr", "/usr/bin/cygpat", "/bin/cygpat"]) {
+        const line: string = `ls ${path}`;
+        const completion: TerminalCompletion = TerminalCompletion.fromJson(await fixture.callAsync("terminal.complete", { sessionId, line, cursor: line.length }));
+        completed.push(completion.items.map(t => t.label));
+      }
+
+      assert.deepEqual(completed, [["bash.bashrc"], ["cygpath.exe"], ["cygpath.exe"]]);
+      await fixture.callAsync("terminal.close", { sessionId });
+    });
+
     it("[git-bash] sends Git Bash's /tmp as cygpath -w /tmp prints it, and completes /tmp/ in that folder", async context => {
       context.skip(!shellIds.includes("git-bash"), "Git Bash is not installed.");
       const sessionId: string = await fixture.openAsync("git-bash", workFolder);

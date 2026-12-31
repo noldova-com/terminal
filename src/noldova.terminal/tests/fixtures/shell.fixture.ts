@@ -15,6 +15,10 @@ export class ShellFixture {
     return new Shell(kind, kind, kind, "/bin/sh", [], false);
   }
 
+  public static ofBash(file: string): Shell {
+    return new Shell("git-bash", "Git Bash", TerminalShellKind.Bash, file, ["--login", "-i"], false);
+  }
+
   public static ofDistribution(name: string): Shell {
     return new Shell(`wsl-${name}`, name, TerminalShellKind.Wsl, "C:\\wsl.exe", ["-d", name], false);
   }

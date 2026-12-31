@@ -191,6 +191,9 @@ export class Resources {
   public static readonly hiddenPrefix: string = ".";
   public static readonly gitBashDrivePath: RegExp = /^\/[A-Za-z](?:\/|$)/u;
   public static readonly gitBashTemporaryFolder: string = "/tmp";
+  public static readonly gitBashBinFolder: string = "/bin";
+  public static readonly gitBashBinTarget: readonly string[] = ["usr", "bin"];
+  public static readonly gitBashProgramFolders: readonly string[] = ["bin", "usr"];
   public static readonly temporaryFolderVariable: string = "TEMP";
   public static readonly sortLocale: string = "en";
   public static readonly posixEscape: string = "\\";
