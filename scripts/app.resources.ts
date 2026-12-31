@@ -54,7 +54,7 @@ export class AppResources {
   public static readonly tabLimit: number = 30_000;
   public static readonly toolLimit: number = 60_000;
   public static readonly endLimit: number = 30_000;
-  public static readonly pollMilliseconds: number = 1_000;
+  public static readonly pollMilliseconds: number = 100;
   /** Where the app names its runtime, within its data folder. */
   public static readonly runtimeFile: readonly string[] = ["discovery", "runtime.json"];
   public static readonly runtimeIdField: string = "processId";
