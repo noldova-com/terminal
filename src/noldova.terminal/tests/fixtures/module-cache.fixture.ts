@@ -11,45 +11,67 @@ import "@noldova/context.core";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 
+import type { Shell } from "../../src/models/shell.ts";
+import type { ShellLocator } from "../../src/services/shell-locator.ts";
+
 /**
  * The file in which PowerShell on Windows keeps what it learned about the computer's modules, one for all PowerShells the tests start. Without it, each start and
  * each lookup goes through every module again, which takes tens of seconds of a slow computer with many modules. PowerShell doesn't always keep all it found: it
  * writes the file seconds after a scan, only while it runs, and tells nobody whether it did. So it is filled before the first test, and looked at once more.
  */
 export class ModuleCache {
-  private static readonly PROGRAMS: readonly string[] = ["powershell.exe", "pwsh.exe"];
-  private static readonly MAXIMUM_SCANS: number = 5;
+  public static readonly SLOW_EXIT_CODE: number = 3;
+  public static readonly MAXIMUM_SCANS: number = 5;
+  private static readonly SHELL_IDS: readonly string[] = ["powershell", "pwsh"];
   /** A PowerShell that finds the cache whole looks a name up in a fraction of this. */
   private static readonly QUICK_MILLISECONDS: number = 2_000;
   /** PowerShell writes the cache up to 13 seconds after its last find. */
   private static readonly WRITE_MILLISECONDS: number = 15_000;
-  private static readonly SLOW_EXIT_CODE: number = 3;
+  /** The slowest scan measured took 37 seconds, and the wait for the write comes on top. */
+  private static readonly SCAN_LIMIT_MILLISECONDS: number = 120_000;
+  private static readonly SCAN: readonly string[] = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+    "$time = [Diagnostics.Stopwatch]::StartNew(); Get-Command -Name '[n]oldovawarm' -ErrorAction SilentlyContinue | Out-Null; " +
+    `if ($time.ElapsedMilliseconds -lt ${ModuleCache.QUICK_MILLISECONDS}) { exit 0 }; Start-Sleep -Milliseconds ${ModuleCache.WRITE_MILLISECONDS}; exit ${ModuleCache.SLOW_EXIT_CODE}`];
 
-  /** Has each installed PowerShell look through all modules until it does so quickly. */
-  public static async fillAsync(): Promise<void> {
-    for (let scans: number = 0; scans < ModuleCache.MAXIMUM_SCANS; scans++)
-      if ((await Promise.all(ModuleCache.PROGRAMS.map(t => ModuleCache.isQuickAsync(t)))).every(t => t))
-        return;
-    throw new Error(`PowerShell kept no whole module cache in ${ModuleCache.MAXIMUM_SCANS} scans.`);
+  private readonly formatScan: (scan: number) => readonly string[];
+  private readonly limitMilliseconds: number;
+
+  public constructor(formatScan: (scan: number) => readonly string[] = () => ModuleCache.SCAN, limitMilliseconds: number = ModuleCache.SCAN_LIMIT_MILLISECONDS) {
+    this.formatScan = formatScan;
+    this.limitMilliseconds = limitMilliseconds;
   }
 
-  /** Whether this PowerShell looks through all modules quickly, or isn't installed. One that took long stays until it has written what it found. */
-  private static async isQuickAsync(program: string): Promise<boolean> {
-    const lookup: ChildProcess = spawn(program, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-      "$time = [Diagnostics.Stopwatch]::StartNew(); Get-Command -Name '[n]oldovawarm' -ErrorAction SilentlyContinue | Out-Null; " +
-      `if ($time.ElapsedMilliseconds -lt ${ModuleCache.QUICK_MILLISECONDS}) { exit 0 }; Start-Sleep -Milliseconds ${ModuleCache.WRITE_MILLISECONDS}; exit ${ModuleCache.SLOW_EXIT_CODE}`],
-    { stdio: "ignore", windowsHide: true });
-    let code: unknown;
-    try {
-      [code] = await once(lookup, "exit");
+  /** The PowerShells the tests start: the files the terminal itself picks. */
+  public static async locateAsync(locator: ShellLocator): Promise<readonly string[]> {
+    const shells: readonly (Shell | undefined)[] = await Promise.all(ModuleCache.SHELL_IDS.map(t => locator.findAsync(t)));
+    return shells.filter(t => !Object.isUndefined(t)).map(t => t.file);
+  }
+
+  /**
+   * Has each PowerShell look through all modules until it does so quickly, and gives a line for each that never did. Such a line fails nothing: the tests then only
+   * start with a colder cache.
+   */
+  public async fillAsync(files: readonly string[]): Promise<readonly string[]> {
+    return (await Promise.all(files.map(t => this.fillFromAsync(t)))).filter(t => !Object.isNull(t));
+  }
+
+  private async fillFromAsync(file: string): Promise<string | null> {
+    for (let scan: number = 1; scan <= ModuleCache.MAXIMUM_SCANS; scan++) {
+      const lookup: ChildProcess = spawn(file, this.formatScan(scan), { stdio: "ignore", timeout: this.limitMilliseconds, windowsHide: true });
+      let code: unknown;
+      try {
+        [code] = await once(lookup, "exit");
+      }
+      catch (error: unknown) {
+        return `${file} did not start for scan ${scan}: ${String(error)}`;
+      }
+      if (code === 0)
+        return null;
+      if (lookup.killed)
+        return `${file} was ended in scan ${scan}, which took longer than ${this.limitMilliseconds} ms.`;
+      if (code !== ModuleCache.SLOW_EXIT_CODE)
+        return `${file} ended scan ${scan} with ${String(code)}.`;
     }
-    catch (error: unknown) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        return true;
-      throw error;
-    }
-    if (code !== 0 && code !== ModuleCache.SLOW_EXIT_CODE)
-      throw new Error(`${program} ended with ${String(code)} while it filled the module cache.`);
-    return code === 0;
+    return `${file} was still slow in scan ${ModuleCache.MAXIMUM_SCANS}.`;
   }
 }
