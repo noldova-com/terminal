@@ -322,8 +322,10 @@ export class TerminalPaneComponent {
           if (this.isFocusWanted)
             afterNextRender(() => this.takeFocus(terminal), { injector: this.injector });
         }
-        else
-          renderer.hide();
+        else {
+          completions.close();
+          renderer.leave();
+        }
         pager.connection.setVisible(isShown);
       });
     }, { injector: this.environmentInjector });

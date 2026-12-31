@@ -184,6 +184,137 @@ describe("RendererSwitch", () => {
     expect(harness.renderer.isWebgl).toBe(true);
   });
 
+  it("has its text on the new canvas before the next frame", async () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    await harness.writeAsync("\u2588".repeat(10));
+
+    harness.renderer.show();
+    const [gl] = harness.contexts;
+    const pixel: Uint8Array = new Uint8Array(4);
+    gl?.readPixels(Math.round(gl.drawingBufferWidth / harness.terminal.cols * 5), gl.drawingBufferHeight - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+
+    expect(pixel[0]).toBeGreaterThan(200);
+  });
+
+  it("draws nothing for a terminal that isn't open yet", () => {
+    const harness: RendererHarness = createHarness();
+
+    expect(() => RendererSwitch.drawNow(harness.terminal)).not.toThrow();
+    expect(harness.canvasCount).toBe(0);
+  });
+
+  it("goes on drawing with WebGL after its tab was left for as long as the window still shows it, however long that is", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    harness.renderer.leave();
+    harness.renderer.leave();
+    vi.advanceTimersByTime(60_000);
+    const isKept: boolean = harness.renderer.isWebgl;
+    harness.host.style.visibility = "hidden";
+    vi.advanceTimersByTime(Resources.leavingMilliseconds);
+    const isDrawing: boolean = harness.renderer.isWebgl;
+    harness.renderer.leave();
+
+    expect([isKept, isDrawing, countLastingTimers()]).toEqual([true, false, 0]);
+  });
+
+  it("gives WebGL up in the terminal that was left first when too many stay on the page, and in none that shows", () => {
+    const shown: RendererHarness = createHarness();
+    shown.open();
+    shown.renderer.show();
+    const left: readonly RendererHarness[] = Array.from({ length: Resources.maximumLeftRenderers + 1 }, () => createHarness());
+    const isDrawing = (): readonly boolean[] => left.map(t => t.renderer.isWebgl);
+    for (const harness of left) {
+      harness.open();
+      harness.renderer.show();
+    }
+
+    for (const harness of left.slice(0, -1))
+      harness.renderer.leave();
+    const before: readonly boolean[] = isDrawing();
+    left.at(-1)?.renderer.leave();
+
+    expect(before).toEqual(left.map(() => true));
+    expect(isDrawing()).toEqual(left.map((_, index) => index > 0));
+    expect(shown.renderer.isWebgl).toBe(true);
+  });
+
+  it("counts no terminal that went off the screen before its next look when one more is left", () => {
+    const left: readonly RendererHarness[] = Array.from({ length: Resources.maximumLeftRenderers + 1 }, () => createHarness());
+    for (const harness of left) {
+      harness.open();
+      harness.renderer.show();
+    }
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    for (const harness of left.slice(0, -1))
+      harness.renderer.leave();
+    const concealed: RendererHarness | undefined = left.at(-2);
+    concealed?.host.style.setProperty("visibility", "hidden");
+
+    left.at(-1)?.renderer.leave();
+
+    expect(left.map(t => t.renderer.isWebgl)).toEqual(left.map(t => t !== concealed));
+    for (const { host } of left)
+      host.style.visibility = "hidden";
+    expect([countLastingTimers(), left.some(t => t.renderer.isWebgl)]).toEqual([0, false]);
+  });
+
+  it("gives WebGL up at once when the window is hidden after its tab was left", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const hidden: MockInstance<() => boolean> = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+
+    harness.renderer.leave();
+    document.dispatchEvent(new Event("visibilitychange"));
+    const isKept: boolean = harness.renderer.isWebgl;
+    hidden.mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect([isKept, harness.renderer.isWebgl, countLastingTimers()]).toEqual([true, false, 0]);
+  });
+
+  it("keeps WebGL when the window is hidden after its tab was left and shown again", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+
+    harness.renderer.leave();
+    harness.renderer.show();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(harness.renderer.isWebgl).toBe(true);
+  });
+
+  it("keeps WebGL when its tab is shown again before the window took it off the screen", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    harness.renderer.leave();
+    harness.renderer.show();
+
+    expect([harness.renderer.isWebgl, countLastingTimers()]).toEqual([true, 0]);
+  });
+
+  it("gives WebGL up at once when its tab is left in a hidden window", () => {
+    const harness: RendererHarness = createHarness();
+    harness.open();
+    harness.renderer.show();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+
+    harness.renderer.leave();
+
+    expect(harness.renderer.isWebgl).toBe(false);
+  });
+
   it.each([false, true])("lets go of its WebGL context at once when it hides, without a word (focused: %s)", async isFocused => {
     const harness: RendererHarness = createHarness();
     harness.open();

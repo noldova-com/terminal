@@ -12,6 +12,8 @@ import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.
 import type { FitAddon, ITerminalDimensions } from "@xterm/addon-fit";
 import type { Terminal } from "@xterm/xterm";
 
+import { RendererSwitch } from "./renderer-switch.ts";
+
 export class PaneFitter {
   private readonly terminal: Terminal;
   private readonly fit: FitAddon;
@@ -117,6 +119,8 @@ export class PaneFitter {
 
   /** Rows cut from the top while lines wrap anew would move every marker below them to another line, so the terminal first gets room for all rows and is cut after. */
   private resize(size: TerminalSize): void {
+    if (size.columns === this.terminal.cols && size.rows === this.terminal.rows)
+      return;
     const scrollback: number = Number(this.terminal.options.scrollback);
     const room: number = this.terminal.buffer.normal.length * Math.ceil(this.terminal.cols / size.columns);
     const isCut: boolean = size.columns < this.terminal.cols && room > scrollback + size.rows;
@@ -125,5 +129,7 @@ export class PaneFitter {
     this.terminal.resize(size.columns, size.rows);
     if (isCut)
       this.terminal.options.scrollback = scrollback;
+    // A canvas that got another size is empty until it is drawn again, which would show for one frame.
+    RendererSwitch.drawNow(this.terminal);
   }
 }
