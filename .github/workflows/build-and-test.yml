@@ -32,6 +32,9 @@ jobs:
       targets: ${{ github.event_name != 'pull_request' && 'linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64' || 'linux-x64 windows-x64 macos-arm64' }}
       publishes: true
       test-times: true
+      end-to-end: app
+      end-to-end-prepare: npm run install:app && npm run build:app
+      end-to-end-targets: linux-x64 windows-x64 macos-arm64
       timeout-minutes: 20
 
   shells:
