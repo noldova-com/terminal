@@ -1097,22 +1097,32 @@ export class TerminalHost {
       ? null
       : terminal.session.shellNames;
     const environment: Readonly<Record<string, string>> = this.readCompletionEnvironment(terminal);
-    this.checkLookupPath(terminal, environment);
-    return this.completions.adapterOf(terminal.shell)?.looksUpMissing === true
-      ? this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment)
-      : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
+    if (this.completions.adapterOf(terminal.shell)?.looksUpMissing !== true)
+      return this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);
+    if (!Object.isNull(shellNames))
+      this.checkLookupPath(terminal, environment);
+    return this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment);
   }
 
-  /** On Windows a PATH without the system's own programs marks each of them as missing, so the log tells once per shell who gave it, by counts alone. */
+  /**
+   * On Windows a PATH without the system's own programs marks each of them as missing, so the log tells once per shell who gave it. It names no folder, not even
+   * the system's, whose place a launcher's environment can set. Only PowerShell's lookup takes a PATH in Windows' own form.
+   */
   private checkLookupPath(terminal: HostedTerminal, environment: Readonly<Record<string, string>>): void {
     const systemRoot: string | null = Object.isNull(this.windowsPty) ? null : this.findVariable(environment, Resources.systemRootVariable);
     const path: string = this.findVariable(environment, Resources.pathVariable) ?? String.empty;
     if (terminal.hasToldShortPath || Object.isNull(systemRoot) || SystemPath.hasSystemFolder(path, systemRoot))
       return;
     terminal.hasToldShortPath = true;
-    this.log.write(Resources.formatLookupPathShort(terminal.session.sessionId, SystemPath.count(path), SystemPath.folderOf(systemRoot),
-      !Object.isNull(terminal.session.shellPath), SystemPath.count(terminal.startPath), SystemPath.hasSystemFolder(terminal.startPath ?? String.empty, systemRoot)));
+    this.log.write(Resources.formatLookupPathShort(terminal.session.sessionId, SystemPath.count(path), this.pathSourceOf(terminal),
+      SystemPath.count(terminal.startPath), SystemPath.hasSystemFolder(terminal.startPath ?? String.empty, systemRoot)));
+  }
+
+  private pathSourceOf(terminal: HostedTerminal): string {
+    if (!Object.isNull(terminal.session.shellPath))
+      return Resources.pathReportedByShell;
+    return Object.isNull(this.findVariable(terminal.environment ?? {}, Resources.pathVariable)) ? Resources.pathGivenByEnvironment : Resources.pathGivenAtLaunch;
   }
 
   private async describeAsync(params: TerminalDescribeParams, client: RequestClient): Promise<TerminalCommandDescriptions> {

@@ -125,7 +125,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
     const wasShort: boolean = this.isPathShort;
     this.isPathShort = !SystemPath.hasSystemFolder(WindowsEnvironment.pathOf(environment) ?? String.empty, this.systemRoot);
     if (this.isPathShort && !wasShort)
-      this.log.write(Resources.formatPathReadShort(SystemPath.folderOf(this.systemRoot), WindowsEnvironment.describe(Resources.machineEnvironmentKey, machine),
+      this.log.write(Resources.formatPathReadShort(WindowsEnvironment.describe(Resources.machineEnvironmentKey, machine),
         WindowsEnvironment.describe(Resources.userEnvironmentKey, user)));
   }
 

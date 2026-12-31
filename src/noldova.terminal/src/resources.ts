@@ -972,17 +972,21 @@ exit 0
     return `The Windows environment's temporary files were not removed: ${message}`;
   }
 
-  public static formatPathReadShort(systemFolder: string, machine: string, user: string): string {
-    return `The PATH read from the Windows registry has no ${systemFolder}. ${machine}; ${user}.`;
+  public static readonly pathReportedByShell: string = "Its shell reported that PATH";
+  public static readonly pathGivenAtLaunch: string = "It was opened with that PATH";
+  public static readonly pathGivenByEnvironment: string = "The runtime's environment gave that PATH";
+
+  public static formatPathReadShort(machine: string, user: string): string {
+    return `The PATH read from the Windows registry has no ${Resources.systemFolder}. ${machine}; ${user}.`;
   }
 
   public static formatPathScope(key: string, folders: number, bytes: number, isWhole: boolean): string {
     return `${key} gave ${folders} folders, in an export of ${bytes} bytes${isWhole ? String.empty : " that was cut short"}`;
   }
 
-  public static formatLookupPathShort(sessionId: string, folders: number, systemFolder: string, isReported: boolean, startFolders: number, isStartWhole: boolean): string {
-    return `The commands of terminal ${sessionId} are looked up with a PATH of ${folders} folders without ${systemFolder}. ` +
-      `${isReported ? "Its shell reported that PATH" : "The runtime's environment gave that PATH"}, and the shell started with one of ${startFolders} folders, ` +
+  public static formatLookupPathShort(sessionId: string, folders: number, source: string, startFolders: number, isStartWhole: boolean): string {
+    return `The commands of terminal ${sessionId} are looked up with a PATH of ${folders} folders without ${Resources.systemFolder}. ` +
+      `${source}, and the shell started with one of ${startFolders} folders, ` +
       `${isStartWhole ? "which had it" : "which didn't have it either"}.`;
   }
 

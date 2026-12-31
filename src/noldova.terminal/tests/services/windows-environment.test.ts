@@ -363,7 +363,7 @@ describe("WindowsEnvironment", () => {
     const whole: Scope = { Path: new RegistryValue("%SystemRoot%\\system32;C:\\Tools", true) };
     const short: Scope = plain({ Path: "C:\\Tools;C:\\More" });
     const size = (key: string, scope: Scope): number => RegistryExports.exported(key, scope).length;
-    const line: string = `The PATH read from the Windows registry has no C:\\Windows\\System32. ${MACHINE_KEY} gave 2 folders, in an export of ${size(MACHINE_KEY, short)} bytes; ` +
+    const line: string = `The PATH read from the Windows registry has no System32. ${MACHINE_KEY} gave 2 folders, in an export of ${size(MACHINE_KEY, short)} bytes; ` +
       `${USER_KEY} gave 0 folders, in an export of ${size(USER_KEY, {})} bytes.`;
 
     await fixture.readAsync(whole, {});
@@ -377,16 +377,16 @@ describe("WindowsEnvironment", () => {
     assert.deepEqual([before, twice, fixture.log.callsOf("write").map(t => t[0])], [0, 1, [line, line]]);
   });
 
-  it("says that an export was cut short between two values, which reads without an error", async () => {
-    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: "C:\\Windows" });
+  it("says that an export was cut short between two values, which reads without an error, and names no folder of the system's", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: "D:\\Private" });
     fixture.answer({}, {});
     fixture.runner.cut = 4;
 
     const environment: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
 
-    assert.equal(environment?.["SystemRoot"], "C:\\Windows");
+    assert.equal(environment?.["SystemRoot"], "D:\\Private");
     const bytes: number = RegistryExports.exported(MACHINE_KEY, {}).length - 4;
-    assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), ["The PATH read from the Windows registry has no C:\\Windows\\System32. " +
+    assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), ["The PATH read from the Windows registry has no System32. " +
       `${MACHINE_KEY} gave 0 folders, in an export of ${bytes} bytes that was cut short; ${USER_KEY} gave 0 folders, in an export of ` +
       `${RegistryExports.exported(USER_KEY, {}).length - 4} bytes that was cut short.`]);
   });
