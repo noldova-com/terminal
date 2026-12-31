@@ -58,6 +58,15 @@ export class AppResources {
   /** Where the app names its runtime, within its data folder. */
   public static readonly runtimeFile: readonly string[] = ["discovery", "runtime.json"];
   public static readonly runtimeIdField: string = "processId";
+  public static readonly runtimeProgramField: string = "executablePath";
+  public static readonly programLimit: number = 30_000;
+  public static readonly linuxProcesses: string = "/proc";
+  public static readonly linuxProgramLink: string = "exe";
+  public static readonly openFilesProgram: string = "/usr/sbin/lsof";
+  public static readonly openProgramArguments: readonly string[] = ["-a", "-d", "txt", "-Fn", "-p"];
+  public static readonly openFileMark: string = "n";
+  public static readonly windowsProgram: string = "powershell.exe";
+  public static readonly windowsProgramArguments: readonly string[] = ["-NoProfile", "-NonInteractive", "-Command"];
   /** Some systems tell a process's start only to the second. */
   public static readonly startTolerance: number = 1_000;
   public static readonly activeModuleState: string = "Active";
@@ -85,6 +94,14 @@ export class AppResources {
   public static readonly versionField: string = "version";
   public static readonly nameField: string = "name";
   public static readonly sourceField: string = "resolved";
+
+  public static formatWindowsProgramQuery(processId: number): string {
+    return `(Get-Process -Id ${processId} -ErrorAction SilentlyContinue).Path`;
+  }
+
+  public static formatRuntimeUncertain(processId: number, program: string | null): string {
+    return `Process ${processId}, which the app's data folder names as its runtime, runs ${program ?? "a program that can't be read"}, so it was left alone.`;
+  }
 
   public static formatLockfileMissing(file: string): string {
     return `${file} is missing, so the app's install would take the newest versions in range; run npm run lock:app, which writes it, and commit it.`;

@@ -74,7 +74,31 @@ describe.runIf(process.platform === "win32")("Who may read a file on Windows", (
     }
   });
 
-  async function grantAsync(file: string, option: string, rights: string): Promise<void> {
-    await promisify(execFile)("icacls.exe", [file, option, `*${guests}:${rights}`]);
+  it("is one more account once a denial is gone that kept it out, itself or a group it can be in", async () => {
+    const folder: string = await mkdtemp(path.join(tmpdir(), "readers-"));
+    try {
+      await grantAsync(folder, "/grant", "(OI)(CI)(R)");
+      const [open, control, groupControl] = [await makeAsync(folder, "open", null), await makeAsync(folder, "control", guests),
+        await makeAsync(folder, "group", "S-1-5-32-547")];
+
+      assert.deepEqual([await WindowsReaders.readAddedAsync(open, control), await WindowsReaders.readAddedAsync(open, groupControl)], [[guests], [guests]]);
+      assert.deepEqual(await WindowsReaders.readAddedAsync(control, open), []);
+    }
+    finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  /** A file with the rules of its folder and, before them, a denial for `denied`. */
+  async function makeAsync(folder: string, name: string, denied: string | null): Promise<string> {
+    const file: string = path.join(folder, name);
+    await writeFile(file, String.empty);
+    if (!Object.isNull(denied))
+      await grantAsync(file, "/deny", "(R)", denied);
+    return file;
+  }
+
+  async function grantAsync(file: string, option: string, rights: string, account: string = guests): Promise<void> {
+    await promisify(execFile)("icacls.exe", [file, option, `*${account}:${rights}`]);
   }
 });

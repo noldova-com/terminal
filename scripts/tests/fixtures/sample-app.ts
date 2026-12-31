@@ -20,7 +20,7 @@ const database: DatabaseSync = new DatabaseSync(path.join(data, "modules", "term
 database.exec("create table terminals (opens_tab integer); insert into terminals values (1);");
 database.close();
 mkdirSync(path.join(data, "discovery"));
-writeFileSync(path.join(data, "discovery", "runtime.json"), JSON.stringify({ processId: process.pid }));
+writeFileSync(path.join(data, "discovery", "runtime.json"), JSON.stringify({ processId: process.pid, executablePath: process.execPath }));
 writeFileSync("app.txt", String(process.pid));
 if (mode === "exits")
   process.exit(3);

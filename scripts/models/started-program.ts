@@ -9,8 +9,6 @@
 import type { ChildProcess } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
-import "@noldova/context.core";
-
 import { Resources } from "../resources.ts";
 
 /** A program that was started and may still run. */

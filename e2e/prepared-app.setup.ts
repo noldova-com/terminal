@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { OwnHome } from "./fixtures/own-home.fixture.ts";
+import { PowerShellCheck } from "./fixtures/power-shell-check.fixture.ts";
 
 /** Prepares the app that `npm run build:app` built, so that the tests can start it. */
 export default async function prepareAppAsync(): Promise<void> {
@@ -25,23 +26,13 @@ export default async function prepareAppAsync(): Promise<void> {
     await requireOwnFoldersAsync();
 }
 
-/** Makes sure that PowerShell takes its profiles and its history from the tests' home, since a computer can have the person's folders at a fixed place. */
+/** Checks the PowerShells the app would start, with the variables the tests give it. */
 async function requireOwnFoldersAsync(): Promise<void> {
-  const home: OwnHome = await OwnHome.createAsync(await mkdtemp(path.join(await realpath(tmpdir()), "home-")));
+  const folder: string = await mkdtemp(path.join(await realpath(tmpdir()), "home-"));
   try {
-    for (const shell of ["powershell.exe", "pwsh.exe"]) {
-      const { error, stdout }: SpawnSyncReturns<string> = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command",
-        "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost; Import-Module PSReadLine; (Get-PSReadLineOption).HistorySavePath"],
-      { encoding: "utf8", env: { ...process.env, ...home.environment } });
-      // Not every computer has the newer PowerShell.
-      if (!Object.isUndefined(error))
-        continue;
-      const files: readonly string[] = stdout.split(/\r?\n/u).filter(t => t.length > 0);
-      if (files.length !== 3 || files.some(t => !t.toLowerCase().startsWith(home.folder.toLowerCase())))
-        throw new Error(`The tests don't start here, since ${shell} would run the person's own profiles or write to the person's history: ${files.join(", ")}`);
-    }
+    await PowerShellCheck.requireAsync(await OwnHome.createAsync(path.join(folder, "home")), process.env);
   }
   finally {
-    await rm(home.folder, { recursive: true, force: true });
+    await rm(folder, { recursive: true, force: true });
   }
 }

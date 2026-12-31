@@ -36,7 +36,7 @@ describe("AppProcesses", () => {
   });
 
   it("ends the runtime that the data folder names, though the app itself has ended", async () => {
-    await writeFile(file, JSON.stringify({ processId: program.pid }));
+    await writeFile(file, JSON.stringify({ processId: program.pid, executablePath: process.execPath }));
     const ended: Promise<unknown> = once(program, "exit");
 
     await AppProcesses.endAsync(null, data);
@@ -46,13 +46,22 @@ describe("AppProcesses", () => {
   });
 
   it("leaves a process alone that took the id of a runtime from before", async () => {
-    await writeFile(file, JSON.stringify({ processId: program.pid }));
+    await writeFile(file, JSON.stringify({ processId: program.pid, executablePath: process.execPath }));
     await utimes(file, 1, 1);
 
     await AppProcesses.endAsync(null, data);
 
     expect([program.exitCode, program.signalCode]).toEqual([null, null]);
   });
+
+  it.each([["another program", path.join(tmpdir(), "another-program")], ["no program", undefined]])(
+    "leaves a process alone and says so when it was there in time and the folder names %s", async (_what, executablePath) => {
+      await writeFile(file, JSON.stringify({ processId: program.pid, executablePath }));
+
+      await expect(AppProcesses.endAsync(null, data)).rejects.toThrow(`Process ${program.pid}, which the app's data folder names as its runtime, runs `);
+
+      expect([program.exitCode, program.signalCode]).toEqual([null, null]);
+    });
 
   it("finds no runtime where none is named", async () => {
     const missing: unknown = await AppProcesses.findRuntimeAsync(data);

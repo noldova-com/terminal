@@ -30,7 +30,7 @@ export class TerminalApp {
 
   public readonly work: string;
   private readonly base: string;
-  private readonly home: OwnHome;
+  public readonly home: OwnHome;
   private readonly personal: Readonly<Record<string, string>>;
   private application: ElectronApplication | undefined;
   /** The app's process, which its application tells no more once it has ended. */
@@ -65,6 +65,18 @@ export class TerminalApp {
     const base: string = await mkdtemp(path.join(await realpath(tmpdir()), "t "));
     const app: TerminalApp = new TerminalApp(base, await OwnHome.createAsync(path.join(base, "home")), personal);
     await app.markAsync(app.home.folder, "home-here");
+    return app;
+  }
+
+  /** Runs a test's steps on an app of its own, of which nothing is left afterwards, wherever the steps fail. Returns the app, which has ended. */
+  public static async useAsync(steps: (app: TerminalApp) => Promise<void>, personal: Readonly<Record<string, string>> = {}): Promise<TerminalApp> {
+    const app: TerminalApp = await TerminalApp.createAsync(personal);
+    try {
+      await steps(app);
+    }
+    finally {
+      await app.disposeAsync();
+    }
     return app;
   }
 
@@ -112,18 +124,12 @@ export class TerminalApp {
 
   /** Starts the app's processes and waits for no window. */
   public async launchAsync(home: Readonly<Record<string, string>> = {}): Promise<void> {
-    const own: Readonly<Record<string, string>> = { ...this.home.environment, ...home };
     const root: string = path.resolve("app");
-    const environment: Record<string, string> = {};
-    for (const [name, value] of Object.entries({ ...process.env, ...this.personal }))
-      // Windows takes a variable's name in any case, so one that differs only there would stand beside the own one.
-      if (!Object.isUndefined(value) && !Object.keys(own).includes(name.toUpperCase()) && !/^(?:ELECTRON_RUN_AS_NODE|NODE_OPTIONS|HISTFILE|ZDOTDIR|VITEST.*)$/u.test(name))
-        environment[name] = value;
     this.window = undefined;
     this.application = await _electron.launch({
       executablePath: readFileSync(path.join(root, "_build", "development-app", "path.txt"), "utf8").trim(),
       cwd: root,
-      env: { ...environment, ...own },
+      env: { ...this.home.environmentFrom({ ...process.env, ...this.personal }), ...home },
       args: [
         path.join(root, "_build", "development-package"), `--data-dir=${path.join(this.base, "data")}`, `--device-dir=${path.join(this.base, "device")}`,
         "--disable-gpu", "--disable-software-rasterizer",
