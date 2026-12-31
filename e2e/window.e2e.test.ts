@@ -98,10 +98,8 @@ describe("The app's window", () => {
   });
 
   it.each([true, false])("keeps its terminals when its page loads again, with Restore terminals at start %s", async isOn => {
-    if (!isOn) {
+    if (!isOn)
       await app.turnRestoreAsync(false);
-      await app.page.getByRole("tab").first().click();
-    }
     const folder: string = path.join(app.work, "kept-folder");
     await app.markAsync(folder, "kept-here");
     await app.runAsync(`cd "${folder}"`);
@@ -146,6 +144,7 @@ describe("The app's second window", () => {
 
   it("takes over the terminal a program runs in from a window that closes, but not an idle one, and a new window opens with its own", async () => {
     const program: string = path.join(app.work, "answers.mjs");
+    await app.markAsync(app.work, "work-here");
     await writeFile(program, 'console.log("program-ready"); process.stdin.on("data", t => console.log(`got-${String(t).trim()}`));');
     await app.page.keyboard.press(NEW_TAB);
     await app.waitForNewTerminalAsync(2);

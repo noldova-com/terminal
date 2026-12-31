@@ -228,13 +228,18 @@ export class TerminalApp {
     await this.waitForPromptAsync();
   }
 
-  /** Turns Restore terminals at start off, or on again, in Settings. */
+  /** Turns Restore terminals at start off, or on again, in Settings, which it closes again: the app would start with Settings in front. */
   public async turnRestoreAsync(isOn: boolean): Promise<void> {
     await this.page.keyboard.press("ControlOrMeta+Comma");
     await this.page.getByRole("treeitem", { name: "Terminal", exact: true }).click();
     const restore: Locator = this.page.getByRole("checkbox", { name: /^Whether a window opens again the terminals/u });
     await restore.click();
     await expect.poll(async () => await restore.isChecked(), WAIT).toBe(isOn);
+    const tab: Locator = this.page.getByRole("tab", { name: /Settings/u });
+    await tab.hover();
+    await tab.getByRole("button", { name: /^Close/u }).click();
+    await expect.poll(async () => await tab.count(), WAIT).toBe(0);
+    await this.waitForPromptAsync();
   }
 
   public async readTextAsync(): Promise<string> {
