@@ -279,7 +279,7 @@ describe("CommandColoring", () => {
     await writeAsync("b' | wc");
     coloring.endInput();
     await writeAsync("\r\nout");
-    expect(DrawnRow.of(host, terminal, 0)).toBe(".......");
+    await vi.waitFor(() => expect(DrawnRow.of(host, terminal, 0)).toBe("......."), { timeout: DrawnWait.milliseconds });
 
     coloring.enable(true);
 
