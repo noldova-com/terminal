@@ -867,7 +867,9 @@ exit 0
 `;
   }
   public static readonly environmentReadMilliseconds: number = 5_000;
-  public static readonly regPath: readonly string[] = ["System32", "reg.exe"];
+  public static readonly systemFolder: string = "System32";
+  public static readonly regPath: readonly string[] = [Resources.systemFolder, "reg.exe"];
+  public static readonly registryExportEnd: string = "\r\n\r\n";
   public static readonly regExportArgument: string = "export";
   public static readonly regOverwriteArgument: string = "/y";
   public static readonly regQueryArgument: string = "query";
@@ -968,6 +970,24 @@ exit 0
 
   public static formatEnvironmentCleanupFailed(message: string): string {
     return `The Windows environment's temporary files were not removed: ${message}`;
+  }
+
+  public static readonly pathReportedByShell: string = "Its shell reported that PATH";
+  public static readonly pathGivenAtLaunch: string = "It was opened with that PATH";
+  public static readonly pathGivenByEnvironment: string = "The runtime's environment gave that PATH";
+
+  public static formatPathReadShort(machine: string, user: string): string {
+    return `The PATH read from the Windows registry has no ${Resources.systemFolder}. ${machine}; ${user}.`;
+  }
+
+  public static formatPathScope(key: string, folders: number, bytes: number, isWhole: boolean): string {
+    return `${key} gave ${folders} folders, in an export of ${bytes} bytes${isWhole ? String.empty : " that was cut short"}`;
+  }
+
+  public static formatLookupPathShort(sessionId: string, folders: number, source: string, startFolders: number, isStartWhole: boolean): string {
+    return `The commands of terminal ${sessionId} are looked up with a PATH of ${folders} folders without ${Resources.systemFolder}. ` +
+      `${source}, and the shell started with one of ${startFolders} folders, ` +
+      `${isStartWhole ? "which had it" : "which didn't have it either"}.`;
   }
 
   public static formatEnvironmentExportRetried(key: string, errorText: string): string {

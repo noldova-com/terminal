@@ -140,7 +140,7 @@ export class CompletionSource {
   }
 
   public async findMissingPowerShellAsync(shell: CommandTracker, program: string, names: readonly string[], shellNames: ReadonlySet<string> | null,
-    environment: Readonly<Record<string, string>>): Promise<TerminalMissingCommands> {
+    environment: Readonly<Record<string, string>>, onStarting: (() => void) | null = null): Promise<TerminalMissingCommands> {
     if (Object.isNull(shellNames)) {
       const reason: string = shell.isPathReset
         ? Resources.powerShellLookupPathReset
@@ -170,6 +170,7 @@ export class CompletionSource {
       !known.has(`${Resources.powerShellImplicitVerb}${t}`.toLowerCase()));
     const unasked: readonly string[] = asked.filter(t => !answers.has(t));
     if (unasked.length > 0 && !this.lookups.has(shell)) {
+      onStarting?.();
       const run: CommandRun = this.runner.start(program, [...Resources.environmentReadArguments,
         Buffer.from(Resources.formatPowerShellLookupScript(unasked), Resources.utf16Encoding).toString(Resources.base64Encoding)], Resources.powerShellLookupMilliseconds,
         Resources.powerShellLookupEndMilliseconds, variables);

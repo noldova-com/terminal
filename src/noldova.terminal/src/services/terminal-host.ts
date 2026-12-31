@@ -57,6 +57,7 @@ import type { OutputLog } from "./output-log.ts";
 import type { SavedTerminals } from "./saved-terminals.ts";
 import type { ShellIntegration } from "./shell-integration.ts";
 import type { ShellLocator } from "./shell-locator.ts";
+import { SystemPath } from "./system-path.ts";
 import { SystemRequirements } from "./system-requirements.ts";
 import { TerminalAudience } from "./terminal-audience.ts";
 import type { TerminalHistoryFolder } from "./terminal-history-folder.ts";
@@ -81,6 +82,8 @@ export class TerminalHost {
   private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
   private readonly foregroundWork: Map<string, string> = new Map<string, string>();
   private readonly foregroundWatches: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
+  /** The shells whose lookups were said to have a PATH without the system's own programs. */
+  private readonly shortPathsTold: WeakSet<CommandTracker> = new WeakSet<CommandTracker>();
   private readonly folderKeys: WeakMap<HostedTerminal, TerminalFolderKey> = new WeakMap<HostedTerminal, TerminalFolderKey>();
   private readonly realFolderReads: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
   private readonly sessions: Map<string, HostedTerminal> = new Map<string, HostedTerminal>();
@@ -423,6 +426,7 @@ export class TerminalHost {
       terminal.keepFolderReports(kept.shellId === shell.id, kept.folder === folder);
     terminal.deferredShell = started.deferred;
     terminal.startTemporaryFolder = started.temporaryFolder;
+    terminal.startPath = started.path;
     for (const line of started.printsNote ? [] : note?.split(Resources.lineBreaks) ?? [])
       terminal.session.writeNote(line);
     terminal.opensTab = opensTab;
@@ -1095,10 +1099,38 @@ export class TerminalHost {
       ? null
       : terminal.session.shellNames;
     const environment: Readonly<Record<string, string>> = this.readCompletionEnvironment(terminal);
-    return this.completions.adapterOf(terminal.shell)?.looksUpMissing === true
-      ? this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment)
-      : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
+    if (this.completions.adapterOf(terminal.shell)?.looksUpMissing !== true)
+      return this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);
+    return this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment,
+      this.watchLookupPath(terminal, environment));
+  }
+
+  /**
+   * On Windows a PATH without the system's own programs marks each of them as missing, so the log tells once per shell who gave it. It names no folder, not even
+   * the system's, whose place a launcher's environment can set. Only PowerShell's lookup takes a PATH in Windows' own form. The answer runs when a lookup starts,
+   * and tells what the lookup was asked with.
+   */
+  private watchLookupPath(terminal: HostedTerminal, environment: Readonly<Record<string, string>>): (() => void) | null {
+    const systemRoot: string | null = Object.isNull(this.windowsPty) ? null : this.findVariable(environment, Resources.systemRootVariable);
+    const path: string = this.findVariable(environment, Resources.pathVariable) ?? String.empty;
+    if (Object.isNull(systemRoot) || SystemPath.hasSystemFolder(path, systemRoot))
+      return null;
+    const shell: CommandTracker = terminal.session.commands;
+    const line: string = Resources.formatLookupPathShort(terminal.session.sessionId, SystemPath.count(path), this.pathSourceOf(terminal),
+      SystemPath.count(terminal.startPath), SystemPath.hasSystemFolder(terminal.startPath ?? String.empty, systemRoot));
+    return () => {
+      if (this.shortPathsTold.has(shell))
+        return;
+      this.shortPathsTold.add(shell);
+      this.log.write(line);
+    };
+  }
+
+  private pathSourceOf(terminal: HostedTerminal): string {
+    if (!Object.isNull(terminal.session.shellPath))
+      return Resources.pathReportedByShell;
+    return Object.isNull(this.findVariable(terminal.environment ?? {}, Resources.pathVariable)) ? Resources.pathGivenByEnvironment : Resources.pathGivenAtLaunch;
   }
 
   private async describeAsync(params: TerminalDescribeParams, client: RequestClient): Promise<TerminalCommandDescriptions> {
@@ -1154,6 +1186,7 @@ export class TerminalHost {
       session.restart(started.process, started.nonce, size);
       this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
+      terminal.startPath = started.path;
       terminal.clearRuns();
       terminal.heldExit = null;
     }
@@ -1547,9 +1580,13 @@ export class TerminalHost {
       throw error;
     }
     this.integration.watch(process, launch);
-    const temporaryKey: string = this.toVariableKey(Resources.temporaryFolderVariable);
-    return new StartedShell(process, launch.nonce, launch.printsNote, deferred,
-      Object.entries(environment).find(([t]) => this.toVariableKey(t) === temporaryKey)?.[1] ?? null);
+    return new StartedShell(process, launch.nonce, launch.printsNote, deferred, this.findVariable(environment, Resources.temporaryFolderVariable),
+      this.findVariable(environment, Resources.pathVariable));
+  }
+
+  private findVariable(environment: Readonly<Record<string, string>>, name: string): string | null {
+    const key: string = this.toVariableKey(name);
+    return Object.entries(environment).find(([t]) => this.toVariableKey(t) === key)?.[1] ?? null;
   }
 
   private withVariables(environment: Readonly<Record<string, string>>, variables: Readonly<Record<string, string>>): Readonly<Record<string, string>> {
