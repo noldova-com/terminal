@@ -18,7 +18,9 @@ import { AppResources } from "../app.resources.ts";
 import { AppException } from "../exceptions/app.exception.ts";
 import { AppStatus } from "../models/app-status.ts";
 import type { ProcessResult } from "../models/process-result.ts";
+import type { StartedProgram } from "../models/started-program.ts";
 import { Resources } from "../resources.ts";
+import { AppProcesses } from "./app-processes.ts";
 import type { ProcessRunner } from "./process-runner.ts";
 import { TemporaryFolder } from "./temporary-folder.ts";
 
@@ -29,7 +31,6 @@ export class AppStartCheck {
   private readonly environment: NodeJS.ProcessEnv;
   private readonly output: Writable;
   private readonly folders: TemporaryFolder = new TemporaryFolder();
-  private hasExited: boolean = false;
 
   public constructor(folder: string, npm: string, runner: ProcessRunner, environment: NodeJS.ProcessEnv, output: Writable) {
     this.folder = folder;
@@ -42,30 +43,30 @@ export class AppStartCheck {
   public async runAsync(): Promise<number> {
     const data: string = await this.folders.createAsync(process.platform, AppResources.startDataPrefix);
     const device: string = await this.folders.createAsync(process.platform, AppResources.startDevicePrefix);
-    const started: Promise<number> = this.runner.runAsync(process.execPath,
-      [this.npm, ...AppResources.appStartArguments, AppResources.formatDataArgument(data), AppResources.formatDeviceArgument(device)], this.folder, this.environment)
-      .finally(() => {
-        this.hasExited = true;
-      });
+    const app: StartedProgram = this.runner.start(process.execPath,
+      [this.npm, ...AppResources.appStartArguments, AppResources.formatDataArgument(data), AppResources.formatDeviceArgument(device)], this.folder, this.environment);
     try {
-      const status: AppStatus = await this.waitForStartAsync(data, device);
-      const tabs: number = await this.waitForTabsAsync(data);
+      const status: AppStatus = await this.waitForStartAsync(app, data, device);
+      const tabs: number = await this.waitForTabsAsync(app, data);
+      await this.quitAsync(app, data, device);
       this.output.write(`${AppResources.formatStarted(status.windowTitle ?? AppResources.untitled, tabs)}${Resources.lineFeed}`);
       return 0;
     }
     finally {
-      await this.quitAsync(data, device);
-      await started.catch(() => 1);
-      await this.folders.removeAsync(data);
-      await this.folders.removeAsync(AppResources.formatElevatedFolder(data));
-      await this.folders.removeAsync(device);
+      try {
+        await AppProcesses.endAsync(app.processId, AppStartCheck.usedFolder(data));
+      }
+      finally {
+        for (const folder of [data, AppResources.formatElevatedFolder(data), device])
+          await this.folders.removeAsync(folder);
+      }
     }
   }
 
-  private async waitForStartAsync(data: string, device: string): Promise<AppStatus> {
+  private async waitForStartAsync(app: StartedProgram, data: string, device: string): Promise<AppStatus> {
     const deadline: number = Date.now() + AppResources.startLimit;
     let last: AppStatus | null = null;
-    while (Date.now() < deadline && !this.hasExited) {
+    while (Date.now() < deadline && !app.hasEnded) {
       const answer: ProcessResult = await this.runToolAsync([...AppResources.statusArguments, ...AppResources.foldersArguments(AppStartCheck.usedFolder(data), device)]);
       last = AppStatus.read(answer.output, AppResources.moduleId);
       if (last?.hasFailed === true)
@@ -74,27 +75,31 @@ export class AppStartCheck {
         return last;
       await delay(AppResources.pollMilliseconds);
     }
-    throw new AppException(this.hasExited ? AppResources.appExited : AppResources.formatNotStarted(last?.moduleState ?? null, last?.isPainted ?? false));
+    throw new AppException(app.hasEnded ? AppResources.appExited : AppResources.formatNotStarted(last?.moduleState ?? null, last?.isPainted ?? false));
   }
 
-  private async waitForTabsAsync(data: string): Promise<number> {
+  private async waitForTabsAsync(app: StartedProgram, data: string): Promise<number> {
     const file: string = path.join(AppStartCheck.usedFolder(data), ...AppResources.moduleDatabase);
     const deadline: number = Date.now() + AppResources.tabLimit;
-    while (Date.now() < deadline) {
+    while (Date.now() < deadline && !app.hasEnded) {
       const tabs: number = existsSync(file) ? AppStartCheck.countTabs(file) : 0;
       if (tabs > 0)
         return tabs;
       await delay(AppResources.pollMilliseconds);
     }
-    throw new AppException(AppResources.noTab);
+    throw new AppException(app.hasEnded ? AppResources.appExitedEarly : AppResources.noTab);
   }
 
-  private async quitAsync(data: string, device: string): Promise<void> {
-    if (this.hasExited)
-      return;
+  /** Quits the app as a person does. One that refuses, doesn't end or ends with a failure fails the check. */
+  private async quitAsync(app: StartedProgram, data: string, device: string): Promise<void> {
+    if (app.hasEnded)
+      throw new AppException(AppResources.appExitedEarly);
     const result: ProcessResult = await this.runToolAsync([...AppResources.quitArguments, ...AppResources.foldersArguments(AppStartCheck.usedFolder(data), device)]);
     if (result.exitCode !== 0)
-      this.output.write(`${AppResources.formatQuitFailed(result.exitCode, result.output.trim())}${Resources.lineFeed}`);
+      throw new AppException(AppResources.formatQuitFailed(result.exitCode, result.output.trim()));
+    const exitCode: number | null = await app.waitAsync(AppResources.endLimit);
+    if (exitCode !== 0)
+      throw new AppException(Object.isNull(exitCode) ? AppResources.notEnded : AppResources.formatEndedWith(exitCode));
   }
 
   private runToolAsync(toolArguments: readonly string[]): Promise<ProcessResult> {

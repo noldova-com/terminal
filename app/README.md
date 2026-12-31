@@ -24,10 +24,10 @@ That installs the app with `npm run install:app`, which also runs `npm run insta
 `npm start` then runs the app from that build on a copy of Electron's program that carries Noldova Terminal's name, version and icon, in `_build/development-app`.
 On a Linux system that restricts unprivileged user namespaces, it prints the commands Chromium's sandbox needs instead of starting, as Noldova Desktop's [README](https://github.com/noldova-com/desktop#starting-an-app-in-development) says.
 
-`npm run start:check`, from the root after `npm run build:app`, starts that build once on data and device folders of its own and fails unless, within 120 seconds, `noldova-desktop status` shows the terminal module `Active` and the window painted, and within 30 seconds more the module has saved a terminal that opens a tab; it then quits the app and removes the folders.
+`npm run start:check`, from the root after `npm run build:app`, starts that build once on data and device folders of its own and fails unless, within 120 seconds, `noldova-desktop status` shows the terminal module `Active` and the window painted, and within 30 seconds more the module has saved a terminal that opens a tab; it then quits the app, fails when the app refuses, doesn't end within 30 seconds, ended by itself before or ends with a failure, and removes the folders once nothing of the app runs any more.
 
 ## Its lockfile
 
 `npm run lock:app` writes `package-lock.json` from a copy of `app/`, with Terminal's packages at their archives in `_packages/` without a checksum, since each build packs them again.
 `npm run relock:app` builds the packages first.
-`npm run install:app` refuses to install without the lockfile, or when the archives are older than their sources, and checks after the install that the lockfile locks every package it put in `node_modules`.
+`npm run install:app` refuses to install without the lockfile, when the archives are older than their sources, or when the lockfile takes one of Terminal's packages from anywhere but its archive in `_packages/` at the checkout's version, and checks after the install that the lockfile locks every package it put in `node_modules`.

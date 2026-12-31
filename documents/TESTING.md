@@ -68,8 +68,9 @@ Vitest takes the other arguments as the root suite's filters and still measures 
 ## The app's tests
 
 `e2e` holds the tests of the built app, which they drive with the keyboard and the mouse as a person does: how it opens, also when no terminal can, its keys, its terminals after quitting, with Restore terminals at start on and off, and who may read the module's database.
+On Windows the app relies on the folder it is in, so there the test asks that its files let in nobody whom that folder keeps out.
 Run them with `npm run test:app`, after `npm run install:app` and `npm run build:app`; on Linux they need a display.
-Each test starts the app with a data folder of its own, and a home folder of its own but on Windows, so it never reads or changes the person's data; the files run one after another, since windows would take the focus from each other.
+Each test starts the app with a data folder and a home folder of its own, so it never reads or changes the person's data, runs no profile of the person's shell and adds nothing to its history; on Windows the tests don't start on a computer where PowerShell would still take these from the person's folders. A test that fails ends the app and its runtime before it removes their folders; the files run one after another, since windows would take the focus from each other.
 They wait for what the app shows or writes, never for a time.
 
 ## Coverage

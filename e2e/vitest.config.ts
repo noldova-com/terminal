@@ -17,6 +17,6 @@ export default defineConfig({
     globalSetup: ["e2e/prepared-app.setup.ts"],
     fileParallelism: false,
     testTimeout: 150_000,
-    hookTimeout: 60_000
+    hookTimeout: 120_000
   }
 });

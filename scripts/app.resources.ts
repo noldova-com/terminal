@@ -53,7 +53,13 @@ export class AppResources {
   public static readonly startLimit: number = 120_000;
   public static readonly tabLimit: number = 30_000;
   public static readonly toolLimit: number = 60_000;
+  public static readonly endLimit: number = 30_000;
   public static readonly pollMilliseconds: number = 1_000;
+  /** Where the app names its runtime, within its data folder. */
+  public static readonly runtimeFile: readonly string[] = ["discovery", "runtime.json"];
+  public static readonly runtimeIdField: string = "processId";
+  /** Some systems tell a process's start only to the second. */
+  public static readonly startTolerance: number = 1_000;
   public static readonly activeModuleState: string = "Active";
   public static readonly failedModuleStates: readonly string[] = ["Failed", "Blocked", "Off", "Unavailable"];
   public static readonly statusModulesField: string = "modules";
@@ -64,6 +70,8 @@ export class AppResources {
   public static readonly statusPaintedField: string = "isPainted";
   public static readonly untitled: string = "an untitled window";
   public static readonly appExited: string = "The app exited before its window showed with the terminal module active.";
+  public static readonly appExitedEarly: string = "The app exited by itself before the check asked it to quit.";
+  public static readonly notEnded: string = "The app was still running 30 seconds after it had quit.";
   public static readonly noTab: string = "The app started, but its terminal module saved no terminal that opens a tab within 30 seconds.";
   public static readonly packagesField: string = "packages";
   public static readonly rootEntry: string = "";
@@ -71,8 +79,11 @@ export class AppResources {
   public static readonly pinnedSections: readonly string[] = ["dependencies", "devDependencies"];
   public static readonly dependencySections: readonly string[] = ["dependencies", "optionalDependencies", "peerDependencies"];
   public static readonly comparedFields: readonly string[] = ["version", "resolved", "integrity"];
+  public static readonly ownComparedFields: readonly string[] = ["version", "resolved"];
   public static readonly checksumField: string = "integrity";
   public static readonly noteField: string = "deprecated";
+  public static readonly versionField: string = "version";
+  public static readonly nameField: string = "name";
   public static readonly sourceField: string = "resolved";
 
   public static formatLockfileMissing(file: string): string {
@@ -93,6 +104,11 @@ export class AppResources {
 
   public static formatInstalledLockfileMissing(installed: string, lockfile: string): string {
     return `npm left no ${installed} after installing the app, so what it installed can't be compared with ${lockfile}.`;
+  }
+
+  public static formatMisplaced(lockfile: string, misplaced: readonly string[]): string {
+    return `${lockfile} doesn't lock ${misplaced.join(", ")} at this checkout's archives in _packages/ and their version, so the app would run without the checkout's changes; `
+      + `run npm run lock:app and commit ${lockfile}.`;
   }
 
   public static formatUnlocked(lockfile: string, unlocked: readonly string[], listed: number): string {
@@ -130,6 +146,10 @@ export class AppResources {
 
   public static formatNotStarted(state: string | null, isPainted: boolean): string {
     return `The app didn't start within 120 seconds: the terminal module is ${state ?? "not listed"}, and its window is ${isPainted ? "painted" : "not painted"}.`;
+  }
+
+  public static formatEndedWith(exitCode: number): string {
+    return `The app ended with exit code ${exitCode} after it was quit.`;
   }
 
   public static formatQuitFailed(exitCode: number | null, answer: string): string {

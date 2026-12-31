@@ -90,7 +90,16 @@ class LockfileSample {
     const app = this.folders.createWith(files);
     const locked = path.join(app, "package-lock.json");
     const installed = path.join(app, "node_modules", ".package-lock.json");
-    return (await new AppLockfile(new Set([LockfileSample.OWN]), LockfileSample.ARCHIVES_START).findUnlockedAsync(locked, installed)).join(", ");
+    return (await LockfileSample.createLockfile().findUnlockedAsync(locked, installed)).join(", ");
+  }
+
+  public async findMisplacedAsync(): Promise<string> {
+    const app = this.folders.createWith({ "package-lock.json": JSON.stringify({ packages: { "": {}, ...this.locked } }) });
+    return (await LockfileSample.createLockfile().findMisplacedAsync(path.join(app, "package-lock.json"))).join(", ");
+  }
+
+  private static createLockfile(): AppLockfile {
+    return new AppLockfile(new Map([[LockfileSample.OWN, "noldova-terminal.protocol-0.0.1.tgz"]]), "0.0.1", LockfileSample.ARCHIVES_START);
   }
 }
 
@@ -172,5 +181,32 @@ describe("AppLockfile", () => {
       .withLocked({ ...lockedPackages, [location]: LockfileSample.ownEntry({}, removed) })
       .withInstalled({ ...lockedPackages, [location]: { ...LockfileSample.ownEntry({}, removed), integrity: "sha512-built" } })
       .findUnlockedAsync()).toBe(location);
+  });
+
+  it("finds a Terminal package installed from another source or at another version than its lockfile entry's, though its dependencies are the same", async () => {
+    const own = LockfileSample.ownEntry({ a: "1.0.0" });
+    const find = (placed: Readonly<Record<string, unknown>>, version: string = "0.0.1"): Promise<string> => new LockfileSample(folders)
+      .withLocked({ ...lockedPackages, [OWN_LOCATION]: own })
+      .withInstalled({ ...lockedPackages, [OWN_LOCATION]: { ...own, ...placed } })
+      .withArchives({ [OWN_LOCATION]: { name: OWN, version, dependencies: { a: "1.0.0" } } })
+      .findUnlockedAsync();
+
+    expect([await find({ integrity: "sha512-built" }), await find({ resolved: "file:../elsewhere/noldova-terminal.protocol-0.0.1.tgz" }), await find({ version: "0.0.2" }), await find({}, "0.0.2")])
+      .toEqual(["", OWN_LOCATION, OWN_LOCATION, OWN_LOCATION]);
+  });
+
+  it("accepts a lockfile that takes this checkout's packages from its own archives, and finds one from another source, at another version or missing", async () => {
+    const own = LockfileSample.ownEntry({ a: "1.0.0" });
+    const find = (locked: Readonly<Record<string, unknown>>): Promise<string> => new LockfileSample(folders).withLocked({ ...lockedPackages, ...locked }).findMisplacedAsync();
+    const nested = `node_modules/a/node_modules/${OWN}`;
+
+    expect([
+      await find({ [OWN_LOCATION]: own }),
+      await find({ [OWN_LOCATION]: { ...own, resolved: "file:../elsewhere/noldova-terminal.protocol-0.0.1.tgz" } }),
+      await find({ [OWN_LOCATION]: { ...own, resolved: "https://registry.npmjs.org/@noldova/terminal.protocol/-/terminal.protocol-0.0.1.tgz" } }),
+      await find({ [OWN_LOCATION]: { ...own, version: "0.0.2" } }),
+      await find({ [OWN_LOCATION]: own, [nested]: { ...own, version: "0.0.2" } }),
+      await find({})
+    ]).toEqual(["", OWN_LOCATION, OWN_LOCATION, OWN_LOCATION, nested, OWN_LOCATION]);
   });
 });

@@ -82,7 +82,10 @@ export class App {
       throw new AppException(AppResources.formatLockfileMissing(App.name(AppResources.lockfileName)));
     await this.requireCurrentArchivesAsync();
     const archives = await this.listArchivesAsync();
-    this.output.write(AppResources.formatInstalling(archives.length));
+    const misplaced = await (await this.readLockfileAsync()).findMisplacedAsync(path.join(this.folder, AppResources.lockfileName));
+    if (misplaced.length > 0)
+      throw new AppException(AppResources.formatMisplaced(App.name(AppResources.lockfileName), misplaced));
+    this.output.write(AppResources.formatInstalling(archives.size));
     const result = await this.npm.runAsync(AppResources.installArguments, this.folder);
     if (!result.isSuccessful)
       throw new AppException(AppResources.formatNpmFailed(AppResources.installArguments, App.name(""), result.exitCode, result.errorOutput));
@@ -117,7 +120,7 @@ export class App {
           await mkdir(path.dirname(path.join(work, file)), { recursive: true });
           await copyFile(path.join(this.folder, file), path.join(work, file));
         }
-      const npmArguments = [...AppResources.lockArguments, ...archives];
+      const npmArguments = [...AppResources.lockArguments, ...[...archives.values()].map(t => path.join(this.root, Resources.archivesFolder, t))];
       const result = await this.npm.runAsync(npmArguments, work);
       if (!result.isSuccessful)
         throw new AppException(AppResources.formatNpmFailed(npmArguments, AppResources.copyOfFolder, result.exitCode, result.errorOutput));
@@ -127,12 +130,12 @@ export class App {
     finally {
       await folders.removeAsync(work);
     }
-    this.output.write(AppResources.formatLocked(App.name(AppResources.lockfileName), archives.length));
+    this.output.write(AppResources.formatLocked(App.name(AppResources.lockfileName), archives.size));
     return 0;
   }
 
   private async readLockfileAsync(): Promise<AppLockfile> {
-    return new AppLockfile(new Set((await new PackageLayout(this.root).readPackagesAsync()).map(t => t.name)), AppResources.archivesSpecStart);
+    return new AppLockfile(await this.listArchivesAsync(), await this.readVersionAsync(), AppResources.archivesSpecStart);
   }
 
   private async runNpmAsync(npmArguments: readonly string[]): Promise<number> {
@@ -146,14 +149,18 @@ export class App {
     return npm;
   }
 
-  private async listArchivesAsync(): Promise<readonly string[]> {
-    const version = App.readField(JSON.parse(await readFile(path.join(this.root, Resources.versionFile), Resources.textEncoding)), Resources.versionField);
+  private async readVersionAsync(): Promise<string> {
+    return String(App.readField(JSON.parse(await readFile(path.join(this.root, Resources.versionFile), Resources.textEncoding)), Resources.versionField));
+  }
+
+  /** The archive each of this checkout's packages is built into, by the package's name. */
+  private async listArchivesAsync(): Promise<ReadonlyMap<string, string>> {
+    const version = await this.readVersionAsync();
     const manifest: unknown = JSON.parse(await readFile(path.join(this.folder, AppResources.manifestName), Resources.textEncoding));
     const pin = App.readField(App.readField(manifest, AppResources.dependenciesField), AppResources.modulePackage);
-    if (!Object.isString(version) || pin !== version)
-      throw new AppException(AppResources.formatPinDiffers(AppResources.modulePackage, String(pin), String(version)));
-    return (await new PackageLayout(this.root).readPackagesAsync())
-      .map(t => path.join(this.root, Resources.archivesFolder, Resources.formatArchiveName(t.name, version)));
+    if (pin !== version)
+      throw new AppException(AppResources.formatPinDiffers(AppResources.modulePackage, String(pin), version));
+    return new Map((await new PackageLayout(this.root).readPackagesAsync()).map(t => [t.name, Resources.formatArchiveName(t.name, version)]));
   }
 
   private static name(file: string): string {

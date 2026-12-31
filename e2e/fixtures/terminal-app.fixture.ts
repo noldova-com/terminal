@@ -17,6 +17,11 @@ import path from "node:path";
 import { _electron, type ElectronApplication, type Locator, type Page } from "playwright";
 import { expect } from "vitest";
 
+import { AppProcesses } from "../../scripts/services/app-processes.ts";
+import { OwnHome } from "./own-home.fixture.ts";
+
+/** How long a page of an app that failed may take to tell what it shows. */
+const DESCRIPTION_LIMIT: number = 5_000;
 const WAIT: { readonly timeout: number; readonly interval: number } = { timeout: 40_000, interval: 100 };
 
 /** The built app with a home and a data folder of its own, driven with the keyboard and the mouse as a person does. */
@@ -25,12 +30,18 @@ export class TerminalApp {
 
   public readonly work: string;
   private readonly base: string;
+  private readonly home: OwnHome;
+  private readonly personal: Readonly<Record<string, string>>;
   private application: ElectronApplication | undefined;
+  /** The app's process, which its application tells no more once it has ended. */
+  private program: ChildProcess | undefined;
   private window: Page | undefined;
 
-  private constructor(base: string) {
+  private constructor(base: string, home: OwnHome, personal: Readonly<Record<string, string>>) {
     this.base = base;
-    this.work = path.join(base, "home", "work");
+    this.home = home;
+    this.personal = personal;
+    this.work = path.join(home.folder, "a folder with spaces, whose path is longer than one row of the terminal in the app's window");
   }
 
   public get page(): Page {
@@ -48,15 +59,31 @@ export class TerminalApp {
     return this.page.locator(".xterm").filter({ visible: true }).last();
   }
 
-  public static async createAsync(): Promise<TerminalApp> {
-    // A short name: macOS starts no shell when the path of the app's socket in this folder has more than 103 characters.
-    const app: TerminalApp = new TerminalApp(await mkdtemp(path.join(await realpath(tmpdir()), "t-")));
-    await mkdir(app.work, { recursive: true });
+  /** `personal` holds variables of the person who runs the tests, which the app must not follow into that person's home. */
+  public static async createAsync(personal: Readonly<Record<string, string>> = {}): Promise<TerminalApp> {
+    // A short name: macOS starts no shell when the path of the app's socket in this folder has more than 103 characters. The space is there as in many a real path.
+    const base: string = await mkdtemp(path.join(await realpath(tmpdir()), "t "));
+    const app: TerminalApp = new TerminalApp(base, await OwnHome.createAsync(path.join(base, "home")), personal);
+    await app.markAsync(app.home.folder, "home-here");
     return app;
   }
 
+  /** Makes a folder with one file in it, whose name tells which folder a shell is in, whatever its path looks like on the screen. */
+  public async markAsync(folder: string, mark: string): Promise<void> {
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, mark), String.empty);
+  }
+
+  /** Waits until the shell in front lists a folder's file. */
+  public async waitForMarkAsync(mark: string): Promise<void> {
+    await this.typeAsync("ls");
+    await expect.poll(async () => await this.readTextAsync(), WAIT).toMatch(new RegExp(`(?:^|\\s)${mark}(?:\\s|$)`, "u"));
+    await this.waitForPromptAsync();
+  }
+
   public async startAsync(): Promise<void> {
-    await this.launchAsync(process.platform === "win32" ? {} : { HOME: path.join(this.base, "home") });
+    await this.launchAsync();
+    await this.waitForWindowAsync();
     try {
       await this.waitForPromptAsync();
     }
@@ -69,29 +96,34 @@ export class TerminalApp {
   public async startWithoutHomeAsync(): Promise<void> {
     await writeFile(this.lateHome, String.empty);
     await this.launchAsync({ HOME: this.lateHome, USERPROFILE: this.lateHome });
+    await this.waitForWindowAsync();
     await expect.poll(async () => await this.readLogsAsync(), WAIT).toContain("The window opened without a terminal");
   }
 
   /** Gives the app that was started without it its home folder. */
   public async makeHomeAsync(): Promise<void> {
     await rm(this.lateHome);
-    await mkdir(this.lateHome);
+    await this.markAsync(this.lateHome, "late-here");
   }
 
   private get lateHome(): string {
     return path.join(this.base, "late-home");
   }
 
-  private async launchAsync(home: Readonly<Record<string, string>>): Promise<void> {
+  /** Starts the app's processes and waits for no window. */
+  public async launchAsync(home: Readonly<Record<string, string>> = {}): Promise<void> {
+    const own: Readonly<Record<string, string>> = { ...this.home.environment, ...home };
     const root: string = path.resolve("app");
     const environment: Record<string, string> = {};
-    for (const [name, value] of Object.entries(process.env))
-      if (!Object.isUndefined(value) && !/^(?:ELECTRON_RUN_AS_NODE|NODE_OPTIONS|HISTFILE|ZDOTDIR|VITEST.*)$/u.test(name))
+    for (const [name, value] of Object.entries({ ...process.env, ...this.personal }))
+      // Windows takes a variable's name in any case, so one that differs only there would stand beside the own one.
+      if (!Object.isUndefined(value) && !Object.keys(own).includes(name.toUpperCase()) && !/^(?:ELECTRON_RUN_AS_NODE|NODE_OPTIONS|HISTFILE|ZDOTDIR|VITEST.*)$/u.test(name))
         environment[name] = value;
+    this.window = undefined;
     this.application = await _electron.launch({
       executablePath: readFileSync(path.join(root, "_build", "development-app", "path.txt"), "utf8").trim(),
       cwd: root,
-      env: { ...environment, ...home },
+      env: { ...environment, ...own },
       args: [
         path.join(root, "_build", "development-package"), `--data-dir=${path.join(this.base, "data")}`, `--device-dir=${path.join(this.base, "device")}`,
         "--disable-gpu", "--disable-software-rasterizer",
@@ -99,14 +131,25 @@ export class TerminalApp {
         ...(process.platform === "darwin" ? ["--use-mock-keychain"] : [])
       ]
     });
-    this.window = await this.application.firstWindow();
+    this.program = this.application.process();
+  }
+
+  private async waitForWindowAsync(): Promise<void> {
+    this.window = await this.started().firstWindow({ timeout: WAIT.timeout });
   }
 
   /** Types a line into the terminal and waits until the shell is back at its prompt. */
   public async runAsync(line: string): Promise<void> {
     await this.typeAsync(line);
-    await expect.poll(async () => (await this.readTextAsync()).includes(line), WAIT).toBe(true);
-    await this.waitForPromptAsync();
+    // A long line goes on in the next row, wherever that breaks it.
+    const typed: string = TerminalApp.withoutBlanks(line);
+    try {
+      await expect.poll(async () => TerminalApp.withoutBlanks(await this.readTextAsync()).includes(typed), WAIT).toBe(true);
+      await this.waitForPromptAsync();
+    }
+    catch (error) {
+      throw new Error(`The terminal didn't run "${line}". ${await this.describeAsync()}`, { cause: error });
+    }
   }
 
   /** Types a line into the terminal, and doesn't wait for what it starts. */
@@ -173,26 +216,69 @@ export class TerminalApp {
   /** Quits as the menu does. */
   public async quitAsync(answers: readonly string[]): Promise<void> {
     const application: ElectronApplication = this.started();
-    const ended: Promise<void> = this.waitForEndAsync(application);
+    const ended: Promise<void> = this.waitForEndAsync();
     // The app may be gone before it answers.
     void application.evaluate(({ app }) => { app.quit(); }).catch(() => undefined);
     for (const answer of answers)
       await this.answerOf(answer).click();
     await ended;
     this.application = undefined;
+    this.program = undefined;
   }
 
-  public async disposeAsync(): Promise<void> {
-    if (!Object.isUndefined(this.application)) {
-      const ended: Promise<void> = this.waitForEndAsync(this.application);
-      // A plain exit leaves the runtime running on Windows, which holds the folder; so it quits as a person does, whatever it asks.
-      void this.application.evaluate(({ app }) => { app.quit(); }).catch(() => undefined);
-      for (const answer of ["Close", "Stop the work and quit"])
-        void this.answerOf(answer).click({ timeout: WAIT.timeout }).catch(() => undefined);
-      await ended;
+  /** Quits the app when it still runs, and removes its folder. Whatever goes wrong with that, nothing the app started is left running. */
+  public async disposeAsync(limit: number = WAIT.timeout): Promise<void> {
+    const application: ElectronApplication | undefined = this.application;
+    try {
+      // Without a window there is nobody to answer what the app asks before it quits.
+      if (!Object.isUndefined(application) && !Object.isUndefined(this.window))
+        await this.quitWhateverItAsksAsync(application, limit);
     }
-    this.application = undefined;
-    await rm(this.base, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+    finally {
+      this.application = undefined;
+      try {
+        await AppProcesses.endAsync(this.runningId, this.dataFolder);
+      }
+      finally {
+        await rm(this.base, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+      }
+    }
+  }
+
+  /** The ids of the app and its runtime. */
+  public async readProcessIdsAsync(): Promise<readonly number[]> {
+    const runtime: number | null = (await AppProcesses.findRuntimeAsync(this.dataFolder))?.processId ?? null;
+    return [this.runningId, runtime].filter(t => !Object.isNull(t));
+  }
+
+  /** Makes the app's main process answer nothing any more, as one that hangs. */
+  public hang(): void {
+    void this.started().evaluate(() => {
+      for (;;);
+    }).catch(() => undefined);
+  }
+
+  // A plain exit leaves the runtime running on Windows, which holds the folder; so it quits as a person does.
+  private async quitWhateverItAsksAsync(application: ElectronApplication, limit: number): Promise<void> {
+    const ended: Promise<void> = this.waitForEndAsync(limit);
+    void application.evaluate(({ app }) => { app.quit(); }).catch(() => undefined);
+    for (const answer of ["Close", "Stop the work and quit"])
+      void this.answerOf(answer).click({ timeout: WAIT.timeout }).catch(() => undefined);
+    await ended;
+  }
+
+  /** The app's process id while it runs, so that it can't be another program's by then. */
+  private get runningId(): number | null {
+    const program: ChildProcess | undefined = this.program;
+    return TerminalApp.isRunning(program) ? program.pid ?? null : null;
+  }
+
+  private static isRunning(program: ChildProcess | undefined): program is ChildProcess {
+    return !Object.isUndefined(program) && Object.isNull(program.exitCode) && Object.isNull(program.signalCode);
+  }
+
+  private static withoutBlanks(text: string): string {
+    return text.replaceAll(/\s/gu, String.empty);
   }
 
   /** An answer to what the app asks before it quits. Its notice that it can't quit yet has a Close too, which would keep it open. */
@@ -201,25 +287,25 @@ export class TerminalApp {
   }
 
   /** Waits until the app has ended after its quit, and says what it shows when it doesn't end. */
-  private async waitForEndAsync(application: ElectronApplication): Promise<void> {
-    const program: ChildProcess = application.process();
-    if (!Object.isNull(program.exitCode) || !Object.isNull(program.signalCode))
+  private async waitForEndAsync(limit: number = WAIT.timeout): Promise<void> {
+    const program: ChildProcess | undefined = this.program;
+    if (!TerminalApp.isRunning(program))
       return;
     try {
-      await once(program, "exit", { signal: AbortSignal.timeout(WAIT.timeout) });
+      await once(program, "exit", { signal: AbortSignal.timeout(limit) });
     }
     catch (error) {
-      const shown: string = await this.describeAsync();
-      program.kill();
-      throw new Error(`The app didn't end after it was quit. ${shown}`, { cause: error });
+      throw new Error(`The app didn't end after it was quit. ${await this.describeAsync()}`, { cause: error });
     }
   }
 
-  /** What a person would see, for a failure on a machine nobody looks at. */
+  /** What a person would see, for a failure on a machine nobody looks at. A page that hangs or goes away tells nothing. */
   private async describeAsync(): Promise<string> {
-    const windows: readonly Page[] = this.started().windows();
-    const shown: readonly string[] = await Promise.all(windows.map(async t => await t.evaluate(() =>
-      `${document.visibilityState}, ${innerWidth}x${innerHeight}, ${document.querySelectorAll(".xterm").length} terminals: ${document.body.innerText.slice(0, 600)}`)));
+    const shown: readonly string[] = await Promise.all(this.started().windows().map(async t => await Promise.race([
+      t.evaluate(() => `${document.visibilityState}, ${innerWidth}x${innerHeight}, ${document.querySelectorAll(".xterm").length} terminals, the focus in ${document.activeElement?.className}: ${document.body.innerText.slice(0, 600)}`)
+        .catch(() => "A page that went away."),
+      once(AbortSignal.timeout(DESCRIPTION_LIMIT), "abort").then(() => "A page that doesn't answer.")
+    ])));
     return [...shown, await this.readLogsAsync()].join("\n");
   }
 
