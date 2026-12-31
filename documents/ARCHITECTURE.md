@@ -220,13 +220,19 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
   Closing or forgetting a terminal removes its files, and ending the terminals removes the folder once every terminal has closed its files.
   The folder moves to the part's own data folder once Noldova Desktop gives it one.
 - A pane pages the stored lines in through its `TerminalPager`.
-  Scrolled to the top of its scrollback, it attaches again for a new screen, reads the lines stored since its last one, then the 500 above them, and draws them above that screen, keeping the line that was at the top in place.
+  Scrolled to the top of its scrollback, it attaches again for a new screen, reads the lines stored since its last one, then the 500 above them, and draws them above that screen, keeping the line that is at the top when it draws in place, also when the person scrolled on meanwhile.
+  A terminal that printed more than it keeps no longer knows its first line, so the pager counts back from its end, in whole lines whatever rows they take, and reads down from the line that is at the top at that moment, looking again after each read.
+  Above that line it reads some more only while it holds fewer pages than it may.
+  A line that starts among the stored ones and goes on into the screen is one line before and two after, and one again at the next drawing, once the runtime stored the rest of it; the count allows for both.
+  When the live screen no longer fits below its pages, the pager leaves it behind: from that moment it draws no output and only acknowledges it, so nothing gets between the pages, and its drawings run one after another.
+  The runtime sends the output it still gathers before it takes the new screen, and the pane first writes what came up to that screen, so both end at the same place.
   The connection holds the output that arrives while the pane draws, and writes only what follows the new screen, so no line is lost or doubled.
   Typing and resizes still reach the shell meanwhile, and an attach that comes meanwhile, as when the runtime starts again, draws its screen after this one.
   Above the first stored line, it says in dim italics how many older lines were dropped.
 - A pane keeps up to 50,000 stored lines, 100 such pages, each drawn above the live screen, which stays attached and takes typing and output as before.
   The cap is for memory: xterm keeps 3 32-bit numbers per cell, about 1.4 KB for a line of 120 columns, so 50,000 lines take about 70 MB in the window, and each page up redraws every line the pane holds, about 0.7 seconds at 50,000 lines on a developer's PC.
   While pages are loaded, xterm's scrollback is its 10,000 rows plus the rows their lines take at the pane's columns, each at least one, counting a character from U+1100 or outside the Basic Multilingual Plane as two cells, which may count more than xterm draws but never fewer, so a line stored wider than the pane, which wraps to more rows, never pushes the top out and output under the pages has as much room as without them; it is 10,000 again once the pane shows a new screen alone.
+  Lines the pane drew itself since its last screen don't count.
   One more page leaves its live screen behind: it draws only its pages, still acknowledges the output it doesn't draw, and pages down as the person scrolls to the bottom, until the newest page meets a new screen.
   Typing there brings the live screen back at the bottom.
 - A page that can't be read is logged; a pane that was attaching shows its new screen alone, and one that left its screen behind keeps its pages.

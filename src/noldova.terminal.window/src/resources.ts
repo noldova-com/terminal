@@ -166,6 +166,7 @@ export class Resources {
   public static readonly resetSequenceEnd: string = "c";
   public static readonly resetAttributes: string = "\u001b[0m";
   public static readonly lineBreak: string = "\r\n";
+  public static readonly lineFeed: string = "\n";
   public static readonly sgrReset: number = 0;
   public static readonly sgrForeground: number = 38;
   public static readonly sgrBackground: number = 48;
@@ -239,6 +240,8 @@ export class Resources {
     { prefix: "?", intermediates: "$", final: "p" }
   ];
   public static readonly answeredSettingQuery: IFunctionIdentifier = { intermediates: "$", final: "q" };
+  /** What xterm sends by itself or for the mouse: focus, mouse, cursor, size and color reports and answers about itself. Shift+F3 and its like look like a cursor's and are keys. */
+  public static readonly terminalReport: RegExp = /^\u001b(?:\[(?:[IO]$|[?><M]|(?!1;[2-8]R$)\d+;\d+R$|[\d;]+[nt]$)|[\]P].)/u;
   public static readonly colorReport: RegExp = /^\u001b\](?:4;\d+|1[0-2]);rgb:[0-9a-f]+\/[0-9a-f]+\/[0-9a-f]+(?:\u0007|\u001b\\)$/u;
   public static readonly commandColorsSetting: string = "terminal.commandColors";
   public static readonly windowCommandsSetting: string = "terminal.windowCommands";

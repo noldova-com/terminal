@@ -538,6 +538,19 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  it("sends the output it still gathers before it takes the snapshot of an attach", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const recorder: SessionRecorder = new SessionRecorder();
+    const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24));
+
+    process.emitData("prompt$ ");
+    const attaching: Promise<TerminalAttachment> = session.attachAsync("p1", []);
+    const sent: string = recorder.text;
+
+    assert.deepEqual([sent, (await attaching).offset], ["prompt$ ", 8]);
+    await session.disposeAsync();
+  });
+
   it("attaches a one-row terminal without a redraw", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 1));

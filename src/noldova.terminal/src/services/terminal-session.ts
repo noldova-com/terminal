@@ -323,6 +323,8 @@ export class TerminalSession {
   }
 
   public async attachAsync(paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
+    // A pane that attaches again gets all output up to the snapshot before it, so it can bring its own screen there.
+    this.batcher.flush();
     const snapshot: MirrorSnapshot = await this.mirror.snapshotAsync();
     this.flow.attach(paneId, snapshot.offset);
     if (Object.isNull(this.exit))

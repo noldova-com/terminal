@@ -85,8 +85,8 @@ describe("PaneSink", () => {
       harness.calls.push(`start ${t?.column}`);
     });
 
-    await harness.sink.drawAsync(attachment, true);
-    expect(harness.pager.drawAsync).toHaveBeenCalledWith(attachment, true);
+    await harness.sink.drawAsync(attachment, true, "late");
+    expect(harness.pager.drawAsync).toHaveBeenCalledWith(attachment, true, "late");
     const drawn: readonly string[] = [...harness.calls];
     await vi.waitFor(() => expect(harness.calls).toHaveLength(5), { timeout: SpecWait.milliseconds });
 
@@ -97,7 +97,7 @@ describe("PaneSink", () => {
     vi.spyOn(harness.pager, "drawAsync").mockRejectedValue(new Error("lost"));
 
     await expect(harness.sink.drawAsync(new TerminalAttachment("s1", "$ ", String.empty, 2, new TerminalSize(80, 24), "bash", null, null, null,
-      new TerminalLineRange(0, 0), null, [], TerminalShellKind.Bash), false)).rejects.toThrow("lost");
+      new TerminalLineRange(0, 0), null, [], TerminalShellKind.Bash), false, String.empty)).rejects.toThrow("lost");
 
     expect(harness.calls).toEqual(["hold", "release"]);
   });
