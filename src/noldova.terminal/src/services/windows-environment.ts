@@ -19,16 +19,20 @@ import { SystemRootMissingException } from "../exceptions/system-root-missing.ex
 import type { IEnvironmentSource } from "../interfaces/i-environment-source.ts";
 import type { EnvironmentTools } from "../models/environment-tools.ts";
 import { EnvironmentVariable } from "../models/environment-variable.ts";
+import { RegistryScope } from "../models/registry-scope.ts";
 import type { RegistryValue } from "../models/registry-value.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
 import { LeftoverFolders } from "./leftover-folders.ts";
 import { RegistryExport } from "./registry-export.ts";
+import { SystemPath } from "./system-path.ts";
 
 export class WindowsEnvironment implements IEnvironmentSource {
+  private static readonly noScope: RegistryScope = new RegistryScope(new Map<string, RegistryValue>(), 0, true);
   private readonly environment: Readonly<Record<string, string | undefined>>;
   private readonly tools: EnvironmentTools;
   private readonly log: IModuleLog;
+  private readonly systemRoot: string;
   private readonly reg: string | null;
   private readonly ending: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private reading: Promise<Readonly<Record<string, string | undefined>> | null> | null = null;
@@ -38,13 +42,15 @@ export class WindowsEnvironment implements IEnvironmentSource {
   private isStartShared: boolean = false;
   private readCount: number = 0;
   private ended: boolean = false;
+  private isPathShort: boolean = false;
 
   public constructor(environment: Readonly<Record<string, string | undefined>>, tools: EnvironmentTools, log: IModuleLog) {
-    const systemRoot: string | undefined = environment[Resources.systemRootVariable];
+    const systemRoot: string = environment[Resources.systemRootVariable] ?? String.empty;
     this.environment = environment;
     this.tools = tools;
     this.log = log;
-    this.reg = Object.isUndefined(systemRoot) || systemRoot.length === 0 ? null : path.win32.join(systemRoot, ...Resources.regPath);
+    this.systemRoot = systemRoot;
+    this.reg = systemRoot === String.empty ? null : path.win32.join(systemRoot, ...Resources.regPath);
   }
 
   public start(): void {
@@ -93,13 +99,15 @@ export class WindowsEnvironment implements IEnvironmentSource {
         return this.environment;
       const read: number = ++this.readCount;
       try {
-        const machine: ReadonlyMap<string, RegistryValue> = await this.readScopeAsync(reg, Resources.machineEnvironmentKey, folder,
+        const machine: RegistryScope = await this.readScopeAsync(reg, Resources.machineEnvironmentKey, folder,
           `${Resources.windowsEnvironmentMachineFilePrefix}${read}`);
         if (this.ended)
           return this.environment;
-        const user: ReadonlyMap<string, RegistryValue> = await this.readScopeAsync(reg, Resources.userEnvironmentKey, folder,
+        const user: RegistryScope = await this.readScopeAsync(reg, Resources.userEnvironmentKey, folder,
           `${Resources.windowsEnvironmentUserFilePrefix}${read}`);
-        return WindowsEnvironment.build(this.environment, machine, user);
+        const environment: Readonly<Record<string, string>> = WindowsEnvironment.build(this.environment, machine.values, user.values);
+        this.checkPath(environment, machine, user);
+        return environment;
       }
       finally {
         if (this.ended)
@@ -110,6 +118,15 @@ export class WindowsEnvironment implements IEnvironmentSource {
       this.log.write(Resources.formatEnvironmentUnread(FailureText.read(error)));
       return null;
     }
+  }
+
+  /** Tells once where a PATH without the system's own programs came from, by counts alone, since its folders name the person's programs. */
+  private checkPath(environment: Readonly<Record<string, string>>, machine: RegistryScope, user: RegistryScope): void {
+    const wasShort: boolean = this.isPathShort;
+    this.isPathShort = !SystemPath.hasSystemFolder(WindowsEnvironment.pathOf(environment) ?? String.empty, this.systemRoot);
+    if (this.isPathShort && !wasShort)
+      this.log.write(Resources.formatPathReadShort(SystemPath.folderOf(this.systemRoot), WindowsEnvironment.describe(Resources.machineEnvironmentKey, machine),
+        WindowsEnvironment.describe(Resources.userEnvironmentKey, user)));
   }
 
   private async prepareFolderAsync(): Promise<string | null> {
@@ -152,7 +169,7 @@ export class WindowsEnvironment implements IEnvironmentSource {
       await this.tools.writer.removeFolderAsync(folder).catch((error: unknown) => this.logCleanupFailure(error));
   }
 
-  private async readScopeAsync(reg: string, key: string, folder: string, name: string): Promise<ReadonlyMap<string, RegistryValue>> {
+  private async readScopeAsync(reg: string, key: string, folder: string, name: string): Promise<RegistryScope> {
     let file: string = path.win32.join(folder, `${name}${Resources.windowsEnvironmentExportExtension}`);
     const files: string[] = [file];
     try {
@@ -166,13 +183,13 @@ export class WindowsEnvironment implements IEnvironmentSource {
           throw new EnvironmentKeyUnreadableException(key, error);
         });
         if (!isPresent && key === Resources.userEnvironmentKey)
-          return new Map<string, RegistryValue>();
+          return WindowsEnvironment.noScope;
         if (!isPresent)
           throw new EnvironmentKeyUnreadableException(key, error);
         this.log.write(Resources.formatEnvironmentExportRetried(key, error.errorText));
         await this.waitAsync(Resources.environmentExportRetryMilliseconds);
         if (this.ended)
-          return new Map<string, RegistryValue>();
+          return WindowsEnvironment.noScope;
         file = path.win32.join(folder, `${name}${Resources.windowsEnvironmentRetryFileSuffix}${Resources.windowsEnvironmentExportExtension}`);
         files.push(file);
         await this.exportAsync(reg, key, file).catch((retryError: unknown): never => {
@@ -182,7 +199,8 @@ export class WindowsEnvironment implements IEnvironmentSource {
       const bytes: Uint8Array | null = await this.tools.reader.readBytesOrNullAsync(file);
       if (Object.isNull(bytes))
         throw new EnvironmentExportInvalidException();
-      return RegistryExport.parse(new TextDecoder(Resources.registryExportUtf16Label).decode(bytes));
+      const text: string = new TextDecoder(Resources.registryExportUtf16Label).decode(bytes);
+      return new RegistryScope(RegistryExport.parse(text), bytes.length, text.endsWith(Resources.registryExportEnd));
     }
     finally {
       for (const written of files)
@@ -216,6 +234,15 @@ export class WindowsEnvironment implements IEnvironmentSource {
 
   private logCleanupFailure(error: unknown): void {
     this.log.write(Resources.formatEnvironmentCleanupFailed(FailureText.read(error)));
+  }
+
+  private static pathOf(environment: Readonly<Record<string, string>>): string | undefined {
+    return Object.entries(environment).find(([t]) => t.toUpperCase() === Resources.pathVariable)?.[1];
+  }
+
+  private static describe(key: string, scope: RegistryScope): string {
+    const value: string | null = [...scope.values].find(([t]) => t.toUpperCase() === Resources.pathVariable)?.[1].text ?? null;
+    return Resources.formatPathScope(key, SystemPath.count(value), scope.byteCount, scope.isWhole);
   }
 
   private static build(environment: Readonly<Record<string, string | undefined>>, machine: ReadonlyMap<string, RegistryValue>,

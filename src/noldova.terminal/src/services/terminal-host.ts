@@ -57,6 +57,7 @@ import type { OutputLog } from "./output-log.ts";
 import type { SavedTerminals } from "./saved-terminals.ts";
 import type { ShellIntegration } from "./shell-integration.ts";
 import type { ShellLocator } from "./shell-locator.ts";
+import { SystemPath } from "./system-path.ts";
 import { SystemRequirements } from "./system-requirements.ts";
 import { TerminalAudience } from "./terminal-audience.ts";
 import type { TerminalHistoryFolder } from "./terminal-history-folder.ts";
@@ -423,6 +424,7 @@ export class TerminalHost {
       terminal.keepFolderReports(kept.shellId === shell.id, kept.folder === folder);
     terminal.deferredShell = started.deferred;
     terminal.startTemporaryFolder = started.temporaryFolder;
+    terminal.startPath = started.path;
     for (const line of started.printsNote ? [] : note?.split(Resources.lineBreaks) ?? [])
       terminal.session.writeNote(line);
     terminal.opensTab = opensTab;
@@ -1095,10 +1097,22 @@ export class TerminalHost {
       ? null
       : terminal.session.shellNames;
     const environment: Readonly<Record<string, string>> = this.readCompletionEnvironment(terminal);
+    this.checkLookupPath(terminal, environment);
     return this.completions.adapterOf(terminal.shell)?.looksUpMissing === true
       ? this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment)
       : this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);
+  }
+
+  /** On Windows a PATH without the system's own programs marks each of them as missing, so the log tells once per shell who gave it, by counts alone. */
+  private checkLookupPath(terminal: HostedTerminal, environment: Readonly<Record<string, string>>): void {
+    const systemRoot: string | null = Object.isNull(this.windowsPty) ? null : this.findVariable(environment, Resources.systemRootVariable);
+    const path: string = this.findVariable(environment, Resources.pathVariable) ?? String.empty;
+    if (terminal.hasToldShortPath || Object.isNull(systemRoot) || SystemPath.hasSystemFolder(path, systemRoot))
+      return;
+    terminal.hasToldShortPath = true;
+    this.log.write(Resources.formatLookupPathShort(terminal.session.sessionId, SystemPath.count(path), SystemPath.folderOf(systemRoot),
+      !Object.isNull(terminal.session.shellPath), SystemPath.count(terminal.startPath), SystemPath.hasSystemFolder(terminal.startPath ?? String.empty, systemRoot)));
   }
 
   private async describeAsync(params: TerminalDescribeParams, client: RequestClient): Promise<TerminalCommandDescriptions> {
@@ -1154,6 +1168,8 @@ export class TerminalHost {
       session.restart(started.process, started.nonce, size);
       this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
+      terminal.startPath = started.path;
+      terminal.hasToldShortPath = false;
       terminal.clearRuns();
       terminal.heldExit = null;
     }
@@ -1547,9 +1563,13 @@ export class TerminalHost {
       throw error;
     }
     this.integration.watch(process, launch);
-    const temporaryKey: string = this.toVariableKey(Resources.temporaryFolderVariable);
-    return new StartedShell(process, launch.nonce, launch.printsNote, deferred,
-      Object.entries(environment).find(([t]) => this.toVariableKey(t) === temporaryKey)?.[1] ?? null);
+    return new StartedShell(process, launch.nonce, launch.printsNote, deferred, this.findVariable(environment, Resources.temporaryFolderVariable),
+      this.findVariable(environment, Resources.pathVariable));
+  }
+
+  private findVariable(environment: Readonly<Record<string, string>>, name: string): string | null {
+    const key: string = this.toVariableKey(name);
+    return Object.entries(environment).find(([t]) => this.toVariableKey(t) === key)?.[1] ?? null;
   }
 
   private withVariables(environment: Readonly<Record<string, string>>, variables: Readonly<Record<string, string>>): Readonly<Record<string, string>> {

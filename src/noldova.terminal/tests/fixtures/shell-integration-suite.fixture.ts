@@ -336,7 +336,7 @@ class SuiteSteps {
           "@(Get-Command -Name 'whoami*' -CommandType Application).Name -join ','"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true,
           env: { ...Object.fromEntries(Object.entries(process.env).filter(([t]) => !replaced.has(t.toUpperCase()))), ...lookup.environment } });
         const cause: string = !hasSystemFolder
-          ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}`
+          ? `its PATH, of ${folders.length} folders${folders.some(t => t.includes("%")) ? " with an unexpanded %" : String.empty}, had no ${systemFolder}: ${folders.join("; ")}`
           : !hasExe
             ? `its PATHEXT, ${JSON.stringify(extensions)}, had no .EXE`
             : "its PATH and PATHEXT held them, so its program search ended early";

@@ -1723,6 +1723,37 @@ describe("TerminalHost", () => {
       ["PowerShell's lookup of the names a command line runs is skipped, since the session's PSModulePath was reset, so every name counts as found."]);
   });
 
+  for (const { start, reported, expected, restarts } of [
+    { start: "C:\\Windows\\System32;C:\\Tools", reported: "C:\\Tools", expected: "Its shell reported that PATH, and the shell started with one of 2 folders, which had it.", restarts: 1 },
+    { start: "C:\\Tools", reported: null, expected: "The runtime's environment gave that PATH, and the shell started with one of 1 folders, which didn't have it either.", restarts: 2 },
+    { start: undefined, reported: "C:\\Tools", expected: "Its shell reported that PATH, and the shell started with one of 0 folders, which didn't have it either.", restarts: 2 }
+  ])
+    it(`logs once per shell who gave a lookup a PATH without the system folder: started with ${start ?? "none"}, reported ${reported ?? "none"}`, async () => {
+      const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: start, PATHEXT: ".EXE" });
+      fixture.fileSystem.files.set(powerShell, String.empty);
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set(powerShell, "0\r\n");
+      const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+      const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+      fixture.reportNames(fixture.process, "ll");
+      if (!Object.isNull(reported))
+        fixture.process.emitData(`\u001b]6973;P;${nonce};Path=${reported.replaceAll("\\", "\\x5c")}\u0007PS> `);
+      const linesAsync = async (): Promise<readonly unknown[]> => {
+        await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP);
+        return fixture.log.callsOf("write").map(t => t[0]).filter(t => String(t).startsWith("The commands of terminal"));
+      };
+
+      const first: readonly unknown[] = await linesAsync();
+      const second: readonly unknown[] = await linesAsync();
+      await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      const restarted: readonly unknown[] = await linesAsync();
+
+      assert.deepEqual(first, [`The commands of terminal ${sessionId} are looked up with a PATH of 1 folders without C:\\Windows\\System32. ${expected}`]);
+      assert.deepEqual([second.length, restarted.length], [1, restarts]);
+      await fixture.endAllAsync();
+    });
+
   it("lists PATH's programs again for a restarted terminal's shell, whose prompts count from the start again", async () => {
     const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash", PATH: "/usr/bin" });
     const sessionId: string = await fixture.openAsync();

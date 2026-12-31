@@ -103,6 +103,8 @@ class ExportRunner implements ICommandRunner {
   public readonly failures: Map<string, Error[]> = new Map<string, Error[]>();
   public readonly present: Set<string> = new Set<string>([MACHINE_KEY, USER_KEY]);
   public queryFailure: Error | null = null;
+  /** The bytes missing at each export's end. */
+  public cut: number = 0;
   public held: PromiseWithResolvers<void> | null = null;
   public readonly entered: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   private readonly reader: FakeFileSystemReader;
@@ -132,7 +134,7 @@ class ExportRunner implements ICommandRunner {
     if (answer instanceof Error)
       throw answer;
     if (!Object.isUndefined(answer))
-      this.reader.bytes.set(target, RegistryExports.exported(key, answer));
+      this.reader.bytes.set(target, RegistryExports.exported(key, answer).slice(0, this.cut === 0 ? undefined : -this.cut));
     return "The operation completed successfully.\r\n";
   }
 
@@ -354,6 +356,39 @@ describe("WindowsEnvironment", () => {
 
     assert.deepEqual([environment?.["GRÜSSE"], environment?.["ÖFFNEN"], environment?.["QUOTE \"Ж\""]],
       ["Привет, 世界 😀", "C:\\Öl\\%GRÜSSE%", "a \\ \"b\""]);
+  });
+
+  it("logs once, by counts alone, where a PATH without the system folder came from, and again only after a PATH that had it", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture();
+    const whole: Scope = { Path: new RegistryValue("%SystemRoot%\\system32;C:\\Tools", true) };
+    const short: Scope = plain({ Path: "C:\\Tools;C:\\More" });
+    const size = (key: string, scope: Scope): number => RegistryExports.exported(key, scope).length;
+    const line: string = `The PATH read from the Windows registry has no C:\\Windows\\System32. ${MACHINE_KEY} gave 2 folders, in an export of ${size(MACHINE_KEY, short)} bytes; ` +
+      `${USER_KEY} gave 0 folders, in an export of ${size(USER_KEY, {})} bytes.`;
+
+    await fixture.readAsync(whole, {});
+    const before: number = fixture.log.callsOf("write").length;
+    await fixture.readAsync(short, {});
+    await fixture.readAsync(short, {});
+    const twice: number = fixture.log.callsOf("write").length;
+    await fixture.readAsync(whole, {});
+    await fixture.readAsync(short, {});
+
+    assert.deepEqual([before, twice, fixture.log.callsOf("write").map(t => t[0])], [0, 1, [line, line]]);
+  });
+
+  it("says that an export was cut short between two values, which reads without an error", async () => {
+    const fixture: EnvironmentFixture = new EnvironmentFixture({ SystemRoot: "C:\\Windows" });
+    fixture.answer({}, {});
+    fixture.runner.cut = 4;
+
+    const environment: Readonly<Record<string, string | undefined>> | null = await fixture.source.readAsync();
+
+    assert.equal(environment?.["SystemRoot"], "C:\\Windows");
+    const bytes: number = RegistryExports.exported(MACHINE_KEY, {}).length - 4;
+    assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]), ["The PATH read from the Windows registry has no C:\\Windows\\System32. " +
+      `${MACHINE_KEY} gave 0 folders, in an export of ${bytes} bytes that was cut short; ${USER_KEY} gave 0 folders, in an export of ` +
+      `${RegistryExports.exported(USER_KEY, {}).length - 4} bytes that was cut short.`]);
   });
 
   it("exports again for each shell into the same private folder", async () => {
