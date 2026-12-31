@@ -25,7 +25,7 @@ import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalRestartTargets } from "../../../../src/app/services/terminal-restart-targets.ts";
 import { TerminalShownTabs } from "../../../../src/app/services/terminal-shown-tabs.ts";
 import { TerminalRuntimeClient } from "../../../../src/app/services/terminal-runtime-client.ts";
-import { TerminalStart } from "../../../../src/app/services/terminal-start.ts";
+import { TerminalTabs } from "../../../../src/app/services/terminal-tabs.ts";
 import { ErrorRecorder } from "../../../fixtures/error-recorder.fixture.ts";
 import { FakeRuntime } from "../../../fixtures/fake-runtime.fixture.ts";
 import { PaneHost } from "../../../fixtures/pane-host.fixture.ts";
@@ -496,10 +496,11 @@ describe("TerminalSessionComponent", () => {
     expect(host.runtime.context.opened).toEqual([]);
   });
   it("as a document, asks for no dock, grows none, shows its document from Toggle Terminal, hides nothing, and restarts from its document tab", async () => {
-    const takeBack: () => void = TerminalStart.openAsDocuments();
     const release: () => void = TerminalDockGrowths.ask("s1", 30);
     try {
-      const host: PaneHost<TerminalSessionComponent> = SessionHost.create();
+      const runtime: FakeRuntime = new FakeRuntime();
+      TerminalTabs.start(runtime.context, true);
+      const host: PaneHost<TerminalSessionComponent> = SessionHost.create(runtime);
       host.runtime.addSession("s1", "bash", "/work");
       SessionHost.dock(host, DockSide.Bottom);
       await host.attachedAsync();
@@ -521,7 +522,6 @@ describe("TerminalSessionComponent", () => {
     }
     finally {
       release();
-      takeBack();
     }
   });
 

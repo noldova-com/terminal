@@ -72,8 +72,10 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * The terminal module's window part, which Noldova Desktop's window activates.
  *
  * @remarks
- * Activation registers the bottom panel `terminal.panel`, the bottom view `terminal.session` with a tab for each instance, a session's id, or
- * in its place the document `terminal.document` when the app asks with {@link TerminalStart}, and
+ * These remarks are about a window that keeps its terminals in the dock. In one that shows them as documents, {@link TerminalStart} says what
+ * differs: the tabs, New Terminal's key, where a new tab goes, and that Toggle Terminal hides no dock.
+ *
+ * Activation registers the bottom panel `terminal.panel`, the bottom view `terminal.session` with a tab for each instance, a session's id, and
  * the command `terminal.new`, which opens a terminal in a new tab: in the `folder` and with the `shellId` its arguments give, else in the app's
  * {@link TerminalStartFolder} with the default shell, in the `tabGroup` it gives, else where Noldova Desktop chooses, for the `owner` it gives, else
  * without one, or with `takesNewOwner: true` for the app's new owner ({@link TerminalOwners}); its key is Ctrl+Shift+\`, and the View menu has it. The command `terminal.toggle`, Toggle Terminal, on Ctrl+\` (Control on macOS), shows the terminal used last and gives it the
@@ -184,14 +186,18 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
  * Off until an app asks for it. When on, every terminal tab the module opens is a tab of the document `terminal.document`, registered in place of
  * the view `terminal.session`, so a dock terminal tab a saved layout holds never shows; each has the same
  * title, glyph, tab row, rename and Restart a dock tab has, and closing one ends its terminal as closing a dock tab does. New Terminal's key
- * is then Cmd+T on macOS and Ctrl+Shift+T elsewhere, and a terminal opened from a terminal document's tab row stands right after it. Once the window's
- * first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, opens the reopened terminals the layout didn't
- * hold, and, when it reopened none, opens one as New Terminal does, with the default shell in the app's {@link TerminalStartFolder}; a
- * terminal that can't open leaves the window without one, which the module's log says.
+ * is then Cmd+T on macOS and Ctrl+Shift+T elsewhere; a terminal opened from a terminal document's tab row stands right after it, and
+ * `terminal.new`'s `tabGroup` has no effect. Toggle Terminal shows the terminal used last or gives the focus back, and hides nothing. Once the
+ * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, whatever the setting Restore terminals at
+ * start says, opens the reopened terminals the layout didn't hold, and, when no terminal has a tab, opens one with the default shell in the
+ * app's {@link TerminalStartFolder}, unless the app already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the
+ * window without one, which the module's log says.
+ *
+ * A window keeps what was asked when its part activated: taking the request back changes only the next activation.
  */
 export declare class TerminalStart {
   /**
-   * Whether the window shows its terminals as documents.
+   * Whether a window that starts now shows its terminals as documents.
    */
   public static get opensAsDocuments(): boolean;
 

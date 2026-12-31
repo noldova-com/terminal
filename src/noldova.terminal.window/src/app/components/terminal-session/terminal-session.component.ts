@@ -20,7 +20,6 @@ import { TerminalFocus } from "../../services/terminal-focus.ts";
 import { TerminalRuntimeClient } from "../../services/terminal-runtime-client.ts";
 import { TerminalRestartTargets } from "../../services/terminal-restart-targets.ts";
 import { TerminalShownTabs } from "../../services/terminal-shown-tabs.ts";
-import { TerminalStart } from "../../services/terminal-start.ts";
 import { TerminalTabs } from "../../services/terminal-tabs.ts";
 import { TerminalPaneComponent } from "../terminal-pane/terminal-pane.component.ts";
 
@@ -49,7 +48,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
   public readonly title: InputSignal<string> = input<string>(Resources.panelTitle);
 
   private readonly dock: Signal<Signal<DockSide | null>> = computed(() =>
-    TerminalStart.opensAsDocuments ? TerminalSessionComponent.noDock : this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
+    TerminalTabs.areDocuments(this.context) ? TerminalSessionComponent.noDock : this.context.viewDockOf(TerminalNames.sessionView, this.instance()));
 
   protected readonly isDockMaximized: Signal<boolean> = computed(() => {
     const side: DockSide | null = this.context.maximizedDock();
@@ -72,7 +71,7 @@ export class TerminalSessionComponent implements ITerminalRestartTarget, ITermin
         });
       });
     });
-    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalTabs.kind, this.instance(), this)));
+    effect(onCleanup => onCleanup(TerminalRestartTargets.add(TerminalTabs.kindOf(this.context), this.instance(), this)));
     effect(onCleanup => onCleanup(TerminalShownTabs.add(this.instance(), this.shown)));
     effect(() => {
       const sessionId: string = this.instance();

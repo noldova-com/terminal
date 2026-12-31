@@ -127,7 +127,7 @@ export class TerminalRuntimeClient {
     await this.context.requestAsync(TerminalNames.restoreMethod, params.toJson());
   }
 
-  public async openTabsAsync(sessionIds: readonly string[], tabGroup: string | null = null, isWanted: () => boolean = () => true,
+  public async openTabsAsync(sessionIds: readonly string[], tabGroup: string | null = null, isWanted: (sessionId: string) => boolean = () => true,
     isAsked: boolean = true, title: string | null = null, revealDock: boolean = true, after: string | null = null): Promise<void> {
     if (sessionIds.length === 0)
       return;
@@ -147,13 +147,13 @@ export class TerminalRuntimeClient {
     });
     stopListening();
     for (const sessionId of sessionIds) {
-      if (!isWanted() || closed.has(sessionId))
+      if (!isWanted(sessionId) || closed.has(sessionId))
         continue;
       const label: TerminalTabLabel | undefined = labels?.get(sessionId);
       if (!Object.isNull(title))
         this.launchTitles.set(sessionId, title);
       const launchTitle: string | null = this.launchTitles.get(sessionId) ?? null;
-      if (!isAsked && !TerminalRestartTargets.has(TerminalTabs.kind, sessionId))
+      if (!isAsked && !TerminalRestartTargets.has(TerminalTabs.kindOf(this.context), sessionId))
         TerminalFocus.openUnasked(sessionId);
       TerminalTabs.open(this.context, sessionId, label?.name ?? launchTitle ?? label?.shellName ?? Resources.panelTitle, this.iconOf(label), tabGroup,
         after, revealDock);

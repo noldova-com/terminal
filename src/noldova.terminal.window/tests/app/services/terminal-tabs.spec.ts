@@ -10,7 +10,6 @@ import "@noldova/context.core";
 
 import { describe, expect, it } from "vitest";
 
-import { TerminalStart } from "../../../src/app/services/terminal-start.ts";
 import { TerminalTabs } from "../../../src/app/services/terminal-tabs.ts";
 import { TerminalPartContext } from "../../fixtures/terminal-part-context.fixture.ts";
 import { UpdatedView } from "../../fixtures/updated-view.fixture.ts";
@@ -25,7 +24,7 @@ describe("TerminalTabs", () => {
     TerminalTabs.update(context, "s1", "Bash", "attach_money");
     TerminalTabs.close(context, "s1");
 
-    expect(TerminalTabs.kind).toBe("terminal.session");
+    expect(TerminalTabs.kindOf(context)).toBe("terminal.session");
     expect(context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([
       ["terminal.session", "s1", "Bash", { icon: "attach_money", tabGroup: "g1" }],
       ["terminal.session", "s2", "Zsh", { icon: "percent" }]
@@ -34,22 +33,17 @@ describe("TerminalTabs", () => {
     expect([context.closed, context.documentUpdates, context.forgotten]).toEqual([["s1"], [], []]);
   });
 
-  it("opens, retitles and forgets a terminal's document while the app shows terminals as documents, where no tab group applies", () => {
-    const takeBack: () => void = TerminalStart.openAsDocuments();
+  it("opens, retitles and forgets a terminal's document in a window whose tabs are documents, where no tab group applies", () => {
     const context: TerminalPartContext = new TerminalPartContext();
-    try {
-      TerminalTabs.open(context, "s1", "Bash", "attach_money", "g1");
-      TerminalTabs.open(context, "s2", "Bash", "attach_money", null, "s1");
-      TerminalTabs.update(context, "s1", "Server");
-      TerminalTabs.update(context, "s1", "Bash", "attach_money");
-      TerminalTabs.close(context, "s1");
+    TerminalTabs.start(context, true);
 
-      expect(TerminalTabs.kind).toBe("terminal.document");
-    }
-    finally {
-      takeBack();
-    }
+    TerminalTabs.open(context, "s1", "Bash", "attach_money", "g1");
+    TerminalTabs.open(context, "s2", "Bash", "attach_money", null, "s1");
+    TerminalTabs.update(context, "s1", "Server");
+    TerminalTabs.update(context, "s1", "Bash", "attach_money");
+    TerminalTabs.close(context, "s1");
 
+    expect(TerminalTabs.kindOf(context)).toBe("terminal.document");
     expect(context.opened.map(t => [t.name, t.instance, t.title, t.options])).toEqual([
       ["terminal.document", "s1", "Bash", { imageGlyph: "attach_money" }],
       ["terminal.document", "s2", "Bash", { imageGlyph: "attach_money", after: "s1" }]
