@@ -58,7 +58,6 @@ export class HostedTerminal {
   public deferredShell: DeferredPtyProcess | null = null;
   public startTemporaryFolder: string | null = null;
   public startPath: string | null = null;
-  public hasToldShortPath: boolean = false;
   public pendingCommand: AbortController | null = null;
   public launchCommandOffset: number | null = null;
   public readonly runs: Map<string, Promise<MirrorLine>> = new Map<string, Promise<MirrorLine>>();

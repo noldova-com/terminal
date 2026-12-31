@@ -1776,6 +1776,46 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  it("logs a lookup's short PATH only when the lookup starts, so a name the shell reported leaves the line to the next, with that one's PATH", async () => {
+    const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Tools", PATHEXT: ".EXE" });
+    fixture.fileSystem.files.set(powerShell, String.empty);
+    fixture.fileSystem.folders.add("C:\\work");
+    fixture.runner.answers.set(powerShell, "0\r\n");
+    const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+    fixture.reportNames(fixture.process, "ll");
+    const findAsync = async (name: string): Promise<readonly [number, readonly string[]]> => {
+      await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: [name] }, APP);
+      return [fixture.runner.runs.filter(t => t.file === powerShell).length, fixture.log.messages.filter(t => t.startsWith("The commands of terminal"))];
+    };
+
+    const [runs, known] = await findAsync("ll");
+    fixture.reportProperty(fixture.process, "Path=C:\\x5cTools;C:\\x5cMore");
+    const [nextRuns, looked] = await findAsync("whoami");
+    fixture.reportProperty(fixture.process, "Path=C:\\x5cTools");
+    const [lastRuns, again] = await findAsync("whoami");
+
+    assert.deepEqual([nextRuns - runs, lastRuns - nextRuns, known], [1, 1, []]);
+    assert.deepEqual(looked, [`The commands of terminal ${sessionId} are looked up with a PATH of 2 folders without System32. ` +
+      "Its shell reported that PATH, and the shell started with one of 1 folders, which didn't have it either."]);
+    assert.deepEqual(again, looked);
+    await fixture.endAllAsync();
+  });
+
+  it("logs no short PATH for PowerShell off Windows, where no PATH has a system folder, also with SystemRoot set", async () => {
+    const powerShell: string = "/usr/bin/pwsh";
+    const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: powerShell, PATH: "/usr/bin", SystemRoot: "/windows" });
+    fixture.fileSystem.files.set(powerShell, String.empty);
+    fixture.runner.answers.set(powerShell, "0\n");
+    const sessionId: string = await fixture.openAsync({ shellId: "pwsh", folder: "/work", size: SIZE, storedLimit: 104_857_600 });
+    fixture.reportNames(fixture.process, "ll");
+
+    const missing: TerminalMissingCommands = TerminalMissingCommands.fromJson(await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP));
+
+    assert.deepEqual([missing.names, fixture.log.messages.filter(t => t.includes("looked up with a PATH"))], [["whoami"], []]);
+    await fixture.endAllAsync();
+  });
+
   it("logs no short PATH for a WSL distribution, whose PATH has its own form, nor for Command Prompt, which looks nothing up", async () => {
     const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Tools" });
     fixture.fileSystem.folders.add("C:\\work");

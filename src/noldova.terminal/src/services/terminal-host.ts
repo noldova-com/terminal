@@ -82,6 +82,8 @@ export class TerminalHost {
   private readonly commandWork: Map<string, WorkItem> = new Map<string, WorkItem>();
   private readonly foregroundWork: Map<string, string> = new Map<string, string>();
   private readonly foregroundWatches: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
+  /** The shells whose lookups were said to have a PATH without the system's own programs. */
+  private readonly shortPathsTold: WeakSet<CommandTracker> = new WeakSet<CommandTracker>();
   private readonly folderKeys: WeakMap<HostedTerminal, TerminalFolderKey> = new WeakMap<HostedTerminal, TerminalFolderKey>();
   private readonly realFolderReads: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
   private readonly sessions: Map<string, HostedTerminal> = new Map<string, HostedTerminal>();
@@ -1100,23 +1102,29 @@ export class TerminalHost {
     if (this.completions.adapterOf(terminal.shell)?.looksUpMissing !== true)
       return this.completions.findMissingAsync(params.sessionId, terminal.session.commands, terminal.session.prompts, terminal.shell,
         terminal.session.cwd ?? terminal.folder, params.names, shellNames, environment);
-    if (!Object.isNull(shellNames))
-      this.checkLookupPath(terminal, environment);
-    return this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment);
+    return this.completions.findMissingPowerShellAsync(terminal.session.commands, terminal.shell.file, params.names, shellNames, environment,
+      this.watchLookupPath(terminal, environment));
   }
 
   /**
    * On Windows a PATH without the system's own programs marks each of them as missing, so the log tells once per shell who gave it. It names no folder, not even
-   * the system's, whose place a launcher's environment can set. Only PowerShell's lookup takes a PATH in Windows' own form.
+   * the system's, whose place a launcher's environment can set. Only PowerShell's lookup takes a PATH in Windows' own form. The answer runs when a lookup starts,
+   * and tells what the lookup was asked with.
    */
-  private checkLookupPath(terminal: HostedTerminal, environment: Readonly<Record<string, string>>): void {
+  private watchLookupPath(terminal: HostedTerminal, environment: Readonly<Record<string, string>>): (() => void) | null {
     const systemRoot: string | null = Object.isNull(this.windowsPty) ? null : this.findVariable(environment, Resources.systemRootVariable);
     const path: string = this.findVariable(environment, Resources.pathVariable) ?? String.empty;
-    if (terminal.hasToldShortPath || Object.isNull(systemRoot) || SystemPath.hasSystemFolder(path, systemRoot))
-      return;
-    terminal.hasToldShortPath = true;
-    this.log.write(Resources.formatLookupPathShort(terminal.session.sessionId, SystemPath.count(path), this.pathSourceOf(terminal),
-      SystemPath.count(terminal.startPath), SystemPath.hasSystemFolder(terminal.startPath ?? String.empty, systemRoot)));
+    if (Object.isNull(systemRoot) || SystemPath.hasSystemFolder(path, systemRoot))
+      return null;
+    const shell: CommandTracker = terminal.session.commands;
+    const line: string = Resources.formatLookupPathShort(terminal.session.sessionId, SystemPath.count(path), this.pathSourceOf(terminal),
+      SystemPath.count(terminal.startPath), SystemPath.hasSystemFolder(terminal.startPath ?? String.empty, systemRoot));
+    return () => {
+      if (this.shortPathsTold.has(shell))
+        return;
+      this.shortPathsTold.add(shell);
+      this.log.write(line);
+    };
   }
 
   private pathSourceOf(terminal: HostedTerminal): string {
@@ -1179,7 +1187,6 @@ export class TerminalHost {
       this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
       terminal.startPath = started.path;
-      terminal.hasToldShortPath = false;
       terminal.clearRuns();
       terminal.heldExit = null;
     }
