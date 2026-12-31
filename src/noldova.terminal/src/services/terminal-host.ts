@@ -850,7 +850,10 @@ export class TerminalHost {
   }
 
   private async openForPersonAsync(params: TerminalOpenParams, client: RequestClient): Promise<TerminalReference> {
-    return new TerminalReference((await this.startForPersonAsync(params, client)).session.sessionId);
+    const terminal: HostedTerminal = await this.startForPersonAsync(params, client, params.startsAtFit);
+    if (params.startsAtFit)
+      this.startAtFit(terminal, client);
+    return new TerminalReference(terminal.session.sessionId);
   }
 
   private async startForPersonAsync(params: TerminalOpenParams, client: RequestClient, startsAtFit: boolean = false,
@@ -1374,6 +1377,16 @@ export class TerminalHost {
     const fitWindow: RequestClient | null = terminal.fitWindow;
     if (Object.isNull(fitWindow) ? !terminal.opensTab || !this.audience.shows(terminal) : !this.audience.isOpen(fitWindow) || this.audience.isHidden(fitWindow))
       this.startShell(terminal);
+  }
+
+  /** Lets the shell wait for the first fit of the asking window's pane, but no longer than a person takes for a hitch. */
+  private startAtFit(terminal: HostedTerminal, client: RequestClient): void {
+    terminal.fitWindow = client;
+    this.startIfUnshown(terminal);
+    setTimeout(() => {
+      if (this.sessions.get(terminal.session.sessionId) === terminal)
+        this.startShell(terminal);
+    }, Resources.openingFitWaitMilliseconds).unref();
   }
 
   private startShell(terminal: HostedTerminal): void {

@@ -159,7 +159,7 @@ export class TerminalWindowPart implements IWindowPart {
     const owner: string | null = options.takesNewOwner ? TerminalOwners.readNewOwner() : options.owner;
     let sessionId: string;
     try {
-      sessionId = await client.openAsync(options.shellId, options.folder, false, owner);
+      sessionId = await client.openAsync(options.shellId, options.folder, false, owner, Object.isNull(owner) || owner === TerminalOwners.shown);
     }
     catch (error) {
       if (!Object.isNull(options.shellId)) {

@@ -1009,6 +1009,27 @@ describe("the runtime part with real shells", () => {
       await fixture.part.deactivateAsync();
     });
 
+    it(`[${shellId}] draws the first command typed into a window's first ${shellId} terminal on its prompt's row when the prompt is over 80 columns`,
+      async context => {
+      const fixture: RuntimeFixture = await startWithPromptAsync(context, shellId, prompt);
+      const word: string = `typed-${randomUUID().slice(0, 8)}`;
+      const pane: TerminalSize = new TerminalSize(200, 30);
+
+      const sessionId: string = TerminalReference.fromJson(await fixture.callAsync("terminal.open",
+        { shellId, folder: await makeLongFolderAsync(shellId), size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true })).sessionId;
+      await fixture.callAsync("terminal.resize", { sessionId, size: pane.toJson() });
+      await fixture.waitForOutputAsync(`Terminal ${sessionId}'s first prompt`, () => fixture.countPromptEnds(sessionId) > 0);
+      await fixture.callAsync("terminal.input", { sessionId, data: `echo ${word}\r` });
+      await fixture.waitForTextAsync(sessionId, `${word}\r\n`);
+      await fixture.waitForOutputAsync(`Terminal ${sessionId}'s prompt after the command`, () => fixture.countPromptEnds(sessionId) > 1);
+      const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.callAsync("terminal.attach", { sessionId, paneId: "p1" }));
+      const lines: readonly string[] = await DrawnSnapshot.drawAsync(attachment.snapshot, pane.columns, pane.rows);
+
+      assert.ok(lines.some(t => new RegExp(`[$%#>] echo ${word}`, "u").test(t)), `The command was not drawn after its prompt:\n${lines.join("\n")}`);
+      await fixture.callAsync("terminal.close", { sessionId });
+      await fixture.part.deactivateAsync();
+    });
+
     it(`[${shellId}] draws the first command typed into a restored ${shellId} terminal on its prompt's row when the prompt is over 80 columns`,
       async context => {
       const fixture: RuntimeFixture = await startWithPromptAsync(context, shellId, prompt);

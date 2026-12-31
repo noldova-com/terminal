@@ -23,9 +23,11 @@ export class TerminalOpenParams {
   public readonly storedLimit: number;
   public readonly isPanelTerminal: boolean;
   public readonly owner: string | null;
+  /** Whether the shell waits for the size of the pane that will show it, since `size` is only a guess. */
+  public readonly startsAtFit: boolean;
 
   public constructor(shellId: string | null, folder: string | null, size: TerminalSize, storedLimit: number = Resources.defaultStoredLimit,
-    isPanelTerminal: boolean = false, owner: string | null = null) {
+    isPanelTerminal: boolean = false, owner: string | null = null, startsAtFit: boolean = false) {
     if (!Object.isNull(shellId))
       ArgumentValidator.requireIdentifier(Resources.shellIdField, shellId);
     if (!Object.isNull(folder))
@@ -42,6 +44,7 @@ export class TerminalOpenParams {
     this.storedLimit = storedLimit;
     this.isPanelTerminal = isPanelTerminal;
     this.owner = owner;
+    this.startsAtFit = startsAtFit;
   }
 
   public static fromJson(value: unknown): TerminalOpenParams {
@@ -52,7 +55,8 @@ export class TerminalOpenParams {
       Resources.sizeField,
       Resources.storedLimitField,
       Resources.isPanelTerminalField,
-      Resources.ownerField
+      Resources.ownerField,
+      Resources.startsAtFitField
     ]);
     return reader.create(() => new TerminalOpenParams(
       reader.readNullableNonBlankString(Resources.shellIdField, Resources.maximumIdentifierLength),
@@ -60,7 +64,8 @@ export class TerminalOpenParams {
       TerminalSize.fromReader(reader.readObject(Resources.sizeField)),
       reader.readInteger(Resources.storedLimitField, Resources.minimumStoredLimit, Resources.maximumStoredLimit),
       reader.readOptionalBoolean(Resources.isPanelTerminalField) ?? false,
-      reader.readOptionalNullableString(Resources.ownerField, Resources.maximumOwnerLength)));
+      reader.readOptionalNullableString(Resources.ownerField, Resources.maximumOwnerLength),
+      reader.readOptionalBoolean(Resources.startsAtFitField) ?? false));
   }
 
   public toJson(): JsonObject {
@@ -70,7 +75,8 @@ export class TerminalOpenParams {
       size: this.size.toJson(),
       storedLimit: this.storedLimit,
       isPanelTerminal: this.isPanelTerminal,
-      owner: this.owner
+      owner: this.owner,
+      startsAtFit: this.startsAtFit
     };
   }
 }

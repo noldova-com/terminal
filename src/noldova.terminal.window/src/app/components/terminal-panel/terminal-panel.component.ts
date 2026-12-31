@@ -56,7 +56,7 @@ export class TerminalPanelComponent implements ITerminalRestartTarget, ITerminal
     effect(() => {
       if (this.shown() && !this.hasStarted) {
         this.hasStarted = true;
-        untracked(() => void this.runAsync(async () => await this.client.findPanelTerminalAsync() ?? await this.client.openAsync(null, null, true)));
+        untracked(() => void this.runAsync(async () => await this.client.findPanelTerminalAsync() ?? await this.client.openAsync(null, null, true, null, true)));
       }
     });
     inject(DestroyRef).onDestroy(TerminalRestartTargets.add(Resources.panelView, null, this));
@@ -107,7 +107,7 @@ export class TerminalPanelComponent implements ITerminalRestartTarget, ITerminal
       return;
     this.isRestarting = true;
     const ended: string | null = this.sessionId();
-    await this.runAsync(() => Object.isNull(ended) ? this.client.openAsync(null, null, true) : this.client.restartAsync(ended, size, true)).finally(() => {
+    await this.runAsync(() => Object.isNull(ended) ? this.client.openAsync(null, null, true, null, true) : this.client.restartAsync(ended, size, true)).finally(() => {
       this.isRestarting = false;
     });
   }

@@ -19,7 +19,7 @@ export class TerminalOpenParamsTests {
   @TestMethod
   public writesAndReadsItsWireForm(): void {
     const json: object = { shellId: "bash", folder: "/work/project", size: { cols: 100, rows: 40 }, storedLimit: 20_971_520, isPanelTerminal: true,
-      owner: null };
+      owner: null, startsAtFit: false };
     const params: TerminalOpenParams = TerminalOpenParams.fromJson(json);
 
     Assert.areEqual("bash", params.shellId);
@@ -32,7 +32,8 @@ export class TerminalOpenParamsTests {
 
   @TestMethod
   public leavesTheShellAndTheFolderToTheRuntimeWhenTheyAreNullStores100MiBAndOpensATabsTerminalUnlessToldOtherwise(): void {
-    const json: object = { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null };
+    const json: object = { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null,
+      startsAtFit: false };
     const params: TerminalOpenParams = TerminalOpenParams.fromJson({ shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 });
 
     Assert.areEqual(null, params.shellId);
@@ -46,11 +47,22 @@ export class TerminalOpenParamsTests {
   @TestMethod
   public tiesATabsTerminalToAnOwner(): void {
     const json: object = { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false,
-      owner: "example.chat/42" };
+      owner: "example.chat/42", startsAtFit: false };
 
     Assert.areEqual("example.chat/42", TerminalOpenParams.fromJson(json).owner);
     Expect.same(json, new TerminalOpenParams(null, null, new TerminalSize(80, 24), 104_857_600, false, "example.chat/42").toJson());
     Assert.areEqual(256, new TerminalOpenParams(null, null, new TerminalSize(80, 24), 104_857_600, false, "o".repeat(256)).owner?.length);
+  }
+
+  @TestMethod
+  public letsTheShellWaitForItsPanesSizeAndRefusesAnotherValueForIt(): void {
+    const json: object = { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null,
+      startsAtFit: true };
+
+    Assert.areEqual(true, TerminalOpenParams.fromJson(json).startsAtFit);
+    Assert.areEqual(false, new TerminalOpenParams(null, null, new TerminalSize(80, 24)).startsAtFit);
+    Expect.same(json, new TerminalOpenParams(null, null, new TerminalSize(80, 24), 104_857_600, false, null, true).toJson());
+    Expect.throwsMatching(() => TerminalOpenParams.fromJson({ ...json, startsAtFit: "yes" }), { name: "JsonException", path: "$.startsAtFit" });
   }
 
   @TestMethod

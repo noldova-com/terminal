@@ -137,6 +137,8 @@ export class Resources {
   public static readonly agentRows: number = 30;
   public static readonly integrationWaitMilliseconds: number = 10_000;
   public static readonly paneFitWaitMilliseconds: number = 10_000;
+  /** Shorter than a run's wait, since a person looks at the empty pane meanwhile. */
+  public static readonly openingFitWaitMilliseconds: number = 2_000;
   public static readonly shellStartMilliseconds: number = 60_000;
   public static readonly folderChangeWaitMilliseconds: number = 30_000;
   public static readonly maximumExitedSessions: number = 32;
