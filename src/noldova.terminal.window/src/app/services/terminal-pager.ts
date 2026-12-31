@@ -567,10 +567,19 @@ export class TerminalPager {
     const before: string = last.slice(below, below + 1).join(String.empty);
     const now: string = this.lastLines(below + 1).slice(below).join(String.empty);
     const isSplit: boolean = TerminalPager.isEndOf(now, before);
-    // A line that is split here, or was, may take one row more than it did, so its rows count from its start where that is known.
-    if (!Object.isNull(place.offset) && (place.isJoined || isSplit && place.lines === below))
-      return this.rowAbove(place.lines + (isSplit && place.lines >= below ? 2 : 1)) + 1 + place.offset;
+    // A line that is split here, or was, may take one row more than it did, so its rows count from its start where that is known, and drawn too.
+    if (!Object.isNull(place.offset) && (place.isJoined || isSplit && place.lines === below)) {
+      const start: number = this.rowAbove(place.lines + (isSplit && place.lines >= below ? 2 : 1)) + 1;
+      if (this.isLineStart(start, isSplit))
+        return start + place.offset;
+    }
     return this.rowAbove(place.lines + (isSplit && place.lines > below ? 1 : 0)) - place.rows;
+  }
+
+  /** Whether the line that is drawn from this row on starts there. Only the oldest one can lack its start: that of the oldest page, or without a page the screen's. */
+  private isLineStart(row: number, isScreenSplit: boolean): boolean {
+    const oldest: DrawnPage | undefined = this.drawnPages[0];
+    return row > (oldest?.marker.line ?? 0) || !(oldest?.page.lines[0]?.isWrapped ?? isScreenSplit);
   }
 
   /** What so many lines show, from the cursor's upwards. */

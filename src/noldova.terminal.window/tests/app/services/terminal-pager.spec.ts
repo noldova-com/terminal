@@ -1649,13 +1649,15 @@ describe("TerminalPager", () => {
     expect([PagerBuffer.top(terminal), terminal.buffer.active.viewportY, terminal.buffer.active.length, pager.isLive]).toEqual([read, above, 500 * loaded + 30, true]);
   });
 
-  // The screen holds 1,000 rows of two long lines and 30 of short ones below them.
-  it.each([[1000, 0], [700, 0], [300, 0], [100, 1]])("counts every row of the lines that wrap on the runtime's screen above the one that is read, which is its row %i", async (row, loaded) => {
+  // A line of 500 or 1,000 rows, then one of 500 and 30 short ones. The runtime's screen starts with the first line, or 6 or 700 rows into it, and the
+  // pages that are loaded hold all of those or, at last, only some.
+  it.each([[500, 1030, 1000, 0], [500, 1030, 700, 0], [500, 1030, 300, 0], [500, 1030, 100, 1], [500, 1024, 700, 0], [500, 1024, 300, 0], [500, 1024, 100, 1], [1000, 830, 260, 0], [1000, 830, 100, 1]])(
+    "counts every row above the one that is read on the runtime's screen, and keeps it there: a line of %i rows, a screen of %i, its row %i, with %i pages", async (rows, screenRows, row, loaded) => {
     const output: NumberedOutput = new NumberedOutput();
     await output.startAsync(30);
     output.print(10_100);
-    output.screenRows = 1030;
-    output.printLong(40_000);
+    output.screenRows = screenRows;
+    output.printLong(80 * rows);
     output.printLong(40_000);
     for (let line: number = 1; line <= 30; line++)
       output.printShort();
@@ -1664,13 +1666,13 @@ describe("TerminalPager", () => {
     runtime.holdAttaches();
     terminal.scrollToLine(0);
     await attachesAsync(2);
-    terminal.scrollToLine(buffer.length - 1030 + row);
+    terminal.scrollToLine(buffer.length - screenRows + row);
     const read: string = PagerBuffer.top(terminal);
     runtime.releaseAttaches();
     await settledAsync();
 
     expect(pageRequests()).toHaveLength(loaded);
-    expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500 * loaded + row, 500 * loaded + 1030, true]);
+    expect([PagerBuffer.top(terminal), buffer.viewportY, buffer.length, pager.isLive]).toEqual([read, 500 * loaded + row, 500 * loaded + screenRows, true]);
   });
 
   it("loads the page with the empty line that is read, also once the pages without it are full", async () => {
