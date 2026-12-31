@@ -204,56 +204,50 @@ describe("RendererSwitch", () => {
     expect(harness.canvasCount).toBe(0);
   });
 
-  it("goes on drawing with WebGL after its tab was left for as long as the window still shows it", async () => {
+  it("goes on drawing with WebGL after its tab was left for as long as the window still shows it, however long that is", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     harness.renderer.show();
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     harness.renderer.leave();
     harness.renderer.leave();
-    vi.advanceTimersToNextFrame();
-    vi.advanceTimersToNextFrame();
-    expect(harness.renderer.isWebgl).toBe(true);
-    harness.host.style.visibility = "hidden";
-    vi.advanceTimersToNextFrame();
-
-    expect([harness.renderer.isWebgl, vi.getTimerCount()]).toEqual([false, 0]);
-  });
-
-  it.each([60, 120, 240])("keeps WebGL at %i frames a second for as long as a window may show a tab that was left, and gives it up in the end when it stays on the page", rate => {
-    const harness: RendererHarness = createHarness();
-    harness.open();
-    harness.renderer.show();
-    let now: number = 0;
-    let next: FrameRequestCallback | null = null;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
-      next = callback;
-      return 1;
-    });
-    const runTo = (end: number): void => {
-      while (now < end) {
-        now += 1_000 / rate;
-        const callback: FrameRequestCallback | null = next;
-        next = null;
-        callback?.(now);
-      }
-    };
-
-    harness.renderer.leave();
-    runTo(1_500);
+    vi.advanceTimersByTime(60_000);
     const isKept: boolean = harness.renderer.isWebgl;
-    runTo(Resources.leavingMilliseconds);
+    harness.host.style.visibility = "hidden";
+    vi.advanceTimersByTime(Resources.leavingMilliseconds);
+    const isDrawing: boolean = harness.renderer.isWebgl;
+    harness.renderer.leave();
 
-    expect([isKept, harness.renderer.isWebgl, next]).toEqual([true, false, null]);
+    expect([isKept, isDrawing, countLastingTimers()]).toEqual([true, false, 0]);
   });
 
-  it("gives WebGL up without another frame when the window is hidden after its tab was left", () => {
+  it("gives WebGL up in the terminal that was left first when too many stay on the page, and in none that shows", () => {
+    const shown: RendererHarness = createHarness();
+    shown.open();
+    shown.renderer.show();
+    const left: readonly RendererHarness[] = Array.from({ length: Resources.maximumLeftRenderers + 1 }, () => createHarness());
+    const isDrawing = (): readonly boolean[] => left.map(t => t.renderer.isWebgl);
+    for (const harness of left) {
+      harness.open();
+      harness.renderer.show();
+    }
+
+    for (const harness of left.slice(0, -1))
+      harness.renderer.leave();
+    const before: readonly boolean[] = isDrawing();
+    left.at(-1)?.renderer.leave();
+
+    expect(before).toEqual(left.map(() => true));
+    expect(isDrawing()).toEqual(left.map((_, index) => index > 0));
+    expect(shown.renderer.isWebgl).toBe(true);
+  });
+
+  it("gives WebGL up at once when the window is hidden after its tab was left", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     harness.renderer.show();
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const hidden: MockInstance<() => boolean> = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
 
     harness.renderer.leave();
@@ -262,7 +256,7 @@ describe("RendererSwitch", () => {
     hidden.mockReturnValue(true);
     document.dispatchEvent(new Event("visibilitychange"));
 
-    expect([isKept, harness.renderer.isWebgl, vi.getTimerCount()]).toEqual([true, false, 0]);
+    expect([isKept, harness.renderer.isWebgl, countLastingTimers()]).toEqual([true, false, 0]);
   });
 
   it("keeps WebGL when the window is hidden after its tab was left and shown again", () => {
@@ -282,15 +276,15 @@ describe("RendererSwitch", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     harness.renderer.show();
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
     harness.renderer.leave();
     harness.renderer.show();
 
-    expect([harness.renderer.isWebgl, vi.getTimerCount()]).toEqual([true, 0]);
+    expect([harness.renderer.isWebgl, countLastingTimers()]).toEqual([true, 0]);
   });
 
-  it("gives WebGL up at once when its tab is left in a hidden window, which draws no frames", () => {
+  it("gives WebGL up at once when its tab is left in a hidden window", () => {
     const harness: RendererHarness = createHarness();
     harness.open();
     harness.renderer.show();

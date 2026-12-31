@@ -18,13 +18,16 @@ import { LetterBaseline } from "./letter-baseline.ts";
 import { LetterWeight } from "./letter-weight.ts";
 
 export class RendererSwitch {
+  /** The ones that were left and still draw with WebGL, the one left first at the start. */
+  private static readonly left: Set<RendererSwitch> = new Set<RendererSwitch>();
+
   private readonly terminal: Terminal;
   private readonly log: (message: string) => void;
   private webgl: WebglAddon | null = null;
   private baseline: LetterBaseline | null = null;
   private weight: LetterWeight | null = null;
   private hasFailed: boolean = false;
-  private leaving: number | null = null;
+  private looking: ReturnType<typeof setTimeout> | undefined = undefined;
   private readonly concealed = (): void => {
     if (document.hidden)
       this.hide();
@@ -73,15 +76,18 @@ export class RendererSwitch {
   }
 
   /**
-   * Gives the drawing up once the terminal is off the screen: a window may show a tab that was left until the next one has loaded. One that stays on the page,
-   * as an app may leave it, is given up after a moment, since a window has only so many WebGL contexts.
+   * Gives the drawing up once the terminal is off the screen: a window may show a tab that was left until the next one has loaded, and on while the person
+   * goes through several that load. An app may also leave a terminal on the page for good, and a window has only so many WebGL contexts, so when too many
+   * were left, the first one gives its drawing up.
    */
   public leave(): void {
-    if (!Object.isNull(this.leaving))
+    if (Object.isNull(this.webgl) || RendererSwitch.left.has(this))
       return;
-    // A hidden window may draw no frame any more.
+    RendererSwitch.left.add(this);
     document.addEventListener(Resources.visibilityChangeEvent, this.concealed);
-    this.follow(performance.now() + Resources.leavingMilliseconds);
+    this.look();
+    for (const first of [...RendererSwitch.left].slice(0, -Resources.maximumLeftRenderers))
+      first.hide();
   }
 
   public hide(): void {
@@ -110,17 +116,16 @@ export class RendererSwitch {
     }
   }
 
-  private follow(end: number): void {
-    if (document.hidden || performance.now() >= end || this.terminal.element?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== true)
+  private look(): void {
+    if (document.hidden || this.terminal.element?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) !== true)
       this.hide();
     else
-      this.leaving = requestAnimationFrame(() => this.follow(end));
+      this.looking = setTimeout(() => this.look(), Resources.leavingMilliseconds);
   }
 
   private stay(): void {
-    if (!Object.isNull(this.leaving))
-      cancelAnimationFrame(this.leaving);
-    this.leaving = null;
+    clearTimeout(this.looking);
+    RendererSwitch.left.delete(this);
     document.removeEventListener(Resources.visibilityChangeEvent, this.concealed);
   }
 

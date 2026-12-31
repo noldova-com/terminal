@@ -29,6 +29,7 @@ class FitHarness {
   private readonly height: string;
   private readonly frames: Map<number, FrameRequestCallback> = new Map<number, FrameRequestCallback>();
   private lastFrame: number = 0;
+  private contexts: readonly WebGL2RenderingContext[] = [];
 
   public constructor(isSizing: () => boolean = () => true, fixedRows: () => number | null = () => null, isShown: () => boolean = () => true,
     height: string = "20rem") {
@@ -36,7 +37,6 @@ class FitHarness {
     this.hide(false);
     document.body.append(this.host);
     this.terminal.loadAddon(this.fit);
-    this.terminal.open(this.host);
     const cancel: (frame: number) => void = window.cancelAnimationFrame.bind(window);
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
       this.lastFrame -= 1;
@@ -47,6 +47,8 @@ class FitHarness {
       if (!this.frames.delete(frame))
         cancel(frame);
     });
+    // Opening asks for the first frame, which has to be one that runFrame runs.
+    this.terminal.open(this.host);
     this.fitter = new PaneFitter(this.terminal, this.fit, (size: TerminalSize) => this.sent.push(`${size.columns}x${size.rows}`), isSizing, fixedRows,
       isShown);
   }
@@ -58,8 +60,16 @@ class FitHarness {
   }
 
   public static disposeAll(): void {
-    for (const harness of FitHarness.created.splice(0))
-      harness.dispose();
+    const harnesses: readonly FitHarness[] = FitHarness.created.splice(0);
+    try {
+      for (const harness of harnesses)
+        harness.dispose();
+    }
+    finally {
+      // The addon leaves its context to the garbage collection, and until then it counts among the ones the page can have.
+      for (const context of harnesses.flatMap(t => t.contexts))
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+    }
   }
 
   public get size(): string {
@@ -73,6 +83,11 @@ class FitHarness {
     const pixel: Uint8Array = new Uint8Array(4);
     gl?.readPixels(Math.round(canvas.width / this.terminal.cols * 5), canvas.height - 6, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     return pixel[0] ?? 0;
+  }
+
+  public drawWithWebgl(): void {
+    this.terminal.loadAddon(new WebglAddon(true));
+    this.contexts = [...this.host.querySelectorAll("canvas")].map(t => t.getContext("webgl2")).filter(t => !Object.isNull(t));
   }
 
   public writeAsync(data: string): Promise<void> {
@@ -191,7 +206,7 @@ describe("PaneFitter", () => {
 
   it("has the terminal's text on the resized canvas before the next frame", async () => {
     const harness: FitHarness = FitHarness.create();
-    harness.terminal.loadAddon(new WebglAddon(true));
+    harness.drawWithWebgl();
     await harness.writeAsync("\u2588".repeat(10));
 
     harness.fitter.request();
@@ -204,7 +219,7 @@ describe("PaneFitter", () => {
   it.each([["at once", false], ["once nothing holds its size any more", true]] as const)(
     "has the terminal's text on the canvas before the next frame when it takes another pane's size %s", async (_name, isHeld) => {
       const harness: FitHarness = FitHarness.create(() => false);
-      harness.terminal.loadAddon(new WebglAddon(true));
+      harness.drawWithWebgl();
       await harness.writeAsync("\u2588".repeat(10));
       const release: () => void = isHeld ? harness.fitter.hold() : () => undefined;
 
@@ -217,7 +232,7 @@ describe("PaneFitter", () => {
 
   it("has the terminal's text on the canvas before the next frame when it gets another size as it comes into view", async () => {
     const harness: FitHarness = FitHarness.create();
-    harness.terminal.loadAddon(new WebglAddon(true));
+    harness.drawWithWebgl();
     await harness.writeAsync("\u2588".repeat(10));
     const canvas: HTMLCanvasElement = PaneHost.find(harness.host, ".xterm-screen canvas:not(.xterm-link-layer)", HTMLCanvasElement);
     const cell: number = canvas.width / harness.terminal.cols;
@@ -234,7 +249,7 @@ describe("PaneFitter", () => {
 
   it("shows no half a picture at a new size while a program holds its picture back, and the whole one once the program is done", async () => {
     const harness: FitHarness = FitHarness.create(() => false);
-    harness.terminal.loadAddon(new WebglAddon(true));
+    harness.drawWithWebgl();
     await harness.writeAsync("\u001b[?2026h" + "\u2588".repeat(10));
 
     harness.fitter.follow(new TerminalSize(60, 10));
