@@ -6,13 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IViewUpdate } from "@noldova/desktop.window";
+import type { IDocumentUpdate, IViewUpdate } from "@noldova/desktop.window";
 
 export class UpdatedView {
   public readonly instance: string;
-  public readonly update: IViewUpdate;
+  public readonly update: IViewUpdate | IDocumentUpdate;
 
-  public constructor(instance: string, update: IViewUpdate) {
+  public constructor(instance: string, update: IViewUpdate | IDocumentUpdate) {
     this.instance = instance;
     this.update = update;
   }

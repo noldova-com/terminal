@@ -35,6 +35,18 @@ export { windowPart } from "@noldova/terminal.window";
 export { TerminalStartFolder } from "@noldova/terminal.window";
 
 /**
+ * Whether a window shows its terminals as documents and opens one when it reopens none, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalStart } from "@noldova/terminal/window";
+ *
+ * TerminalStart.openAsDocuments();
+ * ```
+ */
+export { TerminalStart } from "@noldova/terminal.window";
+
+/**
  * The base of every exception the window part throws, from `@noldova/terminal.window`.
  *
  * @example

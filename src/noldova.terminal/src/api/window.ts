@@ -10,6 +10,6 @@ export { EmbeddedRowsRefusedException, EmbeddedTerminal, LaunchArgumentRefusedEx
   LaunchRowsRefusedException, LaunchRowsWithoutTabException, LaunchTitleRefusedException, NewTerminalProvidedException, OwnersProvidedException, RunArgumentRefusedException, RunLinesRefusedException,
   RunPartInactiveException, RunShellKindsMissingException, StartFolderProvidedException, TerminalEnd, TerminalLaunch, TerminalLauncher, TerminalLaunchRefusedException,
   TerminalEndedException, TerminalFolderNotFollowedException, TerminalFolderRefusedException, TerminalNotActiveException, TerminalLine, TerminalListener, TerminalNew, TerminalOwners, TerminalRun, TerminalRunBusy, TerminalRunEnd, TerminalRunNotFoundException, TerminalRunNotTypedException, TerminalRunOutcome,
-  TerminalRunOutput, TerminalRunRefusedException, TerminalRunTarget, TerminalShellKind, TerminalStartFolder, TerminalTextRun, TerminalTextStyle, TerminalToggle, TerminalWindowException, TerminalWithoutTabException,
+  TerminalRunOutput, TerminalRunRefusedException, TerminalRunTarget, TerminalShellKind, TerminalStart, TerminalStartFolder, TerminalTextRun, TerminalTextStyle, TerminalToggle, TerminalWindowException, TerminalWithoutTabException,
   ToggleProvidedException, windowPart } from "@noldova/terminal.window";
 export type { ITerminalListener, ITerminalShowOptions, ITerminalWriteOptions, ITerminalSessionEvents, TerminalCommandEnded, TerminalCommandStart, TerminalCommandStarted, TerminalCwd, TerminalExited, TerminalReference, TerminalScreen } from "@noldova/terminal.window";

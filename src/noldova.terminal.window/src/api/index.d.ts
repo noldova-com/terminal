@@ -72,7 +72,8 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * The terminal module's window part, which Noldova Desktop's window activates.
  *
  * @remarks
- * Activation registers the bottom panel `terminal.panel`, the bottom view `terminal.session` with a tab for each instance, a session's id, and
+ * Activation registers the bottom panel `terminal.panel`, the bottom view `terminal.session` with a tab for each instance, a session's id, or
+ * in its place the document `terminal.document` when the app asks with {@link TerminalStart}, and
  * the command `terminal.new`, which opens a terminal in a new tab: in the `folder` and with the `shellId` its arguments give, else in the app's
  * {@link TerminalStartFolder} with the default shell, in the `tabGroup` it gives, else where Noldova Desktop chooses, for the `owner` it gives, else
  * without one, or with `takesNewOwner: true` for the app's new owner ({@link TerminalOwners}); its key is Ctrl+Shift+\`, and the View menu has it. The command `terminal.toggle`, Toggle Terminal, on Ctrl+\` (Control on macOS), shows the terminal used last and gives it the
@@ -173,6 +174,42 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
    * ```
    */
   public constructor();
+}
+
+/**
+ * Whether a window shows its terminals as documents, filling the document area as an editor's tabs do, rather than as tabs of the bottom
+ * dock, as an app whose window is its terminals wants.
+ *
+ * @remarks
+ * Off until an app asks for it. When on, every terminal tab the module opens is a tab of the document `terminal.document`, registered in place of
+ * the view `terminal.session`, so a dock terminal tab a saved layout holds never shows; each has the same
+ * title, glyph, tab row, rename and Restart a dock tab has, and closing one ends its terminal as closing a dock tab does. New Terminal's key
+ * is then Cmd+T on macOS and Ctrl+Shift+T elsewhere, and a terminal opened from a terminal document's tab row stands right after it. Once the window's
+ * first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, opens the reopened terminals the layout didn't
+ * hold, and, when it reopened none, opens one as New Terminal does, with the default shell in the app's {@link TerminalStartFolder}; a
+ * terminal that can't open leaves the window without one, which the module's log says.
+ */
+export declare class TerminalStart {
+  /**
+   * Whether the window shows its terminals as documents.
+   */
+  public static get opensAsDocuments(): boolean;
+
+  /**
+   * Asks each window that starts from now on to show its terminals as documents and to open one when it reopens none. Call it before the
+   * window starts, such as in the window app's entry before `WindowApplication.startAsync`.
+   *
+   * @returns A function that takes the request back; calling it again does nothing.
+   *
+   * @example
+   * ```ts
+   * import { TerminalStart } from "@noldova/terminal/window";
+   *
+   * TerminalStart.openAsDocuments();
+   * console.log(TerminalStart.opensAsDocuments);
+   * ```
+   */
+  public static openAsDocuments(): () => void;
 }
 
 /**

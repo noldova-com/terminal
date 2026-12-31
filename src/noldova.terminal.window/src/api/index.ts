@@ -53,6 +53,7 @@ export { TerminalLauncher } from "../app/services/terminal-launcher.ts";
 export { TerminalListener } from "../app/services/terminal-listener.ts";
 export { TerminalNew } from "../app/services/terminal-new.ts";
 export { TerminalOwners } from "../app/services/terminal-owners.ts";
+export { TerminalStart } from "../app/services/terminal-start.ts";
 export { TerminalStartFolder } from "../app/services/terminal-start-folder.ts";
 export { TerminalToggle } from "../app/services/terminal-toggle.ts";
 

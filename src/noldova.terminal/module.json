@@ -24,6 +24,7 @@
     "menus": ["terminal.tabRow", "terminal.shellMenu"],
     "settings": ["terminal.defaultShell", "terminal.outputLimit", "terminal.fontSize", "terminal.suggestions", "terminal.commandColors", "terminal.completionList", "terminal.linkClick", "terminal.restoreTerminals", "terminal.windowCommands"],
     "views": ["terminal.panel", "terminal.session"],
+    "documents": ["terminal.document"],
     "tools": ["terminal_list", "terminal_read", "terminal_open", "terminal_run", "terminal_write", "terminal_interrupt", "terminal_close"]
   }
 }

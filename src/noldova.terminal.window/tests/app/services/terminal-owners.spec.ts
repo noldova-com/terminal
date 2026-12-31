@@ -289,7 +289,7 @@ describe("TerminalOwners", () => {
     await owners.showAsync("example.chat/42");
 
     expect([afterSeven, afterNone, TerminalOwners.shown]).toEqual([["c42a", "c42b"], ["c42a", "c7", "c42b"], "example.chat/42"]);
-    expect(runtime.context.opened.map(t => [t.instance, t.options?.revealDock])).toEqual([["c7", false], ["c42a", false], ["c42b", false]]);
+    expect(runtime.context.opened.map(t => [t.instance, t.revealDock])).toEqual([["c7", false], ["c42a", false], ["c42b", false]]);
     expect(runtime.context.sent(TerminalNames.closeMethod)).toEqual([]);
   });
 
