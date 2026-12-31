@@ -1181,6 +1181,21 @@ describe("CompletionSource", () => {
       assert.deepEqual(await fixture.choicesAsync("git checkout ", "/usr/share", { PATH: "C:\\Git\\cmd" }), []);
     });
 
+    it("completes Git Bash's own paths with the files of Git's folder, dots and all, as they are typed, and none for a share", async () => {
+      const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
+      fixture.fileSystem.files.set("D:\\Tools\\usr\\usr\\bin\\cygpath.exe", String.empty);
+      fixture.fileSystem.files.set("D:\\Tools\\usr\\etc\\inside", String.empty);
+      fixture.fileSystem.files.set("D:\\Tools\\etc\\beside", String.empty);
+      const insertedAsync = async (line: string): Promise<readonly string[]> =>
+        (await fixture.source.completeAsync("s1", ShellFixture.ofBash("D:\\Tools\\usr\\bin\\bash.exe"), line, line.length, "/c/work", {}, null, null)).items.map(t => t.text);
+
+      const inserted: (readonly string[])[] = [];
+      for (const typed of ["/usr/bin/cyg", "/bin/cyg", "/./bin/cyg", "/usr/../bin/cyg", "/etc/", "/../etc/", "//usr/bin/cyg"])
+        inserted.push(await insertedAsync(`ls ${typed}`));
+
+      assert.deepEqual(inserted, [["/usr/bin/cygpath.exe"], ["/bin/cygpath.exe"], ["/./bin/cygpath.exe"], ["/usr/../bin/cygpath.exe"], ["/etc/inside"], ["/../etc/inside"], []]);
+    });
+
     it("reads Git Bash's /tmp as the temporary folder TEMP names, and lists nothing there without an absolute TEMP", async () => {
       const fixture: SourceFixture = new SourceFixture("win32", "C:\\Users\\a");
       fixture.fileSystem.folders.add("C:\\Temp\\names");

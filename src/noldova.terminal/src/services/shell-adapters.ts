@@ -54,15 +54,11 @@ export class ShellAdapters {
     return adapter;
   }
 
+  /** The folder the locator found Git in: it runs `bin\bash.exe` there, whatever that folder is called. */
   private static toGitFolder(file: string): string | null {
     if (!path.win32.isAbsolute(file) || path.win32.parse(file).root.length < 2)
       return null;
-    let folder: string = path.win32.dirname(file);
-    if (path.win32.basename(folder).toLowerCase() !== Resources.gitBashProgramFolders[0])
-      return null;
-    for (const name of Resources.gitBashProgramFolders)
-      if (path.win32.basename(folder).toLowerCase() === name)
-        folder = path.win32.dirname(folder);
-    return folder;
+    const folder: string = path.win32.dirname(file);
+    return path.win32.basename(folder).toLowerCase() === Resources.gitBashFile[0] ? path.win32.dirname(folder) : null;
   }
 }

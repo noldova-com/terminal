@@ -63,9 +63,13 @@ export class PosixShellAdapter implements IShellAdapter {
       .filter(t => !t.startsWith(Resources.helperNamePrefix) && t !== Resources.autocdName && !t.startsWith(Resources.suffixAliasNameStart));
   }
 
-  public toLocalPath(value: string, temporaryFolder: string | null): string | null {
-    if (!this.isGitBash || !value.startsWith(Resources.posixSeparator))
-      return value;
+  public toLocalPath(folder: string, temporaryFolder: string | null): string | null {
+    if (!this.isGitBash || !folder.startsWith(Resources.posixSeparator))
+      return folder;
+    if (Resources.sharePath.test(folder))
+      return null;
+    // Git Bash resolves dots before it looks where a folder lies, and nothing lies above its root.
+    const value: string = path.posix.normalize(folder);
     const temporary: string = Resources.gitBashTemporaryFolder;
     if (PosixShellAdapter.isIn(value, temporary))
       return !Object.isNull(temporaryFolder) && path.win32.isAbsolute(temporaryFolder) ? path.win32.join(temporaryFolder, value.slice(temporary.length)) : null;

@@ -4063,7 +4063,7 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
-    it("reads Git Bash's /c/... report as the Windows folder it names, and a report outside the drives as another folder", async () => {
+    it("reads Git Bash's /c/... report as the Windows folder it names, and a share, which it can't name, as another folder", async () => {
       const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", ProgramFiles: "C:\\Program Files" });
       fixture.fileSystem.files.set("C:\\Program Files\\Git\\bin\\bash.exe", String.empty);
       fixture.fileSystem.folders.add("C:\\Work");
@@ -4074,13 +4074,35 @@ describe("TerminalHost", () => {
       HostSteps.showPrompt(fixture, moved);
       const mountedId: string = await fixture.openAsync({ shellId: "git-bash", folder: "C:\\Work", size: SIZE, storedLimit: 104_857_600, owner: "mounted" });
       const mounted: FakePtyProcess = fixture.process;
-      fixture.reportCwd(mounted, "/usr/bin");
+      fixture.reportCwd(mounted, "//server/share");
       HostSteps.showPrompt(fixture, mounted);
 
       const other: TerminalRunResult = await runAsync(fixture, { folder: "C:\\Other", shellKinds: ["Bash"] });
       const left: TerminalRunResult = await HostSteps.runNewAsync(fixture, startNewAsync(fixture, { owner: "mounted", folder: "C:\\Work", shellKinds: ["Bash"] }));
 
       assert.deepEqual([other.sessionId, left.sessionId === mountedId, fixture.spawner.spawned.length], [movedId, false, 3]);
+      await fixture.endAllAsync();
+    });
+
+    it.each([
+      ["/usr/bin", "D:\\Tools\\usr\\usr\\bin", true], ["/bin", "D:\\Tools\\usr\\usr\\bin", true], ["/etc", "D:\\Tools\\usr\\etc", true], ["/etc", "D:\\Tools\\etc", false],
+      ["//usr/bin", "D:\\Tools\\usr\\usr\\bin", false]
+    ])("with Git in a folder named usr, takes a Git Bash that reports %s for a run in %s: %s", async (reported, folder, isTaken) => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", PATH: "D:\\Tools\\usr\\cmd" });
+      fixture.fileSystem.files.set("D:\\Tools\\usr\\cmd\\git.exe", String.empty);
+      fixture.fileSystem.files.set("D:\\Tools\\usr\\bin\\bash.exe", String.empty);
+      fixture.fileSystem.folders.add("C:\\Work");
+      fixture.fileSystem.folders.add(folder);
+      const sessionId: string = await fixture.openAsync({ shellId: "git-bash", folder: "C:\\Work", size: SIZE, storedLimit: 104_857_600, owner: OWNER });
+      const process: FakePtyProcess = fixture.process;
+      fixture.reportCwd(process, reported);
+      HostSteps.showPrompt(fixture, process);
+
+      const result: TerminalRunResult = isTaken
+        ? await runAsync(fixture, { folder, shellKinds: ["Bash"] })
+        : await HostSteps.runNewAsync(fixture, startNewAsync(fixture, { folder, shellKinds: ["Bash"] }));
+
+      assert.deepEqual([result.sessionId === sessionId, fixture.spawner.spawned.length], [isTaken, isTaken ? 1 : 2]);
       await fixture.endAllAsync();
     });
 

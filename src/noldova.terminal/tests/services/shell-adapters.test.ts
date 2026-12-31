@@ -164,8 +164,8 @@ describe("ShellAdapters", () => {
     const adapters: ShellAdapters = new ShellAdapters(true);
     const etcOf: (file: string) => string | null | undefined = t => adapters.of(ShellFixture.ofBash(t))?.toLocalPath("/etc", null);
 
-    assert.deepEqual(["C:\\Program Files\\Git\\bin\\bash.exe", "D:\\Tools\\Git\\usr\\bin\\bash.exe", "C:\\Git\\BIN\\bash.exe", "C:\\Windows\\System32\\bash.exe",
-      "bash.exe", "\\bin\\bash.exe"].map(etcOf), ["C:\\Program Files\\Git\\etc", "D:\\Tools\\Git\\etc", "C:\\Git\\etc", null, null, null]);
+    assert.deepEqual(["C:\\Program Files\\Git\\bin\\bash.exe", "D:\\Tools\\usr\\bin\\bash.exe", "C:\\Git\\BIN\\bash.exe", "C:\\Windows\\System32\\bash.exe",
+      "bash.exe", "\\bin\\bash.exe"].map(etcOf), ["C:\\Program Files\\Git\\etc", "D:\\Tools\\usr\\etc", "C:\\Git\\etc", null, null, null]);
     assert.equal(adapters.of(ShellFixture.ofBash("C:\\Git\\bin\\bash.exe")), adapters.of(ShellFixture.ofBash("C:\\Git\\bin\\bash.exe")));
   });
 

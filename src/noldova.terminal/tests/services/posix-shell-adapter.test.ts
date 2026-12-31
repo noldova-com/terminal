@@ -61,6 +61,15 @@ describe("PosixShellAdapter", () => {
       path.win32.join("C:", "work"), path.win32.join(temporary, "x"), null, null, path.win32.join(root, "tmpx")]);
   });
 
+  it.each([
+    ["/./bin/ls", "C:\\Git\\usr\\bin\\ls"], ["/usr/../bin/", "C:\\Git\\usr\\bin"], ["/../etc", "C:\\Git\\etc"], ["/etc/../..", "C:\\Git"], ["/./tmp/x", "C:\\Temp\\x"], ["/./c/work", "C:\\work"],
+    ["/c/../etc", "C:\\Git\\etc"], ["/c/work/../src", "C:\\src"], ["//usr/bin/", null], ["//server/share", null], ["//c/work", null], ["//tmp", null]
+  ])("resolves the dots in Git Bash's path %s before it looks where that lies, and leaves a share alone", (value, expected) => {
+    const adapter: PosixShellAdapter = new PosixShellAdapter(true, null, null, true, "C:\\Git");
+
+    assert.equal(adapter.toLocalPath(value, "C:\\Temp"), expected);
+  });
+
   it("keeps a bash's paths as they are off Windows", () => {
     const adapter: PosixShellAdapter = new PosixShellAdapter(false, null, null, true);
 
