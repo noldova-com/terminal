@@ -103,6 +103,37 @@ const PROFILES: readonly string[] = [
   `${profileTime("second")}$NoldovaProfileRuns += 'host'\nfunction Get-NoldovaProfileRuns { $NoldovaProfileRuns -join ',' }\n${profileTime("ended")}`
 ];
 
+/** A person's startup file that an interrupt meets, and the command that shows the shell still works. */
+class InterruptedStart {
+  public readonly command: string;
+  private readonly print: string;
+  private readonly works: Readonly<Record<string, string>>;
+
+  public constructor(command: string, print: string, works: Readonly<Record<string, string>>) {
+    this.command = command;
+    this.print = print;
+    this.works = works;
+  }
+
+  public format(work: string): string {
+    return `${this.print} '[file-began]'\n${this.works[work] ?? String.empty}\n${this.print} '[file-ended]'\n`;
+  }
+}
+
+/** Each work ends by itself long before the test's wait does, so a shell that takes no interrupt still shows it. */
+const POSIX_START: InterruptedStart = new InterruptedStart("echo \"[alive-$((1+1))]\"", "echo", { program: "sleep 8", loop: "while [ $SECONDS -lt 8 ]; do :; done" });
+const FISH_START: InterruptedStart = new InterruptedStart("echo \"[alive-\"(math 1+1)\"]\"", "echo",
+  { program: "sleep 8", loop: "set -l end (math (date +%s) + 8); while test (date +%s) -lt $end; end" });
+const POWERSHELL_START: InterruptedStart = new InterruptedStart("\"[alive-$(1+1)]\"", "Write-Host", {
+  program: process.platform === "win32" ? "ping.exe -n 9 127.0.0.1 | Out-Null" : "sleep 8",
+  loop: "$end = (Get-Date).AddSeconds(8); while ((Get-Date) -lt $end) { }"
+});
+/** When the interrupt comes, what the terminal has printed then, and what the person's file runs. */
+const INTERRUPTED_STARTS: readonly (readonly [string, string, string])[] = [
+  ["right after it opens", String.empty, "none"], ["when its integration has loaded", "]6973;L", "none"], ["of a program its startup file runs", "[file-began]", "program"],
+  ["of a loop in its startup file", "[file-began]", "loop"], ["when its startup file has ended", "[file-ended]", "none"]
+];
+
 class ShellMarkView {
   public readonly kind: string;
   public readonly nonce: string;
@@ -490,6 +521,84 @@ function defineRealShellTests(covered: readonly string[]): void {
     vi.unstubAllEnvs();
     await rm(folder, { force: true, recursive: true });
   });
+
+  /** Runs a command after an interrupt. A shell drops keys that come while it handles the interrupt, so a command that lost some is typed again. */
+  async function runAfterInterruptAsync(sessionId: string, start: InterruptedStart): Promise<void> {
+    const waitAsync = (): Promise<unknown> => fixture.waitForAsync(sessionId,
+      t => t.includes("[alive-2]") && /D.*B$/u.test(fixture.kinds(sessionId)), "The shell did not mark a command.", WAIT_MS / 4);
+    await fixture.typeAsync(sessionId, `${start.command}\r`);
+    try {
+      await waitAsync();
+    }
+    catch {
+      await fixture.typeAsync(sessionId, `\r${start.command}\r`);
+      await waitAsync();
+    }
+  }
+
+  async function withStartupAsync(context: TestContext, shellId: string, text: string, check: () => Promise<void>): Promise<void> {
+    if (powerShells.includes(shellId))
+      return SuiteSteps.withProfilesAsync(context, shellId, [text], check);
+    const file: string = join(home, ...fishShells.includes(shellId) ? [".config", "fish", "config.fish"] : [shellId === "zsh" ? ".zshrc" : ".bashrc"]);
+    const kept: string = await readFile(file, "utf8");
+    await writeFile(file, text, "utf8");
+    try {
+      await check();
+    }
+    finally {
+      await writeFile(file, kept, "utf8");
+    }
+  }
+
+  for (const shellId of [...posixShells, ...powerShells, ...fishShells])
+    for (const [moment, sign, work] of INTERRUPTED_STARTS)
+      it(`[${shellId}] marks ${shellId}'s prompts and commands after an interrupt ${moment}`, async context => {
+        context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+        const start: InterruptedStart = powerShells.includes(shellId) ? POWERSHELL_START : fishShells.includes(shellId) ? FISH_START : POSIX_START;
+        await withStartupAsync(context, shellId, start.format(work), async () => {
+          const sessionId: string = await fixture.openAsync(shellId, workFolder);
+          await vi.waitFor(() => assert.ok(fixture.text(sessionId).includes(sign), `${JSON.stringify(sign)} did not come.`),
+            { timeout: SHELL_COLD_START_MS, interval: OPTIONS_POLL_MS });
+
+          await fixture.typeAsync(sessionId, "\u0003");
+
+          await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "The prompt has no marks.", SHELL_COLD_START_MS);
+          await runAfterInterruptAsync(sessionId, start);
+          if (work !== "none")
+            assert.ok(!fixture.text(sessionId).includes("[file-ended]"), "The interrupt did not end what the person's file ran.");
+          await fixture.callAsync("terminal.close", { sessionId });
+        });
+      });
+
+  for (const shellId of fishShells)
+    it(`[${shellId}] marks the next prompt after two interrupts at once, which may take the first prompt's marks`, async context => {
+      context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+      await withStartupAsync(context, shellId, FISH_START.format("program"), async () => {
+        const sessionId: string = await fixture.openAsync(shellId, workFolder);
+        await fixture.waitForAsync(sessionId, t => t.includes("[file-began]"), "The person's file did not run.", SHELL_COLD_START_MS);
+
+        await fixture.typeAsync(sessionId, "\u0003\u0003");
+
+        await runAfterInterruptAsync(sessionId, FISH_START);
+        assert.ok(!fixture.text(sessionId).includes("[file-ended]"), "The interrupts did not end what the person's file ran.");
+        await fixture.callAsync("terminal.close", { sessionId });
+      });
+    });
+
+  for (const shellId of posixShells)
+    it(`[${shellId}] keeps the interrupt handler of the person's file in ${shellId}, and leaves none of its own`, async context => {
+      context.skip(!shellIds.includes(shellId), `${shellId} is not installed.`);
+      for (const [text, handlers] of [["trap 'echo theirs' INT\n", 1], [String.empty, 0]] as const)
+        await withStartupAsync(context, shellId, text, async () => {
+          const sessionId: string = await fixture.openAsync(shellId, workFolder);
+          await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "No prompt mark arrived.", SHELL_COLD_START_MS);
+
+          await fixture.typeAsync(sessionId, "trap > traps; echo \"[handlers-$(grep -c INT traps)-$(grep -c 'echo theirs' traps)]\"\r");
+
+          await fixture.waitForAsync(sessionId, t => t.includes(`[handlers-${handlers}-${handlers}]`), "The shell's interrupt handlers are others.");
+          await fixture.callAsync("terminal.close", { sessionId });
+        });
+    });
 
   if (powerShells.includes("pwsh"))
     it("starts a pwsh on macOS after sh's login files ran once, and keeps pwsh's login check variable from pwsh and its commands", async context => {

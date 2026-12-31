@@ -313,6 +313,12 @@ The scanner drops any mark longer than 20 KiB, from its introducer to its termin
 A value escapes the C0 controls, `;`, `\`, DEL and the C1 controls, U+0080 to U+009F, as `\xHH`, which the scanner decodes; bash and zsh walk the value's bytes, so a C1 control is UTF-8's `C2 80` to `C2 9F` there.
 The scanner ignores the C0 controls and DEL that arrive inside a mark, as a terminal does: bash 3.2's readline breaks the row of a prompt wider than the terminal inside the prompt's end mark, with CR LF CR in its nonce.
 
+Ctrl+C while a shell starts never takes the marks away.
+In bash, zsh and PowerShell it ends what the person's own files run, at worst one of those files or, in PowerShell, all the profiles, and the script always goes on after them; an interrupt handler the person's files set in bash or zsh takes the place of the script's own and stays.
+fish runs the script before the person's `config.fish`, so an interrupt there ends that file alone, but it draws its next prompt without the marks.
+Before the loaded mark, an interrupt would keep a shell from reading the script at all, and one that comes while a shell gets its first prompt ready leaves that prompt without marks. So the runtime keeps it, and what is typed after it, until the first prompt's end mark, at most 2 seconds; an interrupt of what the person's files run waits as long.
+A second interrupt goes to the shell at once with all that was kept, so a start that hangs can always be stopped, though the terminal may then have no marks until its next prompt, or until it restarts; nothing typed is dropped or changes its order.
+
 - Each new working folder a prompt reports goes to windows as `terminal.cwdChanged`, and `terminal.attach` gives the last one, or null before the first and for a shell without integration; a blank folder, or one over 4,096 characters, isn't sent and leaves the last one.
   Command Prompt's comes from Windows, as [Command Prompt's folder](#command-prompts-folder) says.
 - Each shell gets its own random nonce, and the runtime takes only marks that carry it.

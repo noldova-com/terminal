@@ -112,6 +112,42 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  it("types an interrupt only once the shell's first prompt is there, also after a restart, and hands the last shell what it kept", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const next: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
+    session.write("a");
+    session.write("\u0003");
+    session.typeKept("b", () => undefined);
+    const kept: readonly string[] = [...process.writes];
+
+    session.restart(next, "n2", new TerminalSize(80, 24));
+    session.write("\u0003");
+    const keptNext: readonly string[] = [...next.writes];
+    next.emitData("\u001b]6973;L;n2\u0007\u001b]6973;P;n2;Cwd=/work\u0007\u001b]6973;A;n2\u0007$ ");
+    const keptLoaded: readonly string[] = [...next.writes];
+    next.emitData("\u001b]6973;B;n2\u0007");
+
+    assert.deepEqual([kept, process.writes, keptNext, keptLoaded, next.writes], [["a"], ["a", "\u0003", "b"], [], [], ["\u0003"]]);
+    await session.disposeAsync();
+  });
+
+  it("lets a second interrupt stop a start that hangs, and hands an ending shell all that was typed", async () => {
+    const hanging: FakePtyProcess = new FakePtyProcess();
+    const ending: FakePtyProcess = new FakePtyProcess();
+    const sessions: readonly TerminalSession[] = [hanging, ending].map(t => createSession(t, new SessionRecorder(), new TerminalSize(80, 24), null, "n1"));
+    for (const session of sessions) {
+      session.write("\u0003");
+      session.write("ls\r");
+    }
+
+    sessions[0]?.write("\u0003");
+    await sessions[1]?.disposeAsync();
+
+    assert.deepEqual([hanging.writes, ending.writes], [["\u0003", "ls\r", "\u0003"], ["\u0003", "ls\r"]]);
+    await sessions[0]?.disposeAsync();
+  });
+
   it("tells in its summary that its shell marks prompts, and from its first prompt's mark on that it has shown one, until it restarts", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();

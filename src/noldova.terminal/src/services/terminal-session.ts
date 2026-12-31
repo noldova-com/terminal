@@ -36,6 +36,7 @@ import { PrintedText } from "./printed-text.ts";
 import { PseudoTerminal } from "./pseudo-terminal.ts";
 import { ResizeWakeup } from "./resize-wakeup.ts";
 import { ShellOptionsQueue } from "./shell-options-queue.ts";
+import { StartKeys } from "./start-keys.ts";
 import { TerminalHistory } from "./terminal-history.ts";
 import { TerminalMirror } from "./terminal-mirror.ts";
 
@@ -67,6 +68,7 @@ export class TerminalSession {
   private idleAt: number = 0;
   private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
+  private startKeys: StartKeys = this.keepStartKeys();
   private readonly disposal: AbortController = new AbortController();
 
   public readonly sessionId: string;
@@ -230,12 +232,12 @@ export class TerminalSession {
       this.enteredAt = Date.now();
     }
     this.commandPrompt?.type(data, isPerson);
-    this.terminal.write(data);
+    this.startKeys.type(data, () => this.terminal.write(data));
   }
 
   /** Types what `write` took before the shell ran. `failed` hears why the shell didn't take it. */
   public typeKept(data: string, failed: (error: unknown) => void): void {
-    this.terminal.write(data, failed);
+    this.startKeys.type(data, () => this.terminal.write(data, failed));
   }
 
   public sendFolder(keys: string, folder: string): void {
@@ -377,6 +379,7 @@ export class TerminalSession {
     this.commandPrompt?.stop();
     this.endsInput = false;
     this.wakeup?.stop();
+    this.startKeys.release();
     this.terminal = this.startTerminal(process);
     if (this.flow.isPaused)
       this.terminal.pause();
@@ -384,6 +387,7 @@ export class TerminalSession {
     this.hasIntegration = !Object.isNull(nonce);
     this.hasPrompted = false;
     this.commands = this.trackCommands();
+    this.startKeys = this.keepStartKeys();
     this.options.reset();
     this.hasAnsweredOptions = false;
     this.isPromptNew = false;
@@ -411,6 +415,7 @@ export class TerminalSession {
 
   public disposeAsync(): Promise<readonly unknown[]> {
     this.disposal.abort();
+    this.startKeys.release();
     this.wakeup?.stop();
     this.batcher.dispose();
     this.flow.dispose();
@@ -465,6 +470,8 @@ export class TerminalSession {
     this.wakeup?.receive(data);
     this.receivedOffset += data.length;
     this.promptFolder?.receive();
+    if (marks.some(t => TerminalSession.endsStart(t)))
+      this.startKeys.release();
     this.changes.notify();
   }
 
@@ -575,7 +582,17 @@ export class TerminalSession {
     return terminal;
   }
 
+  private keepStartKeys(): StartKeys {
+    return new StartKeys(() => this.hasIntegration && !this.hasExited, t => this.listener.onFailed(this.sessionId, FailureText.read(t)));
+  }
+
+  /** Whether an interrupt no longer takes the marks away: once a prompt is there, since one that comes while a shell gets its first prompt ready leaves it without them. */
+  private static endsStart(mark: ShellMark): boolean {
+    return mark.kind !== MarkKind.Loaded && mark.kind !== MarkKind.Property && mark.kind !== MarkKind.PromptStart;
+  }
+
   private end(exitCode: number | null): void {
+    this.startKeys.release();
     this.wakeup?.stop();
     this.options.reset();
     this.batcher.flush();
