@@ -233,9 +233,9 @@ export class TerminalSession {
     this.terminal.write(data);
   }
 
-  /** Types what `write` took before the shell ran. */
-  public typeKept(data: string): void {
-    this.terminal.write(data);
+  /** Types what `write` took before the shell ran. `failed` hears why the shell didn't take it. */
+  public typeKept(data: string, failed: (error: unknown) => void): void {
+    this.terminal.write(data, failed);
   }
 
   public sendFolder(keys: string, folder: string): void {

@@ -1384,7 +1384,7 @@ export class TerminalHost {
    * runs is kept for it, since a lost start of a line would leave its rest to run as another command.
    */
   private startAtFit(terminal: HostedTerminal, client: RequestClient): void {
-    terminal.deferredShell?.keepInput(t => terminal.session.typeKept(t));
+    terminal.deferredShell?.keepInput((data, failed) => terminal.session.typeKept(data, failed));
     terminal.fitWindow = client;
     this.startIfUnshown(terminal);
     setTimeout(() => {

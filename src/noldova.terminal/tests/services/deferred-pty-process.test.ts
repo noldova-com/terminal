@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import type { ForegroundProcess } from "@noldova/desktop.runtime";
 import { afterEach, describe, it, vi } from "vitest";
 
+import { StartedShellNotEndedException } from "../../src/exceptions/started-shell-not-ended.exception.ts";
 import type { IPtyExitEvent } from "../../src/interfaces/i-pty-exit-event.ts";
 import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
 import { DeferredPtyProcess } from "../../src/services/deferred-pty-process.ts";
@@ -139,7 +140,28 @@ describe("DeferredPtyProcess", () => {
       [true, ["echo ", "date"], [refusal], [{ exitCode: 0, signal: 1 }]]);
   });
 
-  it("tells also when a shell that refused what was kept can't be ended, and can still be ended later", async () => {
+  it("gives a shell that refused what was kept and doesn't end no more input or size, and tells both", async () => {
+    const starter: Starter = new Starter();
+    const deferred: DeferredPtyProcess = starter.create();
+    const refusal: Error = new Error("write failed");
+    starter.process.isEndable = false;
+    starter.process.onWrite = () => {
+      throw refusal;
+    };
+
+    deferred.keepInput(t => deferred.write(t));
+    deferred.write("echo ");
+    deferred.start();
+    await vi.waitFor(() => assert.equal(starter.failures.length, 2));
+    deferred.write("rm\r");
+    deferred.resize(120, 30);
+
+    assert.deepEqual([starter.process.writes, starter.process.sizes, starter.exits], [["echo "], [], []]);
+    assert.deepEqual(starter.failures, [refusal, new StartedShellNotEndedException(7, false)]);
+    assert.equal(await deferred.endAsync(), false);
+  });
+
+  it("tells also why a shell that refused what was kept couldn't be ended", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();
     const refusal: Error = new Error("write failed");
@@ -147,17 +169,15 @@ describe("DeferredPtyProcess", () => {
     starter.process.onWrite = () => {
       throw refusal;
     };
-    vi.spyOn(starter.process, "endAsync").mockRejectedValueOnce(stuck);
+    vi.spyOn(starter.process, "endAsync").mockRejectedValue(stuck);
 
     deferred.keepInput(t => deferred.write(t));
     deferred.write("echo ");
     deferred.start();
     await vi.waitFor(() => assert.equal(starter.failures.length, 2));
 
-    const exitsBefore: number = starter.exits.length;
-    const isEnded: boolean = await deferred.endAsync();
-
-    assert.deepEqual([starter.failures, exitsBefore, isEnded, starter.exits.length], [[refusal, stuck], 0, true, 1]);
+    assert.deepEqual([starter.failures, starter.exits], [[refusal, stuck], []]);
+    await assert.rejects(deferred.endAsync(), stuck);
   });
 
   it("types nothing it kept into a shell that was still starting when it was ended", async () => {

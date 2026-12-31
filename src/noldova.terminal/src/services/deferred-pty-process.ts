@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import type { ForegroundProcess } from "@noldova/desktop.runtime";
 
+import { StartedShellNotEndedException } from "../exceptions/started-shell-not-ended.exception.ts";
 import type { IDisposable } from "../interfaces/i-disposable.ts";
 import type { IPtyExitEvent } from "../interfaces/i-pty-exit-event.ts";
 import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
@@ -26,8 +27,9 @@ export class DeferredPtyProcess implements IPtyProcess {
   private isPaused: boolean = false;
   private isEnded: boolean = false;
   private hasExited: boolean = false;
+  private hasFailed: boolean = false;
   private readonly earlyInput: string[] = [];
-  private typeEarly: ((data: string) => void) | null = null;
+  private typeEarly: ((data: string, failed: (error: unknown) => void) => void) | null = null;
 
   /** `failed` hears why the shell didn't start, or why it was ended while it did, and why that end failed. */
   public constructor(startProcessAsync: (columns: number, rows: number) => Promise<IPtyProcess>, columns: number, rows: number, failed: (error: unknown) => void) {
@@ -61,12 +63,17 @@ export class DeferredPtyProcess implements IPtyProcess {
     return { dispose: () => this.exitListeners.delete(listener) };
   }
 
-  /** Keeps what is written before the shell runs, and gives it to `type`, in order, once it does. Without this it is dropped. */
-  public keepInput(type: (data: string) => void): void {
+  /**
+   * Keeps what is written before the shell runs, and gives it to `type`, in order, once it does. Without this it is dropped. `type` may write it later, and
+   * tells `failed` when the shell doesn't take it: the shell may then have a part of a line, so it is ended and gets no more input.
+   */
+  public keepInput(type: (data: string, failed: (error: unknown) => void) => void): void {
     this.typeEarly = type;
   }
 
   public write(data: string): void {
+    if (this.hasFailed)
+      return;
     if (Object.isNull(this.typeEarly))
       this.process?.write(data);
     else
@@ -76,7 +83,8 @@ export class DeferredPtyProcess implements IPtyProcess {
   public resize(columns: number, rows: number): void {
     this.columns = columns;
     this.rows = rows;
-    this.process?.resize(columns, rows);
+    if (!this.hasFailed)
+      this.process?.resize(columns, rows);
   }
 
   public pause(): void {
@@ -136,21 +144,33 @@ export class DeferredPtyProcess implements IPtyProcess {
         process.resize(this.columns, this.rows);
       // Output that came before the listener is passed on in a microtask, and may ask for the cursor's place, which holds the keys.
       await Promise.resolve();
-      this.typeKept();
+      this.typeKept(process);
     }
     catch (error: unknown) {
-      this.dropKept();
-      this.failed(error);
-      await process.endAsync().catch((endError: unknown) => this.failed(endError));
+      this.failStart(process, error);
     }
   }
 
-  private typeKept(): void {
-    const type: ((data: string) => void) | null = this.typeEarly;
+  private failStart(process: IPtyProcess, error: unknown): void {
+    if (this.hasFailed)
+      return;
+    this.hasFailed = true;
+    this.dropKept();
+    this.failed(error);
+    void this.endFailedAsync(process).catch((endError: unknown) => this.failed(endError));
+  }
+
+  private async endFailedAsync(process: IPtyProcess): Promise<void> {
+    if (!await process.endAsync())
+      throw new StartedShellNotEndedException(process.pid, process.isEndForced);
+  }
+
+  private typeKept(process: IPtyProcess): void {
+    const type: ((data: string, failed: (error: unknown) => void) => void) | null = this.typeEarly;
     this.typeEarly = null;
     if (!Object.isNull(type))
       for (const data of this.earlyInput.splice(0))
-        type(data);
+        type(data, t => this.failStart(process, t));
   }
 
   private dropKept(): void {

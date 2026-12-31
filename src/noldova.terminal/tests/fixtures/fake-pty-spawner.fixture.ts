@@ -24,6 +24,7 @@ export class FakePtySpawner implements IPtySpawner {
   public isEndable: boolean = true;
   public isEndForced: boolean = false;
   public early: string | null = null;
+  public onWrite: ((data: string) => void) | null = null;
   private readonly waiting: PromiseWithResolvers<FakePtyProcess>[] = [];
 
   public nextSpawnAsync(): Promise<FakePtyProcess> {
@@ -51,6 +52,7 @@ export class FakePtySpawner implements IPtySpawner {
     process.isEndable = this.isEndable;
     process.isEndForced = this.isEndForced;
     process.early = this.early;
+    process.onWrite = this.onWrite;
     this.calls.push(`${file} [${Object.isString(args) ? args : args.join(" ")}] in ${folder} at ${columns}x${rows}`);
     this.environments.push(environment);
     this.inheritsCursor.push(inheritCursor);

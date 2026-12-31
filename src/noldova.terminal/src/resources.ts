@@ -1150,6 +1150,10 @@ exit 0
     return `ConPTY sent terminal ${sessionId} no cursor request within ${String(Resources.cursorAnswerMilliseconds)} ms of a resize, so the keys typed meanwhile went on without one.`;
   }
 
+  public static formatStartedShellNotEnded(pid: number | null, isForced: boolean): string {
+    return `it was stopped, but ${Object.isNull(pid) ? "it" : `process ${pid}`}, or a process it started, ${Resources.formatNotEnded(isForced)}`;
+  }
+
   public static formatLateShellNotEnded(pid: number | null, isForced: boolean): string {
     return `A shell that started as the terminals ended${Object.isNull(pid) ? String.empty : `, process ${pid}`}, or a process it started, ${Resources.formatNotEnded(isForced)}`;
   }

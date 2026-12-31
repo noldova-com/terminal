@@ -4626,6 +4626,30 @@ describe("TerminalHost", () => {
       await fixture.endAllAsync();
     });
 
+    it("ends a Windows shell that refuses what the person began before it ran, once it has the cursor's place, and logs why", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.spawner.early = "\u001b[6n";
+      fixture.spawner.onWrite = t => {
+        if (t === "c")
+          throw new Error("write failed");
+      };
+      const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+      const sessionId: string = TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open",
+        { shellId: null, folder: "C:\\work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, startsAtFit: true }, APP)).sessionId;
+
+      for (const data of ["e", "c", "ho"])
+        await fixture.host.handleAsync("terminal.input", { sessionId, data }, APP);
+      await fixture.host.handleAsync("terminal.resize", { sessionId, size: PANE_SIZE }, APP);
+      const process: FakePtyProcess = await spawning;
+      await vi.waitFor(() => assert.equal(process.ends > 0, true));
+
+      assert.deepEqual(process.writes, ["\u001b[1;1R", "e", "c"]);
+      assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]).filter(t => String(t).includes("could not start")),
+        [`The shell of terminal ${sessionId}, waiting for its pane's size, could not start: write failed`]);
+      await fixture.endAllAsync();
+    });
+
     it("types nothing into the shell of a terminal the person closed while it started", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
       const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
