@@ -12,9 +12,18 @@ import { Resources } from "../resources.ts";
 
 /** Text with a mark wherever the cursor was placed. */
 export class PlacedText {
-  /** Composes the characters, also one the cursor was placed within, whose mark then follows it, and joins marks in a row. */
+  /**
+   * Composes the characters, also one the cursor was placed within, whose mark then follows it. Blanks and marks in a row become one of them, so it makes no
+   * difference how many there are.
+   */
   public static compose(text: string): string {
-    return text.replace(Resources.placedCharacterEnds, t => t.replaceAll(Resources.placementMark, String.empty) + Resources.placementMark)
-      .normalize().replace(Resources.placementMarks, Resources.placementMark);
+    const composed: string = PlacedText.join(text)
+      .replace(Resources.placedCharacterEnds, t => t.replaceAll(Resources.placementMark, String.empty) + Resources.placementMark).normalize();
+    return PlacedText.join(composed);
+  }
+
+  /** A tab after a mark is one more placement, since it passes over what stands there. */
+  private static join(text: string): string {
+    return text.replace(Resources.placementsAndBlanks, t => Resources.placements.test(t) ? Resources.placementMark : Resources.blankCell);
   }
 }

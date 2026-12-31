@@ -25,8 +25,8 @@ export class WordPattern {
       if (isLetter)
         pattern += (isAfterLetter ? "\\u0000?" : String.empty) + part;
       else
-        // The cursor may be placed where the blank would be, or beside it.
-        pattern += part === " " ? "[ \\u0000]{1,3}" : "[ \\u0000]{0,3}";
+        // The cursor may be placed where the blank would be.
+        pattern += part === " " ? "[ \\u0000]" : "[ \\u0000]?";
       isAfterLetter = isLetter;
     }
     return pattern;

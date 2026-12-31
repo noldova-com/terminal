@@ -15,6 +15,8 @@ import { Resources } from "../resources.ts";
 export class EscapeStripper {
   private state: EscapeStripperState = EscapeStripperState.Ground;
   private hasCarriageReturn: boolean = false;
+  /** Whether the cursor may have left the row's start since the carriage return. */
+  private isPlacedSince: boolean = false;
   private parameters: string = String.empty;
   private isAlternate: boolean = false;
 
@@ -22,6 +24,7 @@ export class EscapeStripper {
   public reset(): void {
     this.state = EscapeStripperState.Ground;
     this.hasCarriageReturn = false;
+    this.isPlacedSince = false;
     this.parameters = String.empty;
     this.leaveAlternateScreen();
   }
@@ -45,7 +48,7 @@ export class EscapeStripper {
       if (this.state === EscapeStripperState.Ground) {
         const end: number = EscapeStripper.findSpecial(data, index);
         if (end > index) {
-          text += (this.hasCarriageReturn ? Resources.lineFeed : String.empty) + data.slice(index, end);
+          text += this.readReturn(data.charAt(index)) + data.slice(index, end);
           this.hasCarriageReturn = false;
           index = end;
           continue;
@@ -53,7 +56,10 @@ export class EscapeStripper {
         const silentEnd: number = EscapeStripper.findSilentEnd(data, index);
         if (silentEnd > index) {
           const silent: string = data.slice(index, silentEnd);
-          this.hasCarriageReturn ||= silent.includes(Resources.carriageReturn);
+          if (silent.includes(Resources.carriageReturn)) {
+            this.hasCarriageReturn = true;
+            this.isPlacedSince = false;
+          }
           text += Resources.placingControlPattern.test(silent) ? Resources.placementMark : String.empty;
           index = silentEnd;
           continue;
@@ -66,6 +72,8 @@ export class EscapeStripper {
         lineStart = text.length;
       if (this.isAlternate !== wasAlternate) {
         pieces.push(new StrippedPiece(text, lineStart, wasAlternate));
+        // The cursor goes back to where it was on the other screen.
+        this.isPlacedSince = true;
         text = String.empty;
         lineStart = 0;
       }
@@ -97,6 +105,7 @@ export class EscapeStripper {
       this.parameters = String.empty;
       if (character === Resources.fullResetFinal)
         this.isAlternate = false;
+      this.isPlacedSince ||= character === Resources.restoreCursorFinal;
       return Resources.placingEscapeFinals.includes(character) ? Resources.placementMark : String.empty;
     }
     if (code > Resources.escapeStripperLastIntermediate)
@@ -108,6 +117,7 @@ export class EscapeStripper {
     if (code >= Resources.escapeStripperFirstControlSequenceFinal && code <= Resources.escapeStripperLastControlSequenceFinal) {
       this.state = EscapeStripperState.Ground;
       this.switchScreen(character);
+      this.isPlacedSince ||= Resources.columnSequencePattern.test(this.parameters + character);
       return Resources.placingSequencePattern.test(this.parameters + character) ? Resources.placementMark : String.empty;
     }
     if (this.parameters.length <= Resources.maximumScreenSwitchLength)
@@ -123,6 +133,13 @@ export class EscapeStripper {
       this.isAlternate = true;
     else if (final === Resources.resetModeFinal && (isSwitch || isTooLong))
       this.isAlternate = false;
+  }
+
+  /** What a carriage return stands for once text follows it: a line end in the text, and a new row unless the cursor went on within the row before. */
+  private readReturn(next: string): string {
+    if (!this.hasCarriageReturn)
+      return String.empty;
+    return this.isPlacedSince || next === Resources.tabKey ? Resources.placedReturnMark : Resources.lineFeed;
   }
 
   private readControl(code: number): string {

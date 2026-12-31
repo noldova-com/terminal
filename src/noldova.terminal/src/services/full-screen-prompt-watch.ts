@@ -33,20 +33,6 @@ export class FullScreenPromptWatch {
     // A word at the very end can be the start of a longer one.
     const word: RegExpExecArray | null = Resources.secretWordPattern.exec(row);
     this.hasWord ||= !Object.isNull(word) && word.index + word[0].length < row.length;
-    this.rest = FullScreenPromptWatch.joinEndingBlanks(row).slice(-Resources.maximumSecretPromptLength);
-  }
-
-  /** Blanks after a prompt don't end it, however many are drawn, so one stands for all of them. A mark alone stays, since a word may go on after it. */
-  private static joinEndingBlanks(row: string): string {
-    let end: number = row.length;
-    let hasBlank: boolean = false;
-    for (; end > 0; end--) {
-      const character: string = row.charAt(end - 1);
-      const isBlank: boolean = character.trim().length === 0;
-      if (!isBlank && character !== Resources.placementMark)
-        break;
-      hasBlank ||= isBlank;
-    }
-    return hasBlank ? row.slice(0, end) + Resources.blankCell : row;
+    this.rest = row.slice(-Resources.maximumSecretPromptLength);
   }
 }

@@ -110,21 +110,22 @@ export class Resources {
     "비밀번호|암호|पासवर्ड|शब्दकूट|गुप्तशब्द|পাসওয়ার্ড|গুপ্তশব্দ|પાસવર્ડ|ਪਾਸਵਰਡ|ପ୍ରବେଶ ସଙ୍କେତ|கடவுச்சொல்|సంకేతపదము|ಗುಪ್ತಪದ",
     "അടയാളവാക്ക്|රහස්පදය|პაროლი|ពាក្យសម្ងាត់"
   ].join("|").normalize()) + `|(?<![a-z])(?:${WordPattern.spread("pin|token|secret|code|key|2fa|otp")})(?:\\u0000?s)?(?![a-z])`, "iu");
-  private static readonly fewBlanks: string = "[\\s\\u0000]{0,9}";
+  /** Blanks and marks in a row are joined before these patterns read them. */
+  private static readonly blank: string = "[ \\u0000]?";
   /** The answers yes and no as a question offers them. The cursor may have been placed anywhere within them. */
   private static readonly yesNo: string =
-    `${Resources.fewBlanks}y(?:\\u0000?e\\u0000?s)?${Resources.fewBlanks}/${Resources.fewBlanks}n(?:\\u0000?o)?${Resources.fewBlanks}`;
+    `${Resources.blank}y(?:\\u0000?e\\u0000?s)?${Resources.blank}/${Resources.blank}n(?:\\u0000?o)?${Resources.blank}`;
   private static readonly yesNoInBrackets: string = `(?:\\[${Resources.yesNo}\\]|\\(${Resources.yesNo}\\))`;
   /** What can end a prompt after its word: a colon, a question mark, or the answers yes and no. */
   public static readonly secretPromptEndPattern: RegExp = new RegExp(`[:：៖?？]|${Resources.yesNoInBrackets}`, "iu");
   public static readonly secretColonPattern: RegExp = /^[:：៖]$/u;
   public static readonly secretQuestionPattern: RegExp = /^[?？]$/u;
   /** The answers yes and no right after a question mark, which belong to that question. */
-  public static readonly yesNoAnswersPattern: RegExp = new RegExp(`^[\\s\\u0000]{0,99}${Resources.yesNoInBrackets}`, "iu");
+  public static readonly yesNoAnswersPattern: RegExp = new RegExp(`^${Resources.blank}${Resources.yesNoInBrackets}`, "iu");
   /** The same answers while they are still arriving. */
-  public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^[\\s\\u0000]{0,99}(?:[[(]${Resources.fewBlanks}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.fewBlanks}(?:/${Resources.fewBlanks}(?:n(?:\\u0000?o?)?${Resources.fewBlanks})?)?)?)?$`, "iu");
+  public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^${Resources.blank}(?:[[(]${Resources.blank}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.blank}(?:/${Resources.blank}(?:n(?:\\u0000?o?)?${Resources.blank})?)?)?)?$`, "iu");
   /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
-  public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.fewBlanks})[:：៖?？][\\s\\u0000]*$`, "iu");
+  public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.blank})[:：៖?？]${Resources.blank}$`, "iu");
   /** The words that count whatever stands around them, once their line ends in a colon. */
   public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
   /** The same words with a mark between any two of their letters. */
@@ -1384,16 +1385,22 @@ exit 0
   public static readonly setModeFinal: string = "h";
   public static readonly resetModeFinal: string = "l";
   public static readonly escapeStripperSilent: RegExp = /[\u0000-\u0008\u000b-\u001a\u001c-\u001f\u007f]+/yu;
-  /** Cancel, substitute and the string terminator. */
   /** Stands where a program placed the cursor or erased what was before it. No text has it, since the controls are dropped. */
   public static readonly placementMark: string = "\u0000";
-  public static readonly placementMarks: RegExp = /\u0000{2,}/gu;
+  /** Stands for a carriage return after which the cursor was placed within the row. */
+  public static readonly placedReturnMark: string = "\u0001";
+  public static readonly placementsAndBlanks: RegExp = /[\s\u0000]+/gu;
+  public static readonly placements: RegExp = /^\u0000[\u0000\t]*$/u;
   /** What goes on with the character before it: an accent, a vowel sign, or the vowel and the end of a Korean syllable. The cursor may have been placed before it. */
-  public static readonly placedCharacterEnds: RegExp = /(?:\u0000+[\p{M}\u1160-\u11ff]+)+/gu;
+  public static readonly placedCharacterEnds: RegExp = /(?:\u0000[\p{M}\u1160-\u11ff]+)+/gu;
   /** The parameters and the final of a control sequence that does so. */
-  public static readonly placingSequencePattern: RegExp = /^(?:[\d:;]*[A-ILMSTZ`adefru]|\??[12][JK])$/u;
+  public static readonly placingSequencePattern: RegExp = /^(?:[\d:;]*[A-ILMSTZ`adefru]|\??[12][JK]|\?(?:[\d:;]*[:;])?0*(?:6|1048)(?:[:;][\d:;]*)?[hl])$/u;
+  /** Those of them that can take the cursor away from the row's start. */
+  public static readonly columnSequencePattern: RegExp = /^(?:[\d:;]*[CGHI`afu]|\?(?:[\d:;]*[:;])?0*1048(?:[:;][\d:;]*)?l)$/u;
   public static readonly placingEscapeFinals: string = "DEM8c";
+  public static readonly restoreCursorFinal: string = "8";
   public static readonly placingControlPattern: RegExp = /[\u0008\u000b\u000c]/u;
+  /** Cancel, substitute and the string terminator. */
   public static readonly escapeStripperCancels: readonly number[] = [0x18, 0x1a, 0x9c];
   public static readonly escapeStripperControlSequenceIntroducer: string = "[";
   public static readonly escapeStripperOperatingSystemCommandIntroducer: string = "]";

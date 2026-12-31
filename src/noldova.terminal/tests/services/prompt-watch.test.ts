@@ -41,7 +41,7 @@ describe("PromptWatch", () => {
   it.each([
     "\u001b[7;1H", "\u001b[H", "\u001b[3;3f", "\u001b[2A", "\u001b[2B", "\u001b[3C", "\u001b[7D", "\u001b[E", "\u001b[F", "\u001b[20G", "\u001b[I", "\u001b[Z", "\u001b[10`", "\u001b[3a",
     "\u001b[2d", "\u001b[2e", "\u001b[r", "\u001b[u", "\u001b[L", "\u001b[M", "\u001b[S", "\u001b[T", "\u001b[1K", "\u001b[2K", "\u001b[1J", "\u001b[2J", "\u001bD", "\u001bE", "\u001bM", "\u001b8", "\u001bc",
-    "\b\b\b\b\b\b\b", "\u000b", "\u000c", "\r", "\u001b[31m\u001b[7;1H\u001b[0m"
+    "\b\b\b\b\b\b\b", "\u000b", "\u000c", "\r", "\u001b[31m\u001b[7;1H\u001b[0m", "\u001b[?6h", "\u001b[?25;6l", "\u001b[?1048l", "\r\u001b[7;1H", "\r\u001b[A", "\r\t"
   ])("takes what follows for a new word where the terminal shows it apart, after %j", async placing => {
     for (const screen of SCREENS) {
       const data: string = `${screen}\u001b[5;5HLog${placing}key: `;
@@ -118,8 +118,55 @@ describe("PromptWatch", () => {
     assert.deepEqual(held, []);
   });
 
+  it.each([
+    ["Password: ", true], ["LoginPIN: ", true], ["Token: ", true], ["API key: ", true], ["Mật khẩu: ", true], ["Save the password: ", true],
+    ["Name: ", false], ["Delete this token? [y/N]: ", false]
+  ] as const)("gives the same answer for %j however its row is drawn: %s", async (row, isPrompt) => {
+    const characters: readonly string[] = [...row];
+    const drawings: string[] = [row, `${row}\r${row}`, `\r${row}`, characters.map((t, index) => `\u001b[${index + 1}G${t}`).join(String.empty),
+      characters.map((t, index) => `\r${index > 0 ? `\u001b[${index}C` : String.empty}${t}`).join(String.empty)];
+    for (let cut: number = 1; cut < row.length; cut++) {
+      const ways: readonly string[] = [`\u001b[7;${cut + 1}H`, "\b\u001b[C", `\r\u001b[${cut + 1}G`, `\r\u001b[7;${cut + 1}H`, `\r\u001b[7;${cut + 1}f`, `\r\u001b[${cut}C`, `\r\u001b[${cut}a`,
+        `\r\u001b[${cut + 1}\``, "\u001b7\r\u001b8", "\u001b[s\r\u001b[u", "\u001b[?1048h\r\u001b[?1048l", `\r\u001b[31m\r\u001b[A\u001b[B\u001b[${cut}C\u001b[K`,
+        ...(cut % 8 === 0 ? ["\r" + "\t".repeat(cut / 8), "\r\u001b[1G" + "\t".repeat(cut / 8)] : [])];
+      drawings.push(...ways.map(t => row.slice(0, cut) + t + row.slice(cut)));
+    }
+    const wrong: string[] = [];
+    for (const drawing of drawings)
+      for (const screen of SCREENS) {
+        const data: string = `${screen}\u001b[7;1H${drawing}`;
+        if (await Labels.showAsync(data) !== row || Labels.asksAfter([data]) !== isPrompt || Labels.asksAfter([...data]) !== isPrompt)
+          wrong.push(data);
+      }
+
+    assert.deepEqual(wrong, []);
+  });
+
+  it("goes on with a prompt of the normal screen after the other one, also when a carriage return was the last thing there", async () => {
+    const data: string = "\u001b[7;1HPass\u001b[?1049hlist\r\u001b[?1049lword: ";
+
+    assert.equal(await Labels.showAsync(data), "Password: ");
+    assert.deepEqual([Labels.asksAfter([data]), Labels.asksAfter([...data])], [true, true]);
+  });
+
+  it.each([0, 1, 9, 10, 99, 100, 2_000])("takes a question for none with %i blanks before, within and after its answers, wherever the cursor is placed", blanks => {
+    const held: string[] = [];
+    const parts: readonly string[] = ["Delete this token?", "[", "y", "/", "n", "]", ": "];
+    for (const move of [String.empty, "\u001b[7;9H", "\u001b[7;9H\u001b[7;9H"])
+      for (let gap: number = 1; gap < parts.length; gap++)
+        for (const placed of [0, Math.floor(blanks / 2), blanks])
+          for (const screen of SCREENS) {
+            const start: string = `${screen}${parts.slice(0, gap).join(String.empty)}${" ".repeat(placed)}`;
+            const end: string = `${" ".repeat(blanks - placed)}${parts.slice(gap).join(String.empty)}`;
+            if ([[start + move + end], [start, move, end], [...start + move + end]].some(t => Labels.asksAfter(t)))
+              held.push(`${JSON.stringify(screen + move)} at ${gap}, ${placed}`);
+          }
+
+    assert.deepEqual(held, []);
+  });
+
   it("keeps what it holds of a line short, however often the cursor is placed", () => {
-    const placed: string = "\u001b[7;9H".repeat(20_000);
+    const placed: string = "\u001b[7;9H".repeat(200_000);
 
     assert.deepEqual(SCREENS.map(t => [Labels.asksAfter([`${t}Log`, placed, "To", placed, placed, "ken", placed, ": "]), Labels.asksAfter([`${t}Log`, placed, "To", placed, "ny: "])]),
       [[true, false], [true, false]]);

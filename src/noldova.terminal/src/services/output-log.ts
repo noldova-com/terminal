@@ -26,6 +26,8 @@ export class OutputLog {
   /** Text printed after the cursor was placed goes on with a word or starts another one, so it's read without the marks and with them. */
   private readonly prompts: readonly PromptWatch[] = [new PromptWatch(String.empty), new PromptWatch(Resources.placementMark)];
   private readonly plain: PlainPromptWatch = new PlainPromptWatch();
+  /** Reads on in a row the cursor went back into after a carriage return, which the text shows a line end for. */
+  private readonly plainRow: PlainPromptWatch = new PlainPromptWatch();
 
   public constructor(limit: number = Resources.maximumAgentTextLength) {
     this.limit = limit;
@@ -37,7 +39,7 @@ export class OutputLog {
 
   /** Whether the program asks for a secret. */
   public get isAwaitingSecret(): boolean {
-    return this.plain.isAsking || this.prompts.some(t => t.isAsking);
+    return this.plain.isAsking || this.plainRow.isAsking || this.prompts.some(t => t.isAsking);
   }
 
   /** The program that asked is over, also when it left its line open. */
@@ -54,9 +56,13 @@ export class OutputLog {
 
   public append(data: string): void {
     const pieces: readonly StrippedPiece[] = this.stripper.stripPieces(data);
-    for (const piece of pieces)
+    for (const piece of pieces) {
       for (const prompt of this.prompts)
         prompt.read(piece);
+      if (piece.endsLine)
+        this.plainRow.reset();
+      this.plainRow.read(piece.lastLine.replaceAll(Resources.placementMark, String.empty));
+    }
     const text: string = pieces.map(t => t.text).join(String.empty);
     if (text.length === 0)
       return;
@@ -90,6 +96,7 @@ export class OutputLog {
 
   private resetPrompts(): void {
     this.plain.reset();
+    this.plainRow.reset();
     for (const prompt of this.prompts)
       prompt.reset();
   }

@@ -102,6 +102,16 @@ describe("OutputLog", () => {
       assert.equal(log.readRange(start, log.endOffset), "49h Name: \nPassword: *");
     });
 
+  it("shows a line end for a carriage return before other text, also when the cursor was placed in between", () => {
+    for (const texts of [["one\r\u001b[5Gtwo\r\tthree\r\u001b[Kfour\r\n"], [..."one\r\u001b[5Gtwo\r\tthree\r\u001b[Kfour\r\n"]]) {
+      const log: OutputLog = new OutputLog();
+      for (const text of texts)
+        log.append(text);
+
+      assert.equal(log.readRange(0, log.endOffset), "one\ntwo\n\tthree\nfour\n");
+    }
+  });
+
   it("tells its listeners the text it adds, until they leave", () => {
     const log: OutputLog = new OutputLog();
     const texts: string[] = [];
