@@ -494,6 +494,10 @@ export class Resources {
     return `A renamed terminal's tab could not be retitled: ${Resources.describe(error)}`;
   }
 
+  public static formatMovedOpenFailed(error: unknown): string {
+    return `A terminal of a closed window could not get its tab here: ${Resources.describe(error)}`;
+  }
+
   public static formatOwnedOpenFailed(error: unknown): string {
     return `An agent's terminal opened for an owner could not get its tab: ${Resources.describe(error)}`;
   }

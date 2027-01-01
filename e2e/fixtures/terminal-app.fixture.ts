@@ -144,6 +144,44 @@ export class TerminalApp {
     this.window = await this.started().firstWindow({ timeout: WAIT.timeout });
   }
 
+  /** Opens another window, as a person does with the key, and goes on in it. Returns the window before. */
+  public async openWindowAsync(): Promise<Page> {
+    const before: Page = this.page;
+    const opened: Promise<Page> = this.started().waitForEvent("window", { timeout: WAIT.timeout });
+    await before.keyboard.press("ControlOrMeta+Shift+N");
+    this.window = await opened;
+    await this.waitForPromptAsync();
+    return before;
+  }
+
+  /** Goes on in another of the app's windows. */
+  public show(window: Page): void {
+    this.window = window;
+  }
+
+  /** Closes the window as its button does, while another stays open. */
+  public async closeWindowAsync(): Promise<void> {
+    const closed: Promise<unknown> = this.page.waitForEvent("close", { timeout: WAIT.timeout });
+    const window: Awaited<ReturnType<ElectronApplication["browserWindow"]>> = await this.started().browserWindow(this.page);
+    await window.evaluate(t => { t.close(); });
+    await closed;
+  }
+
+  /** Loads the window's page again, and waits for its terminal. */
+  public async reloadAsync(): Promise<void> {
+    await this.page.reload();
+    await this.waitForPromptAsync();
+  }
+
+  /** Closes the tab in front. */
+  public async closeTabAsync(): Promise<void> {
+    const count: number = await this.terminalTabs.count();
+    const tab: Locator = this.terminalTabs.first();
+    await tab.hover();
+    await tab.getByRole("button", { name: /^Close/u }).click();
+    await expect.poll(async () => await this.terminalTabs.count(), WAIT).toBe(count - 1);
+  }
+
   /** Types a line into the terminal and waits until the shell is back at its prompt. */
   public async runAsync(line: string): Promise<void> {
     await this.typeAsync(line);
@@ -190,13 +228,18 @@ export class TerminalApp {
     await this.waitForPromptAsync();
   }
 
-  /** Turns Restore terminals at start off in Settings. */
-  public async turnRestoreOffAsync(): Promise<void> {
+  /** Turns Restore terminals at start off, or on again, in Settings, which it closes again: the app would start with Settings in front. */
+  public async turnRestoreAsync(isOn: boolean): Promise<void> {
     await this.page.keyboard.press("ControlOrMeta+Comma");
     await this.page.getByRole("treeitem", { name: "Terminal", exact: true }).click();
     const restore: Locator = this.page.getByRole("checkbox", { name: /^Whether a window opens again the terminals/u });
     await restore.click();
-    await expect.poll(async () => await restore.isChecked(), WAIT).toBe(false);
+    await expect.poll(async () => await restore.isChecked(), WAIT).toBe(isOn);
+    const tab: Locator = this.page.getByRole("tab", { name: /Settings/u });
+    await tab.hover();
+    await tab.getByRole("button", { name: /^Close/u }).click();
+    await expect.poll(async () => await tab.count(), WAIT).toBe(0);
+    await this.waitForPromptAsync();
   }
 
   public async readTextAsync(): Promise<string> {

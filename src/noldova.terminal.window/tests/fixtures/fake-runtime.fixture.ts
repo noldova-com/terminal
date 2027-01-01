@@ -109,10 +109,11 @@ export class FakeRuntime {
   }
 
   public addSession(sessionId: string, shellId: string, folder: string, exit: TerminalExit | null = null, isAgentTerminal: boolean = false,
-    isPanelTerminal: boolean = false, owner: string | null = null, opensTab: boolean = true, name: string | null = null): void {
+    isPanelTerminal: boolean = false, owner: string | null = null, opensTab: boolean = true, name: string | null = null,
+    windowKey: string | null = null): void {
     const shell: TerminalShell | undefined = this.shells.find(t => t.id === shellId);
     this.sessions.push(new TerminalSummary(sessionId, shellId, folder, String.empty, exit, isAgentTerminal, isPanelTerminal, owner, opensTab, name,
-      shell?.name ?? null, shell?.kind ?? TerminalShellKind.Other, this.marksPrompts, this.prompted.has(sessionId)));
+      shell?.name ?? null, shell?.kind ?? TerminalShellKind.Other, this.marksPrompts, this.prompted.has(sessionId), windowKey));
   }
 
   public startPrompt(sessionId: string): void {
@@ -126,7 +127,7 @@ export class FakeRuntime {
     if (!Object.isUndefined(terminal))
       this.sessions[index] = new TerminalSummary(terminal.sessionId, terminal.shellId, terminal.folder, terminal.title, terminal.exit,
         terminal.isAgentTerminal, terminal.isPanelTerminal, terminal.owner, terminal.opensTab, name.name, terminal.shellName, terminal.shellKind,
-        terminal.marksPrompts, terminal.hasPrompted);
+        terminal.marksPrompts, terminal.hasPrompted, terminal.windowKey);
     this.context.emit(TerminalNames.renamedEvent, name.toJson());
     return null;
   }
@@ -243,7 +244,11 @@ export class FakeRuntime {
 
   private restore(params: TerminalRestoreParams): JsonValue {
     this.size = params.size;
-    this.sessions.push(...this.saved.splice(0));
+    if (Object.isNull(params.restores))
+      return null;
+    const saved: readonly TerminalSummary[] = this.saved.splice(0);
+    if (params.restores)
+      this.sessions.push(...saved);
     return null;
   }
 

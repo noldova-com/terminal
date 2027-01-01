@@ -120,7 +120,10 @@ TerminalStart.openAsDocuments();
 - A terminal opened from a terminal document's tab row stands right after that document; `terminal.new`'s `tabGroup` has no effect.
 - Toggle Terminal shows the terminal used last, or gives the focus back from it, and hides nothing.
 - Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
-  With Restore terminals at start, `terminal.restoreTerminals`, off, it forgets every terminal tab of the saved layout, and leaves a shell that still runs alone.
+  Unless the app already takes New Terminal, the last run's terminals come back or, with Restore terminals at start, `terminal.restoreTerminals`, off, are gone for good, and a reload keeps the terminals that run either way.
+  While the app takes New Terminal, the window leaves the last run's terminals alone, whatever the setting says: it neither opens nor forgets them.
+- Each window has its own terminals, those without an owner, and, unless the app already takes New Terminal, brings them back after a restart; a new window opens with a new one.
+  Closing a window while another stays open ends its terminals, but one in which something may still run moves to another window, which opens its tab, also while the app takes New Terminal.
 - A window in which no terminal has a tab then opens one, unless the app already takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)): the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
 - The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
 - An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
@@ -344,10 +347,10 @@ unregister();
 - New Terminal's key, the View menu's New Terminal, command search and the shell menu's default row call the app's function, at each use, and open no tab.
   A function that throws, or whose promise fails, opens nothing, and the app's log says why.
 - A `terminal.new` whose arguments give a folder, shell, tab group or owner, a shell menu row's `terminal.newWithShell`, + and Toggle Terminal's first open still open a terminal in a tab.
-- A provider comes after Terminal's window part activates, so it doesn't keep the last run's terminals out of the window's start; the setting Restore terminals at start, `terminal.restoreTerminals`, does.
-  The person can turn it off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't turn it off for them.
-  Off, the window has the runtime open none of the terminals the last run left open and reopens no tabs for the terminals it still has, at activation and when the runtime starts again.
-- While a provider is in place, the runtime starting again opens no terminals or tabs either, whatever the setting says, so none comes back during the session.
+- While a provider is in place, the last run's terminals are left alone, at the window's start and when the runtime starts again, whatever the setting Restore terminals at start, `terminal.restoreTerminals`, says: they are neither opened nor forgotten.
+  Without one at that moment, the setting decides: on, they come back; off, they are gone for good, and in the bottom dock the window also reopens no tabs for the terminals the runtime still has.
+  In a window that shows its terminals as documents, the rules under [Terminals as documents](#terminals-as-documents) hold, and a terminal that another window hands over opens its tab in either case.
+- The person turns the setting on and off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't do it for them.
 - A window takes one provider: a second throws `NewTerminalProvidedException` until the first one's `unregister` runs.
 - Without a provider, New Terminal opens a terminal in a tab, as before.
 

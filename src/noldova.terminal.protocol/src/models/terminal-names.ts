@@ -46,6 +46,7 @@ export class TerminalNames {
   public static readonly launchCommandEndedEvent: string = Resources.launchCommandEndedEvent;
   public static readonly runEndedEvent: string = Resources.runEndedEvent;
   public static readonly renamedEvent: string = Resources.renamedEvent;
+  public static readonly movedEvent: string = Resources.movedEvent;
   public static readonly commandAddedEvent: string = Resources.commandAddedEvent;
   public static readonly commandStartedEvent: string = Resources.commandStartedEvent;
   public static readonly outputStartedEvent: string = Resources.outputStartedEvent;
@@ -94,6 +95,7 @@ export class TerminalNames {
     TerminalNames.runOpenedEvent,
     TerminalNames.runEndedEvent,
     TerminalNames.renamedEvent,
+    TerminalNames.movedEvent,
     TerminalNames.commandAddedEvent,
     TerminalNames.commandStartedEvent,
     TerminalNames.outputStartedEvent,

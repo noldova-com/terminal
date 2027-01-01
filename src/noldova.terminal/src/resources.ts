@@ -34,6 +34,7 @@ export class Resources {
   public static readonly echoSettleMilliseconds: number = 1_000;
   public static readonly runInterruptWaitMilliseconds: number = 2_000;
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
+  public static readonly lineAheadMilliseconds: number = 10_000;
   /** A shell reads what was typed ahead as soon as its prompt is there, so one whose prompt waited this long has read it all, unless a hook of the person's held the command's start back. */
   public static readonly promptWaitMilliseconds: number = 1_000;
   public static readonly foregroundPollMilliseconds: number = 50;
@@ -1515,15 +1516,18 @@ exit 0
   public static readonly savedTerminalsAddSizeMigration: string = "add-terminal-size";
   public static readonly savedTerminalsAddColumnsStatement: string = "ALTER TABLE terminals ADD COLUMN columns INTEGER";
   public static readonly savedTerminalsAddRowsStatement: string = "ALTER TABLE terminals ADD COLUMN rows INTEGER";
+  public static readonly savedTerminalsAddWindowKeyMigration: string = "add-terminal-window-key";
+  public static readonly savedTerminalsAddWindowKeyStatement: string = "ALTER TABLE terminals ADD COLUMN window_key TEXT";
   public static readonly savedTerminalsListQuery: string =
-    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows FROM terminals ORDER BY position";
+    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows, window_key FROM terminals ORDER BY position";
   public static readonly savedTerminalsSaveStatement: string =
-    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, position) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
+    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, window_key, position) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
     "ON CONFLICT (session_id) DO UPDATE SET shell_id = excluded.shell_id, folder = excluded.folder, is_panel_terminal = excluded.is_panel_terminal, " +
-    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported";
+    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported, window_key = excluded.window_key";
   public static readonly savedTerminalsMoveStatement: string = "UPDATE terminals SET folder = ?, is_folder_reported = ? WHERE session_id = ?";
   public static readonly savedTerminalsResizeStatement: string = "UPDATE terminals SET columns = ?, rows = ? WHERE session_id = ?";
+  public static readonly savedTerminalsMoveToWindowStatement: string = "UPDATE terminals SET window_key = ? WHERE session_id = ?";
   public static readonly savedTerminalsRenameStatement: string = "UPDATE terminals SET name = ? WHERE session_id = ?";
   public static readonly savedTerminalsForgetStatement: string = "DELETE FROM terminals WHERE session_id = ?";
   public static readonly savedTerminalsForgetOwnerStatement: string = "DELETE FROM terminals WHERE owner = ?";
@@ -1537,6 +1541,7 @@ exit 0
   public static readonly savedTerminalsIsFolderReportedColumn: string = "is_folder_reported";
   public static readonly savedTerminalsColumnsColumn: string = "columns";
   public static readonly savedTerminalsRowsColumn: string = "rows";
+  public static readonly savedTerminalsWindowKeyColumn: string = "window_key";
 
   public static readonly shellIntegrationLoginValue: string = "1";
   public static readonly hexEncoding: BinaryToTextEncoding = "hex";

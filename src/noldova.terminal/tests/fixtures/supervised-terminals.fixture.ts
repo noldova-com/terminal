@@ -15,6 +15,7 @@ import { DataDirectory, OwnershipLock, type PseudoTerminal, type PseudoTerminalR
 
 import { FakeRuntimePartContext } from "./fake-runtime-part-context.fixture.ts";
 import { RuntimeWarnings } from "./runtime-warnings.fixture.ts";
+import { SharedModuleCache } from "./shared-module-cache.fixture.ts";
 
 export class SupervisedTerminals {
   public static readonly moduleId: string = "terminal";
@@ -54,7 +55,7 @@ export class SupervisedTerminals {
   }
 
   public startAsync(request: PseudoTerminalRequest): Promise<PseudoTerminal> {
-    return this.processes.startPseudoTerminalAsync(SupervisedTerminals.moduleId, request);
+    return this.processes.startPseudoTerminalAsync(SupervisedTerminals.moduleId, { ...request, environment: SharedModuleCache.keepIn(request.environment) });
   }
 
   public async endAsync(): Promise<void> {

@@ -13,6 +13,9 @@ export default defineProject({
     include: [
       "tests/**/*.test.ts"
     ],
+    globalSetup: [
+      "tests/module-cache.setup.ts"
+    ],
     setupFiles: [
       "tests/runtime-warnings.setup.ts"
     ],
