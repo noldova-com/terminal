@@ -147,7 +147,7 @@ describe("CommandPromptLine", () => {
     });
 
     await fixture.typeAsync("d");
-    const attaching: Promise<TerminalAttachment> = fixture.session.attachAsync("p1", []);
+    const attaching: Promise<TerminalAttachment> = fixture.session.attachAsync("p1", () => []);
     await fixture.settleAsync();
 
     assert.deepEqual([fixture.marks, (await attaching).input], [[], null]);

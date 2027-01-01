@@ -15,10 +15,10 @@ import path from "node:path";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException, type JsonValue } from "@noldova/context.json";
-import { FailureCode } from "@noldova/desktop.protocol";
+import { FailureCode, QualifiedName, SettingChange, SettingKey } from "@noldova/desktop.protocol";
 import { ForegroundProcess, MethodFailureException, PseudoTerminalStopOutcome, WorkTracker } from "@noldova/desktop.runtime";
 import { FakeRuntimePartContext } from "@noldova/desktop.runtime/testing";
-import { TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalAttachment, TerminalCommandDescriptions, TerminalCommandStart, TerminalCompletion, TerminalFolderChanged, TerminalInputEdge, TerminalLaunched, TerminalLinePage, TerminalMissingCommands, TerminalOutput, TerminalReference, TerminalRunResult, TerminalSessions, TerminalShellKind, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import { afterEach, beforeEach, describe, it, type Mock, type MockInstance, vi } from "vitest";
 
 import { AgentTerminalRestartException } from "../../src/exceptions/agent-terminal-restart.exception.ts";
@@ -52,6 +52,7 @@ import { ShellIntegration } from "../../src/services/shell-integration.ts";
 import { ShellLocator } from "../../src/services/shell-locator.ts";
 import { TerminalHistoryFolder } from "../../src/services/terminal-history-folder.ts";
 import { TerminalHost } from "../../src/services/terminal-host.ts";
+import { TerminalMirror } from "../../src/services/terminal-mirror.ts";
 import { TerminalSession } from "../../src/services/terminal-session.ts";
 import type { IAgentTerminal } from "../../src/tools/interfaces/i-agent-terminal.ts";
 import type { ITerminalPrompt } from "../../src/tools/interfaces/i-terminal-prompt.ts";
@@ -76,6 +77,7 @@ const RESTORE: JsonValue = { size: SIZE, shellId: null, storedLimit: 104_857_600
 const END_STEP_MS: number = 500;
 const END_GUARD_MS: number = 30_000;
 const APP: RequestClient = new RequestClient(1, 1, true);
+const OTHER_WINDOW: RequestClient = new RequestClient(2, 1, true);
 const COMMAND_LINE: RequestClient = new RequestClient(2, null, false);
 
 const OWNED_OLD: Record<string, JsonValue> = { shellId: "bash", folder: "/work/old", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 };
@@ -285,6 +287,15 @@ class HostFixture {
     return nonce;
   }
 
+  public changeSuggesting(isOn: boolean): void {
+    this.settings.answer("read", () => isOn);
+    this.settings.raiseChanged(ProtocolResources.suggestionsSetting, new SettingChange(new SettingKey(QualifiedName.parse(ProtocolResources.suggestionsSetting)), isOn, true));
+  }
+
+  public async attachAsync(sessionId: string, paneId: string): Promise<TerminalAttachment> {
+    return TerminalAttachment.fromJson(await this.host.handleAsync("terminal.attach", { sessionId, paneId }, APP));
+  }
+
   public async listAsync(): Promise<readonly TerminalSummary[]> {
     return TerminalSessions.fromJson(await this.host.handleAsync("terminal.sessions", null, APP)).sessions;
   }
@@ -332,13 +343,30 @@ class HostFixture {
   }
 }
 
+class LateRead {
+  public readonly when: string;
+  public readonly atStart: boolean;
+  public readonly later: readonly boolean[];
+
+  public constructor(when: string, atStart: boolean, later: readonly boolean[]) {
+    this.when = when;
+    this.atStart = atStart;
+    this.later = later;
+  }
+}
+
+const LATE_READS: readonly LateRead[] = [
+  new LateRead("while the suggestions were off", false, [true]),
+  new LateRead("before the suggestions were turned off", true, [false, true])
+];
+
 function holdAttach(): PromiseWithResolvers<void> {
   const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
   const attachAsync: TerminalSession["attachAsync"] = TerminalSession.prototype.attachAsync;
   vi.spyOn(TerminalSession.prototype, "attachAsync")
-    .mockImplementationOnce(async function (this: TerminalSession, paneId: string, commands: readonly string[]): Promise<TerminalAttachment> {
+    .mockImplementationOnce(async function (this: TerminalSession, paneId: string, readCommands: () => readonly string[]): Promise<TerminalAttachment> {
       await hold.promise;
-      return attachAsync.call(this, paneId, commands);
+      return attachAsync.call(this, paneId, readCommands);
     });
   return hold;
 }
@@ -1071,6 +1099,186 @@ describe("TerminalHost", () => {
     assert.deepEqual(fixture.screenChanged.published, [{ sessionId, alternate: true }, { sessionId, alternate: false }]);
     await fixture.endAllAsync();
   });
+
+  it("gives a pane the shell's commands of the moment its screen is read, so none from before the suggestions were turned off meanwhile", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    HostSteps.emitMarks(fixture, fixture.process, "A;", "$ ", "B;");
+    fixture.process.emitData("ls -la");
+    HostSteps.emitMarks(fixture, fixture.process, "C;");
+    await vi.waitFor(() => assert.equal(fixture.commandAdded.published.length, 1));
+    const before: readonly string[] = (await fixture.attachAsync(sessionId, "p1")).commands;
+    const snapshotAsync: TerminalMirror["snapshotAsync"] = TerminalMirror.prototype.snapshotAsync;
+    vi.spyOn(TerminalMirror.prototype, "snapshotAsync").mockImplementationOnce(function (this: TerminalMirror): ReturnType<TerminalMirror["snapshotAsync"]> {
+      fixture.changeSuggesting(false);
+      fixture.changeSuggesting(true);
+      return snapshotAsync.call(this);
+    });
+
+    const after: readonly string[] = (await fixture.attachAsync(sessionId, "p2")).commands;
+
+    assert.deepEqual([before, after], [["ls -la"], []]);
+    await fixture.endAllAsync();
+  });
+
+  describe("after the suggestions' setting changed", () => {
+    let fixture: HostFixture;
+    let sessionId: string;
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      fixture = await HostFixture.createAsync();
+      sessionId = await fixture.openAsync();
+    });
+
+    afterEach(async () => {
+      vi.useRealTimers();
+      await fixture.endAllAsync();
+    });
+
+    async function enterAsync(data: string): Promise<void> {
+      await fixture.host.handleAsync("terminal.input", { sessionId, data }, APP);
+    }
+
+    function prompt(process: FakePtyProcess = fixture.process): void {
+      HostSteps.emitMarks(fixture, process, "A;", "$ ", "B;");
+    }
+
+    /** Lets the prompt wait, then starts a command at it. */
+    async function startAsync(command: string, waited: number): Promise<void> {
+      const starts: number = fixture.commandStarted.published.length;
+      vi.setSystemTime(Date.now() + waited);
+      fixture.process.emitData(command);
+      HostSteps.emitMarks(fixture, fixture.process, "C;");
+      await vi.waitFor(() => assert.deepEqual(fixture.commandStarted.published.slice(starts), [{ sessionId, command }]));
+      HostSteps.emitMarks(fixture, fixture.process, "D;0");
+    }
+
+    async function commandsAsync(paneId: string): Promise<readonly string[]> {
+      return (await fixture.attachAsync(sessionId, paneId)).commands;
+    }
+
+    it.each(LATE_READS)("suggests no command that started $when, once they are on again before it is read", async ({ atStart, later }: LateRead) => {
+      fixture.changeSuggesting(atStart);
+      prompt();
+      vi.setSystemTime(Date.now() + 5_000);
+      fixture.process.emitData("ls -la");
+      HostSteps.emitMarks(fixture, fixture.process, "C;");
+      for (const isOn of later)
+        fixture.changeSuggesting(isOn);
+      await vi.waitFor(() => assert.deepEqual(fixture.commandStarted.published, [{ sessionId, command: "ls -la" }]));
+
+      assert.deepEqual([fixture.commandAdded.published, await commandsAsync("p1")], [[], []]);
+    });
+
+    it.each(LATE_READS)("suggests no command of a prompt that was there $when, however it was accepted and with a later line already entered, but from the next prompt that waits a second",
+      async ({ atStart, later }: LateRead) => {
+        fixture.changeSuggesting(atStart);
+        prompt();
+        await enterAsync("whoami\u001bOR");
+        for (const isOn of later)
+          fixture.changeSuggesting(isOn);
+        await enterAsync("date\r");
+
+        await startAsync("whoami", 5_000);
+        prompt();
+        await startAsync("date", 999);
+        const early: readonly string[] = await commandsAsync("p1");
+        prompt();
+        await startAsync("pwd", 1_000);
+        prompt();
+        await startAsync("ls", 0);
+
+        assert.deepEqual([early, await commandsAsync("p2")], [[], ["ls", "pwd"]]);
+        assert.deepEqual(fixture.commandAdded.published, [{ sessionId, command: "pwd" }, { sessionId, command: "ls" }]);
+      });
+
+    it.each(LATE_READS)("suggests none of the lines typed ahead $when, which start as soon as each prompt is there, also with a new line entered meanwhile",
+      async ({ atStart, later }: LateRead) => {
+        fixture.changeSuggesting(atStart);
+        await enterAsync("ls -la\r");
+        await enterAsync("\u001b[200~git status\rwhoami\u001b[201~\r");
+        for (const isOn of later)
+          fixture.changeSuggesting(isOn);
+
+        for (const command of ["ls -la", "git status", "whoami"]) {
+          prompt();
+          await enterAsync("pwd\r");
+          await startAsync(command, 0);
+        }
+
+        assert.deepEqual([fixture.commandAdded.published, await commandsAsync("p1")], [[], []]);
+      });
+
+    it("suggests a restarted shell's first command, since it has read nothing typed before", async () => {
+      fixture.changeSuggesting(false);
+      fixture.changeSuggesting(true);
+      await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+
+      prompt();
+      await startAsync("pwd", 0);
+
+      assert.deepEqual([fixture.commandAdded.published, await commandsAsync("p1")], [[{ sessionId, command: "pwd" }], ["pwd"]]);
+    });
+
+    for (const wasOff of [true, false])
+      it.each([
+        ["it alone", true, (t: HostFixture, id: string): Promise<unknown> => t.host.handleAsync("terminal.close", { sessionId: id }, OTHER_WINDOW)],
+        ["its owner", true, (t: HostFixture): Promise<unknown> => t.host.closeOwnerAsync("example.chat/42", null)],
+        ["its connection", false, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(OTHER_WINDOW.connection, null)]
+      ] as const)(`suggests no command that starts while its terminal closes with %s, entered while the suggestions were ${wasOff ? "off" : "on"}`, async (_name, isHeard, closeAsync) => {
+        await fixture.host.handleAsync("terminal.sessions", null, OTHER_WINDOW);
+        if (wasOff)
+          fixture.changeSuggesting(false);
+        const closed: string = TerminalReference.fromJson(await fixture.host.handleAsync("terminal.open", ownedOpen("example.chat/42"), OTHER_WINDOW)).sessionId;
+        const process: FakePtyProcess = fixture.process;
+        const endInput: MockInstance<TerminalMirror["endInput"]> = vi.spyOn(TerminalMirror.prototype, "endInput");
+        prompt(process);
+        process.emitData("whoami");
+        await fixture.host.handleAsync("terminal.input", { sessionId: closed, data: "\r" }, OTHER_WINDOW);
+
+        const closing: Promise<unknown> = closeAsync(fixture, closed);
+        await vi.waitFor(() => assert.equal(Object.isUndefined(fixture.host.findTerminal(closed)), true));
+        if (wasOff)
+          fixture.changeSuggesting(true);
+        HostSteps.emitMarks(fixture, process, "C;");
+        const read: string | null | undefined = await endInput.mock.results.at(-1)?.value;
+        HostSteps.emitMarks(fixture, process, "D;0", "A;", "$ ", "B;");
+        await closing;
+
+        assert.equal(read, "whoami");
+        assert.deepEqual(fixture.commandStarted.published, isHeard ? [{ sessionId: closed, command: "whoami" }] : []);
+        assert.deepEqual([fixture.commandAdded.published, await commandsAsync("p1")], [[], []]);
+      });
+  });
+
+  it.each(LATE_READS)("suggests no line entered in Command Prompt $when, once they are on again before it is read",
+    async ({ atStart, later }: LateRead) => {
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows" });
+      fixture.fileSystem.folders.add("C:\\work");
+      const sessionId: string = TerminalLaunched.fromJson(await fixture.host.handleAsync("terminal.launch",
+        { shellId: "cmd", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600, environment: {}, notice: null, command: null, opensTab: false }, APP)).sessionId ?? String.empty;
+      const typeAsync = async (line: string, starts: number): Promise<void> => {
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: line }, APP);
+        fixture.process.emitData(line);
+        await vi.waitFor(() => assert.equal(fixture.output.published.flatMap(t => TerminalOutput.fromJson(t).inputs).filter(t => t.edge === TerminalInputEdge.Start).length, starts));
+        await fixture.host.handleAsync("terminal.input", { sessionId, data: "\r" }, APP);
+      };
+      fixture.process.commandPromptFolder = "C:\\work";
+      fixture.process.emitData("C:\\work>");
+      fixture.changeSuggesting(atStart);
+      await typeAsync("dir", 1);
+      for (const isOn of later)
+        fixture.changeSuggesting(isOn);
+      fixture.process.emitData("\r\nC:\\work>");
+      const old: readonly string[] = (await fixture.attachAsync(sessionId, "p1")).commands;
+      await typeAsync("ver", 2);
+      fixture.process.emitData("\r\nC:\\work>");
+      await vi.waitFor(() => assert.deepEqual(fixture.commandAdded.published.at(-1), { sessionId, command: "ver" }));
+
+      assert.deepEqual([old, fixture.commandAdded.published.length, (await fixture.attachAsync(sessionId, "p2")).commands], [[], 1, ["ver"]]);
+      await fixture.endAllAsync();
+    });
 
   it("logs, naming the terminal and the reason, a started command it could not keep", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
@@ -1911,6 +2119,117 @@ describe("TerminalHost", () => {
     assert.deepEqual([reset, unasked, await findAsync(), fixture.runner.environments.at(-1)?.["PSModulePath"]], [[], true, ["gti"], "C:\\Mine"]);
     assert.deepEqual(fixture.log.callsOf("write").map(t => t[0]).filter(t => String(t).startsWith("PowerShell's lookup")),
       ["PowerShell's lookup of the names a command line runs is skipped, since the session's PSModulePath was reset, so every name counts as found."]);
+  });
+
+  for (const { start, reported, expected, restarts } of [
+    { start: "C:\\Windows\\System32;C:\\Tools", reported: "C:\\Tools", expected: "Its shell reported that PATH, and the shell started with one of 2 folders, which had it.", restarts: 1 },
+    { start: "C:\\Tools", reported: null, expected: "The runtime's environment gave that PATH, and the shell started with one of 1 folders, which didn't have it either.", restarts: 2 },
+    { start: undefined, reported: "C:\\Tools", expected: "Its shell reported that PATH, and the shell started with one of 0 folders, which didn't have it either.", restarts: 2 }
+  ])
+    it(`logs once per shell who gave a lookup a PATH without the system folder: started with ${start ?? "none"}, reported ${reported ?? "none"}`, async () => {
+      const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: start, PATHEXT: ".EXE" });
+      fixture.fileSystem.files.set(powerShell, String.empty);
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set(powerShell, "0\r\n");
+      const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+      const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+      fixture.reportNames(fixture.process, "ll");
+      if (!Object.isNull(reported))
+        fixture.process.emitData(`\u001b]6973;P;${nonce};Path=${reported.replaceAll("\\", "\\x5c")}\u0007PS> `);
+      const linesAsync = async (): Promise<readonly unknown[]> => {
+        await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP);
+        return fixture.log.callsOf("write").map(t => t[0]).filter(t => String(t).startsWith("The commands of terminal"));
+      };
+
+      const first: readonly unknown[] = await linesAsync();
+      const second: readonly unknown[] = await linesAsync();
+      await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      fixture.reportNames(fixture.process, "ll");
+      const restarted: readonly unknown[] = await linesAsync();
+
+      assert.deepEqual(first, [`The commands of terminal ${sessionId} are looked up with a PATH of 1 folders without System32. ${expected}`]);
+      assert.deepEqual([second.length, restarted.length], [1, restarts]);
+      await fixture.endAllAsync();
+    });
+
+  it("logs a lookup's short PATH only for a lookup that runs, so one skipped before it leaves the line to the next", async () => {
+    const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Tools", PATHEXT: ".EXE" });
+    fixture.fileSystem.files.set(powerShell, String.empty);
+    fixture.fileSystem.folders.add("C:\\work");
+    fixture.runner.answers.set(powerShell, "0\r\n");
+    const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+    const linesAsync = async (): Promise<readonly string[]> => {
+      await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP);
+      return fixture.log.messages.filter(t => t.startsWith("The commands of terminal"));
+    };
+
+    const unnamed: readonly string[] = await linesAsync();
+    fixture.reportProperty(fixture.process, "Path=C:\\x5cTools;C:\\x5cMore");
+    fixture.reportNames(fixture.process, "ll");
+
+    assert.deepEqual([unnamed, await linesAsync(), (await linesAsync()).length], [[], [`The commands of terminal ${sessionId} are looked up with a PATH of 2 folders without System32. ` +
+      "Its shell reported that PATH, and the shell started with one of 1 folders, which didn't have it either."], 1]);
+    await fixture.endAllAsync();
+  });
+
+  it("logs a lookup's short PATH only when the lookup starts, so a name the shell reported leaves the line to the next, with that one's PATH", async () => {
+    const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Tools", PATHEXT: ".EXE" });
+    fixture.fileSystem.files.set(powerShell, String.empty);
+    fixture.fileSystem.folders.add("C:\\work");
+    fixture.runner.answers.set(powerShell, "0\r\n");
+    const sessionId: string = await fixture.openAsync({ shellId: "powershell", folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+    fixture.reportNames(fixture.process, "ll");
+    const findAsync = async (name: string): Promise<readonly [number, readonly string[]]> => {
+      await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: [name] }, APP);
+      return [fixture.runner.runs.filter(t => t.file === powerShell).length, fixture.log.messages.filter(t => t.startsWith("The commands of terminal"))];
+    };
+
+    const [runs, known] = await findAsync("ll");
+    fixture.reportProperty(fixture.process, "Path=C:\\x5cTools;C:\\x5cMore");
+    const [nextRuns, looked] = await findAsync("whoami");
+    fixture.reportProperty(fixture.process, "Path=C:\\x5cTools");
+    const [lastRuns, again] = await findAsync("whoami");
+
+    assert.deepEqual([nextRuns - runs, lastRuns - nextRuns, known], [1, 1, []]);
+    assert.deepEqual(looked, [`The commands of terminal ${sessionId} are looked up with a PATH of 2 folders without System32. ` +
+      "Its shell reported that PATH, and the shell started with one of 1 folders, which didn't have it either."]);
+    assert.deepEqual(again, looked);
+    await fixture.endAllAsync();
+  });
+
+  it("logs no short PATH for PowerShell off Windows, where no PATH has a system folder, also with SystemRoot set", async () => {
+    const powerShell: string = "/usr/bin/pwsh";
+    const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: powerShell, PATH: "/usr/bin", SystemRoot: "/windows" });
+    fixture.fileSystem.files.set(powerShell, String.empty);
+    fixture.runner.answers.set(powerShell, "0\n");
+    const sessionId: string = await fixture.openAsync({ shellId: "pwsh", folder: "/work", size: SIZE, storedLimit: 104_857_600 });
+    fixture.reportNames(fixture.process, "ll");
+
+    const missing: TerminalMissingCommands = TerminalMissingCommands.fromJson(await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP));
+
+    assert.deepEqual([missing.names, fixture.log.messages.filter(t => t.includes("looked up with a PATH"))], [["whoami"], []]);
+    await fixture.endAllAsync();
+  });
+
+  it("logs no short PATH for a WSL distribution, whose PATH has its own form, nor for Command Prompt, which looks nothing up", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Tools" });
+    fixture.fileSystem.folders.add("C:\\work");
+    fixture.runner.answers.set("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", `${Buffer.from("Ubuntu").toString("base64")} 1\r\nEnd\r\n`);
+
+    for (const shellId of ["wsl-Ubuntu", "cmd"]) {
+      const sessionId: string = await fixture.openAsync({ shellId, folder: "C:\\work", size: SIZE, storedLimit: 104_857_600 });
+      if (shellId !== "cmd") {
+        fixture.reportProperty(fixture.process, "Path=/usr/bin:/bin:/mnt/c/Windows/System32");
+        fixture.reportNames(fixture.process, "ll");
+      }
+      await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP);
+    }
+
+    assert.deepEqual(fixture.log.messages.filter(t => t.includes("looked up with a PATH")), []);
+    await fixture.endAllAsync();
   });
 
   it("lists PATH's programs again for a restarted terminal's shell, whose prompts count from the start again", async () => {
@@ -3455,6 +3774,32 @@ describe("TerminalHost", () => {
 
       assert.deepEqual([whileDrawing, afterSettling], [[], ["winget install Tool\r"]]);
       assert.deepEqual([silentBefore, silent.writes], [[], ["winget install Other\r"]]);
+      await fixture.endAllAsync();
+    });
+
+    it("logs that a lookup's short PATH was the one the terminal was opened with, until its shell reports one, and names no folder of either", async () => {
+      const powerShell: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+      const fixture: HostFixture = await HostFixture.createAsync("win32", "10.0.26100", { SystemRoot: "C:\\Windows", Path: "C:\\Windows\\System32", PATHEXT: ".EXE" });
+      fixture.fileSystem.files.set(powerShell, String.empty);
+      fixture.fileSystem.folders.add("C:\\work");
+      fixture.runner.answers.set(powerShell, "0\r\n");
+      const { sessionId }: TerminalLaunched = await launchAsync(fixture, { ...launch, shellId: "powershell", folder: "C:\\work",
+        environment: { pAtH: "D:\\Private\\Tools", systemroot: "D:\\Private\\Windows" } });
+      const logAsync = async (): Promise<string | undefined> => {
+        fixture.reportNames(fixture.process, "ll");
+        await fixture.host.handleAsync("terminal.findCommands", { sessionId, names: ["whoami"] }, APP);
+        return fixture.log.messages.at(-1);
+      };
+
+      const opened: string | undefined = await logAsync();
+      await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      fixture.reportProperty(fixture.process, "Path=D:\\x5cPrivate\\x5cMore");
+      const reported: string | undefined = await logAsync();
+
+      const line = (source: string): string => `The commands of terminal ${sessionId} are looked up with a PATH of 1 folders without System32. ` +
+        `${source} that PATH, and the shell started with one of 1 folders, which didn't have it either.`;
+      assert.deepEqual([opened, reported], [line("It was opened with"), line("Its shell reported")]);
+      assert.ok(!fixture.log.messages.some(t => t.includes("Private")));
       await fixture.endAllAsync();
     });
 

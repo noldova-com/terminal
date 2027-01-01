@@ -58,6 +58,11 @@ export class HostedTerminal {
   public fitWindow: RequestClient | null = null;
   public deferredShell: DeferredPtyProcess | null = null;
   public startTemporaryFolder: string | null = null;
+  /** The stretch between two changes of the suggestions' setting in which its shell's last prompt began, or null before the first. */
+  public promptStretch: number | null = null;
+  /** The last stretch from which on the shell is known to have read all that was typed before it. */
+  public suggestedStretch: number = 0;
+  public startPath: string | null = null;
   public pendingCommand: AbortController | null = null;
   public launchCommandOffset: number | null = null;
   public readonly runs: Map<string, Promise<MirrorLine>> = new Map<string, Promise<MirrorLine>>();

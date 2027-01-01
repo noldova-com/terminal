@@ -9,12 +9,13 @@
 export class AppResources {
   public static readonly installCommand: string = "install";
   public static readonly lockCommand: string = "lock";
+  public static readonly rangeCommand: string = "range";
   public static readonly buildCommand: string = "build";
   public static readonly packageCommand: string = "package";
   public static readonly packageSmokeCommand: string = "package-smoke";
   public static readonly startCommand: string = "start";
   public static readonly startCheckCommand: string = "start-check";
-  public static readonly usage: string = "Usage: npm run install:app | npm run lock:app | npm run build:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run start:check\n";
+  public static readonly usage: string = "Usage: npm run install:app | npm run lock:app | npm run relock:app | npm run build:app | npm run package:app | npm run package:smoke | npm start [-- <argument>...] | npm run start:check\n";
   public static readonly usageExitCode: number = 2;
   public static readonly folder: string = "app";
   public static readonly manifestName: string = "package.json";
@@ -22,6 +23,10 @@ export class AppResources {
   public static readonly configurationName: string = ".npmrc";
   public static readonly installedLockfile: string = "node_modules/.package-lock.json";
   public static readonly modulePackage: string = "@noldova/terminal";
+  public static readonly desktopRuntimePackage: string = "@noldova/desktop.runtime";
+  public static readonly desktopRangePattern: RegExp = /("noldovaDesktop"\s*:\s*")[^"]*(")/u;
+  public static readonly desktopRangeMissing: string =
+    "src/noldova.terminal/package.json must name @noldova/desktop.runtime in peerDependencies, and its module.json the same range as noldovaDesktop.";
   public static readonly windowAppFolder: readonly string[] = ["src", "noldova.terminal.window.app"];
   public static readonly dependenciesField: string = "dependencies";
   public static readonly archiveAgeCheck: string = "scripts/checks/archive-age-check.ts";
@@ -131,6 +136,10 @@ export class AppResources {
   public static formatUnlocked(lockfile: string, unlocked: readonly string[], listed: number): string {
     return `The app's install put packages in app/node_modules that ${lockfile} doesn't lock at the version it installed, ${unlocked.length} in all, `
       + `such as ${unlocked.slice(0, listed).join(", ")}; run npm run lock:app and commit ${lockfile}.`;
+  }
+
+  public static formatRangeMoved(range: string): string {
+    return `Moved module.json's noldovaDesktop to ${range}, the peer range of its package.json.\n`;
   }
 
   public static formatLocked(lockfile: string, count: number): string {

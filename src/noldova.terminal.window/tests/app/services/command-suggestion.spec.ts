@@ -31,7 +31,7 @@ class SuggestionHarness {
     this.terminal = new Terminal({ cols: columns, rows, fontSize: 16, fontFamily: "monospace", allowProposedApi: true, theme });
     this.terminal.open(this.host);
     this.suggestion = new CommandSuggestion(this.terminal);
-    this.suggestion.setCommands(["git status", "git stash", "ls -la", "echo one two three four five six"]);
+    this.suggestion.expectCommands()(["git status", "git stash", "ls -la", "echo one two three four five six"]);
   }
 
   public static open(columns: number, rows: number = 5, theme: ITheme = { brightBlack: "#7f7f7f" }): SuggestionHarness {
@@ -361,6 +361,58 @@ describe("CommandSuggestion", () => {
     expect(await harness.restAsync()).toBeNull();
     harness.suggestion.remember("git stage");
     expect(await harness.restAsync()).toBe("ge");
+  });
+
+  it("puts what was started since a list was asked for before that list, also when the list was asked for twice", async () => {
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git sta");
+    const first: (commands: readonly string[] | null) => void = harness.suggestion.expectCommands();
+    const second: (commands: readonly string[] | null) => void = harness.suggestion.expectCommands();
+
+    harness.suggestion.remember("git stage");
+    first(["git stamp"]);
+    first(null);
+    expect(await harness.restAsync()).toBe("ge");
+    second(["git stamp", "git stage"]);
+    expect(await harness.restAsync()).toBe("ge");
+    await harness.writeAsync("m");
+    expect(await harness.restAsync()).toBe("p");
+  });
+
+  it("keeps the commands it has when no list comes", async () => {
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git sta");
+    const take: (commands: readonly string[] | null) => void = harness.suggestion.expectCommands();
+    harness.suggestion.remember("git stage");
+
+    take(null);
+    take(["git stamp"]);
+
+    expect(await harness.restAsync()).toBe("ge");
+  });
+
+  it("takes no list that was asked for before the suggestions were turned off, or while they were off, also once they are on again, but every command started since", async () => {
+    const harness: SuggestionHarness = SuggestionHarness.open(40);
+    await harness.promptAsync();
+    await harness.writeAsync("git sta");
+    const before: (commands: readonly string[] | null) => void = harness.suggestion.expectCommands();
+    harness.suggestion.remember("git stage");
+
+    harness.suggestion.enable(false);
+    harness.suggestion.remember("git stamp");
+    harness.suggestion.enable(true);
+    before(["git status"]);
+    expect(await harness.restAsync()).toBeNull();
+    harness.suggestion.enable(false);
+    const during: (commands: readonly string[] | null) => void = harness.suggestion.expectCommands();
+    harness.suggestion.enable(true);
+    during(["git status"]);
+    expect(await harness.restAsync()).toBeNull();
+    harness.suggestion.remember("git stash");
+
+    expect(await harness.restAsync()).toBe("sh");
   });
 
   it("holds the rest back while echoes of text the person sent are still on their way, until the line shows all of it", async () => {

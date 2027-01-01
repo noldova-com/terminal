@@ -34,6 +34,8 @@ export class Resources {
   public static readonly echoSettleMilliseconds: number = 1_000;
   public static readonly runInterruptWaitMilliseconds: number = 2_000;
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
+  /** A shell reads what was typed ahead as soon as its prompt is there, so one whose prompt waited this long has read it all, unless a hook of the person's held the command's start back. */
+  public static readonly promptWaitMilliseconds: number = 1_000;
   public static readonly foregroundPollMilliseconds: number = 50;
   public static readonly foregroundWorkPollMilliseconds: number = 1_000;
   public static readonly cursorAnswerMilliseconds: number = 500;
@@ -126,6 +128,10 @@ export class Resources {
   public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^${Resources.blank}(?:[[(]${Resources.blank}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.blank}(?:/${Resources.blank}(?:n(?:\\u0000?o?)?${Resources.blank})?)?)?)?$`, "iu");
   /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
   public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.blank})[:：៖?？]${Resources.blank}$`, "iu");
+  /** A star or dot some programs draw for each typed character. */
+  public static readonly drawnSignPattern: RegExp = /[*•●]/u;
+  /** Those signs, and the blanks that can stand around them at the end of a prompt. */
+  public static readonly drawnSignsAndBlanks: string = " \u0000*•●";
   /** The words that count whatever stands around them, once their line ends in a colon. */
   public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
   /** The same words with a mark between any two of their letters. */
@@ -870,7 +876,9 @@ exit 0
 `;
   }
   public static readonly environmentReadMilliseconds: number = 5_000;
-  public static readonly regPath: readonly string[] = ["System32", "reg.exe"];
+  public static readonly systemFolder: string = "System32";
+  public static readonly regPath: readonly string[] = [Resources.systemFolder, "reg.exe"];
+  public static readonly registryExportEnd: string = "\r\n\r\n";
   public static readonly regExportArgument: string = "export";
   public static readonly regOverwriteArgument: string = "/y";
   public static readonly regQueryArgument: string = "query";
@@ -971,6 +979,24 @@ exit 0
 
   public static formatEnvironmentCleanupFailed(message: string): string {
     return `The Windows environment's temporary files were not removed: ${message}`;
+  }
+
+  public static readonly pathReportedByShell: string = "Its shell reported that PATH";
+  public static readonly pathGivenAtLaunch: string = "It was opened with that PATH";
+  public static readonly pathGivenByEnvironment: string = "The runtime's environment gave that PATH";
+
+  public static formatPathReadShort(machine: string, user: string): string {
+    return `The PATH read from the Windows registry has no ${Resources.systemFolder}. ${machine}; ${user}.`;
+  }
+
+  public static formatPathScope(key: string, folders: number, bytes: number, isWhole: boolean): string {
+    return `${key} gave ${folders} folders, in an export of ${bytes} bytes${isWhole ? String.empty : " that was cut short"}`;
+  }
+
+  public static formatLookupPathShort(sessionId: string, folders: number, source: string, startFolders: number, isStartWhole: boolean): string {
+    return `The commands of terminal ${sessionId} are looked up with a PATH of ${folders} folders without ${Resources.systemFolder}. ` +
+      `${source}, and the shell started with one of ${startFolders} folders, ` +
+      `${isStartWhole ? "which had it" : "which didn't have it either"}.`;
   }
 
   public static formatEnvironmentExportRetried(key: string, errorText: string): string {
