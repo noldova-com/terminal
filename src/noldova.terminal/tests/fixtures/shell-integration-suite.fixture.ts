@@ -145,11 +145,12 @@ const FISH_START: InterruptedStart = new InterruptedStart("echo \"[alive-\"(math
   { program: "sleep 8", loop: "set -l end (math (date +%s) + 8); while test (date +%s) -lt $end; end" });
 /**
  * PowerShell can go on in the file once the interrupt has ended its program, so the file itself ends when the program ran too short.
+ * The loop runs no command: as each command ends, PowerShell 7 drops an interrupt that comes in that moment, and a loop of commands meets it now and then (#699).
  * A loop no interrupt ended prints whether the key came as input, for the failed test's message.
  */
 const POWERSHELL_START: InterruptedStart = new InterruptedStart("\"[alive-$(1+1)]\"", "Write-Host", {
   program: `$due = (Get-Date).AddSeconds(7); ${process.platform === "win32" ? "ping.exe -n 9 127.0.0.1 | Out-Null" : "sleep 8"}; if ((Get-Date) -lt $due) { return }`,
-  loop: "$end = (Get-Date).AddSeconds(8); while ((Get-Date) -lt $end) { }; " +
+  loop: "$end = [DateTime]::UtcNow.AddSeconds(8); while ([DateTime]::UtcNow -lt $end) { }; " +
     "Write-Host \"[Ctrl+C is input: $([Console]::TreatControlCAsInput), keys wait: $([Console]::KeyAvailable)]\""
 });
 /** When the interrupt comes, what the terminal has printed then, and what the person's file runs. */
