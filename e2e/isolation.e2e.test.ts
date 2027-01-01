@@ -52,7 +52,8 @@ describe("A test of the app", () => {
         await app.runAsync(`echo ${word}`);
         if (hasFish) {
           // Fish takes the variables the app gave its terminal, whichever shell started it, and has written its history once it ends.
-          for (const line of ["fish", `echo ${word}-fish`, "exit"])
+          // The terminal's old text comes back, so the last line has a word of its own to wait for.
+          for (const line of ["fish", `echo ${word}-fish`, `exit # ${word}`])
             await app.runAsync(line);
           await expect.poll(async () => await readFile(app.home.fishHistory, "utf8").catch(() => String.empty), { timeout: 40_000 }).toContain(`${word}-fish`);
         }

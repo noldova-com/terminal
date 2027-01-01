@@ -143,8 +143,8 @@ export declare const TerminalRunBusy: {
   readonly Refuse: "Refuse";
 
   /**
-   * The run waits up to 2 seconds for a command to start, sends it Ctrl+C, waits up to 2 seconds more for the shell to be back at an empty
-   * prompt, then types; it answers {@link TerminalRunOutcome.Busy} when the shell isn't back in time, wire value `"Interrupt"`.
+   * The run waits up to 2 seconds for a command it can interrupt. If it sends Ctrl+C, it waits up to 2 more seconds for an empty prompt. It
+   * types once the terminal is free, and answers {@link TerminalRunOutcome.Busy} when it stays busy, wire value `"Interrupt"`.
    */
   readonly Interrupt: "Interrupt";
 };
@@ -5580,8 +5580,8 @@ export declare class TerminalNames {
   public static readonly detachedEvent: string;
 
   /**
-   * `"terminal.closeOwner"`, which takes a {@link TerminalOwnerReference}, ends the shells of the terminals tied to that owner and forgets
-   * them.
+   * `"terminal.closeOwner"`, which takes a {@link TerminalOwnerReference} and closes the owner's terminals that the requesting connection can
+   * reach. A request from the app also forgets the owner's saved terminals.
    */
   public static readonly closeOwnerMethod: string;
 
@@ -6842,10 +6842,11 @@ export declare class TerminalRunResult {
  *
  * @remarks
  * The runtime types them into the owner's newest terminal, reached by the asking connection, that isn't an agent's, runs a shell of one of the
- * kinds, has the shell integration, and is at its prompt with nothing typed after it, no command running and no keys typed within the last
- * second. A run's end comes before the shell draws its next prompt, so when the owner's newest such terminal is still drawing its prompt, from a
- * command's end or a prompt's start until the prompt's end, the runtime waits up to 10 seconds for it, holding it as a run that is starting,
- * and takes it once it is free; the wait ends when the terminal closes, and a terminal still not free after it is passed over.
+ * kinds, has the shell integration, and is at its prompt with nothing typed after it and no command running. Recent typing can keep a
+ * terminal busy for up to a second; a new prompt after a command can make it available immediately. A run's end comes before the shell
+ * draws its next prompt, so when the owner's newest such terminal is still drawing its prompt, from a command's end or a prompt's start
+ * until the prompt's end, the runtime waits up to 10 seconds for it, holding it as a run that is starting, and takes it once it is free;
+ * the wait ends when the terminal closes, and a terminal still not free after it is passed over.
  * While the owner's terminals or the connection's are closing, a run that names none types nothing and answers
  * {@link TerminalRunOutcome.Ended} naming the newest of them. When there is none yet, as while the owner's only terminal is still opening, a
  * run caught by its owner's close waits for the close to end and then runs as usual, in a new terminal, and a run whose own connection is
@@ -6855,8 +6856,8 @@ export declare class TerminalRunResult {
  * kinds, and types them once the shell is ready, as a launch's command; with no shell of the kinds installed, it opens nothing and answers
  * {@link TerminalRunOutcome.NoShell}. They go in as a paste would type them: their line breaks become carriage returns, inside the bracketed
  * paste marks when the shell asked for them, and an Enter follows; blank lines at their start and line breaks at their end are dropped, so
- * the first command stays on the prompt's line. Their typing counts as the person's keys, so a second run within the second opens another
- * terminal, and a terminal another run is still starting in is passed over. The runtime never logs them.
+ * the first command stays on the prompt's line. Their typing counts as the person's keys, and a terminal another run is still starting in is
+ * passed over. The runtime never logs them.
  *
  * With a session ID, the commands go only into that terminal, which must be a person's terminal of the owner, of one of the kinds, that the
  * asking connection reaches; for any other the run types nothing and answers {@link TerminalRunOutcome.Ended} alike, as for a terminal that
@@ -6864,8 +6865,9 @@ export declare class TerminalRunResult {
  * held as a run that is starting, and the wait ends when the terminal closes. A target whose owner's terminals or connection's are closing
  * answers {@link TerminalRunOutcome.Ended} at once and types nothing. While its shell is then busy, running a command or with text on its prompt line, or always for a shell without the
  * integration, which can't be told free, a {@link TerminalRunBusy.Refuse} run types nothing and answers {@link TerminalRunOutcome.Busy}; a
- * {@link TerminalRunBusy.Interrupt} run sends Ctrl+C, waits up to 2 seconds for the shell to be free, then types, else answers `Busy`. A run
- * that comes while another run into that terminal is still starting types nothing and answers `Busy`.
+ * {@link TerminalRunBusy.Interrupt} run waits up to 2 seconds for a command it can interrupt and, if it sends Ctrl+C, up to 2 more seconds
+ * for an empty prompt. It types once the terminal is free, and answers `Busy` when it stays busy. A run that comes while another run into
+ * that terminal is still starting types nothing and answers `Busy`.
  *
  * @example
  * ```ts
@@ -7003,7 +7005,7 @@ export declare class TerminalRunParams {
 }
 
 /**
- * The runtime's answer to `terminal.sessions`: every terminal it runs, which lets a reloaded window find its terminals.
+ * The runtime's answer to `terminal.sessions`: the terminals that the requesting connection can reach.
  *
  * @example
  * ```ts
