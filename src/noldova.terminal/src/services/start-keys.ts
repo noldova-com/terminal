@@ -59,13 +59,13 @@ export class StartKeys {
   public release(): void {
     const { kept } = this;
     this.drop();
+    this.isOver = true;
     if (kept.length > 0)
       this.write(kept.map(t => t.data).join(String.empty), kept.find(t => !Object.isNull(t.failed))?.failed ?? this.failed);
   }
 
-  /** Forgets what was kept, and keeps nothing from here on: the shell ends, and would run what the person left. */
+  /** Forgets what was kept: the shell is being closed, and would run what the person left. One that lives on after all is still starting, so a new interrupt waits again. */
   public drop(): void {
-    this.isOver = true;
     clearTimeout(this.limit ?? undefined);
     this.limit = null;
     this.kept = [];

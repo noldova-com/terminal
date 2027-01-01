@@ -70,6 +70,7 @@ export class TerminalSession {
   private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
   private startKeys: StartKeys = this.keepStartKeys();
+  private period: number = 0;
   /** Whether the shell completed a prompt, which its start mark alone doesn't say. */
   private hasPromptEnd: boolean = false;
   private readonly disposal: AbortController = new AbortController();
@@ -234,7 +235,20 @@ export class TerminalSession {
     return this.receivedOffset;
   }
 
-  public write(data: string, isKey: boolean = true, isPerson: boolean = false): void {
+  /** Goes up with every close, restart and reopening. Who wants to type takes it when asked to, and shows it when it types. */
+  public get inputPeriod(): number {
+    return this.period;
+  }
+
+  /** Whether input that was asked for in this period may still be typed. Otherwise it was meant for a shell that was closed or replaced since. */
+  public takesInputOf(period: number): boolean {
+    return period === this.period && !this.isClosing;
+  }
+
+  /** Types into the shell, unless it was closed, restarted or reopened since the input was asked for. */
+  public write(data: string, period: number, isKey: boolean = true, isPerson: boolean = false): void {
+    if (!this.takesInputOf(period))
+      return;
     if (isKey) {
       this.options.cancel();
       this.promptFolder?.type(data);
@@ -265,7 +279,9 @@ export class TerminalSession {
       await this.changes.waitUntilAsync(() => !this.terminal.isHoldingKeys, Resources.foregroundPollMilliseconds, signal);
   }
 
-  public sendFolder(keys: string, folder: string): void {
+  public sendFolder(keys: string, folder: string, period: number): void {
+    if (!this.takesInputOf(period))
+      return;
     this.options.cancel();
     this.beforeInput();
     this.terminal.write(`${keys}${Buffer.from(folder).toString(Resources.folderEncoding)}${Resources.enterKey}`);
@@ -274,7 +290,7 @@ export class TerminalSession {
   public typeLine(text: string): TypedLine {
     const line: TypedLine = new TypedLine(this.text.endOffset, text);
     this.typedLines.add(line);
-    this.write(text + Resources.enterKey);
+    this.write(text + Resources.enterKey, this.period);
     return line;
   }
 
@@ -316,6 +332,7 @@ export class TerminalSession {
       !Object.isNull(this.commands.runningCommand) ||
       !Object.isNull(this.exit))
       return ShellOptionsReply.none;
+    const { period } = this;
     const reply: Promise<ShellOptionsReply> = this.options.askAsync(this.hasAnsweredOptions
       ? Resources.optionsMilliseconds
       : Resources.firstOptionsMilliseconds);
@@ -323,7 +340,7 @@ export class TerminalSession {
     this.terminal.write(keys);
     const answered: ShellOptionsReply = await reply;
     if (answered.isTimedOut)
-      this.write(Resources.tabKey);
+      this.write(Resources.tabKey, period);
     return answered;
   }
 
@@ -392,12 +409,14 @@ export class TerminalSession {
 
   /** Begins the shell's end: it gets no input any more, also none that already waits. */
   public beginClose(): void {
+    this.period++;
     this.startKeys.drop();
     this.terminal.close();
   }
 
   /** Gives the shell input again, when it lives on because its restart failed. */
   public reopen(): void {
+    this.period++;
     this.terminal.reopen();
   }
 
@@ -409,6 +428,7 @@ export class TerminalSession {
   }
 
   public restart(process: IPtyProcess, nonce: string | null, size: TerminalSize): void {
+    this.period++;
     this.restartOffsets.push(this.text.endOffset);
     this.text.restart();
     this.commandPrompt?.stop();

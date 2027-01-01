@@ -69,7 +69,7 @@ export class RealCommandPrompt {
   public async typeAsync(text: string): Promise<void> {
     for (const keys of [text.slice(0, 1), text.slice(1)].filter(t => t.length > 0)) {
       const before: number = this.session.text.endOffset;
-      this.session.write(keys, true, true);
+      this.session.write(keys, this.session.inputPeriod, true, true);
       await vi.waitFor(() => assert.ok(this.session.text.endOffset > before, `No echo of ${keys}: ${this.recorder.text.slice(-200)}`), { timeout: WAIT_MS });
     }
   }
@@ -85,7 +85,7 @@ export class RealCommandPrompt {
   public async enterAsync(line: string, answer: string): Promise<void> {
     const before: number = this.recorder.text.length;
     if (line.length > 0) {
-      this.session.write(line, true, true);
+      this.session.write(line, this.session.inputPeriod, true, true);
       await vi.waitFor(() => assert.ok(this.readSince(before).includes(line), `No echo of ${line}: ${this.readSince(before)}`), { timeout: WAIT_MS });
     }
     let read: number;
@@ -94,7 +94,7 @@ export class RealCommandPrompt {
       await this.follower.typeLineAsync(async () => false, () => true, () => assert.fail("Nothing is typed here."));
     } while (this.recorder.text.length !== read);
     const from: number = this.recorder.text.length;
-    this.session.write("\r", true, true);
+    this.session.write("\r", this.session.inputPeriod, true, true);
     await vi.waitFor(() => assert.ok(this.readSince(from).includes(answer), `No ${answer} after ${line}: ${this.readSince(from)}`), { timeout: WAIT_MS });
   }
 
@@ -103,7 +103,7 @@ export class RealCommandPrompt {
   }
 
   public press(keys: string): void {
-    this.session.write(keys, true, true);
+    this.session.write(keys, this.session.inputPeriod, true, true);
   }
 
   public async moveAsync(asked: string): Promise<string | null> {
@@ -111,14 +111,14 @@ export class RealCommandPrompt {
     if (Object.isNull(folder))
       return null;
     const outcome: TerminalRunOutcome = await this.follower.typeLineAsync(async () => !await this.folders.hasAutoRunAsync(), () => this.session.hasExited,
-      () => this.session.write(Resources.formatCommandPromptMove(folder)));
+      () => this.session.write(Resources.formatCommandPromptMove(folder), this.session.inputPeriod));
     return outcome === TerminalRunOutcome.Typed ? await this.follower.waitForFolderAsync(() => this.session.hasExited) : outcome;
   }
 
   public async runAsync(line: string, answer: string): Promise<void> {
     await this.typeAsync(line);
     const from: number = this.recorder.text.length;
-    this.session.write("\r", true, true);
+    this.session.write("\r", this.session.inputPeriod, true, true);
     await vi.waitFor(() => assert.ok(this.recorder.text.slice(from).includes(answer), `No ${answer} after ${line}: ${this.recorder.text.slice(from)}`), { timeout: WAIT_MS });
   }
 

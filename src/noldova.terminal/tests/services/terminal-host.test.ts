@@ -1442,6 +1442,31 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  for (const hasFailed of [false, true])
+    it(`refuses an app's text that waited through a whole restart that ${hasFailed ? "failed, so the old shell lives on" : "gave a new shell"}, and types what comes after it`,
+      async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        fixture.spawner.isEndable = false;
+        const sessionId: string = await fixture.openAsync();
+        const old: FakePtyProcess = fixture.process;
+        const session: TerminalSession | undefined = fixture.host.findTerminal(sessionId)?.session;
+        assert.ok(!Object.isUndefined(session));
+        const read: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+        vi.spyOn(session, "isBracketedPasteAsync").mockReturnValueOnce(read.promise);
+        const failure: Error = new Error("no pseudo-terminal");
+        fixture.spawner.failure = hasFailed ? failure : null;
+
+        const writing: Promise<JsonValue> = fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, APP);
+        const restarting: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+        await (hasFailed ? assert.rejects(restarting, (t: unknown) => t === failure) : restarting);
+        read.resolve(false);
+        await assert.rejects(writing, SessionNotFoundException);
+        await fixture.host.handleAsync("terminal.write", { sessionId, text: "date", enter: true }, APP);
+
+        assert.deepEqual([old.writes, fixture.process.writes], hasFailed ? [["date\r"], ["date\r"]] : [[], ["date\r"]]);
+        await fixture.endAllAsync();
+      });
+
   it("types into the old shell again when it lives on after a restart that failed", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     fixture.spawner.isEndable = false;
@@ -3697,6 +3722,34 @@ describe("TerminalHost", () => {
 
       assert.deepEqual((await fixture.listAsync()).map(t => t.sessionId), [tabbed.sessionId, otherWindows.sessionId]);
       assert.equal(fixture.spawner.spawned[1]?.ends, 1);
+      await fixture.endAllAsync();
+    });
+
+    it("types no command into a terminal that its window was still launching without a tab when it closed, also while a slower launch is under way", async () => {
+      const fixture: HostFixture = await HostFixture.createAsync();
+      const slow: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      const fast: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      const request: JsonValue = { ...launch, opensTab: false, command: "npm test" };
+      fixture.fileSystem.hold = slow.promise;
+      const slowLaunch: Promise<TerminalLaunched> = launchAsync(fixture, request);
+      await fixture.fileSystem.held.promise;
+      fixture.fileSystem.hold = fast.promise;
+      const fastLaunch: Promise<TerminalLaunched> = launchAsync(fixture, request);
+      fixture.fileSystem.hold = null;
+
+      const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1);
+      fast.resolve();
+      await fastLaunch;
+      const process: FakePtyProcess = fixture.process;
+      showPrompt(fixture, process);
+      await vi.waitFor(() => assert.equal(fixture.launchCommandEnded.published.length, 1));
+      const ends: number = process.ends;
+      slow.resolve();
+      await slowLaunch;
+      await closing;
+
+      assert.deepEqual([ends, fixture.spawner.spawned.map(t => [t.ends, t.writes])], [0, [[1, []], [1, []]]]);
+      assert.deepEqual(await fixture.listAsync(), []);
       await fixture.endAllAsync();
     });
 

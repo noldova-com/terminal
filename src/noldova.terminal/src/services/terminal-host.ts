@@ -449,10 +449,20 @@ export class TerminalHost {
   private async endLaunchesWithoutTabAsync(connection: number, window: number, page: number | null): Promise<void> {
     const isLeft = (terminal: HostedTerminal): boolean => terminal.connection === connection && terminal.launcher?.window === window &&
       (Object.isNull(page) || (terminal.launcher.page !== page && !terminal.keepsAlive));
-    for (const terminal of this.terminals.filter(isLeft))
-      terminal.beginClose();
-    await Promise.allSettled([...this.launches].filter(([, t]) => t.connection === connection && t.window === window).map(([t]) => t));
-    await Promise.all(this.terminals.filter(isLeft).map(t => this.closeTerminalAsync(t.session.sessionId)));
+    const isEnding = (terminal: HostedTerminal | TerminalOpening): boolean => terminal instanceof HostedTerminal && isLeft(terminal);
+    const closed: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    // A launch that is still opening belongs to the close too, and types nothing once it is there.
+    this.closings.set(isEnding, closed);
+    try {
+      for (const terminal of this.terminals.filter(isLeft))
+        terminal.beginClose();
+      await Promise.allSettled([...this.launches].filter(([, t]) => t.connection === connection && t.window === window).map(([t]) => t));
+      await Promise.all(this.terminals.filter(isLeft).map(t => this.closeTerminalAsync(t.session.sessionId)));
+    }
+    finally {
+      this.closings.delete(isEnding);
+      closed.resolve();
+    }
   }
 
   private trackLaunchAsync<TResult>(launching: Promise<TResult>, client: RequestClient): Promise<TResult> {
@@ -538,9 +548,11 @@ export class TerminalHost {
     if (!params.opensTab) {
       terminal.launcher = client;
       terminal.keepsAlive = params.keepsAlive;
+      if (this.isClosing(terminal))
+        terminal.beginClose();
     }
     if (!Object.isNull(params.command))
-      void this.typeCommandAsync(terminal, params.command)
+      void this.typeCommandAsync(terminal, params.command, terminal.session.inputPeriod)
         .then(t => {
           terminal.launchCommandOffset = terminal.session.text.endOffset;
           if (t !== TerminalRunOutcome.Typed ||
@@ -553,7 +565,7 @@ export class TerminalHost {
     return new TerminalLaunched(terminal.session.sessionId, null, terminal.shell.kind, terminal.session.hasIntegration);
   }
 
-  private async typeCommandAsync(terminal: HostedTerminal, command: string, isPaste: boolean = false, waitsForFit: boolean = false,
+  private async typeCommandAsync(terminal: HostedTerminal, command: string, period: number, isPaste: boolean = false, waitsForFit: boolean = false,
     readRefusal: () => TerminalRunOutcome | null = () => null, folderKeys: string | null = null): Promise<TerminalRunOutcome> {
     const session: TerminalSession = terminal.session;
     const typed: string = isPaste ? command.replace(Resources.leadingBlankLines, String.empty) : command;
@@ -582,7 +594,8 @@ export class TerminalHost {
     }
     if (session.hasIntegration && session.commands.isLoaded)
       await session.changes.waitUntilAsync(() => session.hasExited || isReady(), Resources.shellStartMilliseconds, signal);
-    const isEnded = (): boolean => signal.aborted || session.hasExited || this.sessions.get(session.sessionId) !== terminal || this.isClosing(terminal);
+    const isEnded = (): boolean => signal.aborted || session.hasExited || !session.takesInputOf(period) ||
+      this.sessions.get(session.sessionId) !== terminal || this.isClosing(terminal);
     const isBracketed: boolean = isPaste && !isEnded() && await session.isBracketedPasteAsync();
     const outcome: TerminalRunOutcome = isEnded()
       ? TerminalRunOutcome.Ended
@@ -594,14 +607,14 @@ export class TerminalHost {
           ? TerminalRunOutcome.Tab
           : readRefusal() ?? TerminalRunOutcome.Typed;
     if (outcome === TerminalRunOutcome.Typed && !Object.isNull(folderKeys))
-      session.sendFolder(folderKeys, command);
+      session.sendFolder(folderKeys, command, period);
     else if (outcome === TerminalRunOutcome.Typed) {
       const text: string = isPaste ? TerminalHost.toPaste(typed, isBracketed) : `${command}${Resources.enterKey}`;
       terminal.typedEnds = isBracketed || !isPaste ? 1 : text.split(Resources.enterKey).length - 1;
       terminal.paste = isBracketed ? typed.replace(Resources.whitespace, String.empty) : String.empty;
       if (isPaste)
         terminal.recordRunInput();
-      session.write(text);
+      session.write(text, period);
     }
     if (terminal.pendingCommand === pending)
       terminal.pendingCommand = null;
@@ -693,7 +706,7 @@ export class TerminalHost {
     }
     if (!params.opensTab)
       this.events.runOpened.publishTo(client.connection, client.window, new TerminalReference(terminal.session.sessionId).toJson());
-    return this.typeRunAsync(terminal, params.command, client, isNew);
+    return this.typeRunAsync(terminal, params.command, terminal.session.inputPeriod, client, isNew);
   }
 
   private async waitForPromptAsync(terminal: HostedTerminal): Promise<void> {
@@ -721,6 +734,7 @@ export class TerminalHost {
 
   private async runIntoAsync(params: TerminalRunParams, terminal: HostedTerminal, client: RequestClient): Promise<TerminalRunResult> {
     const session: TerminalSession = terminal.session;
+    const period: number = session.inputPeriod;
     if (terminal.isRunStarting)
       return new TerminalRunResult(session.sessionId, TerminalRunOutcome.Busy);
     terminal.isRunStarting = true;
@@ -740,13 +754,13 @@ export class TerminalHost {
         const deadline: number = Date.now() + Resources.runInterruptWaitMilliseconds;
         await session.changes.waitUntilAsync(() => !isBusy() || isStarted(), Resources.runInterruptWaitMilliseconds, signal);
         if (isStarted() && await session.waitForCommandAsync(isStarted, deadline, signal)) {
-          session.write(Resources.interruptKey);
+          session.write(Resources.interruptKey, period);
           await session.changes.waitUntilAsync(() => !isBusy(), Resources.runInterruptWaitMilliseconds, signal);
         }
       }
       if (isBusy())
         return new TerminalRunResult(session.sessionId, TerminalRunOutcome.Busy);
-      return await this.typeRunAsync(terminal, params.command, client);
+      return await this.typeRunAsync(terminal, params.command, period, client);
     }
     finally {
       terminal.isRunStarting = false;
@@ -761,9 +775,10 @@ export class TerminalHost {
     return build;
   }
 
-  private async typeRunAsync(terminal: HostedTerminal, command: string, client: RequestClient, waitsForFit: boolean = false): Promise<TerminalRunResult> {
+  private async typeRunAsync(terminal: HostedTerminal, command: string, period: number, client: RequestClient, waitsForFit: boolean = false):
+    Promise<TerminalRunResult> {
     const session: TerminalSession = terminal.session;
-    const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, command, true, waitsForFit);
+    const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, command, period, true, waitsForFit);
     if (outcome !== TerminalRunOutcome.Typed)
       return new TerminalRunResult(session.sessionId, outcome);
     const runId: string = randomUUID();
@@ -1287,27 +1302,29 @@ export class TerminalHost {
       terminal.keyCount++;
       terminal.hasPersonInput = true;
     }
-    terminal.session.write(params.data, !isReply, !isReply);
+    terminal.session.write(params.data, terminal.session.inputPeriod, !isReply, !isReply);
   }
 
   private async writeAsync(params: TerminalWriteParams, client: RequestClient): Promise<void> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
     const session: TerminalSession = terminal.session;
+    const period: number = session.inputPeriod;
     const text: string = params.text.replace(Resources.pasteMarkers, String.empty).replace(Resources.pasteLineBreaks, Resources.enterKey);
     const isBracketed: boolean = text.length > 0 && !session.hasExited && await session.isBracketedPasteAsync();
-    if (session.hasExited || session.isClosing || this.sessions.get(params.sessionId) !== terminal)
+    if (session.hasExited || !session.takesInputOf(period) || this.sessions.get(params.sessionId) !== terminal)
       throw new SessionNotFoundException(params.sessionId);
     const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : String.empty}`;
     if (written.length === 0)
       return;
     terminal.hasPersonInput = true;
     terminal.recordInput(false, written, true);
-    session.write(written);
+    session.write(written, period);
   }
 
   private async changeFolderAsync(params: TerminalChangeFolderParams, client: RequestClient): Promise<TerminalFolderChanged> {
     const terminal: HostedTerminal = this.findHosted(params.sessionId, client);
     const session: TerminalSession = terminal.session;
+    const period: number = session.inputPeriod;
     if (!Object.isNull(session.commandPromptFolder))
       return this.moveCommandPromptAsync(params.folder, terminal, session.commandPromptFolder);
     const line: string | null = FolderChangeLine.format(terminal.shell.kind, params.folder);
@@ -1321,7 +1338,7 @@ export class TerminalHost {
     const folderKeys: string | null = session.commands.hasFolderBinding ? this.completions.adapterOf(terminal.shell)?.folderKeys ?? null : null;
     const before: string | null = session.cwd;
     terminal.hasPersonInput = true;
-    const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, Object.isNull(folderKeys) ? line : params.folder, false, false,
+    const outcome: TerminalRunOutcome = await this.typeCommandAsync(terminal, Object.isNull(folderKeys) ? line : params.folder, period, false, false,
       () => TerminalHost.readMoveRefusal(terminal), folderKeys);
     if (outcome === TerminalRunOutcome.NoShell)
       return new TerminalFolderChanged(null, false);
@@ -1347,6 +1364,7 @@ export class TerminalHost {
 
   private async moveCommandPromptAsync(asked: string, terminal: HostedTerminal, prompt: CommandPromptFolder): Promise<TerminalFolderChanged> {
     const session: TerminalSession = terminal.session;
+    const period: number = session.inputPeriod;
     this.requireAbsolute(asked);
     if (!Resources.defaultCommandPrompt.test(this.readPromptVariable(terminal)))
       return new TerminalFolderChanged(null, false);
@@ -1355,13 +1373,13 @@ export class TerminalHost {
       return new TerminalFolderChanged(null, true);
     if (!Object.isNull(terminal.pendingCommand))
       return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
-    const isEnded = (): boolean => session.hasExited || session.isClosing || this.sessions.get(session.sessionId) !== terminal;
+    const isEnded = (): boolean => session.hasExited || !session.takesInputOf(period) || this.sessions.get(session.sessionId) !== terminal;
     const outcome: TerminalRunOutcome = await prompt.typeLineAsync(
       async () => terminal.shell.args.length === 0 && !await this.promptFolders.hasAutoRunAsync(), isEnded, () => {
         const line: string = Resources.formatCommandPromptMove(folder);
         terminal.hasPersonInput = true;
         terminal.recordInput(false, line, true);
-        session.write(line);
+        session.write(line, period);
       });
     if (outcome === TerminalRunOutcome.NoShell)
       return new TerminalFolderChanged(null, false);

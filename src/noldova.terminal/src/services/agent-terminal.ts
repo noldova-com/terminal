@@ -242,7 +242,7 @@ export class AgentTerminal implements IAgentTerminal {
       this.oneShot.write(data);
     else {
       this.hosted.recordInput(false, data, true);
-      this.session.write(data);
+      this.session.write(data, this.session.inputPeriod);
     }
   }
 

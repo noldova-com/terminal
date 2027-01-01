@@ -112,16 +112,59 @@ describe("TerminalSession", () => {
     await session.disposeAsync();
   });
 
+  for (const hasPrompt of [false, true])
+    it(`${hasPrompt ? "types a new interrupt at once" : "makes a new interrupt wait for the first prompt again"} when a close is taken back ${hasPrompt ? "after" : "before"} that prompt came, and never types what was dropped`,
+      async () => {
+        const process: FakePtyProcess = new FakePtyProcess();
+        const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
+        const prompt: string = "\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007";
+        session.write("\u0003old\r", session.inputPeriod);
+
+        session.beginClose();
+        session.write("\u0003closing\r", session.inputPeriod);
+        if (hasPrompt)
+          process.emitData(prompt);
+        session.reopen();
+        session.write("\u0003new\r", session.inputPeriod);
+        const before: readonly string[] = [...process.writes];
+        process.emitData(prompt);
+
+        assert.deepEqual([before, process.writes], [hasPrompt ? ["\u0003new\r"] : [], ["\u0003new\r"]]);
+        await session.disposeAsync();
+      });
+
+  it("types nothing that was asked for before its shell was closed, restarted or reopened", async () => {
+    const process: FakePtyProcess = new FakePtyProcess();
+    const next: FakePtyProcess = new FakePtyProcess();
+    const session: TerminalSession = createSession(process, new SessionRecorder());
+    const periods: number[] = [session.inputPeriod];
+    session.beginClose();
+    periods.push(session.inputPeriod);
+    const closing: readonly boolean[] = periods.map(t => session.takesInputOf(t));
+    session.reopen();
+    periods.push(session.inputPeriod);
+    session.restart(next, null, new TerminalSize(80, 24));
+
+    for (const period of periods) {
+      session.write("ls\r", period);
+      session.sendFolder("\u0018", "/work", period);
+    }
+    session.write("date\r", session.inputPeriod);
+
+    assert.deepEqual([closing, new Set(periods).size, process.writes, next.writes], [[false, false], 3, [], ["date\r"]]);
+    await session.disposeAsync();
+  });
+
   it("types an interrupt only once the shell's first prompt is there, also after a restart, and gives neither shell what the restart left", async () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const next: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
-    session.write("a");
-    session.write("\u0003");
+    session.write("a", session.inputPeriod);
+    session.write("\u0003", session.inputPeriod);
     session.typeKept("b", () => undefined);
 
     session.restart(next, "n2", new TerminalSize(80, 24));
-    session.write("\u0003");
+    session.write("\u0003", session.inputPeriod);
     const keptNext: readonly string[] = [...next.writes];
     next.emitData("\u001b]6973;L;n2\u0007\u001b]6973;P;n2;Cwd=/work\u0007\u001b]6973;A;n2\u0007$ ");
     const keptLoaded: readonly string[] = [...next.writes];
@@ -136,7 +179,7 @@ describe("TerminalSession", () => {
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
 
     for (const keys of ["\u0003", "ls\r", "\u0003"])
-      session.write(keys);
+      session.write(keys, session.inputPeriod);
 
     assert.deepEqual(process.writes, ["\u0003ls\r\u0003"]);
     await session.disposeAsync();
@@ -147,8 +190,8 @@ describe("TerminalSession", () => {
     const process: FakePtyProcess = new FakePtyProcess();
     process.isEndable = false;
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
-    session.write("\u0003");
-    session.write("ls\r");
+    session.write("\u0003", session.inputPeriod);
+    session.write("ls\r", session.inputPeriod);
 
     const ending: Promise<boolean> = session.endAsync();
     if (release === "a prompt")
@@ -164,8 +207,8 @@ describe("TerminalSession", () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const recorder: SessionRecorder = new SessionRecorder();
     const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
-    session.write("\u0003");
-    session.write("ls\r");
+    session.write("\u0003", session.inputPeriod);
+    session.write("ls\r", session.inputPeriod);
     vi.spyOn(process, "write").mockImplementationOnce(() => {
       throw new Error("The shell takes nothing.");
     });
@@ -186,8 +229,8 @@ describe("TerminalSession", () => {
         throw new Error("The shell takes nothing.");
     };
     process.emitData("Hello. ");
-    session.write("\u0003");
-    session.write("ls\r");
+    session.write("\u0003", session.inputPeriod);
+    session.write("ls\r", session.inputPeriod);
     if (release === "the limit")
       session.resize(new TerminalSize(100, 30));
 
@@ -216,9 +259,9 @@ describe("TerminalSession", () => {
     });
 
     async function interruptAsync(release: string): Promise<void> {
-      session.write("\u0003");
+      session.write("\u0003", session.inputPeriod);
       if (release === "a second interrupt")
-        session.write("\u0003");
+        session.write("\u0003", session.inputPeriod);
       else
         await vi.advanceTimersByTimeAsync(Resources.startInterruptMilliseconds);
     }
@@ -329,7 +372,7 @@ describe("TerminalSession", () => {
     const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null, "n1");
     session.writeNote("note");
     vi.setSystemTime(1_000);
-    session.write("ls\r");
+    session.write("ls\r", session.inputPeriod);
     vi.setSystemTime(2_000);
 
     process.emitData("ls\r\n\u001b]6973;C;n1;Cmd=ls\u0007out\r\n\u001b]6973;D;n1;0\u0007");
@@ -499,7 +542,7 @@ describe("TerminalSession", () => {
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), new WindowsPty(26_100));
 
     process.emitData("\u001b[6n");
-    session.write("e");
+    session.write("e", session.inputPeriod);
     await passUnderAnswerLimitAsync();
 
     assert.deepEqual(process.writes, ["\u001b[1;1R", "e"]);
@@ -511,7 +554,7 @@ describe("TerminalSession", () => {
     const session: TerminalSession = createSession(process, new SessionRecorder());
 
     process.emitData("\u001b[6n");
-    session.write("e");
+    session.write("e", session.inputPeriod);
 
     assert.deepEqual(process.writes, ["e"]);
     await vi.waitFor(() => assert.deepEqual(process.writes, ["e", "\u001b[1;1R"]));
@@ -587,7 +630,7 @@ describe("TerminalSession", () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
     process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
-    session.write("echo $((20 + 22))\r");
+    session.write("echo $((20 + 22))\r", session.inputPeriod);
     process.emitData("echo $((20 + 22))\r\n\u001b[?2004l\r");
 
     const ending: Promise<boolean> = session.endAsync();
@@ -604,7 +647,7 @@ describe("TerminalSession", () => {
     vi.useFakeTimers();
     const process: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
-    session.write("echo $((20 + 22))\r");
+    session.write("echo $((20 + 22))\r", session.inputPeriod);
     process.emitData("echo $((20 + 22))\r\n\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007echo $((20 + 22))\r\n\u001b[?2004l\r");
 
     const ending: Promise<boolean> = session.endAsync();
@@ -622,9 +665,9 @@ describe("TerminalSession", () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
     process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
-    session.write("sleep 1\r");
+    session.write("sleep 1\r", session.inputPeriod);
     process.emitData("sleep 1\r\n\u001b[?2004l\r\u001b]6973;C;n1\u0007");
-    session.write("echo $((20 + 22))\r");
+    session.write("echo $((20 + 22))\r", session.inputPeriod);
     process.emitData("echo $((20 + 22))\r\n\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007echo $((20 + 22))\r\n\u001b[?2004l\r");
 
     const ending: Promise<boolean> = session.endAsync();
@@ -645,15 +688,15 @@ describe("TerminalSession", () => {
     const entered: FakePtyProcess = new FakePtyProcess();
     const enteredSession: TerminalSession = createSession(entered, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
     entered.emitData("\u001b]6973;B;n1\u0007");
-    enteredSession.write("exec sleep 600\r");
+    enteredSession.write("exec sleep 600\r", enteredSession.inputPeriod);
     const idle: FakePtyProcess = new FakePtyProcess();
     const idleSession: TerminalSession = createSession(idle, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
     idle.emitData("\u001b]6973;B;n1\u0007");
-    idleSession.write("sleep 600");
+    idleSession.write("sleep 600", idleSession.inputPeriod);
     const pasted: FakePtyProcess = new FakePtyProcess();
     const pastedSession: TerminalSession = createSession(pasted, new SessionRecorder(), new TerminalSize(80, 24), null, "n1");
     pasted.emitData("\u001b]6973;B;n1\u0007");
-    pastedSession.write("\u001b[200~sleep 1\rsleep 2\r\n\u001b[201~");
+    pastedSession.write("\u001b[200~sleep 1\rsleep 2\r\n\u001b[201~", pastedSession.inputPeriod);
     const plain: FakePtyProcess = new FakePtyProcess();
     const plainSession: TerminalSession = createSession(plain, new SessionRecorder());
 
@@ -704,7 +747,7 @@ describe("TerminalSession", () => {
     const process: FakePtyProcess = new FakePtyProcess();
     const session: TerminalSession = createSession(process, new SessionRecorder());
 
-    session.write("ls\r");
+    session.write("ls\r", session.inputPeriod);
     session.resize(new TerminalSize(80, 24));
     session.resize(new TerminalSize(120, 40));
 
@@ -815,13 +858,13 @@ describe("TerminalSession", () => {
     process.emitData(modes.join(String.empty) + "in the program");
     const before: TerminalAttachment = await session.attachAsync("p1", () => []);
     process.exit(1);
-    session.write("ignored\r");
+    session.write("ignored\r", session.inputPeriod);
     const next: FakePtyProcess = new FakePtyProcess(4_243);
 
     session.restart(next, null, new TerminalSize(80, 4));
     process.emitData("from the old shell");
     next.emitData("new prompt$ ");
-    session.write("ls\r");
+    session.write("ls\r", session.inputPeriod);
     await vi.waitFor(() => assert.match(recorder.text, /new prompt\$ $/u));
     const after: TerminalAttachment = await session.attachAsync("p2", () => []);
 
@@ -1086,10 +1129,10 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     process.emitData("\u001b[1;3H");
     const before: number = process.writes.length;
 
-    session.write("echo probe-ok\r");
+    session.write("echo probe-ok\r", session.inputPeriod);
     await passUnderAnswerLimitAsync();
     process.emitData("\r\u001b[K\r$ ");
-    session.write("echo again\r");
+    session.write("echo again\r", session.inputPeriod);
 
     assert.deepEqual(keysOf(process.writes.slice(before)), ["\u0007", "echo probe-ok\r", "echo again\r"]);
     await session.disposeAsync();
@@ -1105,7 +1148,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     await attaching;
 
     process.emitData(STALL);
-    session.write("e");
+    session.write("e", session.inputPeriod);
     await passUnderAnswerLimitAsync();
 
     assert.deepEqual(process.writes.slice(-2), ["\u0007", "e"]);
@@ -1121,7 +1164,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     const before: number = process.writes.length;
 
     process.emitData("\u001b[6n");
-    session.write("e");
+    session.write("e", session.inputPeriod);
     await passUnderAnswerLimitAsync();
 
     const written: readonly string[] = process.writes.slice(before);
@@ -1136,12 +1179,12 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     process.emitData(PROMPT);
     session.resize(new TerminalSize(100, 24));
     process.emitData("\u001b[6n");
-    session.write("e");
+    session.write("e", session.inputPeriod);
     await passUnderAnswerLimitAsync();
 
     process.emitData("\u001b[24;3H");
     process.emitData("\r\u001b[K\r$ e");
-    session.write("c");
+    session.write("c", session.inputPeriod);
 
     assert.deepEqual([keysOf(process.writes), bellsOf(process)], [["\u0007", "e", "c"], ["\u0007"]]);
     await session.disposeAsync();
@@ -1159,11 +1202,11 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     redrawnSession.resize(new TerminalSize(100, 24));
     typedSession.resize(new TerminalSize(100, 24));
     redrawn.emitData(STALL);
-    typedSession.write("e");
+    typedSession.write("e", typedSession.inputPeriod);
     typed.emitData(STALL);
     redrawn.emitData(PROMPT);
-    redrawnSession.write("e");
-    typedSession.write("c");
+    redrawnSession.write("e", redrawnSession.inputPeriod);
+    typedSession.write("c", typedSession.inputPeriod);
     await passUnderAnswerLimitAsync();
 
     assert.deepEqual([keysOf(redrawn.writes), keysOf(typed.writes), bellsOf(typed)], [["e"], ["\u0007", "e", "c"], ["\u0007"]]);
@@ -1179,9 +1222,9 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     session.resize(new TerminalSize(100, 24));
     const before: number = process.writes.length;
 
-    session.write("e");
+    session.write("e", session.inputPeriod);
     process.emitData("\u001b[6n");
-    session.write("c");
+    session.write("c", session.inputPeriod);
     await passUnderAnswerLimitAsync();
 
     const written: readonly string[] = process.writes.slice(before);
@@ -1200,12 +1243,12 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
         const session: TerminalSession = createWindowsBash(deferred);
         deferred.keepInput((data, failed) => session.typeKept(data, failed));
         if (isKept)
-          session.write("date\r");
+          session.write("date\r", session.inputPeriod);
         deferred.start();
         // Passes the shell's first output on without a timer, so the request in it has no answer yet.
         await setImmediate();
         if (!isKept)
-          session.write("date\r");
+          session.write("date\r", session.inputPeriod);
         if (release === "the limit") {
           // The answer to the first request leaves the one the resize waits for open.
           session.resize(new TerminalSize(100, 24));
@@ -1229,7 +1272,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     const session: TerminalSession = createWindowsBash(process);
     process.emitData(PROMPT);
     session.resize(new TerminalSize(100, 24));
-    session.write("e");
+    session.write("e", session.inputPeriod);
     const replacement: FakePtyProcess = new FakePtyProcess();
     session.restart(replacement, "n2", new TerminalSize(100, 24));
     replacement.emitData("\u001b]6973;A;n2\u0007$ \u001b]6973;B;n2\u0007");
@@ -1250,7 +1293,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     process.emitData(PROMPT);
     session.resize(new TerminalSize(100, 24));
 
-    session.write("e");
+    session.write("e", session.inputPeriod);
     await vi.advanceTimersByTimeAsync(Resources.cursorAnswerMilliseconds - 1);
     const held: readonly string[] = keysOf(process.writes);
     await vi.advanceTimersByTimeAsync(1);
@@ -1273,9 +1316,9 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     for (const session of [windowsSession, sevenSession, cmdSession])
       session.resize(new TerminalSize(100, 24));
 
-    windowsSession.write("e");
-    sevenSession.write("f");
-    cmdSession.write("g");
+    windowsSession.write("e", windowsSession.inputPeriod);
+    sevenSession.write("f", sevenSession.inputPeriod);
+    cmdSession.write("g", cmdSession.inputPeriod);
 
     assert.deepEqual([keysOf(windows.writes), keysOf(seven.writes), keysOf(cmd.writes)], [["e"], ["f"], ["g"]]);
     vi.useRealTimers();
@@ -1294,8 +1337,8 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     for (const session of [wslSession, ownSession])
       session.resize(new TerminalSize(100, 24));
 
-    wslSession.write("e");
-    ownSession.write("f");
+    wslSession.write("e", wslSession.inputPeriod);
+    ownSession.write("f", ownSession.inputPeriod);
 
     assert.deepEqual([keysOf(wsl.writes), keysOf(own.writes)], [[], []]);
     vi.useRealTimers();
@@ -1322,7 +1365,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     const replacement: FakePtyProcess = new FakePtyProcess();
     restartedSession.restart(replacement, "n2", new TerminalSize(100, 24));
     for (const session of [resizedSession, exitedSession, restartedSession])
-      session.write("e");
+      session.write("e", session.inputPeriod);
 
     assert.deepEqual([resized, exited, restarted, replacement].map(t => bellsOf(t)), [[], [], [], []]);
     for (const session of [resizedSession, exitedSession, restartedSession])
@@ -1339,7 +1382,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     powerShell.emitData(PROMPT);
     posix.emitData(PROMPT);
     running.emitData(PROMPT);
-    runningSession.write("sleep 9\r");
+    runningSession.write("sleep 9\r", runningSession.inputPeriod);
     running.emitData("sleep 9\r\n\u001b]6973;C;n1\u0007");
 
     for (const session of [powerShellSession, posixSession, runningSession])
@@ -1347,7 +1390,7 @@ describe("TerminalSession resized at a Windows bash prompt", () => {
     for (const process of [powerShell, posix, running])
       process.emitData(STALL);
     for (const session of [powerShellSession, posixSession, runningSession])
-      session.write("e");
+      session.write("e", session.inputPeriod);
 
     assert.deepEqual([bellsOf(powerShell), bellsOf(posix), bellsOf(running)], [[], [], []]);
     for (const session of [powerShellSession, posixSession, runningSession])
@@ -1609,11 +1652,11 @@ describe("TerminalSession marking the shell's line", () => {
       const session: TerminalSession = createBoundSession(process);
 
       const repliedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
-      session.write("\u001b[I", false);
+      session.write("\u001b[I", session.inputPeriod, false);
       process.emitData("\u001b]6973;O;n1;--kept\u0007");
       const kept: ShellOptionsReply = await repliedOver;
       const typedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
-      session.write("a");
+      session.write("a", session.inputPeriod);
       const cancelled: ShellOptionsReply = await typedOver;
       const next: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
       process.emitData("\u001b]6973;O;n1;--late\u0007\u001b]6973;O;n1;--next\u0007");

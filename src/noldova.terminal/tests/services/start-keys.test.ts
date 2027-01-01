@@ -109,6 +109,17 @@ describe("StartKeys", () => {
     assert.deepEqual([typed, gaveUp, vi.getTimerCount()], [[], 0, 0]);
   });
 
+  it("makes an interrupt typed after a drop wait again while the shell still starts", () => {
+    keys.type("\u0003old");
+    keys.drop();
+
+    keys.type("\u0003");
+    const before: number = typed.length;
+    keys.release();
+
+    assert.deepEqual([before, typed, vi.getTimerCount()], [0, ["\u0003"], 0]);
+  });
+
   it("takes an interrupt character in a bracketed paste for text, alone and after an interrupt, until a second interrupt comes", () => {
     const paste: string = "\u001b[200~a\u0003b\u001b[201~";
 
