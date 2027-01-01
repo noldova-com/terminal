@@ -316,6 +316,7 @@ The scanner ignores the C0 controls and DEL that arrive inside a mark, as a term
 
 Ctrl+C while a shell starts doesn't take the marks away when it comes alone and the shell is ready for it within 2 seconds.
 In bash, zsh and PowerShell it ends what the person's own files run, at worst one of those files or, in PowerShell, all the profiles, and the script always goes on after them; an interrupt handler the person's files set in bash or zsh takes the place of the script's own and stays.
+PowerShell 7.3 and newer itself can, rarely, drop an interrupt that comes just as a command ends, so what runs then goes on until the next one.
 fish runs the script before the person's `config.fish`, so an interrupt there ends that file alone, but it draws its next prompt without the marks.
 Before the loaded mark, an interrupt would keep a shell from reading the script at all, and one that comes while a shell gets its first prompt ready leaves that prompt without marks. So the runtime keeps it, and what is typed after it, until the first prompt's end mark, at most 2 seconds; an interrupt of what the person's files run waits as long, and an interrupt character in a bracketed paste is text.
 Before the shell runs at all, its process keeps everything typed in one order, and the 2 seconds begin once it runs.
