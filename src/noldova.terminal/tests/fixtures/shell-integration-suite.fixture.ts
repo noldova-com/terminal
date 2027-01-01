@@ -120,14 +120,38 @@ class InterruptedStart {
   }
 }
 
+/** When the terminal showed an interrupt and when the person's file ended, counted from the typed key, so a failed test tells a lost interrupt from a late one. */
+class InterruptTimes {
+  private static readonly signs: readonly string[] = ["^C", "[file-ended]"];
+  private readonly typedAt: number = Date.now();
+  private readonly shown: Map<string, number> = new Map<string, number>();
+
+  public follow(text: string): void {
+    for (const sign of InterruptTimes.signs.filter(t => !this.shown.has(t) && text.includes(t)))
+      this.shown.set(sign, Date.now() - this.typedAt);
+  }
+
+  /** Called as the prompt comes. */
+  public describe(text: string): string {
+    const signs: readonly string[] = InterruptTimes.signs.map(t => `${t} ${this.shown.has(t) ? `after ${String(this.shown.get(t))} ms` : "never"}`);
+    return `The key was typed at ${new Date(this.typedAt).toISOString()}. Shown since then: ${signs.join(", ")}, the prompt after ${Date.now() - this.typedAt} ms. ` +
+      `From the file's start: ${JSON.stringify(text.slice(Math.max(0, text.indexOf("[file-began]"))).slice(0, OUTPUT_TAIL))}`;
+  }
+}
+
 /** Each work ends by itself long before the test's wait does, so a shell that takes no interrupt still shows it. */
 const POSIX_START: InterruptedStart = new InterruptedStart("echo \"[alive-$((1+1))]\"", "echo", { program: "sleep 8", loop: "while [ $SECONDS -lt 8 ]; do :; done" });
 const FISH_START: InterruptedStart = new InterruptedStart("echo \"[alive-\"(math 1+1)\"]\"", "echo",
   { program: "sleep 8", loop: "set -l end (math (date +%s) + 8); while test (date +%s) -lt $end; end" });
-/** PowerShell can go on in the file once the interrupt has ended its program, so the file itself ends when the program ran too short. */
+/**
+ * PowerShell can go on in the file once the interrupt has ended its program, so the file itself ends when the program ran too short.
+ * The loop runs no command: as each command ends, PowerShell 7 drops an interrupt that comes in that moment, and a loop of commands meets it now and then (#699).
+ * A loop no interrupt ended prints whether the key came as input, for the failed test's message; if that fails, the file still goes on to its end.
+ */
 const POWERSHELL_START: InterruptedStart = new InterruptedStart("\"[alive-$(1+1)]\"", "Write-Host", {
   program: `$due = (Get-Date).AddSeconds(7); ${process.platform === "win32" ? "ping.exe -n 9 127.0.0.1 | Out-Null" : "sleep 8"}; if ((Get-Date) -lt $due) { return }`,
-  loop: "$end = (Get-Date).AddSeconds(8); while ((Get-Date) -lt $end) { }"
+  loop: "$end = [DateTime]::UtcNow.AddSeconds(8); while ([DateTime]::UtcNow -lt $end) { }; " +
+    "try { Write-Host \"[Ctrl+C is input: $([Console]::TreatControlCAsInput), keys wait: $([Console]::KeyAvailable)]\" } catch { }"
 });
 /** When the interrupt comes, what the terminal has printed then, and what the person's file runs. */
 const INTERRUPTED_STARTS: readonly (readonly [string, string, string])[] = [
@@ -563,12 +587,17 @@ function defineRealShellTests(covered: readonly string[]): void {
           await vi.waitFor(() => assert.ok(fixture.text(sessionId).includes(sign), `${JSON.stringify(sign)} did not come.`),
             { timeout: SHELL_COLD_START_MS, interval: OPTIONS_POLL_MS });
 
+          const times: InterruptTimes = new InterruptTimes();
           await fixture.typeAsync(sessionId, "\u0003");
 
-          await fixture.waitForAsync(sessionId, () => fixture.kinds(sessionId).includes("B"), "The prompt has no marks.", SHELL_COLD_START_MS);
+          await fixture.waitForAsync(sessionId, t => {
+            times.follow(t);
+            return fixture.kinds(sessionId).includes("B");
+          }, "The prompt has no marks.", SHELL_COLD_START_MS);
+          const described: string = times.describe(fixture.text(sessionId));
           await runAfterInterruptAsync(sessionId, start);
           if (work !== "none")
-            assert.ok(!fixture.text(sessionId).includes("[file-ended]"), "The interrupt did not end what the person's file ran.");
+            assert.ok(!fixture.text(sessionId).includes("[file-ended]"), `The interrupt did not end what the person's file ran. ${described}`);
           await fixture.callAsync("terminal.close", { sessionId });
         });
       });
