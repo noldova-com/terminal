@@ -703,7 +703,8 @@ export declare class TerminalOwners {
    * as `Ended` at once and types nothing. While the target's shell is then busy, running a command or with text on its prompt line, or
    * always for a shell without the shell integration, which can't be told free, a run whose target says `Refuse` types nothing and fails as
    * `Busy`; one that says `Interrupt` waits up to two seconds for a command to start, sends it Ctrl+C, waits up to two seconds more for the
-   * shell to be back at an empty prompt, then types, else fails as `Busy`; a line that doesn't start gets no Ctrl+C. A run that comes while another run into the target is still starting types nothing and fails as `Busy` too.
+   * shell to be back at an empty prompt, then types, else fails as `Busy`; a line that doesn't start gets no Ctrl+C. A run that comes while another run into the target is still starting types nothing and fails as `Busy` too,
+   * and so does a run into a target that was still opening when the run came, as while the window's tabs are brought back.
    *
    * With `shown`, no tab opens or takes the focus for the run's terminal, whether the run picks a free one, opens a new one or is given a
    * target, and none opens later as the owner shows, since the app shows the terminal in its own pane; the terminal stays in the window's list
@@ -724,7 +725,7 @@ export declare class TerminalOwners {
    * {@link TerminalOwners.runAsync} rejects with it, or for `sessionId` or `whenBusy` when the target's own fields are refused.
    * @throws {@link TerminalRunNotTypedException} As the promise's rejection, when the runtime picked, opened or was given a terminal but didn't
    * type the commands, with
-   * the reason `Busy` for a busy target, and `Ended` for a target that isn't a person's terminal of the owner, of one of the kinds, that the
+   * the reason `Busy` for a busy target or one still opening, and `Ended` for a target that isn't a person's terminal of the owner, of one of the kinds, that the
    * window reaches; the promise rejects with what the runtime rejects with when it fails the run otherwise.
    *
    * @example
@@ -1062,7 +1063,8 @@ export declare class TerminalRunNotTypedException extends TerminalWindowExceptio
   /**
    * Why nothing was typed: `Input` when the person typed in the terminal after the run picked it, or its prompt line held text, `Tab` when the
    * commands hold a tab and the shell hasn't turned bracketed paste on, so it would take the tab as completion, or `Ended` when the terminal
-   * ended, closed or restarted first, or `Busy` when a run's target was busy and stayed so, or another run into it was still starting; for a
+   * ended, closed or restarted first, or `Busy` when a run's target was busy and stayed so, another run into it was still starting, or the target
+   * itself was still opening; for a
    * move, `Busy` while a command ran or the prompt was still drawing and `Input` while the prompt line held typed text. Never `Typed`.
    */
   public readonly reason: TerminalRunOutcome;

@@ -326,6 +326,12 @@ export class Resources {
         "[fish] moves fish to a folder whose name holds spaces, quotes, other scripts and its own special characters, and answers with it",
         "[fish] reports fish's working folder whole when its name holds U+009C",
         "[fish] reports fish's working folder whole when its name holds the mark's separator, and a backslash and a tab where the system allows them",
+        "[fish] marks fish's prompts and commands after an interrupt right after it opens",
+        "[fish] marks fish's prompts and commands after an interrupt when its integration has loaded",
+        "[fish] marks fish's prompts and commands after an interrupt of a program its startup file runs",
+        "[fish] marks fish's prompts and commands after an interrupt of a loop in its startup file",
+        "[fish] marks fish's prompts and commands after an interrupt when its startup file has ended",
+        "[fish] marks the next prompt after two interrupts at once, which may take the first prompt's marks",
         "[fish] marks fish's prompts and commands after config.fish, keeps the person's prompts' status, and hands no nonce or folder on",
         "[fish] answers an ask for options with fish's own completions that start with -, the screen unchanged and no other mark sent"
       ]

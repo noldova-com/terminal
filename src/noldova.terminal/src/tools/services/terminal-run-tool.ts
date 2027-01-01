@@ -71,6 +71,7 @@ export class TerminalRunTool extends TerminalTool<TerminalRunInput> {
     if (!prompt.isIdle)
       throw ToolFailures.create(ToolFailureCode.Unavailable, Resources.notIdleCode, Resources.formatTerminalNotIdle(input.terminalId));
     await this.gate.requireGrantAsync(TerminalRunTool.askFor(input, access, prompt, context), context);
+    await access.terminal.waitForInputAsync(context.signal);
     this.accessPolicy.requireStill(access, context);
     const command: IAgentCommand = TerminalTool.actOnGrantedState(input.terminalId, context, () => access.terminal.run(input.command.text, prompt, input.timeoutMilliseconds));
     await command.waitForEndAsync(input.yieldMilliseconds, context.signal);

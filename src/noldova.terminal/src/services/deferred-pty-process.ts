@@ -53,6 +53,10 @@ export class DeferredPtyProcess implements IPtyProcess {
     return this.process?.isEndForced ?? false;
   }
 
+  public get isKeepingInput(): boolean {
+    return !Object.isNull(this.typeEarly) && !this.hasFailed;
+  }
+
   public onData(listener: (data: string) => void): IDisposable {
     this.dataListeners.add(listener);
     return { dispose: () => this.dataListeners.delete(listener) };
@@ -78,6 +82,11 @@ export class DeferredPtyProcess implements IPtyProcess {
       this.process?.write(data);
     else
       this.earlyInput.push(data);
+  }
+
+  public dropInput(): void {
+    this.typeEarly = null;
+    this.earlyInput.length = 0;
   }
 
   public resize(columns: number, rows: number): void {
@@ -107,7 +116,7 @@ export class DeferredPtyProcess implements IPtyProcess {
 
   public async endAsync(): Promise<boolean> {
     this.isEnded = true;
-    this.dropKept();
+    this.dropInput();
     await this.starting;
     if (!Object.isUndefined(this.process))
       return this.process.endAsync();
@@ -154,7 +163,7 @@ export class DeferredPtyProcess implements IPtyProcess {
   /** Comes once: after it nothing more is written, so nothing more can fail. */
   private failStart(process: IPtyProcess, error: unknown): void {
     this.hasFailed = true;
-    this.dropKept();
+    this.dropInput();
     this.failed(error);
     void this.endFailedAsync(process).catch((endError: unknown) => this.failed(endError));
   }
@@ -172,16 +181,11 @@ export class DeferredPtyProcess implements IPtyProcess {
         type(data, t => this.failStart(process, t));
   }
 
-  private dropKept(): void {
-    this.typeEarly = null;
-    this.earlyInput.length = 0;
-  }
-
   private exit(event: IPtyExitEvent): void {
     if (this.hasExited)
       return;
     this.hasExited = true;
-    this.dropKept();
+    this.dropInput();
     for (const listener of this.exitListeners)
       listener(event);
   }

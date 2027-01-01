@@ -192,8 +192,8 @@ export declare const TerminalRunOutcome: {
   readonly NoShell: "NoShell";
 
   /**
-   * Nothing was typed: the run's given terminal was busy and stayed so, as its {@link TerminalRunBusy} says, or another run into it was
-   * still starting, wire value `"Busy"`.
+   * Nothing was typed: the run's given terminal was busy and stayed so, as its {@link TerminalRunBusy} says, another run into it was still
+   * starting, or the terminal itself was still opening, wire value `"Busy"`.
    */
   readonly Busy: "Busy";
 };

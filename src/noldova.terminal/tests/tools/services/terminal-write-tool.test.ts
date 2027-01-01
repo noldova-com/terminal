@@ -168,6 +168,18 @@ describe("TerminalWriteTool", () => {
     });
   }
 
+  it("sends nothing when what the terminal asks changed while it held input for a moment", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    terminal.onWaitingForInput = () => {
+      terminal.prompt = new FakeTerminalPrompt(false, "/work/project");
+    };
+
+    await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "q" })), ToolFailureCode.Stale, "terminal.stale");
+    assert.deepEqual(terminal.writes, []);
+  });
+
   it("sends nothing when the terminal changed after the grant", async () => {
     const harness: ToolHarness = new ToolHarness();
     const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");

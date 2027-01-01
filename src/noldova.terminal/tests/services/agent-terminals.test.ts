@@ -76,7 +76,7 @@ describe("AgentTerminals", () => {
       [terminal.ownerSessionId, terminal.shellId, terminal.shellPath, terminal.startFolder, terminal.title, terminal.hasShellIntegration, terminal.isRunning,
         terminal.isAwaitingSecret],
       ["session-1", "bash", "/bin/bash", "/work", String.empty, true, true, false]);
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, "/work", 2, false, 0));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, "/work", 2, false, 0, 0));
     assert.equal(terminal.readOneShotLine("make"), null);
   });
 
@@ -306,7 +306,7 @@ describe("AgentTerminals", () => {
   it("refuses to act on a prompt other than the one it showed", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
     const terminal: IAgentTerminal = await fixture.openBashAsync();
-    const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0);
+    const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0, 0);
 
     fixture.process.emitData(`${fixture.mark("P", "Cwd=/work")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
 
@@ -334,12 +334,12 @@ describe("AgentTerminals", () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
     fixture.host.bindAgentSession("session-1", "example.chat/42");
     const terminal: IAgentTerminal = await fixture.openBashAsync();
-    const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0);
+    const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0, 0);
 
     await fixture.host.handleAsync("terminal.input", { sessionId: terminal.id, data: "rm -rf " }, APP);
 
     assert.throws(() => terminal.run("make", shown, 0), StaleTerminalException);
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", 2, false, 1));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", 2, false, 1, 0));
     assert.deepEqual(fixture.process.writes, ["rm -rf "]);
   });
 
@@ -380,7 +380,7 @@ describe("AgentTerminals", () => {
     fixture.process.emitData(`\r\n${fixture.mark("C")}${fixture.mark("D", "0")}${fixture.mark("A")}$ ${fixture.mark("B")}`);
 
     assert.deepEqual([unechoed, echoed, terminal.readPrompt().isIdle], [false, false, true]);
-    assert.throws(() => terminal.run("ls", new TerminalPrompt(false, "/work", 2, false, 1), 0), StaleTerminalException);
+    assert.throws(() => terminal.run("ls", new TerminalPrompt(false, "/work", 2, false, 1, 0), 0), StaleTerminalException);
   });
 
   it("reads a new prompt that no command reached, as after Ctrl+C, as busy until the keys' settle passes", async () => {
@@ -627,7 +627,7 @@ describe("AgentTerminals", () => {
     terminal.write("secret\r", terminal.readPrompt());
     await terminal.interruptAsync(terminal.readPrompt(), () => undefined, SIGNAL);
 
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", null, true, 2));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", null, true, 2, 0));
     assert.deepEqual(fixture.process.writes, ["secret\r", "\u0003"]);
   });
 
@@ -698,7 +698,7 @@ describe("AgentTerminals", () => {
   it("runs each command as a one-shot in a terminal without integration, and sends keys to it while it runs", async () => {
     const fixture: TerminalsFixture = new TerminalsFixture();
     const terminal: IAgentTerminal = await fixture.openFishAsync();
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, null, null, false, 0));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, null, null, false, 0, 0));
     assert.equal(terminal.readOneShotLine("make all"), "/usr/bin/fish -c \"make all\"");
 
     const command: IAgentCommand = terminal.run("make", terminal.readPrompt(), 0);
@@ -708,7 +708,7 @@ describe("AgentTerminals", () => {
     terminal.write("secret\r", terminal.readPrompt());
     await terminal.interruptAsync(terminal.readPrompt(), () => undefined, SIGNAL);
 
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, null, null, true, 0));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, null, null, true, 0, 0));
     assert.deepEqual(fixture.spawner.calls[oneShot], "/usr/bin/fish [-c make] in /work at 120x30");
     assert.deepEqual(fixture.spawner.spawned[oneShot]?.writes, ["secret\r", "\u0003"]);
     fixture.spawner.spawned[oneShot]?.exit(1);

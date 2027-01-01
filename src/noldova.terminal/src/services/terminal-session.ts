@@ -36,6 +36,7 @@ import { PrintedText } from "./printed-text.ts";
 import { PseudoTerminal } from "./pseudo-terminal.ts";
 import { ResizeWakeup } from "./resize-wakeup.ts";
 import { ShellOptionsQueue } from "./shell-options-queue.ts";
+import { StartKeys } from "./start-keys.ts";
 import { TerminalHistory } from "./terminal-history.ts";
 import { TerminalMirror } from "./terminal-mirror.ts";
 
@@ -55,7 +56,6 @@ export class TerminalSession {
   private scanner: MarkScanner | null;
   private size: TerminalSize;
   private exit: TerminalExit | null = null;
-  private isClosing: boolean = false;
   private endsInput: boolean = false;
   private receivedOffset: number = 0;
   private reportedCwd: string | null = null;
@@ -69,6 +69,10 @@ export class TerminalSession {
   private idleAt: number = 0;
   private printing: PrintedText | null = null;
   private hasAnsweredOptions: boolean = false;
+  private startKeys: StartKeys = this.keepStartKeys();
+  private period: number = 0;
+  /** Whether the shell completed a prompt, which its start mark alone doesn't say. */
+  private hasPromptEnd: boolean = false;
   private readonly disposal: AbortController = new AbortController();
 
   public readonly sessionId: string;
@@ -137,6 +141,11 @@ export class TerminalSession {
 
   public get pid(): number | null {
     return this.terminal.pid;
+  }
+
+  /** Whether the shell gets no input any more, since its terminal closes or restarts. */
+  public get isClosing(): boolean {
+    return this.terminal.isClosing;
   }
 
   public get isEndForced(): boolean {
@@ -226,7 +235,20 @@ export class TerminalSession {
     return this.receivedOffset;
   }
 
-  public write(data: string, isKey: boolean = true, isPerson: boolean = false): void {
+  /** Goes up with every close, restart and reopening. Who wants to type takes it when asked to, and shows it when it types. */
+  public get inputPeriod(): number {
+    return this.period;
+  }
+
+  /** Whether input that was asked for in this period may still be typed. Otherwise it was meant for a shell that was closed or replaced since. */
+  public takesInputOf(period: number): boolean {
+    return period === this.period && !this.isClosing;
+  }
+
+  /** Types into the shell, unless it was closed, restarted or reopened since the input was asked for. */
+  public write(data: string, period: number, isKey: boolean = true, isPerson: boolean = false): void {
+    if (!this.takesInputOf(period))
+      return;
     if (isKey) {
       this.options.cancel();
       this.promptFolder?.type(data);
@@ -237,15 +259,29 @@ export class TerminalSession {
       this.enteredAt = Date.now();
     }
     this.commandPrompt?.type(data, isPerson);
-    this.terminal.write(data);
+    this.startKeys.type(data);
   }
 
   /** Types what `write` took before the shell ran. `failed` hears why the shell didn't take it. */
   public typeKept(data: string, failed: (error: unknown) => void): void {
-    this.terminal.write(data, failed);
+    this.startKeys.type(data, failed);
   }
 
-  public sendFolder(keys: string, folder: string): void {
+  /** Whether these keys would wait instead of going to the shell now. */
+  public holds(keys: string): boolean {
+    return this.terminal.isKeepingInput || this.terminal.isHoldingKeys || this.startKeys.holds(keys);
+  }
+
+  /** Waits while keys are held for the answer to the shell's cursor request, which comes at once or is given up soon. */
+  public async waitForCursorAnswerAsync(signal: AbortSignal): Promise<void> {
+    const deadline: number = Date.now() + Resources.cursorAnswerMilliseconds;
+    while (this.terminal.isHoldingKeys && Date.now() < deadline && !signal.aborted)
+      await this.changes.waitUntilAsync(() => !this.terminal.isHoldingKeys, Resources.foregroundPollMilliseconds, signal);
+  }
+
+  public sendFolder(keys: string, folder: string, period: number): void {
+    if (!this.takesInputOf(period))
+      return;
     this.options.cancel();
     this.beforeInput();
     this.terminal.write(`${keys}${Buffer.from(folder).toString(Resources.folderEncoding)}${Resources.enterKey}`);
@@ -254,7 +290,7 @@ export class TerminalSession {
   public typeLine(text: string): TypedLine {
     const line: TypedLine = new TypedLine(this.text.endOffset, text);
     this.typedLines.add(line);
-    this.write(text + Resources.enterKey);
+    this.write(text + Resources.enterKey, this.period);
     return line;
   }
 
@@ -289,8 +325,9 @@ export class TerminalSession {
     }
   }
 
-  public async askOptionsAsync(keys: string): Promise<ShellOptionsReply> {
-    if (!this.hasIntegration ||
+  public async askOptionsAsync(keys: string, period: number): Promise<ShellOptionsReply> {
+    if (!this.takesInputOf(period) ||
+      !this.hasIntegration ||
       !this.commands.hasOptionsBinding ||
       !this.commands.isWaitingAtPrompt ||
       !Object.isNull(this.commands.runningCommand) ||
@@ -303,7 +340,7 @@ export class TerminalSession {
     this.terminal.write(keys);
     const answered: ShellOptionsReply = await reply;
     if (answered.isTimedOut)
-      this.write(Resources.tabKey);
+      this.write(Resources.tabKey, period);
     return answered;
   }
 
@@ -370,27 +407,43 @@ export class TerminalSession {
     this.flow.detach(paneId);
   }
 
+  /** Begins the shell's end: it gets no input any more, also none that already waits. */
+  public beginClose(): void {
+    this.period++;
+    this.startKeys.drop();
+    this.terminal.close();
+  }
+
+  /** Gives the shell input again, when it lives on because its restart failed. */
+  public reopen(): void {
+    this.period++;
+    this.terminal.reopen();
+  }
+
   public async endAsync(): Promise<boolean> {
-    this.isClosing = true;
-    this.terminal.dropHeldKeys();
+    this.beginClose();
     if (this.commands.hasMarks && !this.commands.isWaitingAtPrompt)
       await this.changes.waitUntilAsync(() => this.commands.isWaitingAtPrompt || this.hasExited, Resources.promptSettleMilliseconds, this.disposal.signal);
     return this.terminal.endAsync();
   }
 
   public restart(process: IPtyProcess, nonce: string | null, size: TerminalSize): void {
+    this.period++;
     this.restartOffsets.push(this.text.endOffset);
     this.text.restart();
     this.commandPrompt?.stop();
     this.endsInput = false;
     this.wakeup?.stop();
+    this.startKeys.drop();
     this.terminal = this.startTerminal(process);
     if (this.flow.isPaused)
       this.terminal.pause();
     this.scanner = Object.isNull(nonce) ? null : new MarkScanner(nonce);
     this.hasIntegration = !Object.isNull(nonce);
     this.hasPrompted = false;
+    this.hasPromptEnd = false;
     this.commands = this.trackCommands();
+    this.startKeys = this.keepStartKeys();
     this.options.reset();
     this.hasAnsweredOptions = false;
     this.isPromptNew = false;
@@ -400,7 +453,6 @@ export class TerminalSession {
     this.promptFolder?.restart();
     this.printing = null;
     this.exit = null;
-    this.isClosing = false;
     this.size = size;
     this.mirror.resize(size);
     this.insert(Resources.restartReset + Resources.lineFeed.repeat(this.size.rows) + Resources.cursorHome, true);
@@ -418,6 +470,7 @@ export class TerminalSession {
 
   public disposeAsync(): Promise<readonly unknown[]> {
     this.disposal.abort();
+    this.startKeys.drop();
     this.wakeup?.stop();
     this.batcher.dispose();
     this.flow.dispose();
@@ -472,6 +525,8 @@ export class TerminalSession {
     this.wakeup?.receive(data);
     this.receivedOffset += data.length;
     this.promptFolder?.receive();
+    if (marks.some(t => TerminalSession.endsStart(t)))
+      this.startKeys.release();
     this.changes.notify();
   }
 
@@ -534,8 +589,10 @@ export class TerminalSession {
       this.listener.onCommandEnded(new TerminalCommandEnded(this.sessionId,
         !Object.isNull(exitCode) && exitCode >= ProtocolResources.minimumExitCode && exitCode <= ProtocolResources.maximumExitCode ? exitCode : null));
     }
-    else if (mark.kind === MarkKind.PromptEnd)
+    else if (mark.kind === MarkKind.PromptEnd) {
+      this.hasPromptEnd = true;
       this.promptedAt = Date.now();
+    }
     else if (mark.kind === MarkKind.PromptStart) {
       this.hasPrompted = true;
       this.promptedAt = null;
@@ -585,7 +642,32 @@ export class TerminalSession {
     return terminal;
   }
 
+  private keepStartKeys(): StartKeys {
+    // While the shell doesn't run yet, its process keeps all input in one order, and hands it over here once the shell runs.
+    return new StartKeys(() => this.hasIntegration && !this.hasExited && !this.terminal.isKeepingInput, (keys, failed) => this.terminal.write(keys, failed),
+      t => this.listener.onInputFailed(this.sessionId, FailureText.read(t)),
+      () => void this.tellMissingMarksAsync());
+  }
+
+  /** Tells when no marked prompt follows an interrupt that didn't wait for one. */
+  private async tellMissingMarksAsync(): Promise<void> {
+    const { commands } = this;
+    const { signal } = this.disposal;
+    const isSettled = (): boolean => this.hasPromptEnd || this.hasExited || this.isClosing || this.commands !== commands || signal.aborted;
+    await this.changes.waitUntilAsync(isSettled, Resources.integrationWaitMilliseconds, signal);
+    if (commands.isLoaded)
+      await this.changes.waitUntilAsync(isSettled, Resources.shellStartMilliseconds - Resources.integrationWaitMilliseconds, signal);
+    if (!isSettled())
+      this.listener.onMarksMissing(this.sessionId);
+  }
+
+  /** Whether an interrupt no longer takes the marks away: once a prompt is there, since one that comes while a shell gets its first prompt ready leaves it without them. */
+  private static endsStart(mark: ShellMark): boolean {
+    return mark.kind !== MarkKind.Loaded && mark.kind !== MarkKind.Property && mark.kind !== MarkKind.PromptStart;
+  }
+
   private end(exitCode: number | null): void {
+    this.startKeys.drop();
     this.wakeup?.stop();
     this.options.reset();
     this.batcher.flush();

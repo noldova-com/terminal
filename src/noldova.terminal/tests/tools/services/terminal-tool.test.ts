@@ -13,6 +13,7 @@ import { JsonException } from "@noldova/context.json";
 import { type IToolDescriptor, ToolCall, type ToolFailure, ToolFailureCode, type ToolResult, ToolRisk } from "@noldova/desktop.runtime";
 import { describe, it } from "vitest";
 
+import { HeldTerminalException } from "../../../src/tools/exceptions/held-terminal.exception.ts";
 import { StaleTerminalException } from "../../../src/tools/exceptions/stale-terminal.exception.ts";
 import type { ToolCallContext } from "../../../src/tools/models/tool-call-context.ts";
 import { TerminalTool } from "../../../src/tools/services/terminal-tool.ts";
@@ -88,6 +89,14 @@ describe("TerminalTool", () => {
     })), ToolFailureCode.Stale, "terminal.stale");
 
     assert.equal(failure.message, "Terminal t1 changed after the person allowed the action, so nothing was sent.");
+  });
+
+  it("fails as unavailable when the terminal holds input", async () => {
+    const failure: ToolFailure = await ToolHarness.assertFailsAsync(Promise.resolve().then(() => EchoTool.act(createContext(), () => {
+      throw new HeldTerminalException("t1");
+    })), ToolFailureCode.Unavailable, "terminal.inputHeld");
+
+    assert.equal(failure.message, "Terminal t1 isn't ready for keys yet, so nothing was sent. Read it with terminal_read, then try again.");
   });
 
   it("lets other errors of the action through unchanged", () => {

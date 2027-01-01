@@ -16,6 +16,12 @@ export interface IPtyProcess {
 
   readonly isEndForced: boolean;
 
+  /** Whether the shell doesn't run yet and what is written waits for it. */
+  readonly isKeepingInput?: boolean;
+
+  /** Forgets what waits for the shell to run, for a terminal that closes. */
+  dropInput?(): void;
+
   onData(listener: (data: string) => void): IDisposable;
 
   onExit(listener: (event: IPtyExitEvent) => void): IDisposable;

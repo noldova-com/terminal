@@ -25,7 +25,7 @@ export class PseudoTerminal {
   private readonly heldKeys: HeldKeys[] = [];
   private hasExited: boolean = false;
   private isEnding: boolean = false;
-  private dropsHeldKeys: boolean = false;
+  private isInputClosed: boolean = false;
   private openRequests: number = 0;
   private isResizeAsking: boolean = false;
   private isRequestShared: boolean = false;
@@ -66,9 +66,13 @@ export class PseudoTerminal {
     return this.openRequests > 0;
   }
 
-  /** `failed` hears why the process didn't take the data, also when it was held first. Without it the error is thrown. */
+  public get isKeepingInput(): boolean {
+    return this.process.isKeepingInput === true;
+  }
+
+  /** `failed` hears why the process didn't take the data, also when it was held first. Without it the error is thrown. All input goes to the process here. */
   public write(data: string, failed: ((error: unknown) => void) | null = null): void {
-    if (this.hasExited)
+    if (this.hasExited || this.isInputClosed)
       return;
     if (this.openRequests > 0) {
       this.heldKeys.push(new HeldKeys(data, failed));
@@ -125,17 +129,32 @@ export class PseudoTerminal {
       this.process.resume();
   }
 
+  /** Whether the shell is being closed, by a close of its terminal or for a restart. */
+  public get isClosing(): boolean {
+    return this.isInputClosed;
+  }
+
   /**
-   * Has the answer or the limit drop the held keys instead of writing them, for a terminal that closes: a shell that is slow to end, or doesn't, would run
-   * what the person left by closing it.
+   * Forgets what the shell didn't get yet, and refuses all input from here on, whoever sends it and whatever it waited for: a shell that is slow to end, or
+   * doesn't, would run what the person left by closing it. Only the terminal's own answers to the shell's requests still reach it.
    */
-  public dropHeldKeys(): void {
-    this.dropsHeldKeys = true;
+  public close(): void {
+    this.isInputClosed = true;
+    this.heldKeys.length = 0;
+    this.process.dropInput?.();
+  }
+
+  /** Takes input again, for a shell that lives on because its restart failed. */
+  public reopen(): void {
+    this.isInputClosed = false;
+    this.isEnding = false;
   }
 
   public endAsync(): Promise<boolean> {
     this.isEnding = true;
-    this.dropHeldKeys();
+    // A shell that exited by itself wasn't closed.
+    if (!this.hasExited)
+      this.close();
     this.resume();
     return this.process.endAsync();
   }
@@ -169,7 +188,7 @@ export class PseudoTerminal {
     this.openRequests = 0;
     this.isResizeAsking = false;
     const held: readonly HeldKeys[] = this.heldKeys.splice(0);
-    if (held.length === 0 || this.dropsHeldKeys)
+    if (held.length === 0)
       return;
     this.listener.onReleasingKeys?.();
     for (const keys of held)
