@@ -51,6 +51,7 @@ export class TerminalWindowPart implements IWindowPart {
         this.stopServing = TerminalPart.serve(context);
     });
     const shells: TerminalShellMenu = new TerminalShellMenu(context);
+    let reopening: Promise<void> = Promise.resolve();
     this.rejoinAsync = async () => {
       await TerminalWindowPart.showOwnerAsync(context, client);
       await TerminalWindowPart.restoreAsync(context, client, tabs.areDocuments);
@@ -99,10 +100,11 @@ export class TerminalWindowPart implements IWindowPart {
     context.onEvent(TerminalNames.runOpenedEvent, t => TerminalRunNotices.notice(TerminalReference.fromJson(t).sessionId));
     context.onEvent(TerminalNames.runEndedEvent, t => TerminalRunEnds.end(TerminalRunEnded.fromJson(t)));
     context.onEvent(TerminalNames.movedEvent,
-      t => void TerminalWindowPart.openMovedAsync(context, client, t).catch((error: unknown) => context.log(Resources.formatMovedOpenFailed(error))));
+      t => void TerminalWindowPart.openMovedAsync(context, client, tabs, reopening, t).catch((error: unknown) => context.log(Resources.formatMovedOpenFailed(error))));
     context.onEvent(TerminalNames.renamedEvent,
       t => void client.retitleAsync(TerminalName.fromJson(t)).catch((error: unknown) => context.log(Resources.formatRetitleFailed(error))));
-    await Promise.all([serving, TerminalWindowPart.reopenAsync(context, client, shells, tabs)]);
+    reopening = TerminalWindowPart.reopenAsync(context, client, shells, tabs);
+    await Promise.all([serving, reopening]);
   }
 
   public async reconnectAsync(): Promise<boolean> {
@@ -186,10 +188,19 @@ export class TerminalWindowPart implements IWindowPart {
   }
 
   /** Opens the tab of a terminal whose own window was closed while a program ran in it, when this window is the one it goes on in. */
-  private static async openMovedAsync(context: IWindowPartContext, client: TerminalRuntimeClient, payload: JsonValue): Promise<void> {
+  private static async openMovedAsync(context: IWindowPartContext, client: TerminalRuntimeClient, tabs: TerminalTabRecord, reopening: Promise<void>,
+    payload: JsonValue): Promise<void> {
     const moved: TerminalSummary = TerminalSummary.fromJson(payload);
     if (moved.windowKey === context.windowKey)
-      await client.openTabsAsync([moved.sessionId], null, () => true, false);
+      await tabs.trackAsync(TerminalWindowPart.openMovedOnceAsync(context, client, tabs, reopening, moved.sessionId));
+  }
+
+  /** The window's start may open the terminal's tab too, and the saved layout would drop one opened before it, so this waits for both. */
+  private static async openMovedOnceAsync(context: IWindowPartContext, client: TerminalRuntimeClient, tabs: TerminalTabRecord, reopening: Promise<void>,
+    sessionId: string): Promise<void> {
+    await reopening;
+    if (!Object.isNull(await context.listOpenDocumentsAsync(Resources.sessionDocument)))
+      await client.openTabsAsync([sessionId], null, t => !tabs.has(t) && !tabs.hasClosed(t), false);
   }
 
   private static async reopenAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,

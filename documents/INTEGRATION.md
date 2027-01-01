@@ -120,9 +120,10 @@ TerminalStart.openAsDocuments();
 - A terminal opened from a terminal document's tab row stands right after that document; `terminal.new`'s `tabGroup` has no effect.
 - Toggle Terminal shows the terminal used last, or gives the focus back from it, and hides nothing.
 - Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
-  With Restore terminals at start, `terminal.restoreTerminals`, off, the last run's terminals are gone for good, and a reload still keeps the terminals that run.
-- Each window has its own terminals, those without an owner, and brings them back after a restart; a new window opens with a new one.
-  Closing a window while another stays open ends its terminals, but one in which something may still run moves to another window and goes on there.
+  Unless the app already takes New Terminal, the last run's terminals come back or, with Restore terminals at start, `terminal.restoreTerminals`, off, are gone for good, and a reload keeps the terminals that run either way.
+  While the app takes New Terminal, the window leaves the last run's terminals alone, whatever the setting says: it neither opens nor forgets them.
+- Each window has its own terminals, those without an owner, and, unless the app already takes New Terminal, brings them back after a restart; a new window opens with a new one.
+  Closing a window while another stays open ends its terminals, but one in which something may still run moves to another window, which opens its tab, also while the app takes New Terminal.
 - A window in which no terminal has a tab then opens one, unless the app already takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)): the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
 - The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
 - An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
@@ -347,7 +348,7 @@ unregister();
 - A provider comes after Terminal's window part activates, so it doesn't keep the last run's terminals out of the window's start; the setting Restore terminals at start, `terminal.restoreTerminals`, does.
   The person can turn it off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't turn it off for them.
   Off, the window has the runtime forget the terminals the last run left open, at activation and when the runtime starts again, and in the bottom dock it reopens no tabs for the terminals the runtime still has.
-- While a provider is in place, the runtime starting again opens no terminals or tabs either, whatever the setting says, so none comes back during the session.
+- While a provider is in place, the runtime starting again opens no terminals or tabs either, whatever the setting says, so none comes back during the session; the last run's terminals stay kept, neither opened nor forgotten.
 - A window takes one provider: a second throws `NewTerminalProvidedException` until the first one's `unregister` runs.
 - Without a provider, New Terminal opens a terminal in a tab, as before.
 

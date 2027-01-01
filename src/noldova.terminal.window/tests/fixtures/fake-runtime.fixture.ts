@@ -244,6 +244,8 @@ export class FakeRuntime {
 
   private restore(params: TerminalRestoreParams): JsonValue {
     this.size = params.size;
+    if (Object.isNull(params.restores))
+      return null;
     const saved: readonly TerminalSummary[] = this.saved.splice(0);
     if (params.restores)
       this.sessions.push(...saved);

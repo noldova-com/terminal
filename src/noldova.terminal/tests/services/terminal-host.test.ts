@@ -3619,6 +3619,38 @@ describe("TerminalHost", () => {
         assert.deepEqual([(await keysAsync(fixture)).at(1), fixture.spawner.spawned.length, fixture.process.ends], [[sessionId, "window-2"], 3, 0]);
       });
 
+      it.each([["a direct line", 1], ["lines queued behind one", 3]] as const)("keeps a shell that got %s, though its prompt was drawn again before the command started", async (_name, lines) => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        const sent: string = await openShownAsync(fixture, main);
+        showPrompt(fixture, fixture.process);
+        for (let line: number = 0; line < lines; line++)
+          await fixture.host.handleAsync("terminal.input", { sessionId: sent, data: "make\r" }, main);
+        showPrompt(fixture, fixture.process);
+
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        assert.deepEqual(await keysAsync(fixture), [[stays, "window-2"], [sent, "window-2"]]);
+      });
+
+      it.each(["terminal.restore", "terminal.sessions"] as const)("tells the window that takes a terminal no window was left to take, once, when its first request is %s", async method => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        const provided: JsonValue = { size: SIZE, shellId: null, storedLimit: 104_857_600, restores: null, keepsWindows: true };
+        await fixture.host.handleAsync("terminal.restore", provided, main);
+        const busy: string = await openInAsync(fixture, main);
+        await runCommandAsync(fixture, fixture.process);
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+        const before: number = fixture.moved.published.length;
+
+        await fixture.host.handleAsync(method, method === "terminal.restore" ? provided : null, second);
+        for (const next of ["terminal.restore", "terminal.sessions"] as const)
+          await fixture.host.handleAsync(next, next === "terminal.restore" ? provided : null, second);
+
+        assert.deepEqual([fixture.moved.published.slice(before).map(t => TerminalSummary.fromJson(t)).map(t => [t.sessionId, t.windowKey]), savedKeys(fixture)],
+          [[[busy, "window-2"]], [[busy, "window-2"]]]);
+      });
+
       it("neither ends nor restarts a terminal that has no window yet, or for a caller without a window's key", async () => {
         const fixture: HostFixture = await HostFixture.createAsync();
         await fixture.host.handleAsync("terminal.restore", restore, main);

@@ -475,13 +475,11 @@ export class TerminalHost {
       else if (this.sessions.get(t.session.sessionId) === t) {
         // Windows closed and opened while the shell was asked, so only now it's known which one is left to take it.
         this.giveToWindow(t, this.audience.lastKey(connection));
-        this.audience.publish(this.events.moved, t,
-          t.session.toSummary(t.folder, false, false, null, true, t.name, t.shell.name, t.windowKey).toJson());
       }
     }));
   }
 
-  /** Gives the terminals no window was left to take to the first window that asks for the list, so that no second one shows them. */
+  /** Gives the terminals no window was left to take to the first window that says how it shows its own or asks for the list, so that no second one shows them. */
   private giveLeftTerminals(client: RequestClient): void {
     if (!this.keepsWindows || Object.isNull(client.windowKey))
       return;
@@ -493,6 +491,8 @@ export class TerminalHost {
   private giveToWindow(terminal: HostedTerminal, key: string | null): void {
     terminal.windowKey = key;
     this.saved.moveToWindow(terminal.session.sessionId, key);
+    this.audience.publish(this.events.moved, terminal,
+      terminal.session.toSummary(terminal.folder, false, false, null, true, terminal.name, terminal.shell.name, key).toJson());
   }
 
   /** Whether nothing runs in a terminal for sure. Whatever can't be told counts as something that may run. */
@@ -956,6 +956,7 @@ export class TerminalHost {
         return;
     }
     this.keepsWindows = params.keepsWindows;
+    this.giveLeftTerminals(client);
     if (Object.isNull(params.restores))
       return;
     this.restoring ??= params.restores ? this.restoreSavedAsync(params, client) : this.forgetLastRunAsync();

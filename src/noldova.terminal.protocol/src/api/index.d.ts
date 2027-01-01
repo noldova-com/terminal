@@ -5563,9 +5563,8 @@ export declare class TerminalNames {
   public static readonly linesMethod: string;
 
   /**
-   * `"terminal.restore"`, which takes a {@link TerminalRestoreParams} and opens
-   * again, once a run, the person's terminals the last run left open, with
-   * their ids; it answers with null.
+   * `"terminal.restore"`, which takes a {@link TerminalRestoreParams} and does, once a run, what its
+   * {@link TerminalRestoreParams.restores} says with the person's terminals the last run left open; it answers with null.
    */
   public static readonly restoreMethod: string;
 
@@ -5731,7 +5730,8 @@ export declare class TerminalNames {
   /**
    * `"terminal.moved"`, which tells every window that reaches a terminal that it now belongs to another window, since its own was closed
    * while something may have run in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab,
-   * or is `null` while no window is left to take it: then it belongs to the first that asks for {@link TerminalNames.sessionsMethod}.
+   * or is `null` while no window is left to take it: then it belongs to the first that sends
+   * {@link TerminalNames.restoreMethod} or asks for {@link TerminalNames.sessionsMethod}, and the event comes again with that window's key.
    */
   public static readonly movedEvent: string;
 
@@ -6395,10 +6395,10 @@ export declare class TerminalRestartParams {
 }
 
 /**
- * The window part's request that the runtime open again the person's terminals the last run left open.
+ * The window part's request about the person's terminals the last run left open: {@link TerminalRestoreParams.restores} says what becomes of them.
  *
  * @remarks
- * The terminals open at the given size, which each pane fits once it attaches, and keep the output a new terminal would.
+ * Terminals that come back open at the given size, which each pane fits once it attaches, and keep the output a new terminal would.
  * A terminal whose shell is gone starts the window's default shell while the runtime finds it, else the runtime's default.
  *
  * @example

@@ -347,6 +347,83 @@ describe("CommandTracker", () => {
       assert.equal(new TrackedText().track(new ShellMark(MarkKind.Property, value, 5)).cwd, null);
     });
 
+  for (const hasStart of [true, false])
+    describe(`when a prompt is drawn again ${hasStart ? "whole" : "without its start mark"}`, () => {
+      const end: number = PROMPT.length;
+
+      function drawFirst(): CommandTracker {
+        return new TrackedText(`${PROMPT}${`\n${PROMPT}`.repeat(3)}`).track(new ShellMark(MarkKind.PromptStart, null, 0), new ShellMark(MarkKind.PromptEnd, null, end));
+      }
+
+      function drawAgain(tracker: CommandTracker, drawing: number, whileDrawing: () => void = () => undefined): void {
+        if (hasStart)
+          tracker.apply(new ShellMark(MarkKind.PromptStart, null, drawing * (end + 1) - 1));
+        whileDrawing();
+        tracker.apply(new ShellMark(MarkKind.PromptEnd, null, (drawing + 1) * (end + 1) - 1));
+      }
+
+      function runCommand(tracker: CommandTracker): void {
+        tracker.apply(new ShellMark(MarkKind.OutputStart, null, 100));
+        tracker.apply(new ShellMark(MarkKind.CommandEnd, "0", 110));
+        tracker.apply(new ShellMark(MarkKind.PromptStart, null, 110));
+        tracker.apply(new ShellMark(MarkKind.PromptEnd, null, 120));
+      }
+
+      it("still waits for the command of a line entered before, with lines queued behind it or none", () => {
+        for (const queued of [0, 2]) {
+          const tracker: CommandTracker = drawFirst();
+          for (let lines: number = 0; lines <= queued; lines++)
+            tracker.enterLine();
+
+          const waits: boolean[] = [tracker.isWaitingForLine];
+          for (const drawing of [1, 2]) {
+            drawAgain(tracker, drawing);
+            waits.push(tracker.isWaitingForLine);
+          }
+          assert.deepEqual([waits, tracker.promptIdentity], [[false, false, false], end]);
+
+          const later: boolean[] = [];
+          for (let commands: number = 0; commands <= queued; commands++) {
+            runCommand(tracker);
+            later.push(tracker.isWaitingForLine);
+          }
+          assert.deepEqual(later, [...new Array<boolean>(queued).fill(false), true]);
+        }
+      });
+
+      it("counts the 10 seconds of lines sent ahead from its first drawing, and none of them again after that", () => {
+        const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+        try {
+          const tracker: CommandTracker = new TrackedText(`${PROMPT}${`\n${PROMPT}`.repeat(3)}`).track();
+          for (let lines: number = 0; lines < 3; lines++)
+            tracker.enterLine();
+          tracker.apply(new ShellMark(MarkKind.PromptStart, null, 0));
+          tracker.apply(new ShellMark(MarkKind.PromptEnd, null, end));
+
+          const waits: boolean[] = [];
+          for (const [drawing, time] of [[1, 10_999], [2, 11_000], [3, 30_000]] as const) {
+            now.mockReturnValue(time);
+            drawAgain(tracker, drawing);
+            waits.push(tracker.isWaitingForLine);
+          }
+
+          assert.deepEqual(waits, [false, true, true]);
+        }
+        finally {
+          now.mockRestore();
+        }
+      });
+
+      it("waits for the command of a line entered while it was drawn, and for no other", () => {
+        const tracker: CommandTracker = drawFirst();
+        drawAgain(tracker, 1, () => tracker.enterLine());
+        const pending: boolean = tracker.isWaitingForLine;
+        runCommand(tracker);
+
+        assert.deepEqual([pending, tracker.isWaitingForLine], [false, true]);
+      });
+    });
+
   it("keeps a prompt drawn again whole, and starts the person's line after the new drawing", () => {
     const end: number = PROMPT.length;
     const tracker: CommandTracker = new TrackedText(`${PROMPT}\n${PROMPT}`).track(

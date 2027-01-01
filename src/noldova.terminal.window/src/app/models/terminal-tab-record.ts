@@ -9,6 +9,7 @@
 /** What one activation of the window part does with its terminals' tabs. */
 export class TerminalTabRecord {
   private readonly open: Set<string> = new Set<string>();
+  private readonly closed: Set<string> = new Set<string>();
   private readonly requests: Set<Promise<void>> = new Set<Promise<void>>();
   private anyOpened: boolean = false;
 
@@ -44,13 +45,20 @@ export class TerminalTabRecord {
   public add(sessionId: string): void {
     this.anyOpened = true;
     this.open.add(sessionId);
+    this.closed.delete(sessionId);
   }
 
   public remove(sessionId: string): void {
     this.open.delete(sessionId);
+    this.closed.add(sessionId);
   }
 
   public has(sessionId: string): boolean {
     return this.open.has(sessionId);
+  }
+
+  /** Whether a terminal's tab closed, or the terminal ended, since the activation began. */
+  public hasClosed(sessionId: string): boolean {
+    return this.closed.has(sessionId);
   }
 }
