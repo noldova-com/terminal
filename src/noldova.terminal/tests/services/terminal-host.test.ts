@@ -447,6 +447,13 @@ class TypingRequest {
 }
 
 class HostSteps {
+  /** Sends a line to the shell the terminal has now, without a request. */
+  public static sendNow(fixture: HostFixture, sessionId: string, data: string): void {
+    const terminal: ReturnType<TerminalHost["findTerminal"]> = fixture.host.findTerminal(sessionId);
+    assert.ok(terminal);
+    terminal.session.write(data, terminal.session.inputPeriod);
+  }
+
   public static async storedFolderAsync(temporaryFolder: string): Promise<string> {
     const names: string[] = (await readdir(temporaryFolder)).filter(t => t.startsWith("noldova-terminal-lines-"));
     assert.equal(names.length, 1);
@@ -3653,12 +3660,12 @@ describe("TerminalHost", () => {
         }),
         new NamedCase<UnsureAct>("that was sent a line before its first prompt", (fixture, process, sessionId) => {
           process.foregroundProcessGroup = process.pid;
-          fixture.host.findTerminal(sessionId)?.session.write("npm start\r");
+          HostSteps.sendNow(fixture, sessionId, "npm start\r");
         }),
         new NamedCase<UnsureAct>("that was sent three lines and has run only two", (fixture, process, sessionId) => {
           const nonce: string = HostSteps.nonceOf(fixture, process);
           showPrompt(fixture, process);
-          fixture.host.findTerminal(sessionId)?.session.write("first\rsecond\rthird\r");
+          HostSteps.sendNow(fixture, sessionId, "first\rsecond\rthird\r");
           for (let ran = 0; ran < 2; ran++) {
             process.emitData(`\u001b]6973;C;${nonce}\u0007\u001b]6973;D;${nonce};0\u0007`);
             showPrompt(fixture, process);
@@ -3666,14 +3673,14 @@ describe("TerminalHost", () => {
         }),
         new NamedCase<UnsureAct>("that was sent two lines before its first prompt and has run only one", (fixture, process, sessionId) => {
           const nonce: string = HostSteps.nonceOf(fixture, process);
-          fixture.host.findTerminal(sessionId)?.session.write("first\rsecond\r");
+          HostSteps.sendNow(fixture, sessionId, "first\rsecond\r");
           showPrompt(fixture, process);
           process.emitData(`\u001b]6973;C;${nonce}\u0007\u001b]6973;D;${nonce};0\u0007`);
           showPrompt(fixture, process);
         }),
         new NamedCase<UnsureAct>("that was sent a line its output hasn't followed yet", (fixture, process, sessionId) => {
           showPrompt(fixture, process);
-          fixture.host.findTerminal(sessionId)?.session.write("npm start\r");
+          HostSteps.sendNow(fixture, sessionId, "npm start\r");
         })
       ])("moves a shell $name, since something may run in it", async ({ value: act }) => {
         const fixture: HostFixture = await HostFixture.createAsync();
@@ -3718,7 +3725,7 @@ describe("TerminalHost", () => {
 
         const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1, "main");
         await vi.waitFor(() => assert.equal(vi.mocked(fixture.process.readForegroundProcessAsync).mock.calls.length, 1));
-        fixture.host.findTerminal(sent)?.session.write("npm start\r");
+        HostSteps.sendNow(fixture, sent, "npm start\r");
         read.resolve(new ForegroundProcess(fixture.process.pid, "/bin/bash", "bash", "/bin/bash", "bash"));
         await closing;
 
