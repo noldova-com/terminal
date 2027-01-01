@@ -325,14 +325,14 @@ export class TerminalSession {
     }
   }
 
-  public async askOptionsAsync(keys: string): Promise<ShellOptionsReply> {
-    if (!this.hasIntegration ||
+  public async askOptionsAsync(keys: string, period: number): Promise<ShellOptionsReply> {
+    if (!this.takesInputOf(period) ||
+      !this.hasIntegration ||
       !this.commands.hasOptionsBinding ||
       !this.commands.isWaitingAtPrompt ||
       !Object.isNull(this.commands.runningCommand) ||
       !Object.isNull(this.exit))
       return ShellOptionsReply.none;
-    const { period } = this;
     const reply: Promise<ShellOptionsReply> = this.options.askAsync(this.hasAnsweredOptions
       ? Resources.optionsMilliseconds
       : Resources.firstOptionsMilliseconds);

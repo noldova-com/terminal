@@ -29,13 +29,16 @@ export class FakeTerminalPrompt implements ITerminalPrompt {
   public readonly promptOffset: number | null;
   public readonly isAwaitingSecret: boolean;
   public readonly inputCount: number;
+  public readonly inputPeriod: number;
 
-  public constructor(isIdle: boolean, cwd: string | null, promptOffset: number | null = null, isAwaitingSecret: boolean = false, inputCount: number = 0) {
+  public constructor(isIdle: boolean, cwd: string | null, promptOffset: number | null = null, isAwaitingSecret: boolean = false, inputCount: number = 0,
+    inputPeriod: number = 0) {
     this.isIdle = isIdle;
     this.cwd = cwd;
     this.promptOffset = promptOffset;
     this.isAwaitingSecret = isAwaitingSecret;
     this.inputCount = inputCount;
+    this.inputPeriod = inputPeriod;
   }
 
   public equals(other: ITerminalPrompt): boolean {
@@ -43,7 +46,8 @@ export class FakeTerminalPrompt implements ITerminalPrompt {
       other.cwd === this.cwd &&
       other.promptOffset === this.promptOffset &&
       other.isAwaitingSecret === this.isAwaitingSecret &&
-      other.inputCount === this.inputCount;
+      other.inputCount === this.inputCount &&
+      other.inputPeriod === this.inputPeriod;
   }
 }
 

@@ -19,6 +19,7 @@ import { RequestClient } from "../../src/models/request-client.ts";
 import { Shell } from "../../src/models/shell.ts";
 import { TerminalPrompt } from "../../src/models/terminal-prompt.ts";
 import { AgentTerminal } from "../../src/services/agent-terminal.ts";
+import type { TerminalSession } from "../../src/services/terminal-session.ts";
 import type { InterruptOutcome } from "../../src/tools/enums/interrupt-outcome.ts";
 import { HeldTerminalException } from "../../src/tools/exceptions/held-terminal.exception.ts";
 import { StaleTerminalException } from "../../src/tools/exceptions/stale-terminal.exception.ts";
@@ -147,7 +148,7 @@ describe("AgentTerminal", () => {
     await waiting;
 
     assert.deepEqual([before, terminal.hasShellIntegration, terminal.hasPendingLine], [false, true, false]);
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, "/work", 2, false, 0));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, "/work", 2, false, 0, 0));
     assert.equal(terminal.readOneShotLine("make"), null);
   });
 
@@ -339,7 +340,7 @@ describe("AgentTerminal", () => {
     await terminal.waitForIntegrationAsync(SIGNAL);
 
     assert.equal(terminal.hasShellIntegration, false);
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, null, null, false, 0));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(true, null, null, false, 0, 0));
     assert.equal(terminal.readOneShotLine("make all"), "/usr/bin/fish -c \"make all\"");
   });
 
@@ -597,7 +598,7 @@ describe("AgentTerminal", () => {
     fixture.process.emitData(`sudo make\r\n${fixture.mark("C")}[sudo] password for a: `);
 
     assert.equal(terminal.isAwaitingSecret, true);
-    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", null, true, 0));
+    assert.deepEqual(terminal.readPrompt(), new TerminalPrompt(false, "/work", null, true, 0, 0));
   });
 
   it("waits for the password while stars are drawn for it, until the command ends, also in the middle of that line", async () => {
@@ -627,10 +628,33 @@ describe("AgentTerminal", () => {
     assert.deepEqual([before, terminal.isRunning, terminal.isAwaitingSecret], [true, true, false]);
   });
 
+  for (const hasFailed of [false, true])
+    it(`refuses to run, write or interrupt once the person restarted the shell it showed, also without integration, when the restart ${hasFailed ? "failed, so the old shell lives on" : "gave a new shell"}`,
+      async () => {
+        const fixture: AgentTerminalFixture = new AgentTerminalFixture();
+        const terminal: AgentTerminal = await fixture.withoutIntegrationAsync(() => fixture.openAsync("fish"));
+        await terminal.waitForIntegrationAsync(SIGNAL);
+        const session: TerminalSession | undefined = fixture.host.findTerminal(terminal.id)?.session;
+        assert.ok(!Object.isUndefined(session));
+        const shown: ITerminalPrompt = terminal.readPrompt();
+        const restarted: FakePtyProcess = new FakePtyProcess(4_243);
+
+        session.beginClose();
+        if (hasFailed)
+          session.reopen();
+        else
+          session.restart(restarted, null, new TerminalSize(120, 30));
+
+        assert.throws(() => terminal.run("make", shown, 0), t => StaleRefusal.check(t, terminal.id));
+        assert.throws(() => terminal.write("y\r", shown), t => StaleRefusal.check(t, terminal.id));
+        await assert.rejects(terminal.interruptAsync(shown, () => undefined, SIGNAL), t => StaleRefusal.check(t, terminal.id));
+        assert.deepEqual([fixture.process.writes, restarted.writes], [[], []]);
+      });
+
   it("refuses to run, write or interrupt at a prompt other than the one it showed, and sends nothing", async () => {
     const fixture: AgentTerminalFixture = new AgentTerminalFixture();
     const terminal: AgentTerminal = await fixture.openBashAsync();
-    const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0);
+    const shown: TerminalPrompt = new TerminalPrompt(true, "/work", 2, false, 0, 0);
 
     fixture.showPrompt();
 
@@ -719,7 +743,7 @@ describe("AgentTerminal", () => {
     const oneShot: FakePtyProcess = await spawning;
     await oneShot.waitUntilReadAsync();
     oneShot.emitData("Password: ");
-    const asking: TerminalPrompt = new TerminalPrompt(false, null, null, true, 0);
+    const asking: TerminalPrompt = new TerminalPrompt(false, null, null, true, 0, 0);
     const prompt: ITerminalPrompt = terminal.readPrompt();
     terminal.write("secret\r", terminal.readPrompt());
     await new EarlyInterrupt(terminal).outcome;

@@ -139,9 +139,9 @@ export class AgentTerminal implements IAgentTerminal {
   public readPrompt(): ITerminalPrompt {
     if (!this.hasShellIntegration)
       return new TerminalPrompt(this.isRunning && !this.isStarting && this.oneShot?.isRunning !== true && !this.hasUnechoedInput, null, null,
-        this.isAwaitingSecret, this.hosted.inputCount);
+        this.isAwaitingSecret, this.hosted.inputCount, this.session.inputPeriod);
     const isIdle: boolean = this.isRunning && !this.hasUnechoedInput && this.session.readPromptLine() === String.empty;
-    return new TerminalPrompt(isIdle, this.session.commands.cwd, this.session.commands.promptIdentity, this.isAwaitingSecret, this.hosted.inputCount);
+    return new TerminalPrompt(isIdle, this.session.commands.cwd, this.session.commands.promptIdentity, this.isAwaitingSecret, this.hosted.inputCount, this.session.inputPeriod);
   }
 
   public readOneShotLine(command: string): string | null {
@@ -163,13 +163,13 @@ export class AgentTerminal implements IAgentTerminal {
     this.requireExpected(expected);
     if (this.oneShot?.isRunning !== true && keys !== Resources.interruptKey)
       this.requireDelivery(keys);
-    this.send(keys);
+    this.send(keys, expected.inputPeriod);
   }
 
   public async interruptAsync(expected: ITerminalPrompt, requireStill: () => void, signal: AbortSignal): Promise<InterruptOutcome> {
     this.requireExpected(expected);
     if (this.oneShot?.isRunning === true || !this.session.hasUnstartedLine) {
-      this.send(Resources.interruptKey);
+      this.send(Resources.interruptKey, expected.inputPeriod);
       return InterruptOutcome.Sent;
     }
     const line: EnteredLine = new EnteredLine(this.session);
@@ -178,7 +178,7 @@ export class AgentTerminal implements IAgentTerminal {
       requireStill();
       if (this.hosted.inputCount !== expected.inputCount)
         throw new StaleTerminalException(this.id);
-      this.send(Resources.interruptKey);
+      this.send(Resources.interruptKey, expected.inputPeriod);
       await this.session.changes.waitUntilAsync(() => AgentTerminal.isOver(AgentTerminal.readInterrupted(line)), Resources.graceMilliseconds, signal);
     }
     return AgentTerminal.readInterrupted(line);
@@ -237,12 +237,12 @@ export class AgentTerminal implements IAgentTerminal {
     }
   }
 
-  private send(data: string): void {
+  private send(data: string, period: number): void {
     if (this.oneShot?.isRunning === true)
       this.oneShot.write(data);
     else {
       this.hosted.recordInput(false, data, true);
-      this.session.write(data, this.session.inputPeriod);
+      this.session.write(data, period);
     }
   }
 

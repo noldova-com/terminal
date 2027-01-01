@@ -12,6 +12,8 @@ export interface ITerminalPrompt {
   readonly promptOffset: number | null;
   readonly isAwaitingSecret: boolean;
   readonly inputCount: number;
+  /** Goes up with every close, restart and reopening of the shell, so that input meant for an earlier one is told apart. */
+  readonly inputPeriod: number;
 
   equals(other: ITerminalPrompt): boolean;
 }

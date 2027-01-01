@@ -524,8 +524,7 @@ function defineRealShellTests(covered: readonly string[]): void {
   });
 
   /**
-   * Runs a command once the shell has dealt with the interrupt, which can bring another prompt: it drops keys that come before. Git Bash at times deals with it only at the next key,
-   * which it drops too, so an Enter comes first, and the command once that has brought a prompt.
+   * Runs a command after an interrupt. After the interrupt, it sends Enter and waits for a new marked prompt before typing the command.
    */
   async function runAfterInterruptAsync(sessionId: string, start: InterruptedStart): Promise<void> {
     await fixture.waitForQuietAsync(sessionId);

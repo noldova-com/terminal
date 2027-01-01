@@ -1620,7 +1620,7 @@ describe("TerminalSession marking the shell's line", () => {
       const session: TerminalSession = createSession(process, recorder, new TerminalSize(80, 24), null,"n1", TerminalShellKind.Bash);
       process.emitData(BOUND_PROMPT);
 
-      const reply: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const reply: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;O;n1;--all;--a\\x3bb\u0007");
       const answered: ShellOptionsReply = await reply;
 
@@ -1635,13 +1635,13 @@ describe("TerminalSession marking the shell's line", () => {
       const process: FakePtyProcess = new FakePtyProcess();
       const session: TerminalSession = createSession(process, new SessionRecorder(), new TerminalSize(80, 24), null,"n1", TerminalShellKind.Bash);
       process.emitData("\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
-      const beforeBinding: ShellOptionsReply = await session.askOptionsAsync(KEYS);
+      const beforeBinding: ShellOptionsReply = await session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData(BOUND_PROMPT + "\u001b]6973;C;n1\u0007");
-      const running: ShellOptionsReply = await session.askOptionsAsync(KEYS);
+      const running: ShellOptionsReply = await session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;D;n1;0\u0007\u001b]6973;P;n1;Options=0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
-      const unbound: ShellOptionsReply = await session.askOptionsAsync(KEYS);
+      const unbound: ShellOptionsReply = await session.askOptionsAsync(KEYS, session.inputPeriod);
 
-      assert.deepEqual([beforeBinding, running, unbound, await plain.askOptionsAsync(KEYS)], [
+      assert.deepEqual([beforeBinding, running, unbound, await plain.askOptionsAsync(KEYS, plain.inputPeriod)], [
         ShellOptionsReply.none, ShellOptionsReply.none, ShellOptionsReply.none, ShellOptionsReply.none]);
       assert.deepEqual([process.writes, unmarked.writes], [[], []]);
       await Promise.all([session.disposeAsync(), plain.disposeAsync()]);
@@ -1651,14 +1651,14 @@ describe("TerminalSession marking the shell's line", () => {
       const process: FakePtyProcess = new FakePtyProcess();
       const session: TerminalSession = createBoundSession(process);
 
-      const repliedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const repliedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       session.write("\u001b[I", session.inputPeriod, false);
       process.emitData("\u001b]6973;O;n1;--kept\u0007");
       const kept: ShellOptionsReply = await repliedOver;
-      const typedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const typedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       session.write("a", session.inputPeriod);
       const cancelled: ShellOptionsReply = await typedOver;
-      const next: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const next: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;O;n1;--late\u0007\u001b]6973;O;n1;--next\u0007");
 
       assert.deepEqual([kept.options, cancelled, (await next).options], [["--kept"], ShellOptionsReply.none, ["--next"]]);
@@ -1671,7 +1671,7 @@ describe("TerminalSession marking the shell's line", () => {
       process.emitData("ls\r\n\u001b]6973;C;n1\u0007\u001b]6973;P;n1;Cwd=/work\u0007\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007git -");
       const redraw: string = "\r\r\u001b[J\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007git -";
 
-      const reply: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const reply: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData(`${redraw}${redraw}\u001b]6973;O;n1;--all\u0007`);
 
       assert.deepEqual((await reply).options, ["--all"]);
@@ -1683,10 +1683,10 @@ describe("TerminalSession marking the shell's line", () => {
       const session: TerminalSession = createBoundSession(process);
       process.emitData("git -");
 
-      const interrupted: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const interrupted: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("^C\r\n\u001b]6973;P;n1;Cwd=/work\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007git -");
       const ended: ShellOptionsReply = await interrupted;
-      const later: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const later: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;O;n1;--all\u0007");
 
       assert.deepEqual([ended, (await later).options], [ShellOptionsReply.none, ["--all"]]);
@@ -1698,17 +1698,34 @@ describe("TerminalSession marking the shell's line", () => {
       const session: TerminalSession = createBoundSession(process);
 
       process.emitData("\u001b]6973;O;n1;--unasked\u0007");
-      const endedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const endedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\r\n\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
       const reprompted: ShellOptionsReply = await endedOver;
-      const startedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const startedOver: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\r\n\u001b]6973;C;n1\u0007");
       const started: ShellOptionsReply = await startedOver;
       process.emitData("\u001b]6973;D;n1;0\u0007\u001b]6973;A;n1\u0007$ \u001b]6973;B;n1\u0007");
-      const answered: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const answered: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;O;n1;--all\u0007");
 
       assert.deepEqual([reprompted, started, (await answered).options], [ShellOptionsReply.none, ShellOptionsReply.none, ["--all"]]);
+      await session.disposeAsync();
+    });
+
+    it("asks nothing for a request meant for a shell before the last restart, and gives a shell that lives on after a failed restart no plain Tab for a request it waited out", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const process: FakePtyProcess = new FakePtyProcess();
+      const session: TerminalSession = createBoundSession(process);
+      const { inputPeriod } = session;
+
+      const waiting: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, inputPeriod);
+      session.beginClose();
+      session.reopen();
+      vi.advanceTimersByTime(3_500);
+      await waiting;
+      const old: ShellOptionsReply = await session.askOptionsAsync(KEYS, inputPeriod);
+
+      assert.deepEqual([old, process.writes], [ShellOptionsReply.none, [KEYS]]);
       await session.disposeAsync();
     });
 
@@ -1716,16 +1733,16 @@ describe("TerminalSession marking the shell's line", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const process: FakePtyProcess = new FakePtyProcess();
       const session: TerminalSession = createBoundSession(process);
-      const first: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const first: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;O;n1;--first\u0007");
       await first;
 
-      const late: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const late: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       vi.advanceTimersByTime(499);
       const writesBefore: readonly string[] = [...process.writes];
       vi.advanceTimersByTime(1);
       const timedOut: ShellOptionsReply = await late;
-      const next: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const next: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       process.emitData("\u001b]6973;O;n1;--late\u0007\u001b]6973;O;n1;--next\u0007");
 
       assert.deepEqual([writesBefore, timedOut, (await next).options, process.writes],
@@ -1738,17 +1755,17 @@ describe("TerminalSession marking the shell's line", () => {
       const process: FakePtyProcess = new FakePtyProcess();
       const session: TerminalSession = createBoundSession(process);
 
-      const slow: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const slow: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       vi.advanceTimersByTime(3_499);
       process.emitData("\u001b]6973;O;n1;--slow\u0007");
       const slowOptions: readonly string[] | null = (await slow).options;
-      const warm: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const warm: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       vi.advanceTimersByTime(500);
       const warmReply: ShellOptionsReply = await warm;
       const restarted: FakePtyProcess = new FakePtyProcess();
       session.restart(restarted, "n1", new TerminalSize(80, 24));
       restarted.emitData(BOUND_PROMPT);
-      const cold: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS);
+      const cold: Promise<ShellOptionsReply> = session.askOptionsAsync(KEYS, session.inputPeriod);
       vi.advanceTimersByTime(3_499);
       const writesBefore: readonly string[] = [...restarted.writes];
       vi.advanceTimersByTime(1);
