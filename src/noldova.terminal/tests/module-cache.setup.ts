@@ -8,18 +8,16 @@
 
 import "@noldova/context.core";
 
-import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
-import { FileSystemReader } from "../src/services/file-system.reader.ts";
-import { ShellLocator } from "../src/services/shell-locator.ts";
-import { FakeCommandRunner } from "./fixtures/fake-command-runner.fixture.ts";
-import { ModuleCache } from "./fixtures/module-cache.fixture.ts";
+import { SharedModuleCache } from "./fixtures/shared-module-cache.fixture.ts";
 
-/** Runs once, before the first test file starts. */
-export default async function setup(): Promise<void> {
-  if (process.platform !== "win32")
-    return;
-  const locator: ShellLocator = new ShellLocator(process.platform, process.arch, process.env, null, new FileSystemReader(), new FakeCommandRunner(), new FakeModuleLog());
-  for (const problem of await new ModuleCache().fillAsync(await ModuleCache.locateAsync(locator)))
-    process.stderr.write(`PowerShell's module cache may be cold, so its tests may be slow: ${problem}\n`);
+/** Runs once, before the first test file starts, whose processes take these variables over. */
+export default async function setup(): Promise<() => Promise<void>> {
+  const folder: string = await mkdtemp(path.join(tmpdir(), "noldova-module-cache-"));
+  if (process.platform === "win32")
+    await SharedModuleCache.copyAsync(process.env, folder);
+  return () => rm(folder, { recursive: true, force: true });
 }
