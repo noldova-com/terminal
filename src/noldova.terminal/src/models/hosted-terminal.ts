@@ -52,6 +52,8 @@ export class HostedTerminal {
   /** The size its pane had last, also after its shell ended, when the terminal keeps the size it ended at. */
   public paneSize: TerminalSize | null = null;
   public opensTab: boolean = true;
+  /** The key of the window it belongs to, or null when no window opened it. */
+  public windowKey: string | null = null;
   public launcher: RequestClient | null = null;
   public keepsAlive: boolean = false;
   public fitWindow: RequestClient | null = null;

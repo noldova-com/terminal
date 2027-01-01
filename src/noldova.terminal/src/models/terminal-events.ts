@@ -21,6 +21,7 @@ export class TerminalEvents {
   public readonly runOpened: EventChannel;
   public readonly runEnded: EventChannel;
   public readonly renamed: EventChannel;
+  public readonly moved: EventChannel;
   public readonly commandAdded: EventChannel;
   public readonly commandStarted: EventChannel;
   public readonly outputStarted: EventChannel;
@@ -31,7 +32,7 @@ export class TerminalEvents {
 
   public constructor(output: EventChannel, exited: EventChannel, restarted: EventChannel, titleChanged: EventChannel, cwdChanged: EventChannel,
     detached: EventChannel, closed: EventChannel, opened: EventChannel, launchCommandEnded: EventChannel, runOpened: EventChannel,
-    runEnded: EventChannel, renamed: EventChannel, commandAdded: EventChannel,
+    runEnded: EventChannel, renamed: EventChannel, moved: EventChannel, commandAdded: EventChannel,
     commandStarted: EventChannel, outputStarted: EventChannel, outputPrinted: EventChannel, commandEnded: EventChannel, promptStarted: EventChannel,
     screenChanged: EventChannel) {
     this.output = output;
@@ -46,6 +47,7 @@ export class TerminalEvents {
     this.runOpened = runOpened;
     this.runEnded = runEnded;
     this.renamed = renamed;
+    this.moved = moved;
     this.commandAdded = commandAdded;
     this.commandStarted = commandStarted;
     this.outputStarted = outputStarted;

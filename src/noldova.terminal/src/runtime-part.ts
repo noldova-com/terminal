@@ -86,6 +86,7 @@ export class RuntimePart implements IRuntimePart {
         context.declareEvent(TerminalNames.runOpenedEvent),
         context.declareEvent(TerminalNames.runEndedEvent),
         context.declareEvent(TerminalNames.renamedEvent),
+        context.declareEvent(TerminalNames.movedEvent),
         context.declareEvent(TerminalNames.commandAddedEvent),
         context.declareEvent(TerminalNames.commandStartedEvent),
         context.declareEvent(TerminalNames.outputStartedEvent),
@@ -112,7 +113,8 @@ export class RuntimePart implements IRuntimePart {
         new CommandPromptFolders(reader, drives, runner, process.env[Resources.systemRootVariable]));
       for (const name of TerminalNames.methods)
         context.registerMethod(name, { handleAsync: t => host.handleAsync(name, t.payload, RequestClient.fromContext(t)) });
-      context.onClientClosed(t => host.closeConnectionAsync(t.connection, t.window));
+      context.onWindowKeys(t => host.followWindowKeys(t));
+      context.onClientClosed(t => host.closeConnectionAsync(t.connection, t.window, t.isForgotten ? t.windowKey : null));
       context.publishService(Resources.ownersService, new TerminalOwnerService(host));
       const terminals: AgentTerminals = new AgentTerminals(host, writer, await context.getWorkFolderAsync(), context.log);
       const tools: TerminalTools = new TerminalTools(terminals);

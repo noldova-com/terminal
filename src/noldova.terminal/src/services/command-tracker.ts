@@ -24,6 +24,14 @@ export class CommandTracker {
   private redrawFrom: number | null = null;
   private current: TrackedCommand | null = null;
   private hasTypedAhead: boolean = false;
+  /** The lines sent while the shell didn't read one, which it or the program it runs may still have to read. */
+  private linesAhead: number = 0;
+  /** Those of them sent while the prompt now being drawn is, which a prompt only drawn again reads itself. */
+  private linesWhileDrawing: number = 0;
+  /** Whether one of them may be the line this prompt reads. */
+  private readsLineAhead: boolean = false;
+  private isLineRead: boolean = false;
+  private promptEndedAt: number = 0;
   private rightPromptSpans: RightPromptSpan[] = [];
 
   public hasMarks: boolean = false;
@@ -71,7 +79,20 @@ export class CommandTracker {
     return this.isAtPrompt && !this.hasEnteredLine;
   }
 
+  /** Whether the shell waits at its prompt with no line left that it may still run, or, before its first mark, whether no line was sent to it yet. */
+  public get isWaitingForLine(): boolean {
+    return this.hasMarks ? this.readsNextLine : this.linesAhead === 0;
+  }
+
+  /** A shell starts a line it already has right away, so the lines sent ahead of a prompt that has stood for a while went to a program. */
+  private get readsNextLine(): boolean {
+    return this.isAtPrompt && !this.isLineRead && (!this.readsLineAhead || performance.now() - this.promptEndedAt >= Resources.lineAheadMilliseconds);
+  }
+
   public enterLine(): void {
+    this.countLine();
+    if (this.isDrawingPrompt)
+      this.linesWhileDrawing++;
     if (this.isWaitingAtPrompt)
       this.hasEnteredLine = true;
     else
@@ -91,6 +112,7 @@ export class CommandTracker {
         this.isAtPrompt = false;
         this.isDrawingPrompt = true;
         this.promptStart = mark.offset;
+        this.linesWhileDrawing = 0;
         this.rightPromptSpans = [];
         this.prompts++;
         break;
@@ -168,10 +190,20 @@ export class CommandTracker {
     }
   }
 
+  private countLine(): void {
+    if (this.readsNextLine) {
+      this.isLineRead = true;
+      this.linesAhead = 0;
+    }
+    else
+      this.linesAhead++;
+  }
+
   private endPrompt(offset: number): void {
     const from: number | null = this.canRedraw ? this.lineOffset : this.redrawFrom;
     const drawn: string | null = this.canRedraw ? CommandTracker.lastLine(this.promptText) : this.promptText;
-    if (Object.isNull(from) || Object.isNull(drawn) || CommandTracker.drawing(this.read(from, offset)) !== drawn) {
+    const isNew: boolean = Object.isNull(from) || Object.isNull(drawn) || CommandTracker.drawing(this.read(from, offset)) !== drawn;
+    if (isNew) {
       this.promptOffset = offset;
       this.promptText = Object.isNull(this.promptStart) ? null : CommandTracker.drawing(this.read(this.promptStart, offset));
     }
@@ -182,6 +214,28 @@ export class CommandTracker {
     this.isAtPrompt = true;
     this.hasEnteredLine = this.hasTypedAhead;
     this.hasTypedAhead = false;
+    if (isNew)
+      this.startReading();
+    else
+      this.readLinesWhileDrawing();
+    // A drawing without a start mark is another one too, and takes none of this one's lines.
+    this.linesWhileDrawing = 0;
+  }
+
+  /** A new prompt reads one of the lines sent ahead, if there are any, and has stood since now. */
+  private startReading(): void {
+    this.isLineRead = false;
+    this.readsLineAhead = this.linesAhead > 0;
+    this.linesAhead = Math.max(0, this.linesAhead - 1);
+    this.promptEndedAt = performance.now();
+  }
+
+  /** The same prompt drawn again still reads the line it read before, and the lines sent while it was drawn went to it. */
+  private readLinesWhileDrawing(): void {
+    const lines: number = this.linesWhileDrawing;
+    this.linesAhead -= lines;
+    for (let line: number = 0; line < lines; line++)
+      this.countLine();
   }
 
   private static drawing(text: string): string {

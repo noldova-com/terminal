@@ -411,9 +411,9 @@ export class TerminalSession {
   }
 
   public toSummary(folder: string, isAgentTerminal: boolean, isPanelTerminal: boolean, owner: string | null, opensTab: boolean,
-    name: string | null, shellName: string | null): TerminalSummary {
+    name: string | null, shellName: string | null, windowKey: string | null = null): TerminalSummary {
     return new TerminalSummary(this.sessionId, this.shellId, folder, this.mirror.title, this.exit, isAgentTerminal, isPanelTerminal, owner, opensTab,
-      name, shellName, this.shellKind, this.hasIntegration, this.hasPrompted);
+      name, shellName, this.shellKind, this.hasIntegration, this.hasPrompted, windowKey);
   }
 
   public disposeAsync(): Promise<readonly unknown[]> {
