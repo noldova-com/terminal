@@ -92,7 +92,7 @@ export class Resources {
     [TerminalRunOutcome.Input]: "the person typed in it, or its prompt line held text, before they went in.",
     [TerminalRunOutcome.Tab]: "they hold a tab, which its shell would take as completion.",
     [TerminalRunOutcome.Ended]: "it ended, closed or restarted first.",
-    [TerminalRunOutcome.Busy]: "its shell was busy, running a command or with text on its prompt line, and stayed so, or its terminal was still opening.",
+    [TerminalRunOutcome.Busy]: "it was busy or still opening.",
     [TerminalRunOutcome.NoShell]: "no shell of the run's kinds is installed."
   };
   public static readonly shellKindNames: Readonly<Record<TerminalShellKind, string>> = {

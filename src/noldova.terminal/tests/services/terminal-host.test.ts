@@ -4339,12 +4339,17 @@ describe("TerminalHost", () => {
         const restored: PromiseWithResolvers<void> = Promise.withResolvers<void>();
         const isFolderAsync: (folder: string) => Promise<boolean> = fixture.fileSystem.isFolderAsync.bind(fixture.fileSystem);
         vi.spyOn(fixture.fileSystem, "isFolderAsync").mockImplementation(t => t === "/work/src" ? restored.promise.then(() => true) : isFolderAsync(t));
-        const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
         const restoring: Promise<JsonValue> = fixture.host.handleAsync("terminal.restore", RESTORE, APP);
         const answer: Promise<string> = askAsync(fixture, "terminal.run", { ...run, sessionId: "named" });
-        assert.equal(fixture.host.findTerminal("named") ?? null, null);
-        await spawning;
-        await vi.waitFor(() => sessionOf(fixture, "named"));
+        try {
+          assert.equal(fixture.host.findTerminal("named") ?? null, null);
+          await vi.waitFor(() => sessionOf(fixture, "named"));
+        }
+        catch (error) {
+          restored.resolve();
+          await Promise.allSettled([restoring, answer]);
+          throw error;
+        }
         return new HeldTyping("named", restored.resolve, async () => {
           await restoring;
           return answer;

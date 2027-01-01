@@ -791,7 +791,7 @@ describe("TerminalOwners", () => {
           TerminalRunNotTypedException);
 
         expect([notTyped.sessionId, notTyped.reason, notTyped.message]).toEqual(["c42", TerminalRunOutcome.Busy,
-          "The commands weren't typed into terminal c42: its shell was busy, running a command or with text on its prompt line, and stayed so, or its terminal was still opening."]);
+          "The commands weren't typed into terminal c42: it was busy or still opening."]);
         expect(runtime.context.opened.length - opened).toBe(0);
       });
 

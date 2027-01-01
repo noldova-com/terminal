@@ -29,7 +29,7 @@ describe("TerminalRunNotTypedException", () => {
       "The commands weren't typed into terminal s2: the person typed in it, or its prompt line held text, before they went in.",
       "The commands weren't typed into terminal s2: they hold a tab, which its shell would take as completion.",
       "The commands weren't typed into terminal s2: it ended, closed or restarted first.",
-      "The commands weren't typed into terminal s2: its shell was busy, running a command or with text on its prompt line, and stayed so, or its terminal was still opening.",
+      "The commands weren't typed into terminal s2: it was busy or still opening.",
       "The commands weren't typed into terminal s2: no shell of the run's kinds is installed."
     ]);
   });
