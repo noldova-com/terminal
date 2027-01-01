@@ -606,8 +606,8 @@ export declare class TerminalOwners {
   public showAsync(owner: string | null): Promise<void>;
 
   /**
-   * Ends every terminal of the owner, in every window, as closing its tab does, and forgets them for the next run; each window closes their
-   * tabs.
+   * Closes the owner's terminals that the calling connection can reach, as closing their tabs does; each window that shows one closes its tab.
+   * A request from the app also forgets the owner's saved terminals.
    *
    * @param owner The owner.
    * @returns A promise that resolves once the runtime has ended them; it rejects with an `ArgumentException` when the owner is blank or too
@@ -630,9 +630,10 @@ export declare class TerminalOwners {
    *
    * @remarks
    * The runtime types them into the owner's newest terminal that is free: a person's terminal, not an agent's, whose shell is running, has the
-   * shell integration, is of one of the kinds, is in the run's folder, and is at its prompt with nothing typed after it and no keys within the
-   * last second. A terminal is in the folder when the folder its shell last reported is, or its start folder while it reported no absolute
-   * one, and none for a Git Bash report outside the drives, both as the file system resolves them within a second or else as written,
+   * shell integration, is of one of the kinds, is in the run's folder, and is at its prompt with nothing typed after it. Recent typing can
+   * keep a terminal busy for up to a second; a new prompt after a command can make it available immediately. A terminal is in the folder
+   * when the folder its shell last reported is, or its start folder while it reported no absolute one, and none for a Git Bash report
+   * outside the drives, both as the file system resolves them within a second or else as written,
    * whatever a trailing separator and, on Windows, case and slashes; a folder that no longer exists counts as the home folder, and a run
    * with no folder takes any terminal. A run's end
    * comes before the shell draws its next prompt, so when the owner's newest such terminal is still drawing its prompt, the runtime waits up to
@@ -1210,9 +1211,9 @@ export declare class TerminalRunTarget {
   public readonly sessionId: string;
 
   /**
-   * What the run does while the terminal's shell is busy: `Refuse` types nothing, and `Interrupt` sends Ctrl+C to a command that starts within
-   * two seconds and types once the shell is back at an empty prompt within two seconds more; either fails the run as `Busy` when it types
-   * nothing.
+   * What the run does while the terminal's shell is busy. `Refuse` types nothing. `Interrupt` waits up to two seconds for a command it can
+   * interrupt and, if it sends Ctrl+C, up to two more seconds for an empty prompt, and types once the terminal is free. Either fails the run
+   * as `Busy` when the terminal stays busy.
    */
   public readonly whenBusy: TerminalRunBusy;
 
