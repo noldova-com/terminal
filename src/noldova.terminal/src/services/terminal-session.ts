@@ -56,7 +56,6 @@ export class TerminalSession {
   private scanner: MarkScanner | null;
   private size: TerminalSize;
   private exit: TerminalExit | null = null;
-  private isClosing: boolean = false;
   private endsInput: boolean = false;
   private receivedOffset: number = 0;
   private reportedCwd: string | null = null;
@@ -134,6 +133,11 @@ export class TerminalSession {
 
   public get pid(): number | null {
     return this.terminal.pid;
+  }
+
+  /** Whether the shell gets no input any more, since its terminal closes or restarts. */
+  public get isClosing(): boolean {
+    return this.terminal.isClosing;
   }
 
   public get isEndForced(): boolean {
@@ -379,15 +383,19 @@ export class TerminalSession {
     this.flow.detach(paneId);
   }
 
-  /** Forgets the input the shell didn't get yet, for a terminal that closes. */
-  public dropInput(): void {
+  /** Begins the shell's end: it gets no input any more, also none that already waits. */
+  public beginClose(): void {
     this.startKeys.drop();
-    this.terminal.dropHeldKeys();
+    this.terminal.close();
+  }
+
+  /** Gives the shell input again, when it lives on because its restart failed. */
+  public reopen(): void {
+    this.terminal.reopen();
   }
 
   public async endAsync(): Promise<boolean> {
-    this.isClosing = true;
-    this.dropInput();
+    this.beginClose();
     if (this.commands.hasMarks && !this.commands.isWaitingAtPrompt)
       await this.changes.waitUntilAsync(() => this.commands.isWaitingAtPrompt || this.hasExited, Resources.promptSettleMilliseconds, this.disposal.signal);
     return this.terminal.endAsync();
@@ -418,7 +426,6 @@ export class TerminalSession {
     this.promptFolder?.restart();
     this.printing = null;
     this.exit = null;
-    this.isClosing = false;
     this.size = size;
     this.mirror.resize(size);
     this.insert(Resources.restartReset + Resources.lineFeed.repeat(this.size.rows) + Resources.cursorHome, true);

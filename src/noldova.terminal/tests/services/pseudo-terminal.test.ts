@@ -136,6 +136,32 @@ describe("PseudoTerminal", () => {
     assert.deepEqual([process.pauses, process.resumes], [0, 0]);
   });
 
+  it("refuses all input once it closes, also keys that were held, still answers the shell, and takes input again when it is reopened", () => {
+    vi.useFakeTimers();
+    try {
+      const process: FakePtyProcess = new FakePtyProcess();
+      const terminal: PseudoTerminal = new Recorder().create(process, true);
+      terminal.write("a");
+      process.emitData("\u001b[6n");
+      terminal.write("b");
+
+      terminal.close();
+      terminal.write("c");
+      terminal.answer("\u001b[1;1R");
+      terminal.write("d");
+      const closed: readonly unknown[] = [terminal.isClosing, [...process.writes]];
+      terminal.reopen();
+      vi.advanceTimersByTime(Resources.cursorAnswerMilliseconds);
+      terminal.write("e");
+
+      assert.deepEqual(closed, [true, ["a", "\u001b[1;1R"]]);
+      assert.deepEqual([terminal.isClosing, process.writes], [false, ["a", "\u001b[1;1R", "e"]]);
+    }
+    finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves ending the shell to the primitive", async () => {
     const recorder: Recorder = new Recorder();
     const process: FakePtyProcess = new FakePtyProcess();

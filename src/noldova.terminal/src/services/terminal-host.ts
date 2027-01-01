@@ -230,7 +230,7 @@ export class TerminalHost {
     this.hasEnded = true;
     this.keepSizes(this.terminals);
     for (const terminal of this.terminals) {
-      terminal.cancelCommand();
+      terminal.beginClose();
       this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
     }
     const sessions: readonly TerminalSession[] = this.terminals.map(t => t.session);
@@ -292,7 +292,7 @@ export class TerminalHost {
     this.closings.set(isOwned, closed);
     try {
       for (const terminal of this.terminals.filter(isOwned))
-        terminal.stopInput();
+        terminal.beginClose();
       await Promise.allSettled([this.restoring]);
       await this.settleOpensAsync(isOwned);
       this.ensureRunning();
@@ -301,7 +301,7 @@ export class TerminalHost {
         this.saved.forgetOwner(owner);
       for (const terminal of owned) {
         this.sessions.delete(terminal.session.sessionId);
-        terminal.cancelCommand();
+        terminal.beginClose();
         this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
         this.audience.publish(this.events.closed, terminal, new TerminalReference(terminal.session.sessionId).toJson());
       }
@@ -337,7 +337,7 @@ export class TerminalHost {
     if (Object.isUndefined(terminal))
       return;
     this.sessions.delete(sessionId);
-    terminal.cancelCommand();
+    terminal.beginClose();
     this.endRun(terminal, TerminalRunEndedBy.TerminalEnded, null);
     this.saved.forget(sessionId);
     if (!Object.isNull(terminal.owner))
@@ -442,7 +442,7 @@ export class TerminalHost {
     const isLeft = (terminal: HostedTerminal): boolean => terminal.connection === connection && terminal.launcher?.window === window &&
       (Object.isNull(page) || (terminal.launcher.page !== page && !terminal.keepsAlive));
     for (const terminal of this.terminals.filter(isLeft))
-      terminal.stopInput();
+      terminal.beginClose();
     await Promise.allSettled([...this.launches].filter(([, t]) => t.connection === connection && t.window === window).map(([t]) => t));
     await Promise.all(this.terminals.filter(isLeft).map(t => this.closeTerminalAsync(t.session.sessionId)));
   }
@@ -463,7 +463,7 @@ export class TerminalHost {
     this.closingConnections.add(connection);
     try {
       for (const terminal of this.terminals.filter(isEnding))
-        terminal.stopInput();
+        terminal.beginClose();
       await Promise.allSettled([this.restoring]);
       await this.settleOpensAsync(isEnding);
       if (this.hasEnded)
@@ -472,7 +472,7 @@ export class TerminalHost {
       this.keepSizes(ending);
       for (const terminal of ending) {
         this.sessions.delete(terminal.session.sessionId);
-        terminal.cancelCommand();
+        terminal.beginClose();
       }
       if (wasApp)
         this.restoring = null;
@@ -1156,10 +1156,17 @@ export class TerminalHost {
         throw new SessionNotFoundException(sessionId);
       }
       session.restart(started.process, started.nonce, size);
+      if (terminal.isClosing)
+        session.beginClose();
       this.watchForeground(terminal);
       terminal.startTemporaryFolder = started.temporaryFolder;
       terminal.clearRuns();
       terminal.heldExit = null;
+    }
+    catch (error: unknown) {
+      if (!terminal.isClosing)
+        terminal.session.reopen();
+      throw error;
     }
     finally {
       terminal.isRestarting = false;
@@ -1235,7 +1242,7 @@ export class TerminalHost {
     const session: TerminalSession = terminal.session;
     const text: string = params.text.replace(Resources.pasteMarkers, String.empty).replace(Resources.pasteLineBreaks, Resources.enterKey);
     const isBracketed: boolean = text.length > 0 && !session.hasExited && await session.isBracketedPasteAsync();
-    if (session.hasExited || this.sessions.get(params.sessionId) !== terminal)
+    if (session.hasExited || session.isClosing || this.sessions.get(params.sessionId) !== terminal)
       throw new SessionNotFoundException(params.sessionId);
     const written: string = `${isBracketed ? `${Resources.pasteStart}${text}${Resources.pasteEnd}` : text}${params.isEnter ? Resources.enterKey : String.empty}`;
     if (written.length === 0)
@@ -1295,7 +1302,7 @@ export class TerminalHost {
       return new TerminalFolderChanged(null, true);
     if (!Object.isNull(terminal.pendingCommand))
       return new TerminalFolderChanged(null, true, TerminalRunOutcome.Busy);
-    const isEnded = (): boolean => session.hasExited || this.sessions.get(session.sessionId) !== terminal;
+    const isEnded = (): boolean => session.hasExited || session.isClosing || this.sessions.get(session.sessionId) !== terminal;
     const outcome: TerminalRunOutcome = await prompt.typeLineAsync(
       async () => terminal.shell.args.length === 0 && !await this.promptFolders.hasAutoRunAsync(), isEnded, () => {
         const line: string = Resources.formatCommandPromptMove(folder);

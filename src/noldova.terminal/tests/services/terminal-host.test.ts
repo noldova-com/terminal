@@ -1123,12 +1123,14 @@ describe("TerminalHost", () => {
     const owned: JsonValue = ownedOpen("example.chat/42");
     const launched: JsonValue = { shellId: "bash", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, environment: {}, notice: null, command: null, opensTab: false };
 
+    const closes = [
+      ["its owner", "terminal.open", owned, (t: HostFixture): Promise<unknown> => t.host.closeOwnerAsync("example.chat/42", null)],
+      ["its connection", "terminal.open", owned, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(APP.connection, null)],
+      ["its window", "terminal.launch", launched, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(APP.connection, APP.window)]
+    ] as const;
+
     for (const release of ["its first prompt", "the time limit"])
-      it.each([
-        ["its owner", "terminal.open", owned, (t: HostFixture): Promise<unknown> => t.host.closeOwnerAsync("example.chat/42", null)],
-        ["its connection", "terminal.open", owned, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(APP.connection, null)],
-        ["its window", "terminal.launch", launched, (t: HostFixture): Promise<unknown> => t.host.closeConnectionAsync(APP.connection, APP.window)]
-      ] as const)(`types nothing that waited for the shell's start when it closes with %s, though ${release} comes before the other is open`, async (_name, method, request, closeAsync) => {
+      it.each(closes)(`types nothing that waited for the shell's start when it closes with %s, though ${release} comes before the other is open`, async (_name, method, request, closeAsync) => {
         const fixture: HostFixture = await HostFixture.createAsync();
         await fixture.host.handleAsync(method, request, APP);
         const sessionId: string = (await fixture.listAsync())[0]?.sessionId ?? String.empty;
@@ -1160,6 +1162,121 @@ describe("TerminalHost", () => {
         assert.deepEqual([ends, process.ends, process.writes], [0, 1, []]);
         await fixture.endAllAsync();
       });
+
+    for (const isInterrupted of [true, false])
+      it.each(closes)(`refuses an app's text that still waits when it closes with %s, and what is typed after that, ${isInterrupted ? "with" : "without"} an interrupt waiting for the shell's start`, async (_name, method, request, closeAsync) => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync(method, request, APP);
+        const sessionId: string = (await fixture.listAsync())[0]?.sessionId ?? String.empty;
+        const process: FakePtyProcess = fixture.process;
+        const session: TerminalSession | undefined = fixture.host.findTerminal(sessionId)?.session;
+        assert.ok(!Object.isUndefined(session));
+        const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        const read: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+        vi.spyOn(session, "isBracketedPasteAsync").mockReturnValueOnce(read.promise);
+        fixture.spawner.hold = started.promise;
+        const opening: Promise<JsonValue> = fixture.host.handleAsync(method, request, APP);
+        let closing: Promise<unknown> = Promise.resolve();
+        let ends: number = -1;
+        try {
+          await fixture.spawner.held.promise;
+          if (isInterrupted)
+            await fixture.host.handleAsync("terminal.input", { sessionId, data: "\u0003" }, APP);
+          const writing: Promise<JsonValue> = fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, APP);
+
+          closing = closeAsync(fixture);
+          read.resolve(false);
+
+          await assert.rejects(writing, SessionNotFoundException);
+          await fixture.host.handleAsync("terminal.input", { sessionId, data: "pwd\r" }, APP);
+          ends = process.ends;
+        }
+        finally {
+          read.resolve(false);
+          started.resolve();
+          await opening;
+          await closing;
+        }
+
+        assert.deepEqual([ends, process.ends, process.writes], [0, 1, []]);
+        await fixture.endAllAsync();
+      });
+  });
+
+  it("refuses an app's text that still waits when a restart ends the old shell, which lives on, and types it into neither shell", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    fixture.spawner.isEndable = false;
+    const sessionId: string = await fixture.openAsync();
+    const old: FakePtyProcess = fixture.process;
+    const session: TerminalSession | undefined = fixture.host.findTerminal(sessionId)?.session;
+    assert.ok(!Object.isUndefined(session));
+    const started: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const read: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+    vi.spyOn(session, "isBracketedPasteAsync").mockReturnValueOnce(read.promise);
+    const writing: Promise<JsonValue> = fixture.host.handleAsync("terminal.write", { sessionId, text: "ls", enter: true }, APP);
+    fixture.spawner.hold = started.promise;
+    const restarting: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+    try {
+      await fixture.spawner.held.promise;
+      read.resolve(false);
+
+      await assert.rejects(writing, SessionNotFoundException);
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "pwd\r" }, APP);
+    }
+    finally {
+      read.resolve(false);
+      started.resolve();
+      await restarting;
+    }
+    await fixture.host.handleAsync("terminal.input", { sessionId, data: "date\r" }, APP);
+
+    assert.deepEqual([old.writes, fixture.process.writes], [[], ["date\r"]]);
+    await fixture.endAllAsync();
+  });
+
+  it("types into the old shell again when it lives on after a restart that failed", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    fixture.spawner.isEndable = false;
+    const sessionId: string = await fixture.openAsync();
+    const failure: Error = new Error("no pseudo-terminal");
+    fixture.spawner.failure = failure;
+
+    await assert.rejects(fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP), (t: unknown) => t === failure);
+    await fixture.host.handleAsync("terminal.input", { sessionId, data: "ls\r" }, APP);
+
+    assert.deepEqual(fixture.process.writes, ["ls\r"]);
+    await fixture.endAllAsync();
+  });
+
+  it("types nothing into a shell that a restart starts while its owner closes", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const request: JsonValue = ownedOpen("example.chat/42");
+    await fixture.host.handleAsync("terminal.open", request, APP);
+    const sessionId: string = (await fixture.listAsync())[0]?.sessionId ?? String.empty;
+    const old: FakePtyProcess = fixture.process;
+    const opened: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    fixture.spawner.hold = opened.promise;
+    const opening: Promise<JsonValue> = fixture.host.handleAsync("terminal.open", request, APP);
+    await fixture.spawner.held.promise;
+    fixture.spawner.hold = null;
+    let closing: Promise<void> = Promise.resolve();
+    let restarted: FakePtyProcess = old;
+    try {
+      const restarting: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+      closing = fixture.host.closeOwnerAsync("example.chat/42", null);
+      await restarting;
+      restarted = fixture.process;
+
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "ls\r" }, APP);
+    }
+    finally {
+      opened.resolve();
+      await opening;
+      await closing;
+    }
+
+    assert.deepEqual([restarted === old, old.writes, restarted.writes, restarted.ends], [false, [], [], 1]);
+    await fixture.endAllAsync();
   });
 
   it("logs, naming the terminal and the reason, a shell that exited but whose end failed", async () => {

@@ -54,6 +54,7 @@ export class HostedTerminal {
   public opensTab: boolean = true;
   public launcher: RequestClient | null = null;
   public keepsAlive: boolean = false;
+  public isClosing: boolean = false;
   public fitWindow: RequestClient | null = null;
   public deferredShell: DeferredPtyProcess | null = null;
   public startTemporaryFolder: string | null = null;
@@ -174,10 +175,11 @@ export class HostedTerminal {
     this.pendingInterrupt = null;
   }
 
-  /** Stops what was still to be typed into a terminal whose close begins, before the close waits for anything. */
-  public stopInput(): void {
+  /** Every close begins with this, before it waits for anything: nothing more reaches the shell, nor one that a restart still starts. */
+  public beginClose(): void {
+    this.isClosing = true;
     this.cancelCommand();
-    this.session.dropInput();
+    this.session.beginClose();
   }
 
   public isReachedBy(connection: number, isApp: boolean): boolean {
