@@ -4333,6 +4333,23 @@ describe("TerminalHost", () => {
           return answer;
         });
       }),
+      new TypingRequest("an app's run in a tab that is still being restored and waits for another one's restore", "Busy", async fixture => {
+        fixture.saved.save(new SavedTerminal("named", "bash", "/work", false, OWNER));
+        fixture.saved.save(new SavedTerminal("kept", "bash", "/work/src", false));
+        const restored: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        const isFolderAsync: (folder: string) => Promise<boolean> = fixture.fileSystem.isFolderAsync.bind(fixture.fileSystem);
+        vi.spyOn(fixture.fileSystem, "isFolderAsync").mockImplementation(t => t === "/work/src" ? restored.promise.then(() => true) : isFolderAsync(t));
+        const spawning: Promise<FakePtyProcess> = fixture.spawner.nextSpawnAsync();
+        const restoring: Promise<JsonValue> = fixture.host.handleAsync("terminal.restore", RESTORE, APP);
+        const answer: Promise<string> = askAsync(fixture, "terminal.run", { ...run, sessionId: "named" });
+        assert.equal(fixture.host.findTerminal("named") ?? null, null);
+        await spawning;
+        await vi.waitFor(() => sessionOf(fixture, "named"));
+        return new HeldTyping("named", restored.resolve, async () => {
+          await restoring;
+          return answer;
+        });
+      }),
       new TypingRequest("an app's run in a named terminal that waits for the paste mode", "Ended", async fixture => {
         const { sessionId } = await HostSteps.openFreeAsync(fixture, OWNER);
         return holdPasteAsync(fixture, sessionId, "terminal.run", { ...run, sessionId });
@@ -4385,15 +4402,27 @@ describe("TerminalHost", () => {
             const current: FakePtyProcess = fixture.process;
             if (fixture.host.usesConPty)
               current.emitData("C:\\work>");
-            else
+            else {
+              // The shell that lives on tells of its last command's end before it shows a prompt.
+              if (hasFailed)
+                current.emitData(HostSteps.mark(fixture, current, "D", "130"));
               HostSteps.showPrompt(fixture, current);
+            }
 
             held.release();
             const answer: string = await held.answerAsync();
-            await fixture.host.handleAsync("terminal.input", { sessionId, data: "date\r" }, APP);
+            const isRun: boolean = refusal === "Ended" || refusal === "Busy";
+            const askAgainAsync = (): Promise<string> => isRun ? askAsync(fixture, "terminal.run", { ...run, sessionId })
+              : askAsync(fixture, "terminal.input", { sessionId, data: "date\r" });
+            // For a second after a person's keys, such as the ones one case starts its command with, a run is refused.
+            const next: string = await vi.waitUntil(async () => {
+              const outcome: string = await askAgainAsync();
+              return outcome === "Busy" ? null : outcome;
+            }, { timeout: 10_000 });
 
-            assert.deepEqual([answer, current === old], [refusal, hasFailed]);
-            assert.deepEqual([old.writes, current.writes], hasFailed ? [[...before, "date\r"], [...before, "date\r"]] : [before, ["date\r"]]);
+            const typed: string = isRun ? "\u001b[200~npm test\u001b[201~\r" : "date\r";
+            assert.deepEqual([answer, next, current === old], [refusal, isRun ? "Typed" : "Answered", hasFailed]);
+            assert.deepEqual([old.writes, current.writes], hasFailed ? [[...before, typed], [...before, typed]] : [before, [typed]]);
           }
           finally {
             held.release();

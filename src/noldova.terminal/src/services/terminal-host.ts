@@ -680,9 +680,10 @@ export class TerminalHost {
     this.ensureRunning();
     if (!Object.isNull(params.sessionId)) {
       const target: HostedTerminal | null = this.findRunTarget(params.sessionId, params, client);
-      return Object.isNull(target) || this.isClosing(target)
-        ? new TerminalRunResult(params.sessionId, TerminalRunOutcome.Ended)
-        : this.runIntoAsync(params, named ?? new ShellInput(target), client);
+      if (Object.isNull(target) || this.isClosing(target))
+        return new TerminalRunResult(params.sessionId, TerminalRunOutcome.Ended);
+      // A terminal that was still opening when the run came in had no shell to bind it to.
+      return Object.isNull(named) ? new TerminalRunResult(params.sessionId, TerminalRunOutcome.Busy) : this.runIntoAsync(params, named, client);
     }
     const place: TerminalOpening = new TerminalOpening(params.owner, client.connection);
     if (this.isClosing(place))
