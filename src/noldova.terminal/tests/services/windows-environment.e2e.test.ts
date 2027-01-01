@@ -62,7 +62,7 @@ describe("WindowsEnvironment on Windows", () => {
       assert.deepEqual([folders.length, exports], [1, []]);
       for (const environment of [first, second]) {
         assert.equal(environment?.["ComSpec"]?.toLowerCase(), path.win32.join(systemRoot, "system32", "cmd.exe").toLowerCase());
-        assert.ok((environment?.["Path"] ?? String.empty).toLowerCase().split(";").includes(path.win32.join(systemRoot, "system32").toLowerCase()), String(environment?.["Path"]));
+        assert.ok((environment?.["Path"] ?? String.empty).toLowerCase().split(";").includes(path.win32.join(systemRoot, "system32").toLowerCase()), "The PATH has no System32.");
       }
     }
     finally {

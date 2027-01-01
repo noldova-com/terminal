@@ -53,8 +53,9 @@ describe("OutputLog", () => {
     assert.equal(log.isAwaitingSecret, true);
   });
 
-  it("holds a password prompt until its line ends, whatever the program draws there, or until the program is over", () => {
+  it.each([["normal", String.empty], ["alternate", "\u001b[?1049h"]])("holds a password prompt until its line ends, whatever the program draws there, or until the program is over, on the %s screen", (_, screen) => {
     const log: OutputLog = new OutputLog();
+    log.append(screen);
     const seen: boolean[] = [];
     const add = (text: string): void => {
       log.append(text);
