@@ -523,9 +523,16 @@ function defineRealShellTests(covered: readonly string[]): void {
     await rm(folder, { force: true, recursive: true });
   });
 
-  /** Runs a command once the shell has dealt with the interrupt, which can bring another prompt: it drops keys that come before. */
+  /**
+   * Runs a command once the shell has dealt with the interrupt, which can bring another prompt: it drops keys that come before. Git Bash at times deals with it only at the next key,
+   * which it drops too, so an Enter comes first, and the command once that has brought a prompt.
+   */
   async function runAfterInterruptAsync(sessionId: string, start: InterruptedStart): Promise<void> {
     await fixture.waitForQuietAsync(sessionId);
+    const countPrompts = (): number => fixture.kinds(sessionId).split("B").length;
+    const prompts: number = countPrompts();
+    await fixture.typeAsync(sessionId, "\r");
+    await fixture.waitForAsync(sessionId, () => countPrompts() > prompts && fixture.kinds(sessionId).endsWith("B"), "Enter brought no marked prompt.");
     await fixture.typeAsync(sessionId, `${start.command}\r`);
     await fixture.waitForAsync(sessionId, t => t.includes("[alive-2]") && /D.*B$/u.test(fixture.kinds(sessionId)), "The shell did not mark a command.");
   }
