@@ -134,6 +134,8 @@ const INTERRUPTED_STARTS: readonly (readonly [string, string, string])[] = [
   ["right after it opens", String.empty, "none"], ["when its integration has loaded", "]6973;L", "none"], ["of a program its startup file runs", "[file-began]", "program"],
   ["of a loop in its startup file", "[file-began]", "loop"], ["when its startup file has ended", "[file-ended]", "none"]
 ];
+/** What these tests write as a PowerShell profile. A run that was cut off leaves its profile behind, and the next run knows it by this text. */
+const WRITTEN_PROFILES: readonly string[] = [...PROFILES, POLICY_PROFILE, BOUND_PROFILE, ...INTERRUPTED_STARTS.map(([, , work]) => POWERSHELL_START.format(work))];
 
 class ShellMarkView {
   public readonly kind: string;
@@ -382,6 +384,7 @@ class SuiteSteps {
   }
 
   public static async withProfilesAsync(context: TestContext, shellId: string, texts: readonly string[], check: (profiles: readonly string[]) => Promise<void>): Promise<void> {
+    assert.ok(texts.every(t => WRITTEN_PROFILES.includes(t)), "The next run wouldn't know this profile as one of these tests, so it belongs in WRITTEN_PROFILES.");
     const result: SpawnSyncReturns<string> = spawnSync(executableOf(shellId), ["-NoProfile", "-NonInteractive", "-Command",
       "$PROFILE.CurrentUserAllHosts; $PROFILE.CurrentUserCurrentHost"], { encoding: "utf8", timeout: WAIT_MS, windowsHide: true });
     assert.equal(result.status, 0, `Reading ${shellId}'s profiles failed: ${result.stderr}`);
@@ -1931,7 +1934,7 @@ async function warmModuleCacheAsync(shellId: string): Promise<void> {
 
 function isEndedRunProfile(content: string): boolean {
   const guard: RegExpExecArray | null = PROFILE_GUARD.exec(content);
-  if (Object.isNull(guard) || ![...PROFILES, POLICY_PROFILE, BOUND_PROFILE].includes(content.slice(guard[0].length)))
+  if (Object.isNull(guard) || !WRITTEN_PROFILES.includes(content.slice(guard[0].length)))
     return false;
   try {
     process.kill(Number(guard[1]), 0);
