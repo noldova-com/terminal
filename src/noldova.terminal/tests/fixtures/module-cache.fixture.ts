@@ -10,9 +10,11 @@ import "@noldova/context.core";
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
+import path from "node:path";
 
 import type { Shell } from "../../src/models/shell.ts";
 import type { ShellLocator } from "../../src/services/shell-locator.ts";
+import { SharedModuleCache } from "./shared-module-cache.fixture.ts";
 
 /**
  * Fills the module cache that `PSModuleAnalysisCachePath` names. The file GitHub's Windows arm64 machines come with lacks some of Windows PowerShell's modules, so
@@ -49,7 +51,7 @@ export class ModuleCache {
 
   /**
    * Has each PowerShell look through all modules until it does so quickly, one after the other, since one can't read the file while another saves it. Gives a line
-   * for each that never did; such a line fails nothing, as the tests then only start with a colder cache.
+   * for each that never did, with its name and no path; such a line fails nothing, as the tests then only start with a colder cache.
    */
   public async fillAsync(files: readonly string[]): Promise<readonly string[]> {
     const problems: string[] = [];
@@ -62,6 +64,7 @@ export class ModuleCache {
   }
 
   private async fillFromAsync(file: string): Promise<string | null> {
+    const name: string = path.parse(file).name;
     for (let scan: number = 1; scan <= ModuleCache.MAXIMUM_SCANS; scan++) {
       const lookup: ChildProcess = spawn(file, this.formatScan(scan), { stdio: "ignore", timeout: this.limitMilliseconds, windowsHide: true });
       let code: unknown;
@@ -69,15 +72,15 @@ export class ModuleCache {
         [code] = await once(lookup, "exit");
       }
       catch (error: unknown) {
-        return `${file} did not start for scan ${scan}: ${String(error)}`;
+        return `${name} did not start for scan ${scan} (${SharedModuleCache.codeOf(error)}).`;
       }
       if (code === 0)
         return null;
       if (lookup.killed)
-        return `${file} was ended in scan ${scan}, which took longer than ${this.limitMilliseconds} ms.`;
+        return `${name} was ended in scan ${scan}, which took longer than ${this.limitMilliseconds} ms.`;
       if (code !== ModuleCache.SLOW_EXIT_CODE)
-        return `${file} ended scan ${scan} with ${String(code)}.`;
+        return `${name} ended scan ${scan} with ${String(code)}.`;
     }
-    return `${file} was still slow in scan ${ModuleCache.MAXIMUM_SCANS}.`;
+    return `${name} was still slow in scan ${ModuleCache.MAXIMUM_SCANS}.`;
   }
 }

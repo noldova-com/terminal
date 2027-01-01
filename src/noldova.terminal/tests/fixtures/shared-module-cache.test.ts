@@ -80,6 +80,29 @@ describe("SharedModuleCache", () => {
     await undoAsync();
   });
 
+  it("names the shared file again and leaves no folder behind when the filling or the locking fails, and can be asked once more", async () => {
+    await writeFile(shared, "modules");
+    const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
+    const failures: readonly (readonly [code: string, fillAsync: () => Promise<readonly string[]>])[] = [
+      ["EIO", () => Promise.reject(failureOf("EIO", shared))],
+      ["ENOENT", async () => {
+        await rm(environment[SharedModuleCache.VARIABLE] ?? String.empty);
+        return [];
+      }]
+    ];
+    for (const [code, fillAsync] of failures) {
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillAsync, parent, report);
+      await undoAsync();
+
+      assert.deepEqual([environment, await readdir(parent)], [{ [SharedModuleCache.VARIABLE]: shared }, []]);
+      assert.deepEqual(reports.splice(0), [`The tests' PowerShells share the computer's module cache, since its copy could not be filled and locked (${code}).`]);
+      const undoNextAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report);
+      assert.equal(await readFile(environment[SharedModuleCache.VARIABLE] ?? String.empty, "utf8"), "modules");
+      await undoNextAsync();
+      assert.deepEqual([environment, await readdir(parent), reports], [{ [SharedModuleCache.VARIABLE]: shared }, [], []]);
+    }
+  });
+
   it("changes nothing and says nothing when no file is shared", async () => {
     for (const environment of [{}, { [SharedModuleCache.VARIABLE]: String.empty }, { [SharedModuleCache.VARIABLE]: shared }]) {
       const before: Record<string, string | undefined> = { ...environment };

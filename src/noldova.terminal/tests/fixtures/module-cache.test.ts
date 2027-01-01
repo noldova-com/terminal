@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
+import path from "node:path";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { describe, it } from "vitest";
@@ -21,6 +22,7 @@ import { ModuleCache } from "./module-cache.fixture.ts";
 const WINDOWS_POWERSHELL: string = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const INSTALLED: string = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
 const ON_PATH: string = "D:\\Tools\\pwsh.exe";
+const NAME: string = path.parse(process.execPath).name;
 const UNREACHED_LIMIT_MS: number = 60_000;
 
 function locateAsync(files: readonly string[]): Promise<readonly string[]> {
@@ -48,7 +50,7 @@ describe("ModuleCache", () => {
 
     assert.deepEqual(await new ModuleCache(exitWith(slow, slow, 0), UNREACHED_LIMIT_MS).fillAsync([process.execPath]), []);
     assert.deepEqual(await new ModuleCache(exitWith(slow, slow, slow, slow, slow), UNREACHED_LIMIT_MS).fillAsync([process.execPath]),
-      [`${process.execPath} was still slow in scan 5.`]);
+      [`${NAME} was still slow in scan 5.`]);
   });
 
   it("starts one PowerShell after the other, and the next one only once the one before is quick", async () => {
@@ -62,18 +64,17 @@ describe("ModuleCache", () => {
     assert.deepEqual(scans, [1, 2, 1]);
   });
 
-  it("goes on with one PowerShell when another fails or can't start", async () => {
-    const missing: string = `${process.execPath}-missing`;
+  it("goes on with one PowerShell when another fails or can't start, and names each without its folder", async () => {
+    const missing: string = path.join(path.dirname(process.execPath), "private-folder", "missing.exe");
+
     const problems: readonly string[] = await new ModuleCache(exitWith(7), UNREACHED_LIMIT_MS).fillAsync([missing, process.execPath]);
 
-    assert.equal(problems.length, 2);
-    assert.match(problems[0] ?? String.empty, /-missing did not start for scan 1: .*ENOENT/u);
-    assert.equal(problems[1], `${process.execPath} ended scan 1 with 7.`);
+    assert.deepEqual(problems, ["missing did not start for scan 1 (ENOENT).", `${NAME} ended scan 1 with 7.`]);
   });
 
   it("ends a PowerShell that never exits, and names it and the scan", async () => {
     const cache: ModuleCache = new ModuleCache(() => ["-e", "require('node:net').createServer().listen(0, '127.0.0.1')"], 500);
 
-    assert.deepEqual(await cache.fillAsync([process.execPath]), [`${process.execPath} was ended in scan 1, which took longer than 500 ms.`]);
+    assert.deepEqual(await cache.fillAsync([process.execPath]), [`${NAME} was ended in scan 1, which took longer than 500 ms.`]);
   });
 });

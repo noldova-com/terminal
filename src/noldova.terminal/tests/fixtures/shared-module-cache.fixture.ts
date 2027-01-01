@@ -27,7 +27,7 @@ export class SharedModuleCache {
   /**
    * Copies the file the variable names, has the variable name the copy, fills that, and returns what undoes both. While a PowerShell saves the file, it tries the
    * copy again, for 5 seconds at most. A file that still can't be copied is reported and the variable stays as it is, so that the tests run as they would without
-   * a copy. What the filling gives as problems is reported, and the copy is used as it is.
+   * a copy, and so does one whose filling or locking fails. What the filling gives as problems is reported, and the copy is used as it is.
    */
   public static async shareAsync(
     environment: Record<string, string | undefined>,
@@ -51,14 +51,22 @@ export class SharedModuleCache {
         report(`The tests' PowerShells share the computer's module cache, since it could not be copied (${code}).`);
       return () => Promise.resolve();
     }
-    environment[SharedModuleCache.VARIABLE] = copy;
-    for (const problem of await fillAsync())
-      report(`PowerShell's module cache may lack modules, so its tests may be slow: ${problem}`);
-    await chmod(copy, 0o444);
-    return async () => {
+    const undoAsync = async (): Promise<void> => {
       environment[SharedModuleCache.VARIABLE] = shared;
       await rm(folder, { recursive: true, force: true });
     };
+    environment[SharedModuleCache.VARIABLE] = copy;
+    try {
+      for (const problem of await fillAsync())
+        report(`PowerShell's module cache may lack modules, so its tests may be slow: ${problem}`);
+      await chmod(copy, 0o444);
+    }
+    catch (error: unknown) {
+      await undoAsync();
+      report(`The tests' PowerShells share the computer's module cache, since its copy could not be filled and locked (${SharedModuleCache.codeOf(error)}).`);
+      return () => Promise.resolve();
+    }
+    return undoAsync;
   }
 
   /** The environment a shell starts with, naming the tests' file, since the app takes each variable's value from the registry on Windows, past the tests' own. */
@@ -90,7 +98,8 @@ export class SharedModuleCache {
     }
   }
 
-  private static codeOf(error: unknown): string {
+  /** What an error is, without the path its message may hold. */
+  public static codeOf(error: unknown): string {
     return error instanceof Error && "code" in error ? String(error.code) : "unknown";
   }
 }
