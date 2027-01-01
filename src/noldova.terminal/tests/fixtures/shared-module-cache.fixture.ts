@@ -17,6 +17,7 @@ import { setInterval as ticks } from "node:timers/promises";
  * The file in which PowerShell keeps what it learned about the computer's modules, where all PowerShells share the one that `PSModuleAnalysisCachePath` names, as
  * on GitHub's Windows machines. PowerShell empties and locks that file while it saves it, seconds after it found something new. Another one that starts meanwhile
  * can't read it, and goes through every module again, which takes more than 20 seconds of processor time. So the tests' PowerShells read a copy that none can save.
+ * What the file lacks is filled into the copy first, since otherwise each of them would look for it again and could never keep it.
  */
 export class SharedModuleCache {
   public static readonly VARIABLE: string = "PSModuleAnalysisCachePath";
@@ -24,11 +25,13 @@ export class SharedModuleCache {
   private static readonly TRY_MS: number = 200;
 
   /**
-   * Copies the file the variable names, has the variable name the copy, and returns what undoes both. While a PowerShell saves the file, it tries again, for 5
-   * seconds at most. A file that still can't be copied is reported and the variable stays as it is, so that the tests run as they would without a copy.
+   * Copies the file the variable names, has the variable name the copy, fills that, and returns what undoes both. While a PowerShell saves the file, it tries the
+   * copy again, for 5 seconds at most. A file that still can't be copied is reported and the variable stays as it is, so that the tests run as they would without
+   * a copy. What the filling gives as problems is reported, and the copy is used as it is.
    */
   public static async shareAsync(
     environment: Record<string, string | undefined>,
+    fillAsync: () => Promise<readonly string[]>,
     parent: string = tmpdir(),
     report: (message: string) => void = t => process.emitWarning(t),
     copyAsync: (from: string, to: string) => Promise<void> = copyFile,
@@ -40,7 +43,6 @@ export class SharedModuleCache {
     const copy: string = path.join(folder, "ModuleAnalysisCache");
     try {
       await SharedModuleCache.copyOnceFreeAsync(() => copyAsync(shared, copy), pauses);
-      await chmod(copy, 0o444);
     }
     catch (error: unknown) {
       await rm(folder, { recursive: true, force: true });
@@ -50,6 +52,9 @@ export class SharedModuleCache {
       return () => Promise.resolve();
     }
     environment[SharedModuleCache.VARIABLE] = copy;
+    for (const problem of await fillAsync())
+      report(`PowerShell's module cache may lack modules, so its tests may be slow: ${problem}`);
+    await chmod(copy, 0o444);
     return async () => {
       environment[SharedModuleCache.VARIABLE] = shared;
       await rm(folder, { recursive: true, force: true });

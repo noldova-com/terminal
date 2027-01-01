@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -54,7 +54,7 @@ describe("SharedModuleCache", () => {
     const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
 
     for (let i = 0; i < 2; i++) {
-      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report);
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report);
 
       const copy: string = environment[SharedModuleCache.VARIABLE] ?? String.empty;
       assert.deepEqual([path.dirname(path.dirname(copy)), await readFile(copy, "utf8")], [parent, "modules"]);
@@ -65,11 +65,26 @@ describe("SharedModuleCache", () => {
     assert.deepEqual(reports, []);
   });
 
+  it("fills the copy while it is named and can still be written, never the shared file, and reports what the filling could not do", async () => {
+    await writeFile(shared, "modules");
+    const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
+
+    const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, async () => {
+      await appendFile(environment[SharedModuleCache.VARIABLE] ?? String.empty, " and more");
+      return ["pwsh was still slow in scan 5."];
+    }, parent, report);
+
+    const copy: string = environment[SharedModuleCache.VARIABLE] ?? String.empty;
+    assert.deepEqual([await readFile(copy, "utf8"), await readFile(shared, "utf8"), (await stat(copy)).mode & 0o222], ["modules and more", "modules", 0]);
+    assert.deepEqual(reports, ["PowerShell's module cache may lack modules, so its tests may be slow: pwsh was still slow in scan 5."]);
+    await undoAsync();
+  });
+
   it("changes nothing and says nothing when no file is shared", async () => {
     for (const environment of [{}, { [SharedModuleCache.VARIABLE]: String.empty }, { [SharedModuleCache.VARIABLE]: shared }]) {
       const before: Record<string, string | undefined> = { ...environment };
 
-      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report);
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report);
       await undoAsync();
 
       assert.deepEqual([environment, await readdir(parent)], [before, []]);
@@ -82,7 +97,7 @@ describe("SharedModuleCache", () => {
     const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
     const pauses: Pauses = new Pauses();
 
-    const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report,
+    const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report,
       (from, to) => pauses.count < 3 ? Promise.reject(failureOf("EBUSY", from)) : copyFile(from, to), pauses);
 
     assert.equal(await readFile(environment[SharedModuleCache.VARIABLE] ?? String.empty, "utf8"), "modules");
@@ -95,7 +110,7 @@ describe("SharedModuleCache", () => {
       const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
       const pauses: Pauses = new Pauses();
 
-      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report, t => Promise.reject(failureOf(code, t)), pauses);
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report, t => Promise.reject(failureOf(code, t)), pauses);
       await undoAsync();
 
       assert.deepEqual([environment, await readdir(parent), pauses.count, pauses.isEnded], [{ [SharedModuleCache.VARIABLE]: shared }, [], tries - 1, true]);
@@ -114,4 +129,8 @@ describe("SharedModuleCache", () => {
 
 function failureOf(code: string, file: string): Error {
   return Object.assign(new Error(`${code}: ${file}`), { code });
+}
+
+function fillNothingAsync(): Promise<readonly string[]> {
+  return Promise.resolve([]);
 }
