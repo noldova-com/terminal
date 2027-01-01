@@ -95,6 +95,22 @@ describe("CommandTracker", () => {
     assert.deepEqual([before.isLoaded, tracker.isLoaded, tracker.hasMarks, tracker.isAtPrompt], [false, true, false, false]);
   });
 
+  it("waits for a line before its first mark until one is sent, and after it while it waits at the prompt", () => {
+    const tracker: CommandTracker = new TrackedText().track();
+    const cycle: PromptCycle = new PromptCycle(tracker);
+
+    const waits: boolean[] = [tracker.isWaitingForLine];
+    tracker.enterLine();
+    waits.push(tracker.isWaitingForLine);
+    cycle.drawPrompt(0);
+    waits.push(tracker.isWaitingForLine);
+    cycle.runCommand(10);
+    cycle.drawPrompt(20);
+    waits.push(tracker.isWaitingForLine);
+
+    assert.deepEqual(waits, [true, false, false, true]);
+  });
+
   it("stops waiting at the prompt once a line is entered there, until the next prompt ends, which keeps a line typed ahead of it", () => {
     const tracker: CommandTracker = new TrackedText().track();
     const cycle: PromptCycle = new PromptCycle(tracker);

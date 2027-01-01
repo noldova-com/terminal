@@ -122,7 +122,7 @@ TerminalStart.openAsDocuments();
 - Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
   With Restore terminals at start, `terminal.restoreTerminals`, off, the last run's terminals are gone for good, and a reload still keeps the terminals that run.
 - Each window has its own terminals, those without an owner, and brings them back after a restart; a new window opens with a new one.
-  Closing a window while another stays open ends its terminals, but one in which a command runs moves to the other window and goes on there.
+  Closing a window while another stays open ends its terminals, but one in which something may still run moves to another window and goes on there.
 - A window in which no terminal has a tab then opens one, unless the app already takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)): the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
 - The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
 - An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.

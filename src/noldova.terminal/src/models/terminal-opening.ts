@@ -11,10 +11,12 @@ import "@noldova/context.core";
 export class TerminalOpening {
   public readonly owner: string | null;
   public readonly connection: number | null;
+  public readonly window: number | null;
 
-  public constructor(owner: string | null, connection: number | null) {
+  public constructor(owner: string | null, connection: number | null, window: number | null = null) {
     this.owner = owner;
     this.connection = connection;
+    this.window = window;
   }
 
   public isReachedBy(connection: number, isApp: boolean): boolean {

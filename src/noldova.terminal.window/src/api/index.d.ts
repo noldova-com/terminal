@@ -90,8 +90,9 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * the panel's, or the default shell it opens the first time it shows. xterm and the pane load with the first panel or tab that shows.
  * Closing a tab ends its terminal, unless an agent's session owns it; activation reopens a tab for each of the person's terminals the runtime
  * still has, but the panel's, so a reload keeps them. Before that it has the runtime open again, once a run, the terminals the last run left
- * open, so a new start of the app keeps them too. With the setting Restore terminals at start, `terminal.restoreTerminals`, off, it does
- * neither, at activation or when the runtime starts again. While an app provides New Terminal ({@link TerminalNew}), `terminal.new` without a folder,
+ * open, so a new start of the app keeps them too. With the setting Restore terminals at start, `terminal.restoreTerminals`, off, the runtime
+ * forgets the last run's terminals instead, at activation and when it starts again, and a reload reopens no tab for those that run, unless the
+ * app opens terminals as documents ({@link TerminalStart}). While an app provides New Terminal ({@link TerminalNew}), `terminal.new` without a folder,
  * shell, tab group or owner calls the app instead, and a runtime that starts again restores nothing, whatever the setting says.
  * After the runtime starts again, the part has it open the last run's terminals again first, and every pane attaches again from a snapshot;
  * a pane whose terminal is gone keeps its last screen with a Restart action.
@@ -188,10 +189,14 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
  * title, glyph, tab row, rename and Restart a dock tab has, and closing one ends its terminal as closing a dock tab does. New Terminal's key
  * is then Cmd+T on macOS and Ctrl+Shift+T elsewhere; a terminal opened from a terminal document's tab row stands right after it, and
  * `terminal.new`'s `tabGroup` has no effect. Toggle Terminal shows the terminal used last or gives the focus back, and hides nothing. Once the
- * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, or all of them with the setting Restore
- * terminals at start off, opens the reopened terminals the layout didn't hold, and, when no terminal has a tab, opens one with the default shell
- * in the app's {@link TerminalStartFolder}, unless the app already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the
- * window without one, which the module's log says.
+ * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, opens the reopened terminals the layout
+ * didn't hold, and, when no terminal has a tab, opens one with the default shell in the app's {@link TerminalStartFolder}, unless the app
+ * already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the window without one, which the module's log says.
+ *
+ * A new start brings the last run's terminals back, or none of them with the setting Restore terminals at start off; a reload keeps those that
+ * run either way. Each window has its own terminals, those a person opened in a tab without an owner, and only that window ends them, while the
+ * panel's terminal and those with an owner show in every window. Closing a window while another stays open ends its terminals, but one in which
+ * something may still run goes on in the newest other window, or, when none is open yet, in the first that starts.
  *
  * A window keeps what was asked when its part activated: taking the request back changes only the next activation.
  */

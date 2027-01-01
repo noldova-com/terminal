@@ -18,6 +18,7 @@ import { describe, expect, it, type MockInstance, vi } from "vitest";
 import { TerminalRuntimeClient } from "../../../src/app/services/terminal-runtime-client.ts";
 import { TerminalStart } from "../../../src/app/services/terminal-start.ts";
 import { TerminalStartFolder } from "../../../src/app/services/terminal-start-folder.ts";
+import { TerminalTabs } from "../../../src/app/services/terminal-tabs.ts";
 import { FakeRuntime } from "../../fixtures/fake-runtime.fixture.ts";
 import { HeldAnswer } from "../../fixtures/held-answer.fixture.ts";
 import { SpecWait } from "../../fixtures/spec-wait.fixture.ts";
@@ -259,16 +260,33 @@ describe("TerminalRuntimeClient", () => {
     const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
 
     await client.restoreAsync(false);
-    const takeBack: () => void = TerminalStart.openAsDocuments();
-    try {
-      await client.restoreAsync();
-    }
-    finally {
-      takeBack();
-    }
+    TerminalTabs.start(runtime.context, true);
+    await client.restoreAsync();
 
     expect(runtime.context.sent(TerminalNames.restoreMethod).map(t => TerminalRestoreParams.fromJson(t)).map(t => [t.restores, t.keepsWindows]))
       .toEqual([[false, false], [true, true]]);
+  });
+
+  it.each([true, false])("lists and restores as its window started, with documents %s, however the app asks meanwhile", async areDocuments => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    runtime.addSession("s1", "bash", "/work", null, false, false, null, true, null, "window-2");
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+    const first: () => void = areDocuments ? TerminalStart.openAsDocuments() : () => undefined;
+    TerminalTabs.start(runtime.context, TerminalStart.opensAsDocuments);
+
+    const listing: Promise<readonly string[]> = client.listTabTerminalsAsync(null);
+    const next: () => void = areDocuments ? first : TerminalStart.openAsDocuments();
+    if (areDocuments)
+      first();
+    try {
+      await client.restoreAsync();
+
+      expect([await listing, await client.listTabTerminalsAsync(null)]).toEqual(areDocuments ? [[], []] : [["s1"], ["s1"]]);
+      expect(runtime.context.sent(TerminalNames.restoreMethod).map(t => TerminalRestoreParams.fromJson(t).keepsWindows)).toEqual([areDocuments]);
+    }
+    finally {
+      next();
+    }
   });
 
   it("lists another window's terminal too in an app whose windows share the terminals", async () => {

@@ -5512,7 +5512,8 @@ export declare class TerminalNames {
   public static readonly openMethod: string;
 
   /**
-   * `"terminal.close"`, which takes a {@link TerminalReference}, ends the terminal's shell and forgets the terminal.
+   * `"terminal.close"`, which takes a {@link TerminalReference}, ends the terminal's shell and forgets the terminal. Where each
+   * window has its own terminals ({@link TerminalRestoreParams.keepsWindows}), it leaves another window's alone.
    */
   public static readonly closeMethod: string;
 
@@ -5729,7 +5730,7 @@ export declare class TerminalNames {
 
   /**
    * `"terminal.moved"`, which tells every window that reaches a terminal that it now belongs to another window, since its own was closed
-   * while a program ran in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab.
+   * while something may have run in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab.
    */
   public static readonly movedEvent: string;
 

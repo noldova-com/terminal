@@ -71,6 +71,11 @@ export class CommandTracker {
     return this.isAtPrompt && !this.hasEnteredLine;
   }
 
+  /** Whether the shell waits at its prompt, or, before its first mark, whether no line was sent to it yet. */
+  public get isWaitingForLine(): boolean {
+    return this.hasMarks ? this.isWaitingAtPrompt : !this.hasTypedAhead;
+  }
+
   public enterLine(): void {
     if (this.isWaitingAtPrompt)
       this.hasEnteredLine = true;

@@ -19,7 +19,6 @@ import type { TerminalRunTarget } from "../models/terminal-run-target.ts";
 import { TerminalTabLabel } from "../models/terminal-tab-label.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalRestartTargets } from "./terminal-restart-targets.ts";
-import { TerminalStart } from "./terminal-start.ts";
 import { TerminalStartFolder } from "./terminal-start-folder.ts";
 import { TerminalTabs } from "./terminal-tabs.ts";
 
@@ -134,7 +133,7 @@ export class TerminalRuntimeClient {
   /** Has the runtime open the last run's terminals again, or forget them. */
   public async restoreAsync(restores: boolean = true): Promise<void> {
     const params: TerminalRestoreParams = new TerminalRestoreParams(new TerminalSize(Resources.openingColumns, Resources.openingRows),
-      this.readDefaultShell(), this.readStoredLimit(), restores, TerminalStart.opensAsDocuments);
+      this.readDefaultShell(), this.readStoredLimit(), restores, TerminalTabs.areDocuments(this.context));
     await this.context.requestAsync(TerminalNames.restoreMethod, params.toJson());
   }
 
@@ -302,6 +301,6 @@ export class TerminalRuntimeClient {
 
   /** Whether a terminal of no owner shows in this window: in an app that opens terminals as documents, each window has its own. */
   private isInWindow(terminal: TerminalSummary): boolean {
-    return !TerminalStart.opensAsDocuments || Object.isNull(terminal.windowKey) || terminal.windowKey === this.context.windowKey;
+    return !TerminalTabs.areDocuments(this.context) || Object.isNull(terminal.windowKey) || terminal.windowKey === this.context.windowKey;
   }
 }

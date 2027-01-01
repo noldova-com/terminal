@@ -95,6 +95,8 @@ class NamedCase<T> {
   }
 }
 
+type UnsureAct = (fixture: HostFixture, process: FakePtyProcess, sessionId: string) => void;
+
 class RequestCase<T> {
   public readonly name: string;
   public readonly act: (fixture: HostFixture) => Promise<T>;
@@ -2991,6 +2993,18 @@ describe("TerminalHost", () => {
         return (await fixture.listAsync()).map(t => [t.sessionId, t.windowKey] as const);
       }
 
+      /** Opens a terminal whose pane has shown it, so that the person could type in it. */
+      async function openShownAsync(fixture: HostFixture, client: RequestClient): Promise<string> {
+        const sessionId: string = await openInAsync(fixture, client);
+        await fixture.host.handleAsync("terminal.resize", { sessionId, size: SIZE }, client);
+        return sessionId;
+      }
+
+      function showPrompt(fixture: HostFixture, process: FakePtyProcess): void {
+        const nonce: string = HostSteps.nonceOf(fixture, process);
+        process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007`);
+      }
+
       function savedKeys(fixture: HostFixture): readonly (readonly [string, string | null])[] {
         return fixture.saved.list().map(t => [t.sessionId, t.windowKey] as const);
       }
@@ -3055,8 +3069,9 @@ describe("TerminalHost", () => {
         const fixture: HostFixture = await HostFixture.createAsync();
         await fixture.host.handleAsync("terminal.restore", restore, main);
         const stays: string = await openInAsync(fixture, second);
-        await openInAsync(fixture, main);
-        const busy: string = await openInAsync(fixture, main);
+        await openShownAsync(fixture, main);
+        fixture.process.foregroundProcessGroup = fixture.process.pid;
+        const busy: string = await openShownAsync(fixture, main);
         fixture.process.foregroundProcessGroup = 5_000;
 
         await fixture.host.closeConnectionAsync(1, 1, "main");
@@ -3088,6 +3103,167 @@ describe("TerminalHost", () => {
 
         assert.deepEqual([await keysAsync(fixture), await keysAsync(shared)], [[[own, "main"]], [[both, "main"]]]);
         assert.deepEqual([fixture.closed.published, shared.closed.published, shared.moved.published], [[], [], []]);
+      });
+
+      it.each([
+        new NamedCase<UnsureAct>("whose first look fails", (_fixture, process) => {
+          vi.spyOn(process, "readForegroundProcessAsync").mockRejectedValueOnce(new Error("ps did not answer"));
+        }),
+        new NamedCase<UnsureAct>("whose program the system doesn't tell", (_fixture, process) => {
+          process.foregroundProcessGroup = null;
+        }),
+        new NamedCase<UnsureAct>("that runs a copy of itself", (_fixture, process) => {
+          process.foregroundProcessGroup = 5_000;
+          process.isForegroundShellCopy = true;
+        }),
+        new NamedCase<UnsureAct>("that was sent a line before its first prompt", (fixture, process, sessionId) => {
+          process.foregroundProcessGroup = process.pid;
+          fixture.host.findTerminal(sessionId)?.session.write("npm start\r");
+        }),
+        new NamedCase<UnsureAct>("that was sent a line its output hasn't followed yet", (fixture, process, sessionId) => {
+          showPrompt(fixture, process);
+          fixture.host.findTerminal(sessionId)?.session.write("npm start\r");
+        })
+      ])("moves a shell $name, since something may run in it", async ({ value: act }) => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        const unsure: string = await openShownAsync(fixture, main);
+        act(fixture, fixture.process, unsure);
+
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        const expected: readonly (readonly [string, string | null])[] = [[stays, "window-2"], [unsure, "window-2"]];
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture), fixture.process.ends], [expected, expected, 0]);
+      });
+
+      it("ends a shell that waits at its prompt, one that ended, and one whose line arrives only after it ended", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        await openShownAsync(fixture, main);
+        showPrompt(fixture, fixture.process);
+        await openShownAsync(fixture, main);
+        fixture.process.exit(0);
+        await openShownAsync(fixture, main);
+        const ending: FakePtyProcess = fixture.process;
+        vi.spyOn(ending, "readForegroundProcessAsync").mockImplementationOnce(async () => {
+          ending.exit(0);
+          return await Promise.resolve(null);
+        });
+
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture), fixture.moved.published], [[[stays, "window-2"]], [[stays, "window-2"]], []]);
+      });
+
+      it("moves a shell that is sent a line while it is asked what runs in it", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        const sent: string = await openShownAsync(fixture, main);
+        const read: PromiseWithResolvers<ForegroundProcess | null> = Promise.withResolvers<ForegroundProcess | null>();
+        vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValueOnce(read.promise);
+
+        const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1, "main");
+        await vi.waitFor(() => assert.equal(vi.mocked(fixture.process.readForegroundProcessAsync).mock.calls.length, 1));
+        fixture.host.findTerminal(sent)?.session.write("npm start\r");
+        read.resolve(new ForegroundProcess(fixture.process.pid, "/bin/bash", "bash", "/bin/bash", "bash"));
+        await closing;
+
+        assert.deepEqual(await keysAsync(fixture), [[stays, "window-2"], [sent, "window-2"]]);
+      });
+
+      it.each([
+        ["the window that was to take it closes meanwhile", "window-3", "window-3"],
+        ["no window is left", null, "window-4"]
+      ] as const)("gives a terminal to a window still open once it was asked what runs in it, when %s", async (_name, taker, lister) => {
+        const third: RequestClient = new RequestClient(1, 3, true, null, "window-3");
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        if (!Object.isNull(taker))
+          await fixture.host.handleAsync("terminal.sessions", null, third);
+        await fixture.host.handleAsync("terminal.sessions", null, second);
+        const busy: string = await openShownAsync(fixture, main);
+        const read: PromiseWithResolvers<ForegroundProcess | null> = Promise.withResolvers<ForegroundProcess | null>();
+        vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValueOnce(read.promise);
+
+        const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1, "main");
+        await fixture.host.closeConnectionAsync(1, 2, "window-2");
+        read.resolve(null);
+        await closing;
+        const saved: readonly (readonly [string, string | null])[] = savedKeys(fixture);
+        await fixture.host.handleAsync("terminal.sessions", null, Object.isNull(taker) ? new RequestClient(1, 4, true, null, "window-4") : third);
+
+        assert.deepEqual([saved, savedKeys(fixture)], [[[busy, taker]], [[busy, lister]]]);
+      });
+
+      it("gives a terminal no window was left to take to the first that asks, whichever it is, and that one's closed tab ends it, but no other's", async () => {
+        const third: RequestClient = new RequestClient(1, 3, true, null, "window-3");
+        for (const [first, next] of [[second, third], [third, second]] as const) {
+          const fixture: HostFixture = await HostFixture.createAsync();
+          await fixture.host.handleAsync("terminal.restore", restore, main);
+          const busy: string = await openInAsync(fixture, main);
+          await runCommandAsync(fixture, fixture.process);
+          await fixture.host.closeConnectionAsync(1, 1, "main");
+
+          const lists: readonly (readonly (string | null)[])[] = [
+            TerminalSessions.fromJson(await fixture.host.handleAsync("terminal.sessions", null, first)).sessions.map(t => t.windowKey),
+            TerminalSessions.fromJson(await fixture.host.handleAsync("terminal.sessions", null, next)).sessions.map(t => t.windowKey)];
+          await fixture.host.handleAsync("terminal.close", { sessionId: busy }, next);
+          const left: readonly (readonly [string, string | null])[] = savedKeys(fixture);
+          await fixture.host.handleAsync("terminal.close", { sessionId: busy }, first);
+
+          assert.deepEqual([lists, left, savedKeys(fixture)], [[[first.windowKey], [first.windowKey]], [[busy, first.windowKey]], []]);
+        }
+      });
+
+      it("ends no terminal of another window for a tab an older layout still holds, but the panel's for any window", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const own: string = await openInAsync(fixture, main);
+        const process: FakePtyProcess = fixture.process;
+        const panel: string = await openInAsync(fixture, main, panelOpen);
+
+        for (const sessionId of [own, panel])
+          await fixture.host.handleAsync("terminal.close", { sessionId }, second);
+        await fixture.host.handleAsync("terminal.input", { sessionId: own, data: "ls" }, main);
+
+        assert.deepEqual([await keysAsync(fixture), process.ends, process.writes], [[[own, "main"]], 0, ["ls"]]);
+      });
+
+      it("ends a terminal that opens only after its window closed for good, and keeps none for the next run", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        fixture.fileSystem.hold = hold.promise;
+
+        const opening: Promise<string> = openInAsync(fixture, main);
+        await fixture.fileSystem.held.promise;
+        const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1, "main");
+        hold.resolve();
+        await Promise.all([opening, closing]);
+
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture), fixture.spawner.calls.length], [[[stays, "window-2"]], [[stays, "window-2"]], 2]);
+      });
+
+      it("ends the last run's terminals that come back only after their window closed for good", async () => {
+        const last: HostFixture = await HostFixture.createAsync();
+        await openInAsync(last, main);
+        const other: string = await openInAsync(last, second);
+        await last.endAllAsync();
+        const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash" }, undefined, null, last.database);
+        const hold: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        fixture.fileSystem.hold = hold.promise;
+
+        const restoring: Promise<JsonValue> = fixture.host.handleAsync("terminal.restore", restore, main);
+        await fixture.fileSystem.held.promise;
+        const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1, "main");
+        hold.resolve();
+        await Promise.all([restoring, closing]);
+
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture)], [[[other, "window-2"]], [[other, "window-2"]]]);
       });
     });
 
