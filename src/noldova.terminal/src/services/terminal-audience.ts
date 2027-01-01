@@ -96,10 +96,6 @@ export class TerminalAudience {
     return [...this.keys.get(connection)?.values() ?? []].at(-1) ?? null;
   }
 
-  public isApp(connection: number): boolean {
-    return this.apps.has(connection);
-  }
-
   public publish(channel: EventChannel, terminal: Pick<HostedTerminal, "isReachedBy">, payload: JsonValue): void {
     for (const [connection, windows] of this.windows) {
       if (!terminal.isReachedBy(connection, this.apps.has(connection)))
