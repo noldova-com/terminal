@@ -3174,6 +3174,24 @@ describe("TerminalHost", () => {
         assert.deepEqual(await keysAsync(fixture), [[stays, "window-2"], [sent, "window-2"]]);
       });
 
+      it("hands on no terminal that was closed while it was asked what runs in it, though its shell didn't end", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const stays: string = await openInAsync(fixture, second);
+        const closed: string = await openShownAsync(fixture, main);
+        fixture.process.isEndable = false;
+        const read: PromiseWithResolvers<ForegroundProcess | null> = Promise.withResolvers<ForegroundProcess | null>();
+        vi.spyOn(fixture.process, "readForegroundProcessAsync").mockReturnValueOnce(read.promise);
+
+        const closing: Promise<void> = fixture.host.closeConnectionAsync(1, 1, "main");
+        await vi.waitFor(() => assert.equal(vi.mocked(fixture.process.readForegroundProcessAsync).mock.calls.length, 1));
+        await fixture.host.handleAsync("terminal.close", { sessionId: closed }, main);
+        read.resolve(null);
+        await closing;
+
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture), fixture.moved.published], [[[stays, "window-2"]], [[stays, "window-2"]], []]);
+      });
+
       it.each([
         ["the window that was to take it closes meanwhile", "window-3", "window-3"],
         ["no window is left", null, "window-4"]
