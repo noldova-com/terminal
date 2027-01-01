@@ -92,10 +92,11 @@ describe("SharedModuleCache", () => {
     ];
     for (const [code, fillAsync] of failures) {
       const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillAsync, parent, report);
-      await undoAsync();
 
+      // The tests run before the returned undoing, so the shared file must be named again already.
       assert.deepEqual([environment, await readdir(parent)], [{ [SharedModuleCache.VARIABLE]: shared }, []]);
       assert.deepEqual(reports.splice(0), [`The tests' PowerShells share the computer's module cache, since its copy could not be filled and locked (${code}).`]);
+      await undoAsync();
       const undoNextAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report);
       assert.equal(await readFile(environment[SharedModuleCache.VARIABLE] ?? String.empty, "utf8"), "modules");
       await undoNextAsync();
@@ -108,8 +109,9 @@ describe("SharedModuleCache", () => {
       const before: Record<string, string | undefined> = { ...environment };
 
       const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report);
-      await undoAsync();
 
+      assert.deepEqual([environment, await readdir(parent)], [before, []]);
+      await undoAsync();
       assert.deepEqual([environment, await readdir(parent)], [before, []]);
     }
     assert.deepEqual(reports, []);
@@ -134,9 +136,10 @@ describe("SharedModuleCache", () => {
       const pauses: Pauses = new Pauses();
 
       const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, fillNothingAsync, parent, report, t => Promise.reject(failureOf(code, t)), pauses);
-      await undoAsync();
 
       assert.deepEqual([environment, await readdir(parent), pauses.count, pauses.isEnded], [{ [SharedModuleCache.VARIABLE]: shared }, [], tries - 1, true]);
+      await undoAsync();
+      assert.deepEqual([environment, await readdir(parent)], [{ [SharedModuleCache.VARIABLE]: shared }, []]);
       assert.deepEqual(reports.splice(0), [`The tests' PowerShells share the computer's module cache, since it could not be copied (${code}).`]);
     }
   });
