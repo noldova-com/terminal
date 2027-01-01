@@ -194,9 +194,10 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
  * already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the window without one, which the module's log says.
  *
  * A new start brings the last run's terminals back, or none of them with the setting Restore terminals at start off; a reload keeps those that
- * run either way. Each window has its own terminals, those a person opened in a tab without an owner, and only that window ends them, while the
- * panel's terminal and those with an owner show in every window. Closing a window while another stays open ends its terminals, but one in which
- * something may still run goes on in the newest other window, or, when none is open yet, in the first that starts.
+ * run either way. Each window has its own terminals, those a person opened in a tab without an owner, and only that window ends or restarts them.
+ * The panel's terminal shows in every window, and an owner's in each window that shows that owner ({@link TerminalOwners}). Closing a window while
+ * another stays open ends its terminals, but one in which something may still run goes on in another window: of those whose terminal part has
+ * reached the runtime, the one that reached it last, or, while there is none, the first that asks for its terminals.
  *
  * A window keeps what was asked when its part activated: taking the request back changes only the next activation.
  */

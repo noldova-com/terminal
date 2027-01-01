@@ -5730,7 +5730,8 @@ export declare class TerminalNames {
 
   /**
    * `"terminal.moved"`, which tells every window that reaches a terminal that it now belongs to another window, since its own was closed
-   * while something may have run in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab.
+   * while something may have run in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab,
+   * or is `null` while no window is left to take it: then it belongs to the first that asks for {@link TerminalNames.sessionsMethod}.
    */
   public static readonly movedEvent: string;
 
@@ -6424,9 +6425,10 @@ export declare class TerminalRestoreParams {
   public readonly storedLimit: number;
 
   /**
-   * Whether the terminals of the last run open again; `false` forgets them instead, as with the setting Restore terminals at start off.
+   * Whether the terminals of the last run open again; `false` forgets them instead, as with the setting Restore terminals at start off, and
+   * `null` leaves them as they are, as for an app that takes New Terminal.
    */
-  public readonly restores: boolean;
+  public readonly restores: boolean | null;
 
   /**
    * Whether each window shows only the terminals that belong to it, as in an app that opens terminals as documents.
@@ -6441,7 +6443,7 @@ export declare class TerminalRestoreParams {
    * units; `null`, the default, leaves it to the runtime's default shell.
    * @param storedLimit The bytes each terminal stores, from {@link Resources.minimumStoredLimit} to {@link Resources.maximumStoredLimit};
    * {@link Resources.defaultStoredLimit} by default.
-   * @param restores Whether the terminals of the last run open again, `true` by default; `false` forgets them.
+   * @param restores Whether the terminals of the last run open again, `true` by default; `false` forgets them, `null` leaves them as they are.
    * @param keepsWindows Whether each window shows only the terminals that belong to it; `false` by default.
    * @throws {@link ArgumentException} Synchronously, when the shell ID is blank or too long, or the limit isn't a whole number in its bounds.
    *
@@ -6460,13 +6462,13 @@ export declare class TerminalRestoreParams {
    * }
    * ```
    */
-  public constructor(size: TerminalSize, shellId?: string | null, storedLimit?: number, restores?: boolean, keepsWindows?: boolean);
+  public constructor(size: TerminalSize, shellId?: string | null, storedLimit?: number, restores?: boolean | null, keepsWindows?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
    * @param value The wire form, untrusted: an object with the fields `size`, `shellId` and `storedLimit`, and the booleans `restores`, which may
-   * be absent and then reads as `true`, and `keepsWindows`, which may be absent and then reads as `false`.
+   * be null, or absent and then reads as `true`, and `keepsWindows`, which may be absent and then reads as `false`.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.
@@ -7545,7 +7547,8 @@ export declare class TerminalSummary {
   public readonly hasPrompted: boolean;
 
   /**
-   * The key of the window the terminal belongs to, the one it was opened in or moved to, or `null` when no window opened it.
+   * The key of the window the terminal belongs to, the one it was opened in or moved to, or `null` when no window opened it
+   * or its own closed while something may have run in it and no other has taken it yet.
    */
   public readonly windowKey: string | null;
 

@@ -10,8 +10,8 @@ import "@noldova/context.core";
 
 import { FailureCode } from "@noldova/desktop.protocol";
 import {
-  EndedBy, TerminalExit, TerminalLaunchParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalReference, TerminalRestoreParams, TerminalShell, TerminalShellKind,
-  TerminalSize
+  EndedBy, TerminalExit, TerminalLaunchParams, TerminalName, TerminalNames, TerminalOpenParams, TerminalReference, TerminalRestartParams, TerminalRestoreParams,
+  TerminalShell, TerminalShellKind, TerminalSize
 } from "@noldova/terminal.protocol";
 import { describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -255,16 +255,17 @@ describe("TerminalRuntimeClient", () => {
     expect(runtime.context.sent(TerminalNames.shellsMethod)).toEqual([]);
   });
 
-  it("asks to forget the last run's terminals, and says when each window keeps its own", async () => {
+  it("asks to forget the last run's terminals or to leave them, and says when each window keeps its own", async () => {
     const runtime: FakeRuntime = new FakeRuntime();
     const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
 
     await client.restoreAsync(false);
+    await client.restoreAsync(null);
     TerminalTabs.start(runtime.context, true);
     await client.restoreAsync();
 
     expect(runtime.context.sent(TerminalNames.restoreMethod).map(t => TerminalRestoreParams.fromJson(t)).map(t => [t.restores, t.keepsWindows]))
-      .toEqual([[false, false], [true, true]]);
+      .toEqual([[false, false], [null, false], [true, true]]);
   });
 
   it.each([true, false])("lists and restores as its window started, with documents %s, however the app asks meanwhile", async areDocuments => {
@@ -329,6 +330,22 @@ describe("TerminalRuntimeClient", () => {
       { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: false, owner: null, startsAtFit: false },
       { shellId: null, folder: null, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600, isPanelTerminal: true, owner: null, startsAtFit: false }
     ]);
+  });
+
+  it("restarts only its own window's terminals where each window has its own, and starts a new one for a stale tab", async () => {
+    const runtime: FakeRuntime = new FakeRuntime();
+    TerminalTabs.start(runtime.context, true);
+    const client: TerminalRuntimeClient = new TerminalRuntimeClient(runtime.context);
+    runtime.addSession("own", "bash", "/work", null, false, false, null, true, null, runtime.context.windowKey);
+    runtime.addSession("other", "bash", "/work", null, false, false, null, true, null, "window-2");
+    runtime.addSession("panel", "bash", "/work", null, false, true, null, true, null, "window-2");
+    runtime.addSession("owned", "bash", "/work", null, false, false, "example.chat/42", true, null, "window-2");
+
+    for (const sessionId of ["own", "other", "panel", "owned"])
+      await client.restartAsync(sessionId, new TerminalSize(120, 40));
+
+    expect(runtime.context.sent(TerminalNames.restartMethod).map(t => TerminalRestartParams.fromJson(t).sessionId)).toEqual(["own", "panel", "owned"]);
+    expect(runtime.context.sent(TerminalNames.openMethod).length).toBe(1);
   });
 
   it("tells an agent's terminal from the person's, and from one the runtime has forgotten", async () => {

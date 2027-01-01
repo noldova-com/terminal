@@ -3120,6 +3120,22 @@ describe("TerminalHost", () => {
           process.foregroundProcessGroup = process.pid;
           fixture.host.findTerminal(sessionId)?.session.write("npm start\r");
         }),
+        new NamedCase<UnsureAct>("that was sent three lines and has run only two", (fixture, process, sessionId) => {
+          const nonce: string = HostSteps.nonceOf(fixture, process);
+          showPrompt(fixture, process);
+          fixture.host.findTerminal(sessionId)?.session.write("first\rsecond\rthird\r");
+          for (let ran = 0; ran < 2; ran++) {
+            process.emitData(`\u001b]6973;C;${nonce}\u0007\u001b]6973;D;${nonce};0\u0007`);
+            showPrompt(fixture, process);
+          }
+        }),
+        new NamedCase<UnsureAct>("that was sent two lines before its first prompt and has run only one", (fixture, process, sessionId) => {
+          const nonce: string = HostSteps.nonceOf(fixture, process);
+          fixture.host.findTerminal(sessionId)?.session.write("first\rsecond\r");
+          showPrompt(fixture, process);
+          process.emitData(`\u001b]6973;C;${nonce}\u0007\u001b]6973;D;${nonce};0\u0007`);
+          showPrompt(fixture, process);
+        }),
         new NamedCase<UnsureAct>("that was sent a line its output hasn't followed yet", (fixture, process, sessionId) => {
           showPrompt(fixture, process);
           fixture.host.findTerminal(sessionId)?.session.write("npm start\r");
@@ -3248,6 +3264,73 @@ describe("TerminalHost", () => {
         await fixture.host.handleAsync("terminal.input", { sessionId: own, data: "ls" }, main);
 
         assert.deepEqual([await keysAsync(fixture), process.ends, process.writes], [[[own, "main"]], 0, ["ls"]]);
+      });
+
+      it("restarts no terminal of another window for a stale tab, but the panel's for any window", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const own: string = await openInAsync(fixture, main);
+        const shell: FakePtyProcess = fixture.process;
+        const panel: string = await openInAsync(fixture, main, panelOpen);
+
+        await assert.rejects(fixture.host.handleAsync("terminal.restart", { sessionId: own, size: SIZE }, second), SessionNotFoundException);
+        await fixture.host.handleAsync("terminal.restart", { sessionId: panel, size: SIZE }, second);
+        // Each of the two windows hears of it.
+        const before: readonly unknown[] = [shell.ends, [...fixture.restarted.published]];
+        await fixture.host.handleAsync("terminal.restart", { sessionId: own, size: SIZE }, main);
+
+        assert.deepEqual([before, shell.ends, fixture.restarted.published], [[0, [{ sessionId: panel }, { sessionId: panel }]], 1, [panel, panel, own, own].map(t => ({ sessionId: t }))]);
+      });
+
+      it("doesn't run a restart that waited while the terminal went to another window", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        await openInAsync(fixture, second);
+        const sessionId: string = await openInAsync(fixture, main);
+        const release: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+        fixture.spawner.hold = release.promise;
+
+        const first: Promise<JsonValue> = fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, main);
+        const waiting: Promise<void> = assert.rejects(fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, main), SessionNotFoundException);
+        await fixture.spawner.held.promise;
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+        release.resolve();
+        await Promise.all([first, waiting]);
+
+        assert.deepEqual([(await keysAsync(fixture)).at(1), fixture.spawner.spawned.length, fixture.process.ends], [[sessionId, "window-2"], 3, 0]);
+      });
+
+      it("neither ends nor restarts a terminal that has no window yet, or for a caller without a window's key", async () => {
+        const fixture: HostFixture = await HostFixture.createAsync();
+        await fixture.host.handleAsync("terminal.restore", restore, main);
+        const busy: string = await openInAsync(fixture, main);
+        await runCommandAsync(fixture, fixture.process);
+        const kept: FakePtyProcess = fixture.process;
+
+        await fixture.host.handleAsync("terminal.close", { sessionId: busy }, APP);
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+        for (const client of [second, APP]) {
+          await fixture.host.handleAsync("terminal.close", { sessionId: busy }, client);
+          await assert.rejects(fixture.host.handleAsync("terminal.restart", { sessionId: busy, size: SIZE }, client), SessionNotFoundException);
+        }
+
+        assert.deepEqual([savedKeys(fixture), kept.ends, fixture.spawner.calls.length], [[[busy, null]], 0, 1]);
+      });
+
+      it("hands a terminal on also in an app that opens its own first terminal, and leaves the last run's as they are", async () => {
+        const last: HostFixture = await HostFixture.createAsync();
+        const kept: string = await openInAsync(last, main);
+        await last.endAllAsync();
+        const fixture: HostFixture = await HostFixture.createAsync("linux", "6.8.0", { SHELL: "/bin/bash" }, undefined, null, last.database);
+
+        await fixture.host.handleAsync("terminal.restore", { size: SIZE, shellId: null, storedLimit: 104_857_600, restores: null, keepsWindows: true }, main);
+        const stays: string = await openInAsync(fixture, second);
+        const busy: string = await openInAsync(fixture, main);
+        await runCommandAsync(fixture, fixture.process);
+        await fixture.host.closeConnectionAsync(1, 1, "main");
+
+        assert.deepEqual([await keysAsync(fixture), savedKeys(fixture)],
+          [[[stays, "window-2"], [busy, "window-2"]], [[kept, "main"], [stays, "window-2"], [busy, "window-2"]]]);
       });
 
       it("ends a terminal that opens only after its window closed for good, and keeps none for the next run", async () => {

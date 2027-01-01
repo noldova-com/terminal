@@ -53,8 +53,7 @@ export class TerminalWindowPart implements IWindowPart {
     const shells: TerminalShellMenu = new TerminalShellMenu(context);
     this.rejoinAsync = async () => {
       await TerminalWindowPart.showOwnerAsync(context, client);
-      if (!TerminalNew.isProvided)
-        await TerminalWindowPart.restoreAsync(context, client);
+      await TerminalWindowPart.restoreAsync(context, client, tabs.areDocuments);
       await client.nameTabsAsync();
     };
     context.registerView(new ViewContribution(Resources.panelView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
@@ -198,8 +197,8 @@ export class TerminalWindowPart implements IWindowPart {
     // An app that takes New Terminal opens its own first terminal.
     const opensFirst: boolean = !TerminalNew.isProvided;
     let reopened: readonly string[] | null = null;
+    await TerminalWindowPart.restoreAsync(context, client, tabs.areDocuments);
     if (!TerminalNew.isProvided) {
-      await TerminalWindowPart.restoreAsync(context, client);
       // The terminals that run are still there after a reload, also when the last run's don't come back.
       if (tabs.areDocuments || TerminalWindowPart.restoresTerminals(context))
         try {
@@ -270,9 +269,12 @@ export class TerminalWindowPart implements IWindowPart {
     }
   }
 
-  private static async restoreAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
+  /** An app that takes New Terminal has the last run's terminals left alone, but the runtime still hears that each window shows its own. */
+  private static async restoreAsync(context: IWindowPartContext, client: TerminalRuntimeClient, areDocuments: boolean): Promise<void> {
+    if (TerminalNew.isProvided && !areDocuments)
+      return;
     try {
-      await client.restoreAsync(TerminalWindowPart.restoresTerminals(context));
+      await client.restoreAsync(TerminalNew.isProvided ? null : TerminalWindowPart.restoresTerminals(context));
     }
     catch (error) {
       context.log(Resources.formatRestoreFailed(error));

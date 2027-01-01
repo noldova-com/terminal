@@ -948,6 +948,8 @@ export class TerminalHost {
         return;
     }
     this.keepsWindows = params.keepsWindows;
+    if (Object.isNull(params.restores))
+      return;
     this.restoring ??= params.restores ? this.restoreSavedAsync(params, client) : this.forgetLastRunAsync();
     await this.restoring;
   }
@@ -1142,11 +1144,14 @@ export class TerminalHost {
     return Object.isNull(this.windowsPty) ? trimmed : trimmed.replaceAll(Resources.posixRoot, Resources.windowsSeparator).toLowerCase();
   }
 
+  /** Whether only another window may end the terminal: this one's tab is from an older layout, or the terminal moved meanwhile or has no window yet. */
+  private isOfAnotherWindow(terminal: HostedTerminal, client: RequestClient): boolean {
+    return this.keepsWindows && TerminalHost.belongsToWindow(terminal) && (Object.isNull(client.windowKey) || terminal.windowKey !== client.windowKey);
+  }
+
   private async closeAsync(sessionId: string, client: RequestClient): Promise<void> {
     const terminal: HostedTerminal = this.findHosted(sessionId, client);
-    // A tab an older layout still holds, or one whose terminal went to another window meanwhile, closes without ending it.
-    if (this.keepsWindows && TerminalHost.belongsToWindow(terminal) && !Object.isNull(terminal.windowKey) && !Object.isNull(client.windowKey) &&
-      terminal.windowKey !== client.windowKey)
+    if (this.isOfAnotherWindow(terminal, client))
       return;
     await this.closeTerminalAsync(sessionId);
   }
@@ -1220,13 +1225,13 @@ export class TerminalHost {
     const terminal: HostedTerminal = this.findHosted(sessionId, client);
     if (!Object.isNull(terminal.ownerSessionId))
       throw new AgentTerminalRestartException(sessionId);
-    const restart: Promise<void> = terminal.restarts.then(() => this.restartNowAsync(sessionId, terminal, params.size));
+    const restart: Promise<void> = terminal.restarts.then(() => this.restartNowAsync(sessionId, terminal, params.size, client));
     terminal.restarts = restart.then(() => undefined, () => undefined);
     await restart;
   }
 
-  private async restartNowAsync(sessionId: string, terminal: HostedTerminal, size: TerminalSize): Promise<void> {
-    if (this.sessions.get(sessionId) !== terminal)
+  private async restartNowAsync(sessionId: string, terminal: HostedTerminal, size: TerminalSize, client: RequestClient): Promise<void> {
+    if (this.sessions.get(sessionId) !== terminal || this.isOfAnotherWindow(terminal, client))
       throw new SessionNotFoundException(sessionId);
     terminal.cancelCommand();
     this.endLaunchCommand(terminal, null);

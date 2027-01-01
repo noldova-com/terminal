@@ -24,6 +24,12 @@ export class CommandTracker {
   private redrawFrom: number | null = null;
   private current: TrackedCommand | null = null;
   private hasTypedAhead: boolean = false;
+  /** The lines sent while the shell didn't read one, which it or the program it runs may still have to read. */
+  private linesAhead: number = 0;
+  /** Whether one of them may be the line this prompt reads. */
+  private readsLineAhead: boolean = false;
+  private isLineRead: boolean = false;
+  private promptEndedAt: number = 0;
   private rightPromptSpans: RightPromptSpan[] = [];
 
   public hasMarks: boolean = false;
@@ -71,12 +77,23 @@ export class CommandTracker {
     return this.isAtPrompt && !this.hasEnteredLine;
   }
 
-  /** Whether the shell waits at its prompt, or, before its first mark, whether no line was sent to it yet. */
+  /** Whether the shell waits at its prompt with no line left that it may still run, or, before its first mark, whether no line was sent to it yet. */
   public get isWaitingForLine(): boolean {
-    return this.hasMarks ? this.isWaitingAtPrompt : !this.hasTypedAhead;
+    return this.hasMarks ? this.readsNextLine : this.linesAhead === 0;
+  }
+
+  /** A shell starts a line it already has right away, so the lines sent ahead of a prompt that has stood for a while went to a program. */
+  private get readsNextLine(): boolean {
+    return this.isAtPrompt && !this.isLineRead && (!this.readsLineAhead || performance.now() - this.promptEndedAt >= Resources.lineAheadMilliseconds);
   }
 
   public enterLine(): void {
+    if (this.readsNextLine) {
+      this.isLineRead = true;
+      this.linesAhead = 0;
+    }
+    else
+      this.linesAhead++;
     if (this.isWaitingAtPrompt)
       this.hasEnteredLine = true;
     else
@@ -187,6 +204,10 @@ export class CommandTracker {
     this.isAtPrompt = true;
     this.hasEnteredLine = this.hasTypedAhead;
     this.hasTypedAhead = false;
+    this.isLineRead = false;
+    this.readsLineAhead = this.linesAhead > 0;
+    this.linesAhead = Math.max(0, this.linesAhead - 1);
+    this.promptEndedAt = performance.now();
   }
 
   private static drawing(text: string): string {

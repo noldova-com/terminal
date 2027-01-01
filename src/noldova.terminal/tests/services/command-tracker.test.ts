@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { MarkKind } from "../../src/enums/mark-kind.ts";
 import { ShellMark } from "../../src/models/shell-mark.ts";
@@ -109,6 +109,59 @@ describe("CommandTracker", () => {
     waits.push(tracker.isWaitingForLine);
 
     assert.deepEqual(waits, [true, false, false, true]);
+  });
+
+  it("waits for a line only once every line sent ahead had its prompt, whether the first prompt came before them or after", () => {
+    for (const hasPrompt of [true, false]) {
+      const tracker: CommandTracker = new TrackedText().track();
+      const cycle: PromptCycle = new PromptCycle(tracker);
+      if (hasPrompt)
+        cycle.drawPrompt(0);
+      for (let lines = 0; lines < 3; lines++)
+        tracker.enterLine();
+      if (!hasPrompt)
+        cycle.drawPrompt(0);
+
+      const waits: boolean[] = [];
+      for (let offset = 10; offset < 70; offset += 20) {
+        waits.push(tracker.isWaitingForLine);
+        cycle.runCommand(offset);
+        cycle.drawPrompt(offset + 10);
+      }
+
+      assert.deepEqual([...waits, tracker.isWaitingForLine], [false, false, false, true]);
+    }
+  });
+
+  it("takes the lines sent while a program ran as the program's once a prompt has stood for 10 seconds, but never one entered at the prompt", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    try {
+      const tracker: CommandTracker = new TrackedText().track();
+      const cycle: PromptCycle = new PromptCycle(tracker);
+      cycle.drawPrompt(0);
+      tracker.enterLine();
+      tracker.apply(new ShellMark(MarkKind.OutputStart, null, 10));
+      for (let lines = 0; lines < 5; lines++)
+        tracker.enterLine();
+      tracker.apply(new ShellMark(MarkKind.CommandEnd, "0", 20));
+      cycle.drawPrompt(20);
+
+      const waits: boolean[] = [];
+      for (const time of [10_999, 11_000]) {
+        now.mockReturnValue(time);
+        waits.push(tracker.isWaitingForLine);
+      }
+      tracker.enterLine();
+      now.mockReturnValue(60_000);
+      waits.push(tracker.isWaitingForLine);
+      cycle.runCommand(30);
+      cycle.drawPrompt(40);
+
+      assert.deepEqual([...waits, tracker.isWaitingForLine], [false, true, false, true]);
+    }
+    finally {
+      now.mockRestore();
+    }
   });
 
   it("stops waiting at the prompt once a line is entered there, until the next prompt ends, which keeps a line typed ahead of it", () => {

@@ -674,15 +674,20 @@ describe("TerminalWindowPart", () => {
       runtime.context.layoutDocuments = ["gone"];
       const unregister: () => void = TerminalNew.provide(runtime.context, () => undefined);
 
+      const part: TerminalWindowPart = createPart();
       try {
-        await createPart().activateAsync(runtime.context);
+        await part.activateAsync(runtime.context);
         await HeldLayout.settleAsync();
+        await part.reconnectAsync();
       }
       finally {
         unregister();
       }
 
       expect([runtime.context.opened, runtime.context.forgotten, runtime.context.sent(TerminalNames.openMethod)]).toEqual([[], ["gone"], []]);
+      // The runtime hears that each window has its own terminals, also one that started again, and leaves the last run's alone.
+      const told: JsonValue = { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600, restores: null, keepsWindows: true };
+      expect(runtime.context.sent(TerminalNames.restoreMethod)).toEqual([told, told]);
     });
 
     it("opens a terminal closed while the layout loads neither again nor another in its place", async () => {

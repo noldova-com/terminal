@@ -92,7 +92,8 @@ export class TerminalRuntimeClient {
   }
 
   public async restartAsync(sessionId: string, size: TerminalSize, isPanelTerminal: boolean = false): Promise<string> {
-    if (!(await this.listAsync()).some(t => t.sessionId === sessionId))
+    const terminal: TerminalSummary | undefined = (await this.listAsync()).find(t => t.sessionId === sessionId);
+    if (Object.isUndefined(terminal) || TerminalRuntimeClient.isPersonal(terminal) && !this.isInWindow(terminal))
       return this.openAsync(null, null, isPanelTerminal);
     await this.context.requestAsync(TerminalNames.restartMethod, new TerminalRestartParams(sessionId, size).toJson());
     return sessionId;
@@ -130,8 +131,8 @@ export class TerminalRuntimeClient {
     (isPanelTerminal ? TerminalRuntimeClient.panelSizes : TerminalRuntimeClient.tabSizes).set(this.context, size);
   }
 
-  /** Has the runtime open the last run's terminals again, or forget them. */
-  public async restoreAsync(restores: boolean = true): Promise<void> {
+  /** Has the runtime open the last run's terminals again, forget them, or, with null, leave them and only hear how the windows show theirs. */
+  public async restoreAsync(restores: boolean | null = true): Promise<void> {
     const params: TerminalRestoreParams = new TerminalRestoreParams(new TerminalSize(Resources.openingColumns, Resources.openingRows),
       this.readDefaultShell(), this.readStoredLimit(), restores, TerminalTabs.areDocuments(this.context));
     await this.context.requestAsync(TerminalNames.restoreMethod, params.toJson());
@@ -217,7 +218,7 @@ export class TerminalRuntimeClient {
 
   public async listTabTerminalsAsync(shown: string | null): Promise<readonly string[]> {
     return (await this.listAsync())
-      .filter(t => !t.isPanelTerminal && t.opensTab && (Object.isNull(t.owner) ? !t.isAgentTerminal && this.isInWindow(t) : t.owner === shown))
+      .filter(t => Object.isNull(t.owner) ? TerminalRuntimeClient.isPersonal(t) && this.isInWindow(t) : !t.isPanelTerminal && t.opensTab && t.owner === shown)
       .map(t => t.sessionId);
   }
 
@@ -239,6 +240,11 @@ export class TerminalRuntimeClient {
 
   public static isRefusal(error: unknown): boolean {
     return error instanceof Error && "code" in error && Object.isString(error.code);
+  }
+
+  /** Whether a person opened the terminal in a tab, for no owner. */
+  private static isPersonal(terminal: TerminalSummary): boolean {
+    return Object.isNull(terminal.owner) && !terminal.isAgentTerminal && !terminal.isPanelTerminal && terminal.opensTab;
   }
 
   private static cut(text: string, maximumLength: number): string {

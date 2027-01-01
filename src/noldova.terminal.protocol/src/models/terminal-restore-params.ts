@@ -19,11 +19,11 @@ export class TerminalRestoreParams {
   public readonly size: TerminalSize;
   public readonly shellId: string | null;
   public readonly storedLimit: number;
-  public readonly restores: boolean;
+  public readonly restores: boolean | null;
   public readonly keepsWindows: boolean;
 
   public constructor(size: TerminalSize, shellId: string | null = null, storedLimit: number = Resources.defaultStoredLimit,
-    restores: boolean = true, keepsWindows: boolean = false) {
+    restores: boolean | null = true, keepsWindows: boolean = false) {
     if (!Object.isNull(shellId))
       ArgumentValidator.requireIdentifier(Resources.shellIdField, shellId);
     ArgumentValidator.requireIntegerInRange(Resources.storedLimitField, storedLimit, Resources.minimumStoredLimit, Resources.maximumStoredLimit);
@@ -42,7 +42,7 @@ export class TerminalRestoreParams {
       TerminalSize.fromReader(reader.readObject(Resources.sizeField)),
       reader.readNullableNonBlankString(Resources.shellIdField, Resources.maximumIdentifierLength),
       reader.readInteger(Resources.storedLimitField, Resources.minimumStoredLimit, Resources.maximumStoredLimit),
-      reader.readOptionalBoolean(Resources.restoresField) ?? true,
+      Object.isNull((value as Readonly<Record<string, unknown>>)[Resources.restoresField]) ? null : reader.readOptionalBoolean(Resources.restoresField) ?? true,
       reader.readOptionalBoolean(Resources.keepsWindowsField) ?? false));
   }
 
@@ -51,7 +51,7 @@ export class TerminalRestoreParams {
       size: this.size.toJson(),
       shellId: this.shellId,
       storedLimit: this.storedLimit,
-      ...this.restores ? {} : { restores: false },
+      ...this.restores === true ? {} : { restores: this.restores },
       ...this.keepsWindows ? { keepsWindows: true } : {}
     };
   }

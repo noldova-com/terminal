@@ -29,13 +29,14 @@ export class TerminalRestoreParamsTests {
   }
 
   @TestMethod
-  public writesThatItForgetsTheLastRunsTerminalsAndThatEachWindowKeepsItsOwnOnlyWhenSo(): void {
+  public writesThatItForgetsOrLeavesTheLastRunsTerminalsAndThatEachWindowKeepsItsOwnOnlyWhenSo(): void {
     const json: object = { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600, restores: false, keepsWindows: true };
     const params: TerminalRestoreParams = TerminalRestoreParams.fromJson(json);
     const usual: TerminalRestoreParams = TerminalRestoreParams.fromJson({ size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600 });
 
     Expect.same([false, true, true, false], [params.restores, params.keepsWindows, usual.restores, usual.keepsWindows]);
     Expect.same(json, params.toJson());
+    Expect.same({ ...json, restores: null }, TerminalRestoreParams.fromJson({ ...json, restores: null }).toJson());
     Expect.throwsMatching(() => TerminalRestoreParams.fromJson({ ...json, restores: 0 }), { name: "JsonException", path: "$.restores" });
   }
 
