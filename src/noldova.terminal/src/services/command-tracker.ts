@@ -26,7 +26,7 @@ export class CommandTracker {
   private hasTypedAhead: boolean = false;
   /** The lines sent while the shell didn't read one, which it or the program it runs may still have to read. */
   private linesAhead: number = 0;
-  /** Those of them sent since the last prompt start, which a prompt only drawn again reads itself. */
+  /** Those of them sent while the prompt now being drawn is, which a prompt only drawn again reads itself. */
   private linesWhileDrawing: number = 0;
   /** Whether one of them may be the line this prompt reads. */
   private readsLineAhead: boolean = false;
@@ -218,6 +218,8 @@ export class CommandTracker {
       this.startReading();
     else
       this.readLinesWhileDrawing();
+    // A drawing without a start mark is another one too, and takes none of this one's lines.
+    this.linesWhileDrawing = 0;
   }
 
   /** A new prompt reads one of the lines sent ahead, if there are any, and has stood since now. */

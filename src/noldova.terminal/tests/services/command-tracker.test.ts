@@ -424,6 +424,38 @@ describe("CommandTracker", () => {
       });
     });
 
+  for (const redrawsWhole of [false, true])
+    it(`counts a line entered while a prompt was first drawn no more once 10 seconds passed, when its last line is drawn again${redrawsWhole ? " after a whole redraw with a line of its own" : ""}`, () => {
+      const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+      try {
+        const end: number = PROMPT.length;
+        const tracker: CommandTracker = new TrackedText(`${PROMPT}${`\n${PROMPT}`.repeat(3)}`).track(new ShellMark(MarkKind.PromptStart, null, 0));
+        tracker.enterLine();
+        tracker.apply(new ShellMark(MarkKind.PromptEnd, null, end));
+        let drawing: number = 1;
+        if (redrawsWhole) {
+          tracker.apply(new ShellMark(MarkKind.PromptStart, null, end));
+          tracker.enterLine();
+          tracker.apply(new ShellMark(MarkKind.PromptEnd, null, ++drawing * (end + 1) - 1));
+        }
+
+        const waits: boolean[] = [tracker.isWaitingForLine];
+        now.mockReturnValue(11_000);
+        waits.push(tracker.isWaitingForLine);
+        tracker.apply(new ShellMark(MarkKind.PromptEnd, null, ++drawing * (end + 1) - 1));
+        waits.push(tracker.isWaitingForLine);
+        now.mockReturnValue(30_000);
+        waits.push(tracker.isWaitingForLine);
+        tracker.enterLine();
+        waits.push(tracker.isWaitingForLine);
+
+        assert.deepEqual(waits, [false, true, true, true, false]);
+      }
+      finally {
+        now.mockRestore();
+      }
+    });
+
   it("keeps a prompt drawn again whole, and starts the person's line after the new drawing", () => {
     const end: number = PROMPT.length;
     const tracker: CommandTracker = new TrackedText(`${PROMPT}\n${PROMPT}`).track(

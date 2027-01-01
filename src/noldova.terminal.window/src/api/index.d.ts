@@ -91,11 +91,11 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * Closing a tab ends its terminal, unless an agent's session owns it; activation reopens a tab for each of the person's terminals the runtime
  * still has, but the panel's, so a reload keeps them. Before that it has the runtime open again, once a run, the terminals the last run left
  * open, so a new start of the app keeps them too. With the setting Restore terminals at start, `terminal.restoreTerminals`, off, the runtime
- * forgets the last run's terminals instead, at activation and when it starts again, and a reload reopens no tab for those that run, unless the
- * app opens terminals as documents ({@link TerminalStart}). While an app provides New Terminal ({@link TerminalNew}), `terminal.new` without a folder,
- * shell, tab group or owner calls the app instead, and a runtime that starts again restores nothing, whatever the setting says.
- * After the runtime starts again, the part has it open the last run's terminals again first, and every pane attaches again from a snapshot;
- * a pane whose terminal is gone keeps its last screen with a Restart action.
+ * forgets the last run's terminals instead, and a reload reopens no tab for those that run, unless the app opens terminals as documents
+ * ({@link TerminalStart}). When the runtime starts again, the part has it open or forget them first, and every pane attaches again from a
+ * snapshot; a pane whose terminal is gone keeps its last screen with a Restart action. While an app provides New Terminal
+ * ({@link TerminalNew}), `terminal.new` without a folder, shell, tab group or owner calls the app instead, and the last run's terminals are
+ * left alone, neither opened nor forgotten, at activation and when the runtime starts again, whatever the setting says.
  * @example
  * ```ts
  * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -404,9 +404,10 @@ export declare class NewTerminalProvidedException extends TerminalWindowExceptio
  * While an app provides it, New Terminal run without arguments, by its key, the View menu or command search, calls the app and opens no
  * terminal in a tab; the shell menu's default row and a `terminal.new` with an empty object do the same. A `terminal.new` whose arguments
  * give a folder, shell, tab group or owner, `terminal.newWithShell`, + and Toggle Terminal still open a terminal in a tab. A provider that
- * throws or whose promise fails opens nothing, which the providing app's log says. While a provider is in place, the window part opens none of
- * the last run's terminals again when the runtime starts again; the setting `terminal.restoreTerminals` keeps them out at the window's start.
- * Without a provider, New Terminal opens a terminal in a new tab.
+ * throws or whose promise fails opens nothing, which the providing app's log says. While a provider is in place, the window part
+ * leaves the last run's terminals alone, at the window's start and when the runtime starts again, whatever the setting
+ * `terminal.restoreTerminals` says: it neither opens nor forgets them. A terminal that another window hands over still opens its tab
+ * ({@link TerminalStart}). Without a provider, New Terminal opens a terminal in a new tab, and the setting decides.
  */
 export declare class TerminalNew {
   /**
