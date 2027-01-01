@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -17,35 +17,101 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import { SharedModuleCache } from "./shared-module-cache.fixture.ts";
 
+class Pauses implements AsyncIterator<unknown> {
+  public count: number = 0;
+  public isEnded: boolean = false;
+
+  public next(): Promise<IteratorResult<unknown>> {
+    this.count++;
+    return Promise.resolve({ done: false, value: undefined });
+  }
+
+  public return(): Promise<IteratorResult<unknown>> {
+    this.isEnded = true;
+    return Promise.resolve({ done: true, value: undefined });
+  }
+}
+
 describe("SharedModuleCache", () => {
   let folder: string;
+  let parent: string;
   let shared: string;
+  let reports: string[];
+  const report = (message: string): void => void reports.push(message);
 
   beforeEach(async () => {
     folder = await mkdtemp(path.join(tmpdir(), "shared-module-cache-"));
+    parent = path.join(folder, "copies");
     shared = path.join(folder, "shared");
+    reports = [];
+    await mkdir(parent);
   });
 
   afterEach(() => rm(folder, { recursive: true, force: true }));
 
-  it("names a copy that nobody can write, and leaves the shared file as it is", async () => {
+  it("names a copy that nobody can write, and undoes it, each time it is asked", async () => {
     await writeFile(shared, "modules");
     const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
 
-    const isCopied: boolean = await SharedModuleCache.copyAsync(environment, folder);
+    for (let i = 0; i < 2; i++) {
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report);
 
-    const copy: string = environment[SharedModuleCache.VARIABLE] ?? String.empty;
-    assert.deepEqual([isCopied, copy, await readFile(copy, "utf8")], [true, path.join(folder, "ModuleAnalysisCache"), "modules"]);
-    assert.deepEqual([(await stat(copy)).mode & 0o222, ((await stat(shared)).mode & 0o200) > 0], [0, true]);
+      const copy: string = environment[SharedModuleCache.VARIABLE] ?? String.empty;
+      assert.deepEqual([path.dirname(path.dirname(copy)), await readFile(copy, "utf8")], [parent, "modules"]);
+      assert.deepEqual([(await stat(copy)).mode & 0o222, ((await stat(shared)).mode & 0o200) > 0], [0, true]);
+      await undoAsync();
+      assert.deepEqual([environment, await readdir(parent)], [{ [SharedModuleCache.VARIABLE]: shared }, []]);
+    }
+    assert.deepEqual(reports, []);
   });
 
-  it("changes nothing when no file is shared, and fails when it can't be read", async () => {
+  it("changes nothing and says nothing when no file is shared", async () => {
     for (const environment of [{}, { [SharedModuleCache.VARIABLE]: String.empty }, { [SharedModuleCache.VARIABLE]: shared }]) {
       const before: Record<string, string | undefined> = { ...environment };
 
-      assert.equal(await SharedModuleCache.copyAsync(environment, folder), false);
-      assert.deepEqual(environment, before);
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report);
+      await undoAsync();
+
+      assert.deepEqual([environment, await readdir(parent)], [before, []]);
     }
-    await assert.rejects(SharedModuleCache.copyAsync({ [SharedModuleCache.VARIABLE]: folder }, folder));
+    assert.deepEqual(reports, []);
+  });
+
+  it("copies the file once the PowerShell that saves it lets it go", async () => {
+    await writeFile(shared, "modules");
+    const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
+    const pauses: Pauses = new Pauses();
+
+    const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report,
+      (from, to) => pauses.count < 3 ? Promise.reject(failureOf("EBUSY", from)) : copyFile(from, to), pauses);
+
+    assert.equal(await readFile(environment[SharedModuleCache.VARIABLE] ?? String.empty, "utf8"), "modules");
+    assert.deepEqual([environment[SharedModuleCache.VARIABLE] === shared, pauses.count, pauses.isEnded, reports], [false, 3, true, []]);
+    await undoAsync();
+  });
+
+  it("leaves the shared file named and no folder behind when the file stays locked or can't be read, and reports it without its path", async () => {
+    for (const [code, tries] of [["EBUSY", SharedModuleCache.TRIES], ["EPERM", 1]] as const) {
+      const environment: Record<string, string | undefined> = { [SharedModuleCache.VARIABLE]: shared };
+      const pauses: Pauses = new Pauses();
+
+      const undoAsync: () => Promise<void> = await SharedModuleCache.shareAsync(environment, parent, report, t => Promise.reject(failureOf(code, t)), pauses);
+      await undoAsync();
+
+      assert.deepEqual([environment, await readdir(parent), pauses.count, pauses.isEnded], [{ [SharedModuleCache.VARIABLE]: shared }, [], tries - 1, true]);
+      assert.deepEqual(reports.splice(0), [`The tests' PowerShells share the computer's module cache, since it could not be copied (${code}).`]);
+    }
+  });
+
+  it("keeps the tests' file in a shell's environment in place of another, in any case, and adds none", () => {
+    const tests: Record<string, string> = { [SharedModuleCache.VARIABLE]: "copy" };
+
+    assert.deepEqual(SharedModuleCache.keepIn({ PSMODULEANALYSISCACHEPATH: "registry", Path: "p" }, tests), { PSMODULEANALYSISCACHEPATH: "copy", Path: "p" });
+    assert.deepEqual(SharedModuleCache.keepIn({ Path: "p" }, tests), { Path: "p" });
+    assert.deepEqual(SharedModuleCache.keepIn({ [SharedModuleCache.VARIABLE]: "registry" }, {}), { [SharedModuleCache.VARIABLE]: "registry" });
   });
 });
+
+function failureOf(code: string, file: string): Error {
+  return Object.assign(new Error(`${code}: ${file}`), { code });
+}
