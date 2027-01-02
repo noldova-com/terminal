@@ -1761,12 +1761,12 @@ describe("TerminalPaneComponent", () => {
 
   it("opens find in the pane used last, at its end edge, goes to the next match, and gives the focus back once it closes", async () => {
     refuseWebGl();
+    const before: boolean = Object.isNull(PaneActions.last);
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "word\r\nword";
     host.runtime.offset = host.runtime.snapshot.length;
     await host.attachedAsync();
     await vi.waitFor(() => expect(host.text).toContain("word"), { timeout: SpecWait.milliseconds });
-    const before: boolean = Object.isNull(PaneActions.last);
     host.textarea.focus();
 
     PaneActions.last?.findNext(false);
