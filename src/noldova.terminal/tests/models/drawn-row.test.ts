@@ -15,7 +15,8 @@ import { describe, it } from "vitest";
 import { DrawnRow } from "../../src/models/drawn-row.ts";
 import { Resources } from "../../src/resources.ts";
 
-const UPDATES: number = 20_000;
+/** Enough that a row which grows by one column each time is trimmed a few times. */
+const UPDATES: number = 2 * Resources.drawnRowTrimLength + 100;
 
 describe("DrawnRow", () => {
   it.each([
@@ -36,7 +37,7 @@ describe("DrawnRow", () => {
     }],
     ["tabs", (row: DrawnRow) => row.print("\t")],
     ["tabs with letters", (row: DrawnRow) => row.print("\t\tx")],
-    ["accents", (row: DrawnRow) => row.print(row.isEmpty ? "a" : "\u0301")],
+    ["accents", (row: DrawnRow) => row.print(row.isEmpty ? "a" : "\u0301\u0301")],
     ["accents on each letter", (row: DrawnRow) => row.print("a\u0301\u0302")]
   ])("keeps a bounded row whatever comes: %s", (_name, update) => {
     const row: DrawnRow = new DrawnRow(1_000_000);
