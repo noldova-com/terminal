@@ -29,15 +29,23 @@ import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture
 /** Every step from the one after `left` on fails, as where the app ends there. */
 class CutOffFiles extends LocalFiles {
   public left: number;
+  /** Runs right before the first step. */
+  private onFirst: () => void;
 
-  public constructor(left: number) {
+  public constructor(left: number, onFirst: () => void = () => undefined) {
     super("linux");
     this.left = left;
+    this.onFirst = onFirst;
   }
 
   public override copy(from: string, to: string): void {
     this.step();
     super.copy(from, to);
+  }
+
+  public override empty(file: string): void {
+    this.step();
+    super.empty(file);
   }
 
   public override remove(file: string): void {
@@ -51,6 +59,8 @@ class CutOffFiles extends LocalFiles {
   }
 
   private step(): void {
+    this.onFirst();
+    this.onFirst = () => undefined;
     if (this.left <= 0) {
       this.left = -1;
       throw new Error("cut off");
@@ -218,11 +228,41 @@ describe("TerminalDatabaseFile", () => {
         assert.deepEqual(list(await openAsync()), [], `${allowed} ${start}`);
         close();
       }
-      const copies: readonly string[] = setAside().map(t => fileOf(t)).filter(t => existsSync(path.join(t, "terminals.sqlite")));
-      assert.ok(copies.length > 0);
-      for (const copy of copies)
-        assert.equal(readFileSync(path.join(copy, "terminals.sqlite"), "utf8"), damaged);
+      // A start that finds it emptied already copies that too.
+      const copies: readonly string[] = setAside().map(t => path.join(fileOf(t), "terminals.sqlite")).filter(t => existsSync(t)).map(t => readFileSync(t, "utf8"));
+      assert.ok(copies.includes(damaged), String(allowed));
+      assert.ok(copies.every(t => t === damaged || t === String.empty), String(allowed));
       // SQLite itself may have removed the side files as it opened the damaged one.
+      rmSync(path.join(moduleFolder, "terminals"), { recursive: true });
+    }
+  });
+
+  it("never opens a file again that was damaged only through SQLite's log beside it, wherever replacing it is cut off", async () => {
+    for (let allowed: number = 0, isDone: boolean = false; !isDone; allowed++) {
+      await openAsync();
+      close();
+      // The file alone has the terminals the person closed since. With its log it has no tables.
+      const names: readonly string[] = ["terminals.sqlite", "terminals.sqlite-wal"];
+      const database: DatabaseSync = new DatabaseSync(fileOf("terminals.sqlite"));
+      database.exec("DROP TABLE terminals");
+      const contents: readonly Buffer[] = names.map(t => readFileSync(fileOf(t)));
+      database.close();
+      const restore = (): void => {
+        for (const [index, name] of names.entries())
+          writeFileSync(fileOf(name), contents[index]!);
+      };
+      restore();
+      // Opening it can have moved the log into the file, and then there is nothing to protect.
+      const files: CutOffFiles = new CutOffFiles(allowed, restore);
+
+      await openAsync(files);
+      close();
+
+      isDone = files.left >= 0;
+      for (let start: number = 0; start < 2; start++) {
+        assert.deepEqual(list(await openAsync()), [], `${allowed} ${start}`);
+        close();
+      }
       rmSync(path.join(moduleFolder, "terminals"), { recursive: true });
     }
   });

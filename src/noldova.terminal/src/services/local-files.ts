@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { copyFileSync, lstatSync, renameSync, rmSync } from "node:fs";
+import { closeSync, copyFileSync, fsyncSync, ftruncateSync, lstatSync, openSync, renameSync, rmSync } from "node:fs";
 import { setTimeout } from "node:timers/promises";
 
 import { Resources } from "../resources.ts";
@@ -33,8 +33,15 @@ export class LocalFiles {
     return !Object.isUndefined(lstatSync(file, { throwIfNoEntry: false }));
   }
 
+  /** The copy has reached the disk when this returns. */
   public copy(from: string, to: string): void {
     copyFileSync(from, to);
+    LocalFiles.change(to, () => undefined);
+  }
+
+  /** Takes everything out of a file. That has reached the disk when this returns. */
+  public empty(file: string): void {
+    LocalFiles.change(file, t => ftruncateSync(t));
   }
 
   /** Removes a file that may be gone already. */
@@ -57,5 +64,16 @@ export class LocalFiles {
           throw error;
         await this.waitAsync(LocalFiles.pauseMilliseconds);
       }
+  }
+
+  private static change(file: string, action: (handle: number) => void): void {
+    const handle: number = openSync(file, "r+");
+    try {
+      action(handle);
+      fsyncSync(handle);
+    }
+    finally {
+      closeSync(handle);
+    }
   }
 }

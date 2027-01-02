@@ -18,7 +18,7 @@ import { describe, it } from "vitest";
 import { LocalFiles } from "../../src/services/local-files.ts";
 
 describe("LocalFiles", () => {
-  it("finds, copies and removes a file, and renames one in place of another", async () => {
+  it("finds, copies, empties and removes a file, and renames one in place of another", async () => {
     const folder: string = mkdtempSync(path.join(tmpdir(), "terminal-files-"));
     const [first, second]: readonly [string, string] = [path.join(folder, "first"), path.join(folder, "second")];
     const files: LocalFiles = new LocalFiles(process.platform);
@@ -31,6 +31,8 @@ describe("LocalFiles", () => {
       await files.renameAsync(first, second);
 
       assert.deepEqual([files.exists(first), readFileSync(second, "utf8")], [false, "newer"]);
+      files.empty(second);
+      assert.equal(readFileSync(second, "utf8"), String.empty);
       files.remove(second);
       files.remove(second);
       assert.deepEqual(readdirSync(folder), []);

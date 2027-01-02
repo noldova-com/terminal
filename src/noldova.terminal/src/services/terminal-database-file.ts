@@ -71,13 +71,16 @@ export class TerminalDatabaseFile {
 
   /**
    * Makes a whole file under another name, and then gives it its own, in one step also where a damaged file has it. So at every moment there is either no file yet, the
-   * damaged one or the new one, and a start that was cut off is done again in the same way.
+   * damaged one or the new one, and a start that was cut off is done again in the same way. A damaged one is emptied once its copy is there: without the files beside it, it
+   * might be readable again, in a state from long ago.
    */
   private async makeAsync(rows: readonly Readonly<Record<string, SQLOutputValue>>[]): Promise<void> {
     for (const suffix of [String.empty, ...TerminalDatabaseFile.sideSuffixes])
       this.files.remove(this.newFile + suffix);
     TerminalDatabase.create(this.newFile, rows);
     this.copyAside();
+    if (this.files.exists(this.file))
+      this.files.empty(this.file);
     // SQLite would take these for the new one's.
     for (const suffix of TerminalDatabaseFile.sideSuffixes)
       this.files.remove(this.file + suffix);
