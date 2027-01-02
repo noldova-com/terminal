@@ -141,6 +141,7 @@ TerminalStart.offer(TerminalFeature.Find);
 
 - `Find` adds the commands Find in terminal, `terminal.find`, Find next and Find previous in terminal, `terminal.findNext` and `terminal.findPrevious`, and Clear terminal, `terminal.clear`.
   In a window that shows its terminals as documents they have keys: Cmd+F, Cmd+G, Cmd+Shift+G and Cmd+Shift+K on macOS, and Ctrl+Shift+F and Ctrl+Shift+K for find and clear elsewhere.
+- Find searches the lines loaded in the window, not older ones that load once the person scrolls up, so "No matches" can be said of a terminal that holds the text further up.
 - Clear terminal empties the terminal down to the line the cursor is on, also of the lines stored for scrolling up. It can't be taken back.
 - The function `offer` returns takes its names back for the next activation; a window that already started keeps its features.
 

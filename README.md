@@ -10,6 +10,8 @@ The module is product-neutral: an app adds its package and configures it through
 
 Each command an agent wants to run first raises a permission request, and the app's policy decides whether the person is asked.
 
+Find in a terminal, for an app that wants it, searches the lines loaded in the window, not older ones that load once a person scrolls up.
+
 It targets Windows and Linux on x64, and macOS on x64 and arm64.
 Every package is below 1.0 for now, and its API may change from one version to the next.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.
