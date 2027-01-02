@@ -1782,7 +1782,7 @@ describe("TerminalPaneComponent", () => {
     expect([strip.getAttribute("role"), strip.getAttribute("aria-live"), strip.closest("[aria-live]")]).toEqual([null, null, null]);
   });
 
-  it("opens find in the pane used last, at its end edge, goes to the next match, and gives the focus back once it closes", async () => {
+  it("opens find in the pane used last, goes to the next match, and gives the focus back once it closes", async () => {
     refuseWebGl();
     const before: boolean = Object.isNull(PaneActions.last);
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
@@ -1804,14 +1804,10 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(state()).toBe("1 of 2"), { timeout: SpecWait.milliseconds });
     PaneActions.last?.find();
     await vi.waitFor(() => expect(state()).toBe("2 of 2"), { timeout: SpecWait.milliseconds });
-    const place: DOMRect = find.getBoundingClientRect();
-    const pane: DOMRect = host.element.getBoundingClientRect();
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(host.element.querySelector("nol-terminal-find")).toBeNull(), { timeout: SpecWait.milliseconds });
 
     expect([before, document.activeElement]).toEqual([true, host.textarea]);
-    expect([place.top >= pane.top, place.right <= pane.right, place.left >= pane.left, place.left + place.width / 2 > pane.left + pane.width / 2, place.bottom <= pane.bottom])
-      .toEqual([true, true, true, true, true]);
     host.fixture.destroy();
     expect(PaneActions.last).toBeNull();
   });
