@@ -21,11 +21,12 @@ import { TerminalApp } from "./fixtures/terminal-app.fixture.ts";
 import { WindowsReaders } from "./fixtures/windows-readers.fixture.ts";
 
 const databaseFiles: readonly string[] = ["terminal.sqlite", "terminal.sqlite-shm", "terminal.sqlite-wal"];
+const ownFiles: readonly string[] = ["terminals.sqlite", "terminals.sqlite-shm", "terminals.sqlite-wal"];
 
 describe("The terminal's data in the app", () => {
   const promise: string = process.platform === "win32" ? "nobody reads them whom the folder the app is in keeps out" : "no other user of the computer reads them";
 
-  it(`has its database and the files beside it where ${promise}`, async () => {
+  it(`has its databases and the files beside it where ${promise}`, async () => {
     const app: TerminalApp = await TerminalApp.createAsync();
     try {
       await app.startAsync();
@@ -34,6 +35,7 @@ describe("The terminal's data in the app", () => {
       const names: readonly string[] = await readdir(app.moduleFolder);
 
       assert.deepEqual(names.filter(t => t.startsWith("terminal.sqlite")).sort(), databaseFiles);
+      assert.deepEqual((await readdir(path.join(app.moduleFolder, "terminals"))).sort(), ownFiles);
       if (process.platform !== "win32") {
         assert.equal((await stat(app.moduleFolder)).mode & 0o777, 0o700);
         return;
@@ -44,7 +46,7 @@ describe("The terminal's data in the app", () => {
       await mkdir(folder);
       await writeFile(file, String.empty);
       assert.deepEqual(await WindowsReaders.readAddedAsync(app.moduleFolder, folder), []);
-      for (const name of databaseFiles)
+      for (const name of [...databaseFiles, ...ownFiles.map(t => path.join("terminals", t))])
         assert.deepEqual(await WindowsReaders.readAddedAsync(path.join(app.moduleFolder, name), file), [], name);
     }
     finally {

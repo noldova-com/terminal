@@ -221,8 +221,10 @@ describe("RuntimePart", () => {
     assert.ok(module.contributes.settings.includes("terminal.restoreTerminals"));
   });
 
-  it("keeps the person's terminals in the module's database for the next run", async () => {
+  it("takes over the terminals of the module's database at its first start, and doesn't change that one", async () => {
     const context: FakeRuntimePartContext = contexts.create();
+    context.database.run("INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, position) VALUES ('s1', 'bash', '/work', 0, NULL, 1)");
+    context.database.statements.length = 0;
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
     const handler: IMethodHandler | undefined = context.methods.get("terminal.restore");
@@ -230,7 +232,8 @@ describe("RuntimePart", () => {
     assert.deepEqual(part.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
       "add-terminal-folder-reported", "add-terminal-size", "add-terminal-window-key"]);
     assert.ok(!Object.isUndefined(handler));
-    assert.equal(await handler.handleAsync(new RequestContext(ShellClients.mainProcess, { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600 }, new AbortController().signal, 1, 1)), null);
+    assert.equal(await handler.handleAsync(new RequestContext(ShellClients.mainProcess, { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600, restores: false }, new AbortController().signal, 1, 1)), null);
+    assert.deepEqual(context.listKeptTerminals(), []);
     assert.deepEqual(context.database.statements, []);
     await part.deactivateAsync();
   });
@@ -248,7 +251,7 @@ describe("RuntimePart", () => {
     await service.closeAsync("example.chat/42");
     await assert.rejects(service.closeAsync(" "), (error: unknown) => error instanceof ArgumentException && error.parameterName === "owner");
 
-    assert.deepEqual(context.database.readAll("SELECT session_id FROM terminals").map(t => t["session_id"]), ["s2"]);
+    assert.deepEqual(context.listKeptTerminals(), ["s2"]);
     assert.deepEqual(context.events.get("terminal.closed")?.published, []);
     await part.deactivateAsync();
     await assert.rejects(service.closeAsync("example.chat/42"), (error: unknown) => error instanceof HostEndedException);
