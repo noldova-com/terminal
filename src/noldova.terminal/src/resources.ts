@@ -167,6 +167,13 @@ export class Resources {
   public static readonly trailingFolderSeparators: RegExp = /[\\/]+$/u;
   public static readonly folderParameter: string = "folder";
   public static readonly noteStyle: string = "\u001b[2;3m";
+  /** Bright black of the terminal's palette, which the kit's themes make their muted text. */
+  public static readonly mutedColor: number = 8;
+  /** Stands where lines of a kept text are missing. */
+  public static readonly gapSign: string = "\u{2026}";
+  public static readonly restoreTerminalsSetting: string = "terminal.restoreTerminals";
+  public static readonly keepOutputSetting: string = "terminal.keepOutput";
+  public static readonly keepSshOutputSetting: string = "terminal.keepSshOutput";
   public static readonly styleReset: string = "\u001b[0m";
   public static readonly noteLineBreak: string = "\r\n";
   public static readonly lineBreaks: RegExp = /\r\n|\r|\n/u;
