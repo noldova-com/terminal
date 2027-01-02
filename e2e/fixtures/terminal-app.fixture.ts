@@ -22,6 +22,8 @@ import { OwnHome } from "./own-home.fixture.ts";
 
 /** How long a page of an app that failed may take to tell what it shows. */
 const DESCRIPTION_LIMIT: number = 5_000;
+/** The answer that ends what still runs. */
+const STOP_AND_QUIT: string = "Stop the work and quit";
 const WAIT: { readonly timeout: number; readonly interval: number } = { timeout: 40_000, interval: 100 };
 
 /** The built app with a home and a data folder of its own, driven with the keyboard and the mouse as a person does. */
@@ -311,8 +313,8 @@ export class TerminalApp {
   private async quitWhateverItAsksAsync(application: ElectronApplication, limit: number): Promise<void> {
     const ended: Promise<void> = this.waitForEndAsync(limit);
     void application.evaluate(({ app }) => { app.quit(); }).catch(() => undefined);
-    for (const answer of ["Close", "Stop the work and quit"])
-      void this.answerOf(answer).click({ timeout: WAIT.timeout }).catch(() => undefined);
+    for (const answer of [this.closeOfOther, this.answerOf(STOP_AND_QUIT)])
+      void answer.click({ timeout: WAIT.timeout }).catch(() => undefined);
     await ended;
   }
 
@@ -330,9 +332,17 @@ export class TerminalApp {
     return text.replaceAll(/\s/gu, String.empty);
   }
 
-  /** An answer to what the app asks before it quits. Its notice that it can't quit yet has a Close too, which would keep it open. */
+  /** An answer to what the app asks before it quits. */
   private answerOf(name: string): Locator {
-    return this.page.getByRole("dialog").filter({ hasNotText: "can't quit yet" }).getByRole("button", { name, exact: true }).last();
+    return this.page.getByRole("dialog").getByRole("button", { name, exact: true }).last();
+  }
+
+  /** What closes another dialog that is still open. Each dialog has a Close, and in what the app asks or says about quitting it keeps the app open. */
+  private get closeOfOther(): Locator {
+    return this.page.getByRole("dialog")
+      .filter({ hasNotText: "can't quit yet", hasNot: this.page.getByRole("button", { name: STOP_AND_QUIT, exact: true }) })
+      .getByRole("button", { name: "Close", exact: true })
+      .last();
   }
 
   /** Waits until the app has ended after its quit, and says what it shows when it doesn't end. */
