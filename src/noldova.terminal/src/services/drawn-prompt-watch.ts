@@ -90,8 +90,9 @@ export class DrawnPromptWatch {
   public readSequence(parameters: string, final: string): void {
     if (!Resources.drawingSequencePattern.test(parameters + final))
       return;
-    const numbers: readonly number[] = parameters.replace(Resources.privateParameterStart, String.empty).split(Resources.sequenceParameterSeparators).map(t => Number.parseInt(t, 10) || 0);
-    const first: number = numbers[0] ?? 0;
+    const given: string = parameters.replace(Resources.privateParameterStart, String.empty);
+    const numbers: readonly number[] = given.split(Resources.sequenceParameterSeparators).map(t => Number.parseInt(t, Resources.decimalRadix) || 0);
+    const first: number = Number.parseInt(given, Resources.decimalRadix) || 0;
     const count: number = Math.max(first, 1);
     this.goBack();
     switch (final) {
