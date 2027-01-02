@@ -26,6 +26,7 @@ import { TerminalPaneComponent } from "../../../../src/app/components/terminal-p
 import { CommandColoring } from "../../../../src/app/services/command-coloring.ts";
 import { CommandSuggestion } from "../../../../src/app/services/command-suggestion.ts";
 import { PaneActions } from "../../../../src/app/services/pane-actions.ts";
+import { PaneSelection } from "../../../../src/app/services/pane-selection.ts";
 import { SessionSizing } from "../../../../src/app/services/session-sizing.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalConnection } from "../../../../src/app/services/terminal-connection.ts";
@@ -92,7 +93,7 @@ function createPane(isShown: boolean = false, runtime: FakeRuntime = new FakeRun
   return new PaneHost(TerminalPaneComponent, isShown, { sessionId: "s1" }, runtime, providers);
 }
 
-/** Has a shown pane draw its rows as elements, whose text a test can read. */
+/** A shown pane then draws its rows as elements, whose text a spec can read. */
 function refuseWebGl(): void {
   const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext")
@@ -593,6 +594,65 @@ describe("TerminalPaneComponent", () => {
     expect(host.runtime.context.logs.some(t => t.includes("copy me"))).toBe(false);
     expect(writeText).not.toHaveBeenCalled();
     expect(host.inputs).toEqual([]);
+  });
+
+  it("copies selected text whose lines are gone with the next Ctrl+C on Windows, which interrupts only after that, or after another key", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    onTestFinished(() => platform.mockRestore());
+    refuseWebGl();
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "copy me";
+    await host.attachedAsync();
+    const interrupt: KeyboardEventInit = { key: "c", code: "KeyC", keyCode: 67, ctrlKey: true };
+    const loseAsync = async (shown: string, next: string): Promise<void> => {
+      await vi.waitFor(() => expect(host.text).toContain(shown), { timeout: SpecWait.milliseconds });
+      host.pointAt("mousedown", 2, 1, { detail: 3, button: 0 });
+      host.pointAt("mouseup", 2, 1, { detail: 3, button: 0 });
+      host.runtime.snapshot = next;
+      TerminalConnection.reattachAll();
+      await vi.waitFor(() => expect(host.text).toContain(next), { timeout: SpecWait.milliseconds });
+    };
+
+    await loseAsync("copy me", "other text");
+    host.press({ key: "Control", code: "ControlLeft", keyCode: 17, ctrlKey: true });
+    host.press(interrupt);
+    await vi.waitFor(() => expect(host.clipboard.texts).toEqual(["copy me"]), { timeout: SpecWait.milliseconds });
+    const typed: number = host.inputs.length;
+    host.press(interrupt);
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u0003"]), { timeout: SpecWait.milliseconds });
+    await loseAsync("other text", "third text");
+    host.press({ key: "ArrowUp", code: "ArrowUp", keyCode: 38 });
+    host.press(interrupt);
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u0003", "\u001b[A", "\u0003"]), { timeout: SpecWait.milliseconds });
+    expect([typed, host.clipboard.texts]).toEqual([0, ["copy me"]]);
+  });
+
+  it("copies selected text with Ctrl+C on Windows while the lines are drawn, and lets go of it once the pane shows another session", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    onTestFinished(() => platform.mockRestore());
+    refuseWebGl();
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "copy me";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("copy me"), { timeout: SpecWait.milliseconds });
+    const select = (): void => {
+      host.pointAt("mousedown", 2, 1, { detail: 3, button: 0 });
+      host.pointAt("mouseup", 2, 1, { detail: 3, button: 0 });
+    };
+    const source: ISelectionSource | undefined = host.runtime.context.selectionSources.get(host.element);
+    const during = vi.spyOn(PaneSelection.prototype, "restore").mockImplementationOnce(() => host.press({ key: "c", code: "KeyC", keyCode: 67, ctrlKey: true }));
+    onTestFinished(() => during.mockRestore());
+
+    select();
+    TerminalConnection.reattachAll();
+    await vi.waitFor(() => expect(host.clipboard.texts).toEqual(["copy me"]), { timeout: SpecWait.milliseconds });
+    select();
+    const before: boolean | undefined = source?.hasSelection();
+    host.fixture.componentRef.setInput("sessionId", "s2");
+    host.fixture.detectChanges();
+
+    expect([host.inputs, before, source?.hasSelection()]).toEqual([[], true, false]);
   });
 
   it("gives the window's Copy the terminal's selection while the pane is open, and takes it back once the pane closes", async () => {
@@ -1812,7 +1872,7 @@ describe("TerminalPaneComponent", () => {
     expect(PaneActions.last).toBeNull();
   });
 
-  it("has the runtime clear its terminal and draws what is left, and logs a clear it refused", async () => {
+  it("has the runtime clear its terminal, draws what is left and lets go of a selection in it, and logs a clear it refused", async () => {
     refuseWebGl();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "old text\r\n$ ";
@@ -1825,6 +1885,10 @@ describe("TerminalPaneComponent", () => {
     PaneActions.last?.clear();
     await vi.waitFor(() => expect(host.runtime.context.logs).toContain("The terminal couldn't be cleared: Error: no connection"), { timeout: SpecWait.milliseconds });
     const refused: string = host.text;
+    const source: ISelectionSource | undefined = host.runtime.context.selectionSources.get(host.element);
+    host.pointAt("mousedown", 2, 1, { detail: 3, button: 0 });
+    host.pointAt("mouseup", 2, 1, { detail: 3, button: 0 });
+    const selected: string | undefined = source?.readSelection();
     host.runtime.context.handlers.set(TerminalNames.clearTextMethod, async () => {
       host.runtime.snapshot = "$ ";
       return null;
@@ -1832,7 +1896,7 @@ describe("TerminalPaneComponent", () => {
     PaneActions.last?.clear();
 
     await vi.waitFor(() => expect(host.text).not.toContain("old text"), { timeout: SpecWait.milliseconds });
-    expect([refused.includes("old text"), host.text.trimEnd()]).toEqual([true, "$"]);
+    expect([refused.includes("old text"), host.text.trimEnd(), selected, source?.hasSelection()]).toEqual([true, "$", "old text", false]);
     expect(host.runtime.context.sent(TerminalNames.clearTextMethod)).toEqual([{ sessionId: "s1" }, { sessionId: "s1" }]);
   });
 
