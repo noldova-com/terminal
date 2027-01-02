@@ -266,6 +266,25 @@ describe("TerminalPager", () => {
       expect([lost, selection.isThere, selection.text]).toEqual([[false, true, "row 2"], false, String.empty]);
     });
 
+    const inputs: readonly (readonly [string, () => void, boolean])[] = [
+      ["typed text", () => pager.type("x"), false], ["a paste", () => pager.paste("x"), false], ["a terminal's report", () => pager.type("\u001b[1;1R"), true]
+    ];
+    it.each(inputs)("selects it again after %s while the lines are drawn only when the person didn't type", async (_name, send, expected) => {
+      showTerminal();
+      await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+      terminal.select(0, 2, 5);
+      const restore = selection.restore.bind(selection);
+      const during = vi.spyOn(selection, "restore").mockImplementationOnce((selected, shift) => {
+        send();
+        restore(selected, shift);
+      });
+
+      TerminalConnection.reattachAll();
+      await vi.waitFor(() => expect(during).toHaveBeenCalled(), { timeout: SpecWait.milliseconds });
+
+      expect(selection.isThere).toBe(expected);
+    });
+
     it("keeps it when the terminal attaches again, and when the runtime's screen has another width", async () => {
       showTerminal();
       await PagerSteps.startAsync(runtime, pager, terminal, 1300);

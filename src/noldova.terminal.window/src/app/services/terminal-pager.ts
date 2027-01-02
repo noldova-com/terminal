@@ -97,6 +97,9 @@ export class TerminalPager {
   }
 
   public type(data: string): void {
+    const isReport: boolean = Resources.terminalReport.test(data);
+    if (!isReport)
+      this.selection.forget();
     if (!Object.isNull(this.waiting)) {
       this.waiting.push(() => this.type(data));
       return;
@@ -106,7 +109,7 @@ export class TerminalPager {
       return;
     }
     this.connection.input(data);
-    if (Resources.terminalReport.test(data))
+    if (isReport)
       return;
     // Typing goes to the bottom, also while the terminal is drawn anew.
     this.isReturning = !this.isAttached || this.isRebuilding;
@@ -115,6 +118,7 @@ export class TerminalPager {
   }
 
   public paste(text: string): void {
+    this.selection.forget();
     if (!Object.isNull(this.waiting))
       this.waiting.push(() => this.terminal.paste(text));
     else if (!this.isAttached) {
@@ -644,11 +648,7 @@ export class TerminalPager {
       return;
     const { viewportY, baseY }: IBuffer = this.terminal.buffer.active;
     const read: IMarker | undefined = viewportY < baseY ? this.terminal.registerMarker(viewportY - this.cursorRow()) : undefined;
-    const selected: SelectedRows | null = this.selection.read();
-    const row: IMarker | undefined = Object.isNull(selected) ? undefined : this.terminal.registerMarker(selected.row - this.cursorRow());
-    this.terminal.resize(size.columns, size.rows);
-    this.selection.restore(selected, (row?.line ?? 0) - (selected?.row ?? 0));
-    row?.dispose();
+    this.selection.resize(size.columns, size.rows);
     this.terminal.scrollToLine(read?.line ?? this.terminal.buffer.active.baseY);
     read?.dispose();
   }

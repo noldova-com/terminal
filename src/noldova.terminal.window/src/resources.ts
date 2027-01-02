@@ -167,6 +167,10 @@ export class Resources {
   public static readonly resetAttributes: string = "\u001b[0m";
   public static readonly lineBreak: string = "\r\n";
   public static readonly lineFeed: string = "\n";
+  public static readonly lineBreaks: RegExp = /\r?\n/;
+  public static readonly endBlanks: RegExp = /\s+$/;
+  public static readonly nonBreakingSpace: string = "\u00a0";
+  public static readonly space: string = " ";
   public static readonly sgrReset: number = 0;
   public static readonly sgrForeground: number = 38;
   public static readonly sgrBackground: number = 48;

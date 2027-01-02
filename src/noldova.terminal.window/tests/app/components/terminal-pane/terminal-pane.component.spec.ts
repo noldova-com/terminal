@@ -25,6 +25,7 @@ import { cdp } from "vitest/browser";
 import { TerminalPaneComponent } from "../../../../src/app/components/terminal-pane/terminal-pane.component.ts";
 import { CommandColoring } from "../../../../src/app/services/command-coloring.ts";
 import { CommandSuggestion } from "../../../../src/app/services/command-suggestion.ts";
+import { PaneSelection } from "../../../../src/app/services/pane-selection.ts";
 import { SessionSizing } from "../../../../src/app/services/session-sizing.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
 import { TerminalConnection } from "../../../../src/app/services/terminal-connection.ts";
@@ -624,6 +625,33 @@ describe("TerminalPaneComponent", () => {
 
     await vi.waitFor(() => expect(host.inputs).toEqual(["\u0003", "\u001b[A", "\u0003"]), { timeout: SpecWait.milliseconds });
     expect([typed, host.clipboard.texts]).toEqual([0, ["copy me"]]);
+  });
+
+  it("copies selected text with Ctrl+C on Windows while the lines are drawn, and lets go of it once the pane shows another session", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    onTestFinished(() => platform.mockRestore());
+    refuseWebGl();
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "copy me";
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("copy me"), { timeout: SpecWait.milliseconds });
+    const select = (): void => {
+      host.pointAt("mousedown", 2, 1, { detail: 3, button: 0 });
+      host.pointAt("mouseup", 2, 1, { detail: 3, button: 0 });
+    };
+    const source: ISelectionSource | undefined = host.runtime.context.selectionSources.get(host.element);
+    const during = vi.spyOn(PaneSelection.prototype, "restore").mockImplementationOnce(() => host.press({ key: "c", code: "KeyC", keyCode: 67, ctrlKey: true }));
+    onTestFinished(() => during.mockRestore());
+
+    select();
+    TerminalConnection.reattachAll();
+    await vi.waitFor(() => expect(host.clipboard.texts).toEqual(["copy me"]), { timeout: SpecWait.milliseconds });
+    select();
+    const before: boolean | undefined = source?.hasSelection();
+    host.fixture.componentRef.setInput("sessionId", "s2");
+    host.fixture.detectChanges();
+
+    expect([host.inputs, before, source?.hasSelection()]).toEqual([[], true, false]);
   });
 
   it("gives the window's Copy the terminal's selection while the pane is open, and takes it back once the pane closes", async () => {

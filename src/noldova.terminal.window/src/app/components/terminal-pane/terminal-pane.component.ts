@@ -309,6 +309,7 @@ export class TerminalPaneComponent {
       untracked(() => {
         pager.connection.close();
         leave();
+        selection.clear();
         pager = this.connect(terminal, fitter, next, paneInput, coloring, completions, selection);
         leave = SessionSizing.join(next, sized);
       });
