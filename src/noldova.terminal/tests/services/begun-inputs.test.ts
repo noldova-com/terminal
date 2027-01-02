@@ -10,16 +10,26 @@ import "@noldova/context.core";
 
 import assert from "node:assert/strict";
 
-import { describe, it } from "vitest";
+import { Resources as ProtocolResources, TerminalShellKind, TerminalSize } from "@noldova/terminal.protocol";
+import { afterAll, describe, it } from "vitest";
 
-import type { HostedTerminal } from "../../src/models/hosted-terminal.ts";
+import { HostedTerminal } from "../../src/models/hosted-terminal.ts";
 import { RequestClient } from "../../src/models/request-client.ts";
+import { Shell } from "../../src/models/shell.ts";
+import { Resources } from "../../src/resources.ts";
 import { BegunInputs } from "../../src/services/begun-inputs.ts";
 import { ShellInput } from "../../src/services/shell-input.ts";
+import { TerminalSession } from "../../src/services/terminal-session.ts";
+import { FakePtyProcess } from "../fixtures/fake-pty-process.fixture.ts";
+import { SessionRecorder } from "../fixtures/session-recorder.fixture.ts";
 
 describe("BegunInputs", () => {
-  const terminal: HostedTerminal = { session: { inputPeriod: 1 } } as HostedTerminal;
+  const session: TerminalSession = new TerminalSession("s1", "bash", new TerminalSize(80, 24), new FakePtyProcess(), "n1", null, null,
+    ProtocolResources.defaultStoredLimit, new SessionRecorder(), Resources.maximumAgentTextLength, TerminalShellKind.Other, false);
+  const terminal: HostedTerminal = new HostedTerminal(session, new Shell("bash", "Bash", TerminalShellKind.Bash, "/bin/bash", [], false), "/work", null, false, null, 1);
   const begin = (): ShellInput => new ShellInput(terminal);
+
+  afterAll(async () => session.disposeAsync());
 
   for (const [name, connection, window, left] of [
     ["a closed window's", 1, 1, ["b", "ab", "ab"]],

@@ -1515,6 +1515,21 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  it("forgets the parts of an input whose window closed before its last one, and keeps another window's", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const clients: readonly RequestClient[] = [APP, new RequestClient(1, 2, true)];
+    for (const client of clients)
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "a", hasMore: true }, client);
+
+    await fixture.host.closeConnectionAsync(1, 1);
+    for (const client of clients)
+      await fixture.host.handleAsync("terminal.input", { sessionId, data: "ls\r" }, client);
+
+    assert.deepEqual(fixture.process.writes, ["ls\r", "als\r"]);
+    await fixture.endAllAsync();
+  });
+
   it("types an input in parts up to the longest paste, and nothing but a line in the log for a longer one", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     const sessionId: string = await fixture.openAsync();

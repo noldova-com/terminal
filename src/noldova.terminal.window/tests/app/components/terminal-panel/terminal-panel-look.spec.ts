@@ -320,10 +320,8 @@ describe("TerminalPanelComponent in the kit's look", () => {
     shown.runtime.output("mine", 0, output);
     await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1))
       .toEqual({ sessionId: "mine", paneId: expect.any(String), offset: output.length }), { timeout: DrawnWait.milliseconds });
-    const data: DataTransfer = new DataTransfer();
-    data.setData("text/plain", "x".repeat(ProtocolResources.maximumPasteLength));
 
-    shown.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    shown.paste("x".repeat(ProtocolResources.maximumPasteLength));
     await shown.settleAsync();
     const stripElement: HTMLElement = PaneHost.find(shown.element, ".nol-terminal-pane-paste-note", HTMLElement);
     await vi.waitFor(() => expect(shown.screen.getBoundingClientRect().bottom).toBeLessThanOrEqual(stripElement.getBoundingClientRect().top),

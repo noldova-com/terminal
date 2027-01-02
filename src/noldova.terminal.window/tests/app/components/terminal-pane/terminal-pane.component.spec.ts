@@ -661,12 +661,6 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(host.text).toContain("ready"), { timeout: SpecWait.milliseconds });
   });
 
-  function pasteInto(host: PaneHost<TerminalPaneComponent>, text: string): void {
-    const data: DataTransfer = new DataTransfer();
-    data.setData("text/plain", text);
-    host.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
-  }
-
   for (const [name, modes, start, end] of [["bracketed", "\u001b[?2004h", "\u001b[200~", "\u001b[201~"], ["plain", String.empty, String.empty, String.empty]] as const)
     it(`sends a ${name} paste of more than one request in parts, its start and end once around all of it, and the key after it last`, async () => {
       const host: PaneHost<TerminalPaneComponent> = createPane();
@@ -675,7 +669,7 @@ describe("TerminalPaneComponent", () => {
       await vi.waitFor(() => expect(host.text).toContain("ready"), { timeout: SpecWait.milliseconds });
       const text: string = "x".repeat(ProtocolResources.maximumInputLength + 1);
 
-      pasteInto(host, text);
+      host.paste(text);
       host.press({ key: "Enter", code: "Enter", keyCode: 13 });
 
       await vi.waitFor(() => expect(host.inputs.length).toBe(3), { timeout: SpecWait.milliseconds });
@@ -690,7 +684,7 @@ describe("TerminalPaneComponent", () => {
     const longest: number = ProtocolResources.maximumPasteLength - "\u001b[200~\u001b[201~".length;
     const findNote = (): HTMLElement | null => host.element.querySelector<HTMLElement>(".nol-terminal-pane-paste-note");
 
-    pasteInto(host, "x".repeat(longest + 1));
+    host.paste("x".repeat(longest + 1));
     await host.settleAsync();
     const note: HTMLElement | null = findNote();
     const placed: readonly DOMRect[] = [host.element, host.screen, note].map(t => t?.getBoundingClientRect() ?? new DOMRect());
@@ -698,11 +692,11 @@ describe("TerminalPaneComponent", () => {
     note?.querySelector("button")?.click();
     await host.settleAsync();
     const isDismissed: boolean = Object.isNull(findNote());
-    pasteInto(host, "x".repeat(longest + 1));
+    host.paste("x".repeat(longest + 1));
     await host.settleAsync();
     const isBack: boolean = !Object.isNull(findNote());
     const inputs: readonly string[] = host.inputs;
-    pasteInto(host, "x".repeat(longest));
+    host.paste("x".repeat(longest));
     await host.settleAsync();
 
     const [pane, screen, strip] = placed;
