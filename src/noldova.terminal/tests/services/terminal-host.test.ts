@@ -1484,6 +1484,9 @@ describe("TerminalHost", () => {
     const sessionId: string = await fixture.openAsync();
     const sendAsync = (data: string, hasMore: boolean, client: RequestClient = APP): Promise<JsonValue> =>
       fixture.host.handleAsync("terminal.input", { sessionId, data, ...hasMore ? { hasMore } : {} }, client);
+    const nonce: string = fixture.writer.nonceFor(fixture.spawner.environments[fixture.spawner.spawned.indexOf(fixture.process)]);
+    fixture.process.emitData(`\u001b]6973;A;${nonce}\u0007$ \u001b]6973;B;${nonce}\u0007`);
+    await vi.waitFor(() => assert.equal(fixture.host.findTerminal(sessionId)?.session.commands.isAtPrompt, true));
 
     await sendAsync("\u001b[200~one\r", true);
     await sendAsync("two\u0003\r", true);
