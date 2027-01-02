@@ -11,7 +11,7 @@ import "@noldova/context.core";
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue, type StatementResultingChanges } from "node:sqlite";
 
 import { DatabaseDamagedException } from "../exceptions/database-damaged.exception.ts";
-import { DatabaseNewerException } from "../exceptions/database-newer.exception.ts";
+import { DatabaseUnsupportedException } from "../exceptions/database-unsupported.exception.ts";
 import { TerminalException } from "../exceptions/terminal.exception.ts";
 import type { ITerminalDatabase } from "../interfaces/i-terminal-database.ts";
 import { Resources } from "../resources.ts";
@@ -48,19 +48,23 @@ export class TerminalDatabase implements ITerminalDatabase {
     }
   }
 
-  /** Opens the file that is there. Throws {@link DatabaseDamagedException} only for one that can't be read for sure, not for one that another program holds. */
+  /** Opens the file that is there. Throws {@link DatabaseDamagedException} only for one that surely can't be read or is empty, not for one that another program holds or that has other tables. */
   public static open(file: string): TerminalDatabase {
     let connection: DatabaseSync | null = null;
     try {
       connection = TerminalDatabase.connect(file);
       const version: number = Number(connection.prepare("PRAGMA user_version").get()?.["user_version"]);
       if (version > TerminalDatabase.version)
-        throw new DatabaseNewerException(version);
-      if (version === 0)
+        throw new DatabaseUnsupportedException(version);
+      if (Number(connection.prepare(Resources.databaseTableCountQuery).get()?.[Resources.databaseTableCountColumn]) === 0)
         throw new DatabaseDamagedException(Resources.databaseWithoutTables);
+      if (version === 0)
+        throw new DatabaseUnsupportedException(version);
       const found: string = String(connection.prepare("PRAGMA quick_check(1)").get()?.["quick_check"]);
       if (found !== Resources.databaseCheckPassed)
         throw new DatabaseDamagedException(found);
+      // Throws when it has other tables than it says.
+      connection.prepare(Resources.terminalDatabaseRowsQuery);
       return new TerminalDatabase(connection);
     }
     catch (error: unknown) {

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -20,11 +20,44 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 
 import type { ITerminalDatabase } from "../../src/interfaces/i-terminal-database.ts";
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
-import { FileRenamer } from "../../src/services/file-renamer.ts";
+import { LocalFiles } from "../../src/services/local-files.ts";
 import { SavedTerminals } from "../../src/services/saved-terminals.ts";
 import type { TerminalDatabase } from "../../src/services/terminal-database.ts";
 import { TerminalDatabaseFile } from "../../src/services/terminal-database-file.ts";
 import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.ts";
+
+/** Every step from the one after `left` on fails, as where the app ends there. */
+class CutOffFiles extends LocalFiles {
+  public left: number;
+
+  public constructor(left: number) {
+    super("linux");
+    this.left = left;
+  }
+
+  public override copy(from: string, to: string): void {
+    this.step();
+    super.copy(from, to);
+  }
+
+  public override remove(file: string): void {
+    this.step();
+    super.remove(file);
+  }
+
+  public override renameAsync(from: string, to: string): Promise<void> {
+    this.step();
+    return super.renameAsync(from, to);
+  }
+
+  private step(): void {
+    if (this.left <= 0) {
+      this.left = -1;
+      throw new Error("cut off");
+    }
+    this.left--;
+  }
+}
 
 describe("TerminalDatabaseFile", () => {
   const earlier: readonly SavedTerminal[] = [
@@ -54,8 +87,8 @@ describe("TerminalDatabaseFile", () => {
     rmSync(moduleFolder, { recursive: true });
   });
 
-  async function openAsync(renamer: FileRenamer = new FileRenamer(process.platform)): Promise<TerminalDatabase> {
-    const database: TerminalDatabase = await new TerminalDatabaseFile(moduleFolder, module, renamer, log).openAsync();
+  async function openAsync(files: LocalFiles = new LocalFiles(process.platform)): Promise<TerminalDatabase> {
+    const database: TerminalDatabase = await new TerminalDatabaseFile(moduleFolder, module, files, log).openAsync();
     opened.push(database);
     return database;
   }
@@ -133,7 +166,7 @@ describe("TerminalDatabaseFile", () => {
     assert.ok(!Object.isUndefined(folder));
     assert.deepEqual(others, []);
     assert.equal(readFileSync(path.join(fileOf(folder), "terminals.sqlite"), "utf8"), "not a database".repeat(100));
-    assert.deepEqual(logged(), ["The terminals the last run left open are lost, and their database is set aside. The database is damaged: file is not a database"]);
+    assert.deepEqual(logged(), ["The terminals the last run left open are lost. Their database was copied into a folder beside it, and an empty one took its place. The database is damaged: file is not a database"]);
   });
 
   it("sets a file aside that has no tables, or whose check finds damage inside it", async () => {
@@ -163,19 +196,105 @@ describe("TerminalDatabaseFile", () => {
     assert.deepEqual(readdirSync(fileOf(folder)), ["terminals.sqlite-wal"]);
   });
 
-  it("finds the damaged file again when setting it aside is cut off", async () => {
-    await openAsync();
+  it("never brings back the module's terminals for a damaged file, wherever replacing it is cut off, and then loses nothing of it", async () => {
+    const damaged: string = "not a database".repeat(100);
+    for (let allowed: number = 0, isDone: boolean = false; !isDone; allowed++) {
+      await openAsync();
+      close();
+      writeFileSync(fileOf("terminals.sqlite"), damaged);
+      for (const suffix of ["-wal", "-shm"])
+        writeFileSync(fileOf(`terminals.sqlite${suffix}`), suffix);
+      log = new FakeModuleLog();
+      const files: CutOffFiles = new CutOffFiles(allowed);
+
+      await openAsync(files);
+      close();
+
+      isDone = files.left >= 0;
+      assert.equal(logged().length, 1);
+      assert.equal(logged()[0]?.includes("took its place"), isDone, `${allowed}: ${logged()[0]}`);
+      // Two starts more, as a person who sees an empty app does.
+      for (let start: number = 0; start < 2; start++) {
+        assert.deepEqual(list(await openAsync()), [], `${allowed} ${start}`);
+        close();
+      }
+      const copies: readonly string[] = setAside().map(t => fileOf(t)).filter(t => existsSync(path.join(t, "terminals.sqlite")));
+      assert.ok(copies.length > 0);
+      for (const copy of copies)
+        assert.equal(readFileSync(path.join(copy, "terminals.sqlite"), "utf8"), damaged);
+      // SQLite itself may have removed the side files as it opened the damaged one.
+      rmSync(path.join(moduleFolder, "terminals"), { recursive: true });
+    }
+  });
+
+  it("still takes over the module's terminals when its first start is cut off, also beside files that SQLite left", async () => {
+    for (let allowed: number = 0, isDone: boolean = false; !isDone; allowed++) {
+      mkdirSync(path.join(moduleFolder, "terminals"));
+      writeFileSync(fileOf("terminals.sqlite-wal"), "left");
+      const files: CutOffFiles = new CutOffFiles(allowed);
+
+      await openAsync(files);
+      close();
+
+      isDone = files.left >= 0;
+      assert.deepEqual(list(await openAsync()), earlier, String(allowed));
+      close();
+      rmSync(path.join(moduleFolder, "terminals"), { recursive: true });
+    }
+  });
+
+  it("changes nothing in this run when it can't tell whether the file or one beside it is there", async () => {
+    const first: TerminalDatabase = await openAsync();
+    new SavedTerminals(first, log).forget("s2");
     close();
+    const unsure = (name: string): LocalFiles => new class extends LocalFiles {
+      public override exists(file: string): boolean {
+        if (path.basename(file) === name)
+          throw new Error("EIO");
+        return super.exists(file);
+      }
+    }(process.platform);
+
+    const unusable: TerminalDatabase = await openAsync(unsure("terminals.sqlite"));
+    assert.throws(() => list(unusable), /can't be used in this run/u);
+    close();
+    assert.deepEqual(list(await openAsync()), [earlier[1]]);
+    close();
+
     writeFileSync(fileOf("terminals.sqlite"), "not a database".repeat(100));
-    await openAsync(new FileRenamer("linux", (from, to) => {
-      if (path.basename(from) === "terminals.sqlite")
-        throw new Error("EPERM");
-      renameSync(from, to);
-    }));
-    assert.equal(existsSync(fileOf("terminals.sqlite")), true);
+    writeFileSync(fileOf("terminals.sqlite-journal"), "left");
+    await openAsync(unsure("terminals.sqlite-wal"));
+    assert.equal(readFileSync(fileOf("terminals.sqlite"), "utf8"), "not a database".repeat(100));
+    assert.deepEqual(setAside(), []);
+  });
+
+  it("leaves a file alone that has tables of no version, or other tables than its version has", async () => {
+    mkdirSync(path.join(moduleFolder, "terminals"));
+    for (const [version, message] of [[0, "can't use version 0"], [1, "no such table: terminals"]] as const) {
+      rmSync(fileOf("terminals.sqlite"), { force: true });
+      const database: DatabaseSync = new DatabaseSync(fileOf("terminals.sqlite"));
+      database.exec(`CREATE TABLE others (id TEXT); PRAGMA user_version = ${version}`);
+      database.close();
+      const before: Buffer = readFileSync(fileOf("terminals.sqlite"));
+
+      const unusable: TerminalDatabase = await openAsync();
+
+      assert.throws(() => list(unusable), /can't be used in this run/u);
+      assert.match(logged().at(-1) ?? String.empty, new RegExp(message, "u"));
+      assert.deepEqual(readFileSync(fileOf("terminals.sqlite")), before);
+    }
+    assert.deepEqual(setAside(), []);
+  });
+
+  it("replaces a file that says which version its tables have but has none", async () => {
+    mkdirSync(path.join(moduleFolder, "terminals"));
+    const database: DatabaseSync = new DatabaseSync(fileOf("terminals.sqlite"));
+    database.exec("PRAGMA user_version = 1");
+    database.close();
 
     assert.deepEqual(list(await openAsync()), []);
-    assert.equal(setAside().length, 2);
+
+    assert.equal(setAside().length, 1);
   });
 
   it("leaves a file of a later version as it is and saves nothing in this run", async () => {
@@ -192,7 +311,7 @@ describe("TerminalDatabaseFile", () => {
     unusable.close();
     assert.deepEqual(readFileSync(fileOf("terminals.sqlite")), before);
     assert.deepEqual(setAside(), []);
-    assert.deepEqual(logged(), ["The terminals' database can't be used, so no terminal is kept for the next run: A later version of Noldova Terminal wrote the database, with version 2 of its tables."]);
+    assert.deepEqual(logged(), ["The terminals' database can't be used, so no terminal is kept for the next run: This version of Noldova Terminal can't use version 2 of the database's tables."]);
   });
 
   it("leaves a file alone that another program holds", async () => {

@@ -27,12 +27,12 @@ import { CommandPromptFolders } from "./services/command-prompt-folders.ts";
 import { CommandRunner } from "./services/command-runner.ts";
 import { CompletionSource } from "./services/completion-source.ts";
 import { ContextPtySpawner } from "./services/context-pty-spawner.ts";
-import { FileRenamer } from "./services/file-renamer.ts";
 import { FileSystemWriter } from "./services/file-system-writer.ts";
 import { FileSystemReader } from "./services/file-system.reader.ts";
 import { FolderAccess } from "./services/folder-access.ts";
 import { LatestEnvironment } from "./services/latest-environment.ts";
 import { LineProcessStarter } from "./services/line-process-starter.ts";
+import { LocalFiles } from "./services/local-files.ts";
 import { MacEnvironment } from "./services/mac-environment.ts";
 import { PrivateFolder } from "./services/private-folder.ts";
 import { ProcessSignaller } from "./services/process-signaller.ts";
@@ -76,7 +76,7 @@ export class RuntimePart implements IRuntimePart {
     environment.start();
     const historyFolder: TerminalHistoryFolder = new TerminalHistoryFolder(writer, reader, signaller, tmpdir(), process.pid, context.log, access);
     historyFolder.start();
-    const database: TerminalDatabase = await new TerminalDatabaseFile(context.moduleFolder, context.database, new FileRenamer(process.platform), context.log).openAsync();
+    const database: TerminalDatabase = await new TerminalDatabaseFile(context.moduleFolder, context.database, new LocalFiles(process.platform), context.log).openAsync();
     try {
       const events: TerminalEvents = new TerminalEvents(
         context.declareEvent(TerminalNames.outputEvent),

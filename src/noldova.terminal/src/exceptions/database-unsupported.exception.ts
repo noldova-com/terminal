@@ -9,11 +9,11 @@
 import { Resources } from "../resources.ts";
 import { TerminalException } from "./terminal.exception.ts";
 
-export class DatabaseNewerException extends TerminalException {
+export class DatabaseUnsupportedException extends TerminalException {
   public readonly version: number;
 
   public constructor(version: number) {
-    super(Resources.formatDatabaseNewer(version));
+    super(Resources.formatDatabaseUnsupported(version));
 
     this.version = version;
   }

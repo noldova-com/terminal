@@ -1113,16 +1113,16 @@ exit 0
     return `The terminals' database can't be used, so no terminal is kept for the next run: ${message}`;
   }
 
-  public static formatTerminalDatabaseSetAside(message: string): string {
-    return `The terminals the last run left open are lost, and their database is set aside. ${message}`;
+  public static formatTerminalDatabaseReplaced(message: string): string {
+    return `The terminals the last run left open are lost. Their database was copied into a folder beside it, and an empty one took its place. ${message}`;
   }
 
   public static formatDatabaseDamaged(reason: string): string {
     return `The database is damaged: ${reason}`;
   }
 
-  public static formatDatabaseNewer(version: number): string {
-    return `A later version of Noldova Terminal wrote the database, with version ${version} of its tables.`;
+  public static formatDatabaseUnsupported(version: number): string {
+    return `This version of Noldova Terminal can't use version ${version} of the database's tables.`;
   }
 
   public static formatSavedTerminalUnwritable(sessionId: string, message: string): string {
@@ -1542,12 +1542,14 @@ exit 0
   public static readonly databaseWithoutTables: string = "it has no tables";
   /** What SQLite answers when it finds no damage. */
   public static readonly databaseCheckPassed: string = "ok";
+  public static readonly databaseTableCountColumn: string = "count";
+  public static readonly databaseTableCountQuery: string = "SELECT COUNT(*) AS count FROM sqlite_schema";
   public static readonly terminalDatabaseCreateTerminalsStatement: string =
     "CREATE TABLE terminals (session_id TEXT PRIMARY KEY, shell_id TEXT NOT NULL, folder TEXT NOT NULL, is_panel_terminal INTEGER NOT NULL, position INTEGER NOT NULL, " +
     "owner TEXT, opens_tab INTEGER NOT NULL DEFAULT 1, name TEXT, is_folder_reported INTEGER NOT NULL DEFAULT 0, columns INTEGER, rows INTEGER, window_key TEXT) STRICT";
   public static readonly terminalDatabaseColumns: readonly string[] =
     ["session_id", "shell_id", "folder", "is_panel_terminal", "position", "owner", "opens_tab", "name", "is_folder_reported", "columns", "rows", "window_key"];
-  public static readonly terminalDatabaseEarlierQuery: string = `SELECT ${Resources.terminalDatabaseColumns.join(", ")} FROM terminals ORDER BY position`;
+  public static readonly terminalDatabaseRowsQuery: string = `SELECT ${Resources.terminalDatabaseColumns.join(", ")} FROM terminals ORDER BY position`;
   public static readonly terminalDatabaseAddTerminalStatement: string =
     `INSERT INTO terminals (${Resources.terminalDatabaseColumns.join(", ")}) VALUES (${Resources.terminalDatabaseColumns.map(() => "?").join(", ")})`;
   public static readonly savedTerminalsListQuery: string =
