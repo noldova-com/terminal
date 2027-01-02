@@ -8,6 +8,8 @@
 
 import type { TerminalSize } from "@noldova/terminal.protocol";
 
+import { ClearPlace } from "./clear-place.ts";
+
 export class SavedTerminal {
   public readonly sessionId: string;
   public readonly shellId: string;
@@ -21,10 +23,14 @@ export class SavedTerminal {
   public readonly size: TerminalSize | null;
   /** The key of the window it belongs to, or null for one an earlier version kept. */
   public readonly windowKey: string | null;
+  /** Up to here it was cleared. */
+  public readonly clearedUpTo: ClearPlace;
+  /** The record of the shell it showed last, or null for none. */
+  public readonly shownShell: string | null;
 
   public constructor(sessionId: string, shellId: string, folder: string, isPanelTerminal: boolean, owner: string | null = null,
     opensTab: boolean = true, name: string | null = null, isFolderReported: boolean = false, size: TerminalSize | null = null,
-    windowKey: string | null = null) {
+    windowKey: string | null = null, clearedUpTo: ClearPlace = new ClearPlace(0, 0), shownShell: string | null = null) {
     this.sessionId = sessionId;
     this.shellId = shellId;
     this.folder = folder;
@@ -35,5 +41,7 @@ export class SavedTerminal {
     this.isFolderReported = isFolderReported;
     this.size = size;
     this.windowKey = windowKey;
+    this.clearedUpTo = clearedUpTo;
+    this.shownShell = shownShell;
   }
 }

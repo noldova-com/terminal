@@ -1145,6 +1145,18 @@ exit 0
     return `This version of Noldova Terminal can't use version ${version} of the database's tables.`;
   }
 
+  public static formatLastingForgetFailed(sessionId: string, message: string): string {
+    return `Terminal ${sessionId}'s kept shell could not be let go: ${message}`;
+  }
+
+  public static formatLastingListFailed(message: string): string {
+    return `The kept shells could not be listed, so none was let go: ${message}`;
+  }
+
+  public static formatKeptTextUnreadable(sessionId: string, message: string): string {
+    return `A text that is kept for terminal ${sessionId} could not be read, so it stays as it is for the next start: ${message}`;
+  }
+
   public static formatSavedTerminalUnwritable(sessionId: string, message: string): string {
     return `Terminal ${sessionId} could not be kept for the next run: ${message}`;
   }
@@ -1589,7 +1601,7 @@ exit 0
   public static readonly terminalDatabaseAddTerminalStatement: string =
     `INSERT INTO terminals (${Resources.terminalDatabaseColumns.join(", ")}) VALUES (${Resources.terminalDatabaseColumns.map(() => "?").join(", ")})`;
   public static readonly savedTerminalsListQuery: string =
-    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows, window_key FROM terminals ORDER BY position";
+    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows, window_key, cleared_number, cleared_count, shown_shell FROM terminals ORDER BY position";
   public static readonly savedTerminalsSaveStatement: string =
     "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, window_key, position) " +
     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
@@ -1612,6 +1624,9 @@ exit 0
   public static readonly savedTerminalsColumnsColumn: string = "columns";
   public static readonly savedTerminalsRowsColumn: string = "rows";
   public static readonly savedTerminalsWindowKeyColumn: string = "window_key";
+  public static readonly savedTerminalsClearedNumberColumn: string = "cleared_number";
+  public static readonly savedTerminalsClearedCountColumn: string = "cleared_count";
+  public static readonly savedTerminalsShownShellColumn: string = "shown_shell";
 
   public static readonly shellIntegrationLoginValue: string = "1";
   public static readonly hexEncoding: BinaryToTextEncoding = "hex";

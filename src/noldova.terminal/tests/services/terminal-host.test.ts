@@ -67,7 +67,7 @@ import { FakeProcessSignaller } from "../fixtures/fake-process-signaller.fixture
 import type { FakePtyProcess } from "../fixtures/fake-pty-process.fixture.ts";
 import { FakePtySpawner } from "../fixtures/fake-pty-spawner.fixture.ts";
 import { FakeEventChannel, FakeModuleLog, FakeModuleSettings } from "../fixtures/fake-runtime-part-context.fixture.ts";
-import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.ts";
+import { MemoryTerminalDatabase } from "../fixtures/memory-terminal-database.fixture.ts";
 
 const OPEN: JsonValue = { shellId: "bash", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 };
 const ZSH_OPEN: JsonValue = { shellId: "zsh", folder: "/work", size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 };
@@ -211,7 +211,7 @@ class HostFixture {
   public readonly work: WorkTracker = new WorkTracker(() => this.reports.push([...this.work.descriptions]));
   public readonly context: FakeRuntimePartContext = new FakeRuntimePartContext();
   public readonly screenChanged: FakeEventChannel = new FakeEventChannel();
-  public readonly database: MemoryModuleDatabase;
+  public readonly database: MemoryTerminalDatabase;
   public readonly saved: SavedTerminals;
   public readonly drives: FakeDriveReader = new FakeDriveReader();
   public readonly host: TerminalHost;
@@ -219,7 +219,7 @@ class HostFixture {
 
   public constructor(platform: string = "linux", osRelease: string = "6.8.0", environment: Readonly<Record<string, string | undefined>> = { SHELL: "/bin/bash" },
     environmentSource: IEnvironmentSource = new InheritedEnvironment(environment), historyFolder: TerminalHistoryFolder | null = null,
-    database: MemoryModuleDatabase = new MemoryModuleDatabase(SavedTerminals.migrations)) {
+    database: MemoryTerminalDatabase = new MemoryTerminalDatabase()) {
     this.database = database;
     this.saved = new SavedTerminals(database, this.log);
     this.fileSystem.files.set("/bin/bash", String.empty);
@@ -3567,9 +3567,9 @@ describe("TerminalHost", () => {
 
     it("logs what the database threw when it isn't an error", async () => {
       const fixture: HostFixture = await HostFixture.createAsync();
-      fixture.database.answer("readAll", (): never => {
+      fixture.database.onStep = () => {
         throw "The database is locked.";
-      });
+      };
 
       assert.equal(await fixture.host.handleAsync("terminal.restore", RESTORE, APP), null);
 

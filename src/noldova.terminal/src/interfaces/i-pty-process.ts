@@ -16,6 +16,9 @@ export interface IPtyProcess {
 
   readonly isEndForced: boolean;
 
+  /** Its program lives on without the app, so a lost connection to it says nothing of the program. */
+  readonly isLasting: boolean;
+
   /** Whether the shell doesn't run yet and what is written waits for it. */
   readonly isKeepingInput?: boolean;
 

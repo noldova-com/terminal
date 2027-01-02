@@ -34,7 +34,7 @@ import { FakeProcessSignaller } from "./fake-process-signaller.fixture.ts";
 import type { FakePtyProcess } from "./fake-pty-process.fixture.ts";
 import { FakePtySpawner } from "./fake-pty-spawner.fixture.ts";
 import { FakeEventChannel, FakeModuleLog, FakeModuleSettings } from "./fake-runtime-part-context.fixture.ts";
-import { MemoryModuleDatabase } from "./memory-module-database.fixture.ts";
+import { MemoryTerminalDatabase } from "./memory-terminal-database.fixture.ts";
 
 export class AgentHostFixture {
   private static readonly created: AgentHostFixture[] = [];
@@ -72,7 +72,7 @@ export class AgentHostFixture {
         new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
         new FakeEventChannel(), this.commandAdded, new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(), new FakeEventChannel(),
         new FakeEventChannel()),
-      new SavedTerminals(new MemoryModuleDatabase(SavedTerminals.migrations), this.log),
+      new SavedTerminals(new MemoryTerminalDatabase(), this.log),
       new CompletionSource(this.fileSystem, new FakeCommandRunner(), "linux", "/home/a", this.log, new FakeDriveReader()),
       new CommandDescriber(new FakeCommandRunner(), this.log),
       this.context,

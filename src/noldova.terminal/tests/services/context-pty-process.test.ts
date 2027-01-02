@@ -208,6 +208,12 @@ describe("ContextPtyProcess", () => {
     assert.deepEqual([await process.endAsync(), await process.endAsync(), stops.length], [false, false, 1]);
   });
 
+  it("lives on without the app only with a key", () => {
+    const create = (key: string | null): ContextPtyProcess => new ContextPtyProcess(new PseudoTerminal(new FakePtyHandle(), "/bin/bash", new Date(), () => Promise.resolve(true), undefined, undefined, key));
+
+    assert.deepEqual([create(null).isLasting, create("s1").isLasting], [false, true]);
+  });
+
   for (const outcome of [PseudoTerminalStopOutcome.Ended, PseudoTerminalStopOutcome.Forced, PseudoTerminalStopOutcome.MayStillRun])
     it(`tells a forced end only once the stop has ended and its outcome is Forced, here ${outcome}`, async () => {
       const process: ContextPtyProcess = new ContextPtyProcess(new PseudoTerminal(new FakePtyHandle(), "/bin/bash", new Date(),
