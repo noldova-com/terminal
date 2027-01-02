@@ -99,7 +99,6 @@ export class TerminalPaneComponent {
   private readonly screen: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("screen");
   private readonly scrollbar: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("scrollbar");
   private readonly findBar: Signal<TerminalFindComponent | undefined> = viewChild(TerminalFindComponent);
-  private readonly actions: IPaneActions = { isShown: () => untracked(this.shown), find: () => this.openFind(), findNext: t => this.findNext(t), clear: () => this.clear() };
   private readonly isMac: boolean = navigator.platform.startsWith(Resources.macPlatformPrefix);
   private readonly keys: KeyRouter = new KeyRouter(this.isMac, navigator.platform.startsWith(Resources.windowsPlatformPrefix));
   private readonly cleanups: (() => void)[] = [];
@@ -143,7 +142,6 @@ export class TerminalPaneComponent {
     afterNextRender(() => this.createAsync().catch(this.report));
     const destroyRef: DestroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => this.dispose());
-    destroyRef.onDestroy(() => PaneActions.leave(this.actions));
     this.followSetting(destroyRef, Resources.fontSizeSetting, t => this.chooseFontSize(t), t => Resources.formatFontSizeUnread(t));
     this.followSetting(destroyRef, ProtocolResources.suggestionsSetting, t => this.chooseSuggesting(t), t => Resources.formatSuggestionsUnread(t));
     this.followSetting(destroyRef, Resources.commandColorsSetting, t => this.chooseColoring(t), t => Resources.formatCommandColorsUnread(t));
@@ -183,18 +181,15 @@ export class TerminalPaneComponent {
     this.terminal?.focus();
   }
 
-  private openFind(): void {
+  private openFind(terminal: Terminal): void {
     this.isFinding.set(true);
-    afterNextRender(() => {
-      if (!Object.isUndefined(this.terminal))
-        this.findBar()?.open(this.terminal);
-    }, { injector: this.injector });
+    afterNextRender(() => this.findBar()?.open(terminal), { injector: this.injector });
   }
 
-  private findNext(isBackward: boolean): void {
+  private findNext(terminal: Terminal, isBackward: boolean): void {
     const bar: TerminalFindComponent | undefined = this.findBar();
     if (Object.isUndefined(bar))
-      this.openFind();
+      this.openFind(terminal);
     else
       bar.find(isBackward);
   }
@@ -269,8 +264,10 @@ export class TerminalPaneComponent {
     let pager: TerminalPager = this.connect(terminal, fitter, sessionId, paneInput, coloring, completions);
     let leave: () => void = SessionSizing.join(sessionId, sized);
     this.redraw = () => pager.redraw();
+    const actions: IPaneActions = { isShown: () => untracked(this.shown), find: () => this.openFind(terminal), findNext: t => this.findNext(terminal, t), clear: () => this.clear() };
+    this.cleanups.push(() => PaneActions.leave(actions));
     const claim = (): void => {
-      PaneActions.use(this.actions);
+      PaneActions.use(actions);
       SessionSizing.claim(sessionId, sized);
     };
     this.host.addEventListener(Resources.focusInEvent, claim);
