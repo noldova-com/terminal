@@ -424,7 +424,7 @@ describe("TerminalConnection", () => {
 
     const sent: readonly TerminalInputParams[] = harness.sent(TerminalNames.inputMethod).map(t => TerminalInputParams.fromJson(t));
     expect(sent.map(t => t.data.length)).toEqual([limit - 1, limit, 3]);
-    expect(sent.every(t => t.data.isWellFormed())).toBe(true);
+    expect(sent.some(t => /\p{Surrogate}/u.test(t.data))).toBe(false);
     expect(sent.map(t => t.data).join(String.empty) === text).toBe(true);
   });
 
