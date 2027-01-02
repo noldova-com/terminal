@@ -9,16 +9,15 @@
 import "@noldova/context.core";
 
 import { signal, type WritableSignal } from "@angular/core";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingEntry } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { LinkPlace, type CommandContribution, type DockSide, type IDocumentOptions, type IInAppBrowser, type ISelectionSource, type IViewInstanceOptions, type IWindowPartContext, type ViewContribution } from "@noldova/desktop.window";
+import { LinkPlace, MenuRowContribution, type CommandContribution, type DockSide, type IDocumentOptions, type IInAppBrowser, type ISelectionSource, type IViewInstanceOptions, type IWindowPartContext, type ViewContribution } from "@noldova/desktop.window";
 import { FakeWindowPartContext } from "@noldova/desktop.window/testing";
 import { LinkGesture } from "@noldova/ui.components.angular";
 import { GrownDock } from "./grown-dock.fixture.ts";
 import { UpdatedView } from "./updated-view.fixture.ts";
 
-type MenuProvider = Parameters<IWindowPartContext["provideMenuGroup"]>[1];
 type OptionsProvider = Parameters<IWindowPartContext["provideSettingOptions"]>[1];
 
 export class SentRequest {
@@ -89,7 +88,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
   public readonly requests: SentRequest[] = [];
   public readonly handlers: Map<string, (parameters: JsonValue) => Promise<JsonValue>> = new Map();
   public readonly settings: Map<string, JsonValue> = new Map();
-  public readonly menuGroups: Map<string, MenuProvider> = new Map();
+  public readonly menuGroups: Map<string, (context: JsonObject) => readonly MenuRowContribution[]> = new Map();
   public readonly settingOptions: Map<string, OptionsProvider> = new Map();
   public readonly refreshedSettings: string[] = [];
   public readonly selectionSources: Map<HTMLElement, ISelectionSource> = new Map();
@@ -108,7 +107,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
   };
 
   public override readonly provideMenuGroup: IWindowPartContext["provideMenuGroup"] = (group, provider) => {
-    this.menuGroups.set(group, provider);
+    this.menuGroups.set(group, context => provider(context).filter(t => t instanceof MenuRowContribution));
     const release: () => void = this.track("provideMenuGroup", [group, provider]);
     return () => {
       release();
@@ -187,6 +186,7 @@ export class TerminalPartContext extends FakeWindowPartContext {
       this.updates.push(new UpdatedView(instance, update));
     });
     this.answer("refreshSettingOptions", setting => void this.refreshedSettings.push(setting));
+    this.answer("windowKey", "main");
     this.answer("log", message => void this.logs.push(message));
     this.answer("findWindowCommand", () => null);
     this.answer("isWindowTranslucent", this.translucent);

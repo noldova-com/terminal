@@ -50,9 +50,17 @@ describe("FullScreenPromptWatch", () => {
   });
 
   it("follows what is drawn on the alternate screen", () => {
-    assert.deepEqual(Screens.ask(ENTER, "Pass", "word", ": ", "\u001b[24;1H", "-- INSERT --", "\u001b[1;1HPassword: ", "\r\n", "code", "r:", "Password:", "x"),
-      [false, false, false, true, true, false, true, false, false, false, true, false]);
+    assert.deepEqual(Screens.ask(ENTER, "Pass", "word", ": ", "\u001b[24;1H", "-- INSERT --", "\r\n", "code", "r:", "Password: x", "\r\nPassword:", "x"),
+      [false, false, false, true, true, true, false, false, false, false, true, true]);
     assert.deepEqual(Screens.without(["token = 1", "Name: ", "the password", "Delete this token? [y/N]", "Delete this token? [y/N]: ", "Delete this token (y/n)? ", "Use the key (yes/no): ", "decoder: "].map(t => ENTER + t), false), []);
+  });
+
+  it("holds a prompt on either screen while the program draws a sign for each character, until its line ends", () => {
+    for (const prompt of ["Password: ", "Password:", "Enter token? ", "パスワード：", "Passwort: ", "Password: ***", "Enter token? •"])
+      for (const signs of [["*", "*", "\b \b", "**"], ["\u001b[5;13H•", "\u001b[24;1H1 character", "\u001b[5;14H•"], ["x", "x"], ["\r\u001b[K", "[hidden] 2"], ["\rPassword: *", "\r\u001b[KName: x"], ["\u001b]0;a\nb\u0007", "\u001b[1G> xx"], [" ", "[", "a"]]) {
+        assert.deepEqual(Screens.ask(ENTER, prompt, ...signs, "\r\n").slice(1), [true, ...signs.map(() => true), false], JSON.stringify([prompt, signs]));
+        assert.deepEqual(Screens.ask(prompt, ...signs, "\r\n"), [true, ...signs.map(() => true), false], JSON.stringify([prompt, signs]));
+      }
   });
 
   it("finds a prompt on the alternate screen behind a long row, and one with many blanks after it", () => {
@@ -60,6 +68,14 @@ describe("FullScreenPromptWatch", () => {
 
     assert.deepEqual([Screens.ask(ENTER, long, "Password: "), Screens.ask(ENTER, "Password for ", long, ": "), Screens.ask(ENTER, "Password:", " ".repeat(long.length), " ")].map(t => t.at(-1)),
       [true, true, true]);
+  });
+
+  it("finds a prompt before any number of signs, whether they come with it or after it", () => {
+    for (const count of [-1, 0, 1, 100_000].map(t => Resources.maximumSecretPromptLength + t))
+      for (const signs of ["*".repeat(count), "• ".repeat(count), " ".repeat(count) + "*"]) {
+        assert.deepEqual([Screens.ask(ENTER, `Password: ${signs}`), Screens.ask(ENTER, "Password: ", signs)].map(t => t.at(-1)), [true, true], `${signs.slice(0, 2)} ${count}`);
+        assert.equal(Screens.ask(ENTER, `Name: ${signs}`).at(-1), false);
+      }
   });
 
   it("keeps a prompt of the normal screen while the alternate one shows, and after it", () => {

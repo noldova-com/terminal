@@ -18,6 +18,7 @@ import { TerminalPrompt } from "../models/terminal-prompt.ts";
 import { Resources } from "../resources.ts";
 import { CommandStatus } from "../tools/enums/command-status.ts";
 import { InterruptOutcome } from "../tools/enums/interrupt-outcome.ts";
+import { HeldTerminalException } from "../tools/exceptions/held-terminal.exception.ts";
 import { StaleTerminalException } from "../tools/exceptions/stale-terminal.exception.ts";
 import type { IAgentCommand } from "../tools/interfaces/i-agent-command.ts";
 import type { IAgentTerminal } from "../tools/interfaces/i-agent-terminal.ts";
@@ -138,9 +139,9 @@ export class AgentTerminal implements IAgentTerminal {
   public readPrompt(): ITerminalPrompt {
     if (!this.hasShellIntegration)
       return new TerminalPrompt(this.isRunning && !this.isStarting && this.oneShot?.isRunning !== true && !this.hasUnechoedInput, null, null,
-        this.isAwaitingSecret, this.hosted.inputCount);
+        this.isAwaitingSecret, this.hosted.inputCount, this.session.inputPeriod);
     const isIdle: boolean = this.isRunning && !this.hasUnechoedInput && this.session.readPromptLine() === String.empty;
-    return new TerminalPrompt(isIdle, this.session.commands.cwd, this.session.commands.promptIdentity, this.isAwaitingSecret, this.hosted.inputCount);
+    return new TerminalPrompt(isIdle, this.session.commands.cwd, this.session.commands.promptIdentity, this.isAwaitingSecret, this.hosted.inputCount, this.session.inputPeriod);
   }
 
   public readOneShotLine(command: string): string | null {
@@ -150,21 +151,25 @@ export class AgentTerminal implements IAgentTerminal {
   public run(command: string, expected: ITerminalPrompt, timeoutMilliseconds: number): IAgentCommand {
     this.requireExpected(expected);
     const logFile: LogFile = this.openLogFile();
-    if (this.hasShellIntegration)
+    if (this.hasShellIntegration) {
+      this.requireDelivery(command + Resources.enterKey);
       return new ShellCommand(this.session, command, timeoutMilliseconds, logFile.path);
+    }
     this.oneShot = new OneShotCommand(this.host, this.hosted.shell, this.hosted.folder, command, timeoutMilliseconds, logFile, this.log);
     return this.oneShot;
   }
 
   public write(keys: string, expected: ITerminalPrompt): void {
     this.requireExpected(expected);
-    this.send(keys);
+    if (this.oneShot?.isRunning !== true && keys !== Resources.interruptKey)
+      this.requireDelivery(keys);
+    this.send(keys, expected.inputPeriod);
   }
 
   public async interruptAsync(expected: ITerminalPrompt, requireStill: () => void, signal: AbortSignal): Promise<InterruptOutcome> {
     this.requireExpected(expected);
     if (this.oneShot?.isRunning === true || !this.session.hasUnstartedLine) {
-      this.send(Resources.interruptKey);
+      this.send(Resources.interruptKey, expected.inputPeriod);
       return InterruptOutcome.Sent;
     }
     const line: EnteredLine = new EnteredLine(this.session);
@@ -173,7 +178,7 @@ export class AgentTerminal implements IAgentTerminal {
       requireStill();
       if (this.hosted.inputCount !== expected.inputCount)
         throw new StaleTerminalException(this.id);
-      this.send(Resources.interruptKey);
+      this.send(Resources.interruptKey, expected.inputPeriod);
       await this.session.changes.waitUntilAsync(() => AgentTerminal.isOver(AgentTerminal.readInterrupted(line)), Resources.graceMilliseconds, signal);
     }
     return AgentTerminal.readInterrupted(line);
@@ -199,6 +204,11 @@ export class AgentTerminal implements IAgentTerminal {
 
   public waitForOutputAsync(offset: number, timeoutMilliseconds: number, signal: AbortSignal): Promise<void> {
     return this.session.changes.waitUntilAsync(() => this.session.hasExited || this.session.text.endOffset > offset, timeoutMilliseconds, signal);
+  }
+
+  /** Waits a moment while the shell's cursor request holds input, so that keys go to the shell at once. */
+  public waitForInputAsync(signal: AbortSignal): Promise<void> {
+    return this.session.waitForCursorAnswerAsync(signal);
   }
 
   public async waitForIntegrationAsync(signal: AbortSignal): Promise<void> {
@@ -227,12 +237,12 @@ export class AgentTerminal implements IAgentTerminal {
     }
   }
 
-  private send(data: string): void {
+  private send(data: string, period: number): void {
     if (this.oneShot?.isRunning === true)
       this.oneShot.write(data);
     else {
       this.hosted.recordInput(false, data, true);
-      this.session.write(data);
+      this.session.write(data, period);
     }
   }
 
@@ -248,6 +258,12 @@ export class AgentTerminal implements IAgentTerminal {
   private requireExpected(expected: ITerminalPrompt): void {
     if (!this.readPrompt().equals(expected))
       throw new StaleTerminalException(this.id);
+  }
+
+  /** Text that waited would reach whatever the terminal asks then, such as a password, which only the person answers. */
+  private requireDelivery(keys: string): void {
+    if (this.session.holds(keys))
+      throw new HeldTerminalException(this.id);
   }
 
   private static readInterrupted(line: EnteredLine): InterruptOutcome {

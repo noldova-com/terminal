@@ -24,7 +24,6 @@ export class TerminalConnection {
   private readonly sink: ITerminalSink;
   private readonly unsubscribes: (() => void)[] = [];
   private buffered: TerminalOutput[] | null = null;
-  private addedCommands: string[] | null = null;
   private heldExit: TerminalExit | null = null;
   private isRunningHeld: boolean = false;
   private expected: number = 0;
@@ -127,8 +126,7 @@ export class TerminalConnection {
     this.isAttached = false;
     const buffered: TerminalOutput[] = [];
     this.buffered = buffered;
-    const addedCommands: string[] = [];
-    this.addedCommands = addedCommands;
+    const takeCommands: (commands: readonly string[] | null) => void = this.sink.expectCommands();
     this.heldExit = null;
     this.isRunningHeld = false;
     let attachment: TerminalAttachment;
@@ -138,6 +136,7 @@ export class TerminalConnection {
     }
     catch (error) {
       this.context.log(Resources.formatRequestFailed(TerminalNames.attachMethod, error));
+      takeCommands(null);
       this.lose(attempt, TerminalRuntimeClient.isNotFound(error));
       return;
     }
@@ -148,10 +147,11 @@ export class TerminalConnection {
 
     try {
       this.drawingAttempt = attempt;
-      await this.sink.drawAsync(attachment, isRecovering, TerminalConnection.readMissed(buffered, shown, attachment.offset));
+      await this.sink.drawAsync(attachment, isRecovering, TerminalConnection.readMissed(buffered, shown, attachment.offset), takeCommands);
     }
     catch (error) {
       this.context.log(Resources.formatDrawFailed(error));
+      takeCommands(null);
       this.lose(attempt);
       return;
     }
@@ -161,14 +161,11 @@ export class TerminalConnection {
     }
 
     this.buffered = null;
-    this.addedCommands = null;
     if (this.stalledAttempt === attempt) {
       if (this.isVisible)
         await this.attachAsync();
       return;
     }
-    for (const command of addedCommands)
-      this.sink.addCommand(command);
     this.sink.showTitle(attachment.title);
     if (!Object.isNull(attachment.cwd))
       this.sink.showCwd(attachment.cwd);
@@ -207,7 +204,6 @@ export class TerminalConnection {
     if (attempt !== this.attempt || this.hasClosed)
       return;
     this.buffered = null;
-    this.addedCommands = null;
     if (isLost)
       this.sink.showLost();
   }
@@ -248,12 +244,8 @@ export class TerminalConnection {
   }
 
   private addCommand(added: TerminalCommandAdded): void {
-    if (added.sessionId !== this.sessionId)
-      return;
-    if (Object.isNull(this.addedCommands))
+    if (added.sessionId === this.sessionId)
       this.sink.addCommand(added.command);
-    else
-      this.addedCommands.push(added.command);
   }
 
   private showExit(exited: TerminalExited): void {

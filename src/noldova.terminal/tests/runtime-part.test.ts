@@ -14,7 +14,7 @@ import { release, tmpdir } from "node:os";
 
 import { ArgumentException } from "@noldova/context.exceptions";
 import { ShellClients } from "@noldova/desktop.protocol";
-import { type IMethodHandler, PermissionDecision, RequestContext, ToolFailure, ToolFailureCode, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
+import { ClientClosure, type IMethodHandler, PermissionDecision, RequestContext, ToolFailure, ToolFailureCode, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
 import { RuntimeTerminalOwners, TerminalNames } from "@noldova/terminal.protocol";
 import { afterEach, describe, it, type MockInstance, vi } from "vitest";
 
@@ -27,6 +27,7 @@ import { MacEnvironment } from "../src/services/mac-environment.ts";
 import { ShellEnvironment } from "../src/services/shell-environment.ts";
 import { SystemRequirements } from "../src/services/system-requirements.ts";
 import { TerminalHistoryFolder } from "../src/services/terminal-history-folder.ts";
+import { TerminalHost } from "../src/services/terminal-host.ts";
 import { TerminalOwnerService } from "../src/services/terminal-owner.service.ts";
 import { FakePermissionRequests } from "./fixtures/fake-permission-requests.fixture.ts";
 import { FakeModuleLog, FakeRuntimePartContext } from "./fixtures/fake-runtime-part-context.fixture.ts";
@@ -57,7 +58,7 @@ describe("RuntimePart", () => {
     assert.deepEqual([...context.events.keys()], [
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached", "terminal.closed",
       "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded", "terminal.renamed",
-      "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted", "terminal.commandEnded",
+      "terminal.moved", "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted", "terminal.commandEnded",
       "terminal.promptStarted", "terminal.screenChanged"
     ]);
     await part.deactivateAsync();
@@ -227,7 +228,7 @@ describe("RuntimePart", () => {
     const handler: IMethodHandler | undefined = context.methods.get("terminal.restore");
 
     assert.deepEqual(part.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
-      "add-terminal-folder-reported", "add-terminal-size"]);
+      "add-terminal-folder-reported", "add-terminal-size", "add-terminal-window-key"]);
     assert.ok(!Object.isUndefined(handler));
     assert.equal(await handler.handleAsync(new RequestContext(ShellClients.mainProcess, { size: { cols: 80, rows: 24 }, shellId: null, storedLimit: 104_857_600 }, new AbortController().signal, 1, 1)), null);
     assert.deepEqual(context.database.statements, []);
@@ -307,6 +308,27 @@ describe("RuntimePart", () => {
 
     assert.equal(context.activeCallsOf("onClientClosed").length, 1);
     await part.deactivateAsync();
+  });
+
+  it("hears which windows the app has or brings back, and the key of a closed one only when it doesn't come back", async () => {
+    const context: FakeRuntimePartContext = contexts.create();
+    const part: RuntimePart = new RuntimePart();
+    const follow: MockInstance<TerminalHost["followWindowKeys"]> = vi.spyOn(TerminalHost.prototype, "followWindowKeys");
+    const close: MockInstance<TerminalHost["closeConnectionAsync"]> = vi.spyOn(TerminalHost.prototype, "closeConnectionAsync");
+
+    try {
+      await part.activateAsync(context);
+      await context.raiseWindowKeysAsync(["main", "window-2"]);
+      await context.raiseClientClosedAsync(new ClientClosure(1, 2, "window-2", true));
+      await context.raiseClientClosedAsync(new ClientClosure(1, 1, "main", false));
+
+      assert.deepEqual([follow.mock.calls.map(([t]) => [...t]), close.mock.calls], [[["main", "window-2"]], [[1, 2, "window-2"], [1, 1, null]]]);
+    }
+    finally {
+      follow.mockRestore();
+      close.mockRestore();
+      await part.deactivateAsync();
+    }
   });
 
   it("checks this system's minimums, and reads the shells' environment for this process's platform, variables and locale", async () => {

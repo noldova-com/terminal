@@ -61,14 +61,14 @@ class FolderFixture {
 
   public async sendAsync(...writes: readonly string[]): Promise<void> {
     for (const data of writes) {
-      this.session.write(data, true, true);
+      this.session.write(data, this.session.inputPeriod, true, true);
       await this.settleAsync();
     }
   }
 
   public typeMoveAsync(folder: string = "C:\\other"): Promise<string> {
     return this.folder.typeLineAsync(() => Promise.resolve(this.isCleanStart), () => this.session.hasExited,
-      () => this.session.write(Resources.formatCommandPromptMove(folder)));
+      () => this.session.write(Resources.formatCommandPromptMove(folder), this.session.inputPeriod));
   }
 
   public async moveAsync(folder?: string): Promise<string> {
@@ -156,8 +156,8 @@ const REFUSALS: Readonly<Record<string, Refusal>> = {
   }),
   "a second Enter right behind a batch file that asks": new Refusal("Busy", async t => {
     t.prompt.programs.set("ask", ask);
-    t.session.write("ask\r", true, true);
-    t.session.write("\r", true, true);
+    t.session.write("ask\r", t.session.inputPeriod, true, true);
+    t.session.write("\r", t.session.inputPeriod, true, true);
     await t.settleAsync();
   }),
   "two lines pasted at once": new Refusal("Busy", async t => {
@@ -329,7 +329,7 @@ describe("CommandPromptFolder", () => {
     await fixture.sendAsync("dir\r");
     outcomes.push(await fixture.moveAsync(), await fixture.moveAsync("C:\\third"));
     await fixture.sendAsync("\r");
-    fixture.session.write("\u001b[I", false);
+    fixture.session.write("\u001b[I", fixture.session.inputPeriod, false);
     outcomes.push(await fixture.moveAsync());
 
     assert.deepEqual([outcomes, fixture.prompt.folder], [["Typed", "Typed", "Typed"], "C:\\other"]);
@@ -366,7 +366,7 @@ describe("CommandPromptFolder", () => {
     await fixture.waitAsync();
     read.mockImplementationOnce(() => reads[1]?.promise ?? Promise.resolve(null));
     const typed: Promise<string> = fixture.typeMoveAsync("C:\\third");
-    fixture.session.write("x", true, true);
+    fixture.session.write("x", fixture.session.inputPeriod, true, true);
     reads[1]?.resolve("C:\\other");
     await fixture.settleAsync();
 
@@ -419,7 +419,7 @@ describe("CommandPromptFolder", () => {
 
   it("counts an empty write as nothing sent", async () => {
     await fixture.startAsync();
-    fixture.session.write(String.empty);
+    fixture.session.write(String.empty, fixture.session.inputPeriod);
 
     assert.equal(await fixture.moveAsync(), "Typed");
   });

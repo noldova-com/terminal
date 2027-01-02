@@ -25,11 +25,17 @@ export class CommandSuggestion {
   private shown: string | null = null;
   private shownAt: string = String.empty;
   private isEnabled: boolean = true;
+  /** How often a list of commands was asked for, so that only the last one is taken. */
+  private asks: number = 0;
+  /** The commands started since the last list was asked for, newest first; null while none is awaited, or once the suggestions were turned off, so that a late list doesn't bring them back. */
+  private added: readonly string[] | null = null;
   private isDrawnByShell: boolean = false;
   private isPowerShell: boolean = false;
   private protectedText: RegExp = Resources.posixProtectedText;
   private isHeld: boolean = false;
   private expected: string | null = null;
+  /** The line as it was typed when a key other than text came before the screen showed all of it, until the screen does: what is drawn until then answers the text, not that key. */
+  private unshown: string | null = null;
   private isQuiet: boolean = false;
   private isLost: boolean = false;
   private quietTimer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -47,8 +53,10 @@ export class CommandSuggestion {
 
   public enable(isEnabled: boolean): void {
     this.isEnabled = isEnabled;
-    if (!isEnabled)
+    if (!isEnabled) {
       this.commands = [];
+      this.added = null;
+    }
     this.update();
   }
 
@@ -68,13 +76,26 @@ export class CommandSuggestion {
     return this.isPowerShell && Resources.supplementaryCharacter.test(word);
   }
 
-  public setCommands(commands: readonly string[]): void {
-    this.commands = commands;
-    this.update();
+  /** Called as a list of commands is asked for. What it returns takes the list over once it has come, or null once none will come, unless the suggestions were off meanwhile or a newer list was asked for. */
+  public expectCommands(): (commands: readonly string[] | null) => void {
+    const ask: number = ++this.asks;
+    this.added = this.isEnabled ? [] : null;
+    return commands => {
+      if (ask !== this.asks)
+        return;
+      const added: readonly string[] | null = this.added;
+      this.added = null;
+      if (!Object.isNull(commands) && !Object.isNull(added))
+        this.setCommands(CommandSuggestion.join(added, commands));
+    };
   }
 
   public remember(command: string): void {
-    this.setCommands([command, ...this.commands.filter(t => t !== command)].slice(0, ProtocolResources.maximumSuggestedCommands));
+    if (!this.isEnabled)
+      return;
+    if (!Object.isNull(this.added))
+      this.added = CommandSuggestion.join([command], this.added);
+    this.setCommands(CommandSuggestion.join([command], this.commands));
   }
 
   public startInput(): void {
@@ -127,6 +148,11 @@ export class CommandSuggestion {
     return rest;
   }
 
+  /** Whether a key other than text, such as Backspace, came before the screen showed the text it follows, so the line on the screen isn't the shell's. */
+  public get hasEditedUnshown(): boolean {
+    return this.isHeld && !Object.isNull(this.unshown);
+  }
+
   public readLine(): string | null {
     return this.isHolding() ? this.expected : this.readTyped();
   }
@@ -151,9 +177,19 @@ export class CommandSuggestion {
     this.hide();
   }
 
+  private setCommands(commands: readonly string[]): void {
+    this.commands = commands;
+    this.update();
+  }
+
   private hold(input: string): void {
     const typed: string | null = this.isHeld ? this.expected : this.readTyped();
-    this.expected = !Object.isNull(typed) && Resources.plainInput.test(input) ? typed + input : null;
+    const isText: boolean = Resources.plainInput.test(input);
+    if (!this.isHeld)
+      this.unshown = null;
+    if (!isText && !Object.isNull(typed) && typed !== this.readTyped())
+      this.unshown = typed;
+    this.expected = !Object.isNull(typed) && isText ? typed + input : null;
     this.isHeld = true;
     this.isQuiet = false;
     this.isLost = false;
@@ -170,10 +206,17 @@ export class CommandSuggestion {
     if (this.isHeld) {
       this.isQuiet = false;
       clearTimeout(this.quietTimer);
-      this.quietTimer = setTimeout(() => {
-        this.isQuiet = true;
-        this.update();
-      }, Resources.inputQuietMilliseconds);
+      const typed: string | null = this.readTyped();
+      // The line can also skip the earlier text, when the shell answers that and the later key in one write.
+      if (Object.isNull(this.unshown) || Object.isNull(typed) || !this.unshown.startsWith(typed)) {
+        this.unshown = null;
+        this.quietTimer = setTimeout(() => {
+          this.isQuiet = true;
+          this.update();
+        }, Resources.inputQuietMilliseconds);
+      }
+      else if (typed === this.unshown)
+        this.unshown = null;
     }
     this.update();
   }
@@ -264,9 +307,15 @@ export class CommandSuggestion {
       const line: IBufferLine | undefined = buffer.getLine(index);
       if (Object.isUndefined(line) || index > row && !line.isWrapped)
         return null;
-      text += line.translateToString(false, index === row ? column : 0, index === cursorRow ? cursorColumn : undefined);
+      text += line.translateToString(false, index === row ? column : 0, index === cursorRow ? cursorColumn : CommandSuggestion.findEnd(line, buffer.getLine(index + 1)));
     }
     return text;
+  }
+
+  /** Where a wrapped row's text ends: a wide character that didn't fit leaves the row's last cell empty. */
+  private static findEnd(line: IBufferLine, next: IBufferLine | undefined): number {
+    const last: number = line.length - 1;
+    return next?.getCell(0)?.getWidth() === 2 && line.getCell(last)?.getChars() === String.empty ? last : line.length;
   }
 
   private static findWritten(buffer: IBuffer, row: number, column: number): number {
@@ -282,5 +331,9 @@ export class CommandSuggestion {
       else if (found !== -1)
         return -1;
     }
+  }
+
+  private static join(newer: readonly string[], older: readonly string[]): readonly string[] {
+    return [...newer, ...older.filter(t => !newer.includes(t))].slice(0, ProtocolResources.maximumSuggestedCommands);
   }
 }

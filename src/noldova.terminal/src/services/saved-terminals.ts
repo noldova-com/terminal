@@ -22,7 +22,8 @@ export class SavedTerminals {
     new Migration(Resources.savedTerminalsAddOpensTabMigration, [Resources.savedTerminalsAddOpensTabStatement]),
     new Migration(Resources.savedTerminalsAddNameMigration, [Resources.savedTerminalsAddNameStatement]),
     new Migration(Resources.savedTerminalsAddFolderReportedMigration, [Resources.savedTerminalsAddFolderReportedStatement]),
-    new Migration(Resources.savedTerminalsAddSizeMigration, [Resources.savedTerminalsAddColumnsStatement, Resources.savedTerminalsAddRowsStatement])
+    new Migration(Resources.savedTerminalsAddSizeMigration, [Resources.savedTerminalsAddColumnsStatement, Resources.savedTerminalsAddRowsStatement]),
+    new Migration(Resources.savedTerminalsAddWindowKeyMigration, [Resources.savedTerminalsAddWindowKeyStatement])
   ];
 
   private readonly database: IModuleDatabase;
@@ -42,13 +43,14 @@ export class SavedTerminals {
         Number(t[Resources.savedTerminalsOpensTabColumn]) === 1,
         Object.isNull(t[Resources.savedTerminalsNameColumn]) ? null : String(t[Resources.savedTerminalsNameColumn]),
         Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1,
-        SavedTerminals.readSize(t[Resources.savedTerminalsColumnsColumn], t[Resources.savedTerminalsRowsColumn])));
+        SavedTerminals.readSize(t[Resources.savedTerminalsColumnsColumn], t[Resources.savedTerminalsRowsColumn]),
+        Object.isNull(t[Resources.savedTerminalsWindowKeyColumn]) ? null : String(t[Resources.savedTerminalsWindowKeyColumn])));
   }
 
   public save(terminal: SavedTerminal): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(terminal.sessionId, t), () => this.database.run(Resources.savedTerminalsSaveStatement,
       terminal.sessionId, terminal.shellId, terminal.folder, terminal.isPanelTerminal ? 1 : 0, terminal.owner, terminal.opensTab ? 1 : 0,
-      terminal.isFolderReported ? 1 : 0));
+      terminal.isFolderReported ? 1 : 0, terminal.windowKey));
   }
 
   public moveTo(sessionId: string, folder: string, isReported: boolean = false): void {
@@ -60,6 +62,11 @@ export class SavedTerminals {
   public resize(sessionId: string, size: TerminalSize): void {
     this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsResizeStatement,
       size.columns, size.rows, sessionId));
+  }
+
+  public moveToWindow(sessionId: string, windowKey: string | null): void {
+    this.write(t => Resources.formatSavedTerminalUnwritable(sessionId, t), () => this.database.run(Resources.savedTerminalsMoveToWindowStatement,
+      windowKey, sessionId));
   }
 
   public rename(sessionId: string, name: string | null): void {

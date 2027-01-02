@@ -92,7 +92,7 @@ export class Resources {
     [TerminalRunOutcome.Input]: "the person typed in it, or its prompt line held text, before they went in.",
     [TerminalRunOutcome.Tab]: "they hold a tab, which its shell would take as completion.",
     [TerminalRunOutcome.Ended]: "it ended, closed or restarted first.",
-    [TerminalRunOutcome.Busy]: "its shell was busy, running a command or with text on its prompt line, and stayed so.",
+    [TerminalRunOutcome.Busy]: "it was busy or still opening.",
     [TerminalRunOutcome.NoShell]: "no shell of the run's kinds is installed."
   };
   public static readonly shellKindNames: Readonly<Record<TerminalShellKind, string>> = {
@@ -492,6 +492,10 @@ export class Resources {
 
   public static formatRetitleFailed(error: unknown): string {
     return `A renamed terminal's tab could not be retitled: ${Resources.describe(error)}`;
+  }
+
+  public static formatMovedOpenFailed(error: unknown): string {
+    return `A terminal of a closed window could not get its tab here: ${Resources.describe(error)}`;
   }
 
   public static formatOwnedOpenFailed(error: unknown): string {

@@ -29,6 +29,8 @@ export class SessionRecorder implements ITerminalSessionListener {
   public readonly failures: string[] = [];
   public readonly unaskedResizes: string[] = [];
   public readonly endFailures: string[] = [];
+  public readonly inputFailures: string[] = [];
+  public readonly missingMarks: string[] = [];
   private readonly failureWaiters: ((message: string) => void)[] = [];
 
   public get text(): string {
@@ -86,12 +88,23 @@ export class SessionRecorder implements ITerminalSessionListener {
       waiter(failure);
   }
 
-  public onLineEntered(command: string): void {
-    this.lines.push(command);
+  public readonly promptWaits: (number | null)[] = [];
+
+  public expectCommand(promptMilliseconds: number | null): (command: string) => void {
+    this.promptWaits.push(promptMilliseconds);
+    return t => this.lines.push(t);
   }
 
   public onResizeUnasked(sessionId: string): void {
     this.unaskedResizes.push(sessionId);
+  }
+
+  public onInputFailed(sessionId: string, message: string): void {
+    this.inputFailures.push(`${sessionId}: ${message}`);
+  }
+
+  public onMarksMissing(sessionId: string): void {
+    this.missingMarks.push(sessionId);
   }
 
   public onEndFailed(sessionId: string, message: string): void {

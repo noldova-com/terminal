@@ -20,6 +20,7 @@ import { ProcessException } from "./exceptions/process.exception.ts";
 import { Resources } from "./resources.ts";
 import { AppLockfile } from "./services/app-lockfile.ts";
 import { AppStartCheck } from "./services/app-start-check.ts";
+import { DesktopRange } from "./services/desktop-range.ts";
 import { NpmCommand } from "./services/npm-command.ts";
 import { PackageLayout } from "./services/package-layout.ts";
 import { ProcessRunner } from "./services/process-runner.ts";
@@ -49,6 +50,8 @@ export class App {
         return await this.installAsync();
       if (command === AppResources.lockCommand && rest.length === 0)
         return await this.lockAsync();
+      if (command === AppResources.rangeCommand && rest.length === 0)
+        return await this.followRangeAsync();
       if (command === AppResources.buildCommand && rest.length === 0)
         return await this.runNpmAsync(AppResources.appBuildArguments);
       if (command === AppResources.packageCommand && rest.length === 0)
@@ -75,6 +78,13 @@ export class App {
       this.output.write(`${error.message}${Resources.lineFeed}`);
       return 1;
     }
+  }
+
+  private async followRangeAsync(): Promise<number> {
+    const range = await new DesktopRange(this.root).followAsync();
+    if (!Object.isNull(range))
+      this.output.write(AppResources.formatRangeMoved(range));
+    return 0;
   }
 
   private async installAsync(): Promise<number> {

@@ -1105,19 +1105,46 @@ describe("TerminalPaneComponent", () => {
     expect(host.inputs.at(-1)).toBe("us");
   });
 
-  it("suggests nothing while the Suggestions setting is off, and again once it is on", async () => {
+  it("suggests nothing in a pane that starts with the Suggestions setting off, and once it is on only what was started since", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.settings.set(ProtocolResources.suggestionsSetting, false);
     await openTypedAsync(host);
 
     host.press({ key: "ArrowRight", code: "ArrowRight", keyCode: 39 });
     await vi.waitFor(() => expect(host.inputs.at(-1)).toBe("\u001b[C"), { timeout: SpecWait.milliseconds });
-    host.runtime.output("s1", 8, "\u0007");
+    host.runtime.output("s1", 8, "a");
+    await vi.waitFor(() => expect(host.text).toContain("$ git sta"), { timeout: SpecWait.milliseconds });
     host.runtime.context.changeSetting(ProtocolResources.suggestionsSetting, true);
-    await vi.waitFor(() => expect(host.element.querySelector(`.${Resources.suggestionClass}`)?.textContent).toBe("atus"), { timeout: SpecWait.milliseconds });
+    host.press({ key: "End", code: "End", keyCode: 35 });
+    const old: string | undefined = host.inputs.at(-1);
+    host.runtime.output("s1", 9, "\u0007");
+    host.runtime.addCommand("s1", "git stage");
+    await vi.waitFor(() => expect(host.element.querySelector(`.${Resources.suggestionClass}`)?.textContent).toBe("ge"), { timeout: SpecWait.milliseconds });
     host.press({ key: "ArrowRight", code: "ArrowRight", keyCode: 39 });
 
-    expect(host.inputs.at(-1)).toBe("atus");
+    expect([old, host.inputs.at(-1)]).toEqual(["\u001b[F", "ge"]);
+  });
+
+  it("suggests no earlier command that comes after the Suggestions setting was turned off, also when it is on again by then", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    host.runtime.holdAttaches();
+    const opening: Promise<void> = openTypedAsync(host);
+    try {
+      await vi.waitFor(() => expect(host.runtime.context.sent(TerminalNames.attachMethod)).toHaveLength(1), { timeout: SpecWait.milliseconds });
+      host.runtime.context.changeSetting(ProtocolResources.suggestionsSetting, false);
+      host.runtime.context.changeSetting(ProtocolResources.suggestionsSetting, true);
+    }
+    finally {
+      host.runtime.releaseAttaches();
+      await opening;
+    }
+    host.press({ key: "End", code: "End", keyCode: 35 });
+    const old: string | undefined = host.inputs.at(-1);
+    host.runtime.output("s1", 8, "a");
+    host.runtime.addCommand("s1", "git stage");
+    await vi.waitFor(() => expect(host.element.querySelector(`.${Resources.suggestionClass}`)?.textContent).toBe("ge"), { timeout: SpecWait.milliseconds });
+
+    expect(old).toBe("\u001b[F");
   });
 
   it("keeps a Suggestions change that came before its setting was read over the read's older value", async () => {

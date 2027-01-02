@@ -24,11 +24,18 @@ class SinkRecorder implements ITerminalSink {
   public readonly callbacks: (() => void)[] = [];
   public readonly followed: TerminalLineRange[] = [];
   public readonly missed: string[] = [];
+  public readonly taken: (readonly string[] | null)[] = [];
 
+  public expected: number = 0;
   public drawn: Promise<void> = Promise.resolve();
   public drawFailure: Error | null = null;
 
-  public async drawAsync(attachment: TerminalAttachment, _isRecovering: boolean, missed: string): Promise<void> {
+  public expectCommands(): (commands: readonly string[] | null) => void {
+    this.expected++;
+    return t => this.taken.push(t);
+  }
+
+  public async drawAsync(attachment: TerminalAttachment, _isRecovering: boolean, missed: string, takeCommands: (commands: readonly string[]) => void): Promise<void> {
     this.missed.push(missed);
     const { size, windowsPty } = attachment;
     this.events.push(`reset ${size.columns}x${size.rows} ${Object.isNull(windowsPty) ? "none" : windowsPty.buildNumber}`);
@@ -36,6 +43,7 @@ class SinkRecorder implements ITerminalSink {
     if (!Object.isNull(this.drawFailure))
       throw this.drawFailure;
     this.events.push(`write ${attachment.snapshot + attachment.pending}`);
+    takeCommands(attachment.commands);
   }
 
   public markInput(edge: TerminalInputEdge, start: TerminalInputStart | null): void {
@@ -182,18 +190,21 @@ describe("TerminalConnection", () => {
     expect(harness.sink.events.slice(3)).toEqual(["write ", "write d", "input Start 1,8"]);
   });
 
-  it("gives the sink each command added to its session's shell, and those added while it attaches after the attachment's", async () => {
+  it("gives the sink each command added to its session's shell at once, and the attachment's by what the sink gave as it was asked for", async () => {
     const harness: ConnectionHarness = createHarness();
+    harness.runtime.commands = ["ls -la"];
     harness.runtime.holdAttaches();
     const opening: Promise<void> = harness.connection.openAsync();
 
     harness.runtime.addCommand("s1", "make");
     harness.runtime.addCommand("s2", "ls");
+    const asked: readonly unknown[] = [harness.sink.expected, [...harness.sink.taken]];
     harness.runtime.releaseAttaches();
     await opening;
     harness.runtime.addCommand("s1", "git status");
 
-    expect(harness.sink.events).toEqual(["reset 80x24 none", "write ", "command make", "title ", "command git status"]);
+    expect([asked, harness.sink.expected, harness.sink.taken]).toEqual([[1, []], 1, [["ls -la"]]]);
+    expect(harness.sink.events).toEqual(["command make", "reset 80x24 none", "write ", "title ", "command git status"]);
   });
 
   it("keeps output that arrives before the attach, and drops the part below the snapshot's offset", async () => {
@@ -653,6 +664,7 @@ describe("TerminalConnection", () => {
       await vi.waitFor(() => expect(harness.sink.events.slice(0, 1)).toEqual(["reset 80x24 none"]), { timeout: SpecWait.milliseconds });
       expect(harness.sink.events.includes("lost")).toBe(false);
       expect(harness.runtime.context.logs).toEqual([`terminal.attach failed: ${failure.message}`]);
+      expect(harness.sink.taken).toEqual([null, []]);
     }
   });
 
@@ -664,6 +676,7 @@ describe("TerminalConnection", () => {
     harness.runtime.output("s1", 0, "late");
 
     expect(harness.sink.events).toEqual(["reset 80x24 none", "lost"]);
+    expect(harness.sink.taken).toEqual([null]);
     expect(harness.runtime.context.logs).toEqual(["The terminal's screen could not be drawn, so the pane shows it as lost: The screen broke."]);
   });
 

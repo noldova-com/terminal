@@ -34,6 +34,9 @@ export class Resources {
   public static readonly echoSettleMilliseconds: number = 1_000;
   public static readonly runInterruptWaitMilliseconds: number = 2_000;
   public static readonly promptDrawWaitMilliseconds: number = 10_000;
+  public static readonly lineAheadMilliseconds: number = 10_000;
+  /** A shell reads what was typed ahead as soon as its prompt is there, so one whose prompt waited this long has read it all, unless a hook of the person's held the command's start back. */
+  public static readonly promptWaitMilliseconds: number = 1_000;
   public static readonly foregroundPollMilliseconds: number = 50;
   public static readonly foregroundWorkPollMilliseconds: number = 1_000;
   public static readonly cursorAnswerMilliseconds: number = 500;
@@ -126,6 +129,10 @@ export class Resources {
   public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^${Resources.blank}(?:[[(]${Resources.blank}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.blank}(?:/${Resources.blank}(?:n(?:\\u0000?o?)?${Resources.blank})?)?)?)?$`, "iu");
   /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
   public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.blank})[:：៖?？]${Resources.blank}$`, "iu");
+  /** A star or dot some programs draw for each typed character. */
+  public static readonly drawnSignPattern: RegExp = /[*•●]/u;
+  /** Those signs, and the blanks that can stand around them at the end of a prompt. */
+  public static readonly drawnSignsAndBlanks: string = " \u0000*•●";
   /** The words that count whatever stands around them, once their line ends in a colon. */
   public static readonly plainSecretWordPattern: RegExp = /password|passphrase|pin/iu;
   /** The same words with a mark between any two of their letters. */
@@ -140,6 +147,8 @@ export class Resources {
   /** Shorter than a run's wait, since a person looks at the empty pane meanwhile. */
   public static readonly openingFitWaitMilliseconds: number = 2_000;
   public static readonly shellStartMilliseconds: number = 60_000;
+  /** How long an interrupt typed while the shell starts waits until it no longer takes the prompt marks away. */
+  public static readonly startInterruptMilliseconds: number = 2_000;
   public static readonly folderChangeWaitMilliseconds: number = 30_000;
   public static readonly maximumExitedSessions: number = 32;
   public static readonly restartReset: string = "\u001b[?1047l\u001b[!p\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1006l\u001b[?2004l\r";
@@ -687,6 +696,7 @@ for ($index = 0; $index -lt $names.Count; $index++) {
   public static readonly staleCode: string = "terminal.stale";
   public static readonly awaitingSecretCode: string = "terminal.awaitingSecret";
   public static readonly lineInUseCode: string = "terminal.lineInUse";
+  public static readonly inputHeldCode: string = "terminal.inputHeld";
   public static readonly uncertainCode: string = "terminal.outcomeUncertain";
   public static readonly invalidBindingCode: string = "terminal.invalidBinding";
   public static readonly requestTooLargeCode: string = "terminal.requestTooLarge";
@@ -1158,6 +1168,14 @@ exit 0
     return `The ended terminal ${sessionId} could not be put away: ${message}`;
   }
 
+  public static formatMarksMissing(sessionId: string): string {
+    return `The shell of terminal ${sessionId} was interrupted while it started and has shown no marked prompt since.`;
+  }
+
+  public static formatStartInputFailed(sessionId: string, message: string): string {
+    return `The shell of terminal ${sessionId} didn't take a key typed while it started: ${message}`;
+  }
+
   public static formatStartedCommandUnread(sessionId: string, message: string): string {
     return `The command started in terminal ${sessionId} could not be kept: ${message}`;
   }
@@ -1298,6 +1316,10 @@ exit 0
 
   public static formatTerminalNotIdle(terminalId: string): string {
     return `Terminal ${terminalId} isn't waiting at an empty prompt. Read it with terminal_read, interrupt it, or open another terminal.`;
+  }
+
+  public static formatInputHeld(terminalId: string): string {
+    return `Terminal ${terminalId} isn't ready for keys yet, so nothing was sent. Read it with terminal_read, then try again.`;
   }
 
   public static formatTerminalStale(terminalId: string): string {
@@ -1494,15 +1516,18 @@ exit 0
   public static readonly savedTerminalsAddSizeMigration: string = "add-terminal-size";
   public static readonly savedTerminalsAddColumnsStatement: string = "ALTER TABLE terminals ADD COLUMN columns INTEGER";
   public static readonly savedTerminalsAddRowsStatement: string = "ALTER TABLE terminals ADD COLUMN rows INTEGER";
+  public static readonly savedTerminalsAddWindowKeyMigration: string = "add-terminal-window-key";
+  public static readonly savedTerminalsAddWindowKeyStatement: string = "ALTER TABLE terminals ADD COLUMN window_key TEXT";
   public static readonly savedTerminalsListQuery: string =
-    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows FROM terminals ORDER BY position";
+    "SELECT session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, name, is_folder_reported, columns, rows, window_key FROM terminals ORDER BY position";
   public static readonly savedTerminalsSaveStatement: string =
-    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, position) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
+    "INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, owner, opens_tab, is_folder_reported, window_key, position) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM terminals)) " +
     "ON CONFLICT (session_id) DO UPDATE SET shell_id = excluded.shell_id, folder = excluded.folder, is_panel_terminal = excluded.is_panel_terminal, " +
-    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported";
+    "owner = excluded.owner, opens_tab = excluded.opens_tab, is_folder_reported = excluded.is_folder_reported, window_key = excluded.window_key";
   public static readonly savedTerminalsMoveStatement: string = "UPDATE terminals SET folder = ?, is_folder_reported = ? WHERE session_id = ?";
   public static readonly savedTerminalsResizeStatement: string = "UPDATE terminals SET columns = ?, rows = ? WHERE session_id = ?";
+  public static readonly savedTerminalsMoveToWindowStatement: string = "UPDATE terminals SET window_key = ? WHERE session_id = ?";
   public static readonly savedTerminalsRenameStatement: string = "UPDATE terminals SET name = ? WHERE session_id = ?";
   public static readonly savedTerminalsForgetStatement: string = "DELETE FROM terminals WHERE session_id = ?";
   public static readonly savedTerminalsForgetOwnerStatement: string = "DELETE FROM terminals WHERE owner = ?";
@@ -1516,6 +1541,7 @@ exit 0
   public static readonly savedTerminalsIsFolderReportedColumn: string = "is_folder_reported";
   public static readonly savedTerminalsColumnsColumn: string = "columns";
   public static readonly savedTerminalsRowsColumn: string = "rows";
+  public static readonly savedTerminalsWindowKeyColumn: string = "window_key";
 
   public static readonly shellIntegrationLoginValue: string = "1";
   public static readonly hexEncoding: BinaryToTextEncoding = "hex";
@@ -1523,6 +1549,11 @@ exit 0
 # It reads the person's own startup files before the rest and never changes them.
 # The nonce's file is read, emptied and removed before the person's startup files run, so no program the shell starts later finds it.
 # bash's system-wide startup file, /etc/bash.bashrc on Debian, Ubuntu and Git Bash, runs before this one, so a program it starts can.
+# Ctrl+C would end this whole file, and the terminal would never see a prompt mark. So it does nothing while this file's own lines run, and in
+# one of the person's files it ends what that file runs, alone. A trap the person's files set takes this one's place and stays.
+__noldova_depth=\${#BASH_SOURCE[@]}
+builtin export -n __noldova_depth
+builtin trap 'if (( \${#BASH_SOURCE[@]} > \${__noldova_depth:-0} )); then builtin return 130; fi' INT
 if [ -n "\${NOLDOVA_TERMINAL_NONCE_FILE-}" ]; then
   builtin read -r __noldova_nonce_read < "$NOLDOVA_TERMINAL_NONCE_FILE"
   builtin export -n __noldova_nonce_read
@@ -1793,8 +1824,16 @@ if [ -n "\${__noldova_nonce_read-}" ] && [ -z "\${__noldova_nonce-}" ]; then
     PROMPT_COMMAND="__noldova_capture\${PROMPT_COMMAND:+; $PROMPT_COMMAND}; __noldova_prompt"
   fi
 fi
+if [[ "$(builtin trap -p INT)" == *__noldova_depth* ]]; then builtin trap - INT; fi
+builtin unset __noldova_depth
 `;
-  public static readonly shellIntegrationPowerShellNonce: string = `if ($env:NOLDOVA_TERMINAL_NONCE_FILE -and -not $Global:__NoldovaNonce) {
+  public static readonly shellIntegrationPowerShellNonce: string = `# Ctrl+C would stop this whole command, and the terminal would never see a
+# prompt mark. So it is only a key while this command's own lines run, and what a profile runs is all it ends.
+function Global:__NoldovaKeepKeys([bool] $Keep) {
+  try { [Console]::TreatControlCAsInput = $Keep } catch { }
+}
+__NoldovaKeepKeys $true
+if ($env:NOLDOVA_TERMINAL_NONCE_FILE -and -not $Global:__NoldovaNonce) {
   try {
     $Global:__NoldovaNonceRead = [System.IO.File]::ReadAllText($env:NOLDOVA_TERMINAL_NONCE_FILE).Trim()
   }
@@ -1813,7 +1852,9 @@ fi
   Write-Host -NoNewline -Object $env:NOLDOVA_TERMINAL_NOTE
   Remove-Item -Path Env:NOLDOVA_TERMINAL_NOTE
 }`;
-  public static readonly shellIntegrationPowerShellProfiles: string = `foreach ($__NoldovaProfile in @(
+  public static readonly shellIntegrationPowerShellProfiles: string = `try {
+__NoldovaKeepKeys $false
+foreach ($__NoldovaProfile in @(
   $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost)) {
   if ($__NoldovaProfile -and (Test-Path -LiteralPath $__NoldovaProfile -PathType Leaf)) {
     try {
@@ -1827,7 +1868,10 @@ fi
   }
 }
 Remove-Variable -Name __NoldovaProfile -Scope Global -ErrorAction SilentlyContinue`;
-  public static readonly shellIntegrationPowerShellScript: string = `if ($Global:__NoldovaNonceRead -and -not $Global:__NoldovaNonce) {
+  public static readonly shellIntegrationPowerShellScript: string = `}
+finally {
+__NoldovaKeepKeys $true
+if ($Global:__NoldovaNonceRead -and -not $Global:__NoldovaNonce) {
   $Global:__NoldovaNonce = $Global:__NoldovaNonceRead
   Remove-Variable -Name __NoldovaNonceRead -Scope Global
   # The encoded command itself becomes the first history entry, so the first prompt only records the history id.
@@ -2025,9 +2069,18 @@ Remove-Variable -Name __NoldovaProfile -Scope Global -ErrorAction SilentlyContin
     }
   }
 }
+__NoldovaKeepKeys $false
+Remove-Item -Path function:__NoldovaKeepKeys
+}
 `;
   public static readonly shellIntegrationZshEnvironment: string = `# The nonce's file is read, emptied and removed before the person's startup files run, so no program the shell starts later finds it.
 # zsh's system-wide /etc/zshenv runs before this file, so a program it starts can.
+# Ctrl+C would end this file and all after it, and the terminal would never see a prompt mark. So it does nothing while this folder's own
+# lines run, and it ends one of the person's files alone. A trap the person's files set takes this one's place and stays.
+__noldova_is_theirs=0
+TRAPINT() {
+  builtin return $(( __noldova_is_theirs ? 130 : 0 ))
+}
 if [[ -n "\${NOLDOVA_TERMINAL_NONCE_FILE-}" ]]; then
   builtin read -r __noldova_nonce_read < "$NOLDOVA_TERMINAL_NONCE_FILE"
   builtin typeset +x __noldova_nonce_read
@@ -2047,19 +2100,25 @@ __noldova_zdotdir="$ZDOTDIR"
 # The person's files see ZDOTDIR as they would without this folder, set, exported or unset, and zsh reads them from the home folder when it's unset.
 if [[ -n "\${NOLDOVA_TERMINAL_ZDOTDIR+1}" ]]; then ZDOTDIR="$NOLDOVA_TERMINAL_ZDOTDIR"; else builtin unset ZDOTDIR; fi
 builtin unset NOLDOVA_TERMINAL_ZDOTDIR
-if [[ -r "\${ZDOTDIR-$HOME}/.zshenv" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zshenv"; fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zshenv" ]]; then
+  { __noldova_is_theirs=1; builtin source "\${ZDOTDIR-$HOME}/.zshenv" } always { __noldova_is_theirs=0; TRY_BLOCK_INTERRUPT=0 }
+fi
 if [[ -n "\${ZDOTDIR+1}" ]]; then __noldova_user_zdotdir="$ZDOTDIR"; else builtin unset __noldova_user_zdotdir; fi
 ZDOTDIR="$__noldova_zdotdir"
 `;
   public static readonly shellIntegrationZshProfile: string = `if [[ -n "\${__noldova_user_zdotdir+1}" ]]; then ZDOTDIR="$__noldova_user_zdotdir"; else builtin unset ZDOTDIR; fi
-if [[ -r "\${ZDOTDIR-$HOME}/.zprofile" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zprofile"; fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zprofile" ]]; then
+  { __noldova_is_theirs=1; builtin source "\${ZDOTDIR-$HOME}/.zprofile" } always { __noldova_is_theirs=0; TRY_BLOCK_INTERRUPT=0 }
+fi
 if [[ -n "\${ZDOTDIR+1}" ]]; then __noldova_user_zdotdir="$ZDOTDIR"; else builtin unset __noldova_user_zdotdir; fi
 ZDOTDIR="$__noldova_zdotdir"
 `;
   public static readonly shellIntegrationZshInteractive: string = `if [[ -n "\${__noldova_user_zdotdir+1}" ]]; then ZDOTDIR="$__noldova_user_zdotdir"; else builtin unset ZDOTDIR; fi
 # A system-wide zshrc, as macOS's, names the history file after ZDOTDIR, which was this folder: it goes back to the person's own.
 if [[ "\${HISTFILE-}" == "$__noldova_zdotdir"/* ]]; then HISTFILE="\${ZDOTDIR:-$HOME}\${HISTFILE#"$__noldova_zdotdir"}"; fi
-if [[ -r "\${ZDOTDIR-$HOME}/.zshrc" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zshrc"; fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zshrc" ]]; then
+  { __noldova_is_theirs=1; builtin source "\${ZDOTDIR-$HOME}/.zshrc" } always { __noldova_is_theirs=0; TRY_BLOCK_INTERRUPT=0 }
+fi
 if [[ -n "\${ZDOTDIR+1}" ]]; then __noldova_user_zdotdir="$ZDOTDIR"; else builtin unset __noldova_user_zdotdir; fi
 if [[ -o login ]]; then ZDOTDIR="$__noldova_zdotdir"; fi
 
@@ -2330,9 +2389,17 @@ if [[ -n "\${__noldova_nonce_read-}" && -z "\${__noldova_nonce-}" ]]; then
   precmd_functions=(__noldova_capture $precmd_functions __noldova_precmd)
   preexec_functions+=(__noldova_preexec)
 fi
+if [[ ! -o login ]]; then
+  if [[ "\${functions[TRAPINT]-}" == *__noldova_is_theirs* ]]; then builtin unfunction TRAPINT; fi
+  builtin unset __noldova_is_theirs
+fi
 `;
   public static readonly shellIntegrationZshLogin: string = `if [[ -n "\${__noldova_user_zdotdir+1}" ]]; then ZDOTDIR="$__noldova_user_zdotdir"; else builtin unset ZDOTDIR; fi
-if [[ -r "\${ZDOTDIR-$HOME}/.zlogin" ]]; then builtin source "\${ZDOTDIR-$HOME}/.zlogin"; fi
+if [[ -r "\${ZDOTDIR-$HOME}/.zlogin" ]]; then
+  { __noldova_is_theirs=1; builtin source "\${ZDOTDIR-$HOME}/.zlogin" } always { __noldova_is_theirs=0; TRY_BLOCK_INTERRUPT=0 }
+fi
+if [[ "\${functions[TRAPINT]-}" == *__noldova_is_theirs* ]]; then builtin unfunction TRAPINT; fi
+builtin unset __noldova_is_theirs
 `;
   public static readonly shellIntegrationFishScript: string = `# The terminal module's shell integration for fish, which fish reads from vendor_conf.d in the folder the runtime put first in XDG_DATA_DIRS,
 # before the person's config.fish. It never changes the person's files.

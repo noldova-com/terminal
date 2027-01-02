@@ -46,14 +46,14 @@ class PromptFixture {
   }
 
   public async typeAsync(text: string): Promise<void> {
-    this.session.write(text, true, true);
+    this.session.write(text, this.session.inputPeriod, true, true);
     await this.settleAsync();
     this.process.emitData(text);
     await this.settleAsync();
   }
 
   public async enterAsync(answer: string = "\r\nfiles\r\n\r\nC:\\work>"): Promise<void> {
-    this.session.write("\r", true, true);
+    this.session.write("\r", this.session.inputPeriod, true, true);
     this.process.emitData(answer);
     await this.settleAsync();
   }
@@ -63,7 +63,7 @@ class PromptFixture {
   }
 
   public async endAsync(): Promise<void> {
-    this.session.write("x");
+    this.session.write("x", this.session.inputPeriod);
     await this.session.disposeAsync();
     vi.useRealTimers();
   }
@@ -101,7 +101,7 @@ describe("CommandPromptLine", () => {
     const fixture: PromptFixture = PromptFixture.create();
     vi.spyOn(fixture.process, "readCommandPromptFolderAsync").mockReturnValue(new Promise<string | null>(() => undefined));
 
-    fixture.session.write("d", true, true);
+    fixture.session.write("d", fixture.session.inputPeriod, true, true);
 
     assert.deepEqual(fixture.process.writes, ["d"]);
     await fixture.endAsync();
@@ -125,11 +125,11 @@ describe("CommandPromptLine", () => {
     await fixture.typeAsync(" set key=1");
     await fixture.enterAsync();
     await fixture.typeAsync("del a");
-    fixture.session.write("\u0003", true, true);
+    fixture.session.write("\u0003", fixture.session.inputPeriod, true, true);
     fixture.process.emitData("^C\r\nC:\\work>");
     await fixture.settleAsync();
-    fixture.session.write("d", true, true);
-    fixture.session.write("ir\r", true, true);
+    fixture.session.write("d", fixture.session.inputPeriod, true, true);
+    fixture.session.write("ir\r", fixture.session.inputPeriod, true, true);
     fixture.process.emitData("dir\r\nC:\\work>");
     await fixture.settleAsync();
 
@@ -142,12 +142,12 @@ describe("CommandPromptLine", () => {
     const find: typeof TerminalMirror.prototype.findInputAsync = TerminalMirror.prototype.findInputAsync;
     vi.spyOn(TerminalMirror.prototype, "findInputAsync").mockImplementation(async function (this: TerminalMirror, prompt: string) {
       const found: TerminalInputStart | null = await find.call(this, prompt);
-      fixture.session.write("\r", true, true);
+      fixture.session.write("\r", fixture.session.inputPeriod, true, true);
       return found;
     });
 
     await fixture.typeAsync("d");
-    const attaching: Promise<TerminalAttachment> = fixture.session.attachAsync("p1", []);
+    const attaching: Promise<TerminalAttachment> = fixture.session.attachAsync("p1", () => []);
     await fixture.settleAsync();
 
     assert.deepEqual([fixture.marks, (await attaching).input], [[], null]);
@@ -156,8 +156,8 @@ describe("CommandPromptLine", () => {
 
   it("reads no folder for an agent's text, a terminal's reply, an agent's terminal or another shell", async () => {
     const own: PromptFixture = PromptFixture.create();
-    own.session.write("dir");
-    own.session.write("\u001b[I", false);
+    own.session.write("dir", own.session.inputPeriod);
+    own.session.write("\u001b[I", own.session.inputPeriod, false);
     const agent: PromptFixture = PromptFixture.create(false);
     await agent.typeAsync("dir");
     const other: PromptFixture = PromptFixture.create(true, TerminalShellKind.Other);
@@ -171,8 +171,8 @@ describe("CommandPromptLine", () => {
   it("waits with the next line until the shell answered the last one, so its key is never taken for that line", async () => {
     const fixture: PromptFixture = PromptFixture.create();
     await fixture.typeAsync("dir");
-    fixture.session.write("\r", true, true);
-    fixture.session.write("v", true, true);
+    fixture.session.write("\r", fixture.session.inputPeriod, true, true);
+    fixture.session.write("v", fixture.session.inputPeriod, true, true);
     await fixture.settleAsync();
     const reads: number = fixture.process.folderReads;
     fixture.process.emitData("\r\nC:\\work>v");
@@ -204,7 +204,7 @@ describe("CommandPromptLine", () => {
     fixture.process.exit(0);
     fixture.session.restart(next, null, new TerminalSize(80, 24));
     next.emitData("C:\\work>");
-    fixture.session.write("\r", true, true);
+    fixture.session.write("\r", fixture.session.inputPeriod, true, true);
     next.emitData("\r\nC:\\work>");
     await fixture.settleAsync();
 

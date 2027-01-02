@@ -23,6 +23,7 @@ export class ShellCommand implements IAgentCommand {
   private readonly session: TerminalSession;
   private readonly line: TypedLine;
   private readonly run: number;
+  private readonly period: number;
   private isInterrupting: boolean = false;
   private isKilled: boolean = false;
   private givenUp: OutputSpan | null = null;
@@ -34,6 +35,7 @@ export class ShellCommand implements IAgentCommand {
     this.session = session;
     this.logFile = logFile;
     this.run = session.run;
+    this.period = session.inputPeriod;
     this.line = session.typeLine(command);
     if (timeoutMilliseconds > 0) {
       const limit: AbortController = new AbortController();
@@ -131,7 +133,7 @@ export class ShellCommand implements IAgentCommand {
 
   private sendInterrupt(): void {
     this.isKilled = true;
-    this.session.write(Resources.interruptKey);
+    this.session.write(Resources.interruptKey, this.period);
     setTimeout(() => {
       if (this.hasEnded)
         return;

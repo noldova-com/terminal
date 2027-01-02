@@ -16,7 +16,7 @@ import { join } from "node:path";
 
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
-import { type IMethodHandler, PermissionDecision, RequestContext, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
+import { type IMethodHandler, PermissionDecision, type PseudoTerminalRequest, RequestContext, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
 import { RuntimeTerminalOwners, TerminalAttachment, TerminalCommandEnded, TerminalExited, TerminalLaunched, TerminalOutput, TerminalReference, TerminalRunEnded, TerminalRunOutput, TerminalRunResult, TerminalSessions, TerminalShells, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import type { IBuffer, Terminal as XtermTerminal } from "@xterm/headless";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, type TestContext, vi } from "vitest";
@@ -30,6 +30,7 @@ import { type FakeEventChannel, FakeModuleLog, FakeRuntimePartContext } from "./
 import { PowerShellProcesses } from "./fixtures/power-shell-processes.fixture.ts";
 import { PrivateFolder } from "./fixtures/private-folder.fixture.ts";
 import { ProcessState } from "./fixtures/process-state.fixture.ts";
+import { SharedModuleCache } from "./fixtures/shared-module-cache.fixture.ts";
 import { SupervisedTerminals } from "./fixtures/supervised-terminals.fixture.ts";
 
 const WAIT_MS: number = 20_000;
@@ -377,6 +378,26 @@ describe("the runtime part with real shells", () => {
     assert.deepEqual(await fixture.callAsync("terminal.sessions", null), { sessions: [] });
     await fixture.part.deactivateAsync();
   });
+
+  for (const shellId of ["pwsh", "powershell"])
+    it(`[${shellId}] starts with the tests' module cache when the registry names another one`, async context => {
+      const fixture: RuntimeFixture = new RuntimeFixture(false, { ...process.env, [SharedModuleCache.VARIABLE]: join(folder, "registry-cache") });
+      vi.stubEnv(SharedModuleCache.VARIABLE, join(folder, "tests-cache"));
+      await fixture.part.activateAsync(fixture.context);
+      const shells: TerminalShells = TerminalShells.fromJson(await fixture.callAsync("terminal.shells", null));
+      context.skip(!shells.shells.some(t => t.id === shellId), `${shellId} is not installed.`);
+      const asked: PromiseWithResolvers<PseudoTerminalRequest> = Promise.withResolvers<PseudoTerminalRequest>();
+      vi.spyOn(terminals.processes, "startPseudoTerminalAsync").mockImplementation((_, request) => {
+        asked.resolve(request);
+        return Promise.reject(new Error("No shell runs in this test."));
+      });
+
+      const opening: Promise<unknown> = Promise.allSettled([
+        fixture.callAsync("terminal.open", { shellId, folder, size: { cols: 80, rows: 24 }, storedLimit: 104_857_600 })]);
+
+      assert.equal((await asked.promise).environment[SharedModuleCache.VARIABLE], join(folder, "tests-cache"));
+      await opening;
+    });
 
   it("makes its shell integration's folder and its stored lines' folder private, whatever the temporary folder passes on", async () => {
     const parent: string = await mkdtemp(join(tmpdir(), "noldova-terminal-parent-"));

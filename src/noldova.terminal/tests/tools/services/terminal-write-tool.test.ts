@@ -125,7 +125,7 @@ describe("TerminalWriteTool", () => {
     [["Password: "], true], [["Password: \r\u001b[K[hidden] 2"], true], [["Password: ", "\r\u001b[K", "[hidden] 2"], true], [["Password: \u25a0 [y/n]"], true],
     [["Delete this token? "], true], [["Delete this token? [y/N] "], false], [["Delete this token? [y/N]: "], false], [["\u001b[?1049hDelete this token? [y/N]: "], false], [["Save the password? [y/N]: "], true],
     [["\u001b[?1049hLogin\u001b[7;1HPIN: "], true], [["Delete this token? ", "[y", "/N] "], false], [["Password: ***\r\n", "Name: "], false],
-    [["\u001b[?1049h", "Password: "], true], [["\u001b[?1049hPassword: ", "\u001b[24;1H-- INSERT --"], false], [["Password: ", "\u001b[?1049h", "list"], true],
+    [["\u001b[?1049h", "Password: "], true], [["\u001b[?1049hPassword: ", "\u001b[24;1H-- INSERT --"], true], [["Password: ", "\u001b[?1049h", "list"], true],
     [["Password: ", "\u001b[?1049hlist", "\u001b[?1049l"], true], [["\u001b[?1049hlist\u001b[?1049l", "Password: ", "x"], true]
   ] as const)("after the output %j refuses to type: %s", async (output, isRefused) => {
     const log: OutputLog = new OutputLog();
@@ -167,6 +167,18 @@ describe("TerminalWriteTool", () => {
       assert.deepEqual(terminal.writes, []);
     });
   }
+
+  it("sends nothing when what the terminal asks changed while it held input for a moment", async () => {
+    const harness: ToolHarness = new ToolHarness();
+    const terminal: FakeAgentTerminal = harness.terminals.add("t1", "session-1");
+    harness.permissions.answerNext(PermissionDecision.AllowedOnce);
+    terminal.onWaitingForInput = () => {
+      terminal.prompt = new FakeTerminalPrompt(false, "/work/project");
+    };
+
+    await ToolHarness.assertFailsAsync(createTool(harness).handleAsync(harness.createCall({ terminal_id: "t1", keys: "q" })), ToolFailureCode.Stale, "terminal.stale");
+    assert.deepEqual(terminal.writes, []);
+  });
 
   it("sends nothing when the terminal changed after the grant", async () => {
     const harness: ToolHarness = new ToolHarness();

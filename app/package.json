@@ -85,15 +85,15 @@
     "@noldova/context.json": "0.0.24",
     "@noldova/context.processes": "0.0.24",
     "@noldova/context.text": "0.0.24",
-    "@noldova/desktop.cli": "0.0.99",
-    "@noldova/desktop.electron": "0.0.99",
-    "@noldova/desktop.protocol": "0.0.99",
-    "@noldova/desktop.runtime": "0.0.99",
+    "@noldova/desktop.cli": "0.0.102",
+    "@noldova/desktop.electron": "0.0.102",
+    "@noldova/desktop.protocol": "0.0.102",
+    "@noldova/desktop.runtime": "0.0.102",
     "@noldova/terminal": "0.0.33"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.5",
-    "@noldova/desktop.build": "0.0.99",
+    "@noldova/desktop.build": "0.0.102",
     "electron": "45.8.2"
   },
   "overrides": {

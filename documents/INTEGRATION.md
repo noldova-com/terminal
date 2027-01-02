@@ -120,7 +120,10 @@ TerminalStart.openAsDocuments();
 - A terminal opened from a terminal document's tab row stands right after that document; `terminal.new`'s `tabGroup` has no effect.
 - Toggle Terminal shows the terminal used last, or gives the focus back from it, and hides nothing.
 - Once the window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone and opens the reopened terminals the layout didn't hold.
-  With Restore terminals at start, `terminal.restoreTerminals`, off, it forgets every terminal tab of the saved layout, and leaves a shell that still runs alone.
+  Unless the app already takes New Terminal, the last run's terminals come back or, with Restore terminals at start, `terminal.restoreTerminals`, off, are gone for good, and a reload keeps the terminals that run either way.
+  While the app takes New Terminal, the window leaves the last run's terminals alone, whatever the setting says: it neither opens nor forgets them.
+- Each window has its own terminals, those without an owner, and, unless the app already takes New Terminal, brings them back after a restart; a new window opens with a new one.
+  Closing a window while another stays open ends its terminals, but one in which something may still run moves to another window, which opens its tab, also while the app takes New Terminal.
 - A window in which no terminal has a tab then opens one, unless the app already takes New Terminal ([below](#new-terminal-and-the-apps-own-terminals)): the default shell in the start folder, for the app's new owner; one that can't open leaves the window without one, and the module's log says so.
 - The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
 - An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
@@ -192,7 +195,8 @@ if (TerminalOwners.canRun(block.text)) {
 
 - The runtime types the commands into the owner's newest free terminal of one of the kinds, and an empty list of kinds takes any.
   It takes only a terminal in the run's folder: the folder its shell last reported, with Git Bash's `/c/...` read as the Windows folder it names and a WSL distribution's as the folder in its own file system, `\\wsl.localhost\<name>\...`, so its `/mnt/c/...` isn't `C:\...`, or its start folder while its shell reported no absolute one, and none for a Git Bash report outside the drives such as `/usr/bin`, compared as the file system resolves both, within a second each or else as written, without a trailing separator and, on Windows, without case or the slashes' direction; a folder that no longer exists counts as the home folder a run for it starts in, and a run with a `null` folder takes any.
-  A terminal is free when it is a person's terminal, not an agent's, its shell runs and has the shell integration, and it is at its prompt with nothing typed after it and no keys within the last second.
+  A terminal is free when it is a person's terminal, not an agent's, its shell runs and has the shell integration, and it is at its prompt with nothing typed after it.
+  A new prompt after a command can make a terminal free immediately; otherwise, recent typing can keep it busy for up to a second.
   A shell without the integration can't be told free, so each run there opens a new terminal.
   Command Prompt is such a shell by design, so each run with `[CommandPrompt]` opens a new terminal: telling an idle one from a busy one would need marks in its prompt, which would hand the programs it runs the integration's nonce ([ARCHITECTURE.md](ARCHITECTURE.md#running-an-apps-commands)).
 - A run's end comes at its command's end, before the shell draws its next prompt. So when the owner's newest such terminal is still drawing its prompt, as right after the last run's end, the runtime waits up to 10 seconds for the prompt, holding the terminal as a run that is starting, and types there once it is free; the wait ends when the terminal closes. Otherwise, or when it isn't free after the wait, the run takes the newest free terminal. While the owner's terminals or the connection's are closing, a run that names none types nothing and answers `Ended` naming the newest of them. When there is none yet, as while the owner's only terminal is still opening, a run caught by its owner's close waits for the close to end and then runs as usual, in a new terminal, and a run whose own connection is closing fails at once and opens nothing, since no one is left to get its answer.
@@ -200,7 +204,7 @@ if (TerminalOwners.canRun(block.text)) {
   The new terminal runs the Default shell setting's shell when it is of the kinds or the list is empty, else the first installed shell of the kinds, and the commands are typed once its shell is ready.
   With no shell of the kinds installed, nothing opens and nothing is typed, since a shell of another kind would read the commands differently: `runAsync` throws `RunShellKindsMissingException`, a `TerminalRunRefusedException` for `shellKinds`, with a message an app can show that names the kinds, such as "The commands weren't run, and nothing opened: no shell of the kinds they need is installed (Bash or Zsh)."
 - The commands go in as a paste would type them: inside a bracketed paste when the shell asked for one, so several lines run as their paste would, then Enter once; blank lines at their start and line breaks at their end are dropped, so the first command stays on the prompt's line, which a pasted line break would leave empty in a shell that takes bracketed pastes.
-  Their typing counts as the person's keys, so a second run within a second opens another terminal rather than joining the first's line.
+  Their typing counts as the person's keys.
 - They go in only if nothing was typed into the terminal since the run picked it, and, for a shell with the integration, onto an empty prompt line, so keys the person typed meanwhile never run with them.
   A shell without bracketed paste, such as Command Prompt, takes a tab as completion, so commands holding a tab aren't typed there.
 - `runAsync` resolves with the terminal's session id once the commands are typed; a new terminal's tab opens only after that, so the person can't type into it first.
@@ -233,7 +237,8 @@ const output = await owners.readRunOutputAsync(block.run);
 - With a target, the commands go only into that terminal, which is a person's terminal of the owner, of one of the kinds, that the window reaches; for any other, alike whether it doesn't exist, closed or isn't the owner's, nothing is typed and the run throws `TerminalRunNotTypedException` with the reason `Ended`, so the app runs the commands in a new terminal.
   No tab opens or shows for it, since the app shows the terminal.
 - A target still drawing its prompt, as right after the last run's end, is waited for first, up to 10 seconds, held as a run that is starting, and the wait ends when the terminal closes. A target whose owner's terminals or connection's are closing answers `Ended` at once and types nothing.
-  A target whose shell is then busy, running a command or with text on its prompt line, gets nothing typed: with `TerminalRunBusy.Refuse` the run throws `TerminalRunNotTypedException` with the reason `Busy` at once, and with `TerminalRunBusy.Interrupt` Terminal waits up to two seconds for a command to start, sends it Ctrl+C, waits up to two seconds more for the shell to be back at an empty prompt, then types, or throws with `Busy` when it isn't; a line that doesn't start, such as one the person is still typing, gets no Ctrl+C.
+  A target whose shell is then busy, running a command or with text on its prompt line, gets nothing typed: with `TerminalRunBusy.Refuse` the run throws `TerminalRunNotTypedException` with the reason `Busy` at once, and with `TerminalRunBusy.Interrupt` Terminal waits up to two seconds for a command it can interrupt and, if it sends Ctrl+C, up to two more seconds for an empty prompt; it types once the terminal is free, and throws with `Busy` when it stays busy; a line that doesn't start, such as one the person is still typing, gets no Ctrl+C.
+  A target that is still opening when the run comes, as while the window's tabs are brought back, gets nothing typed either and throws with `Busy`, once the tabs are back.
   A shell without the integration can't be told free, so a run into it is always busy.
   A run that comes while another run into the same target is still starting is busy too, so two Runs at once never type into each other's line.
 - An app that shows the run's terminal in its own pane, as a chat does under its code blocks, passes `shown`, `startRunAsync(owner, command, folder, shellKinds, target, shown)`, so no tab opens or takes the focus, for a new terminal or a free one the run reuses, now or when the owner shows; the person's typing stays where it is.
@@ -342,10 +347,10 @@ unregister();
 - New Terminal's key, the View menu's New Terminal, command search and the shell menu's default row call the app's function, at each use, and open no tab.
   A function that throws, or whose promise fails, opens nothing, and the app's log says why.
 - A `terminal.new` whose arguments give a folder, shell, tab group or owner, a shell menu row's `terminal.newWithShell`, + and Toggle Terminal's first open still open a terminal in a tab.
-- A provider comes after Terminal's window part activates, so it doesn't keep the last run's terminals out of the window's start; the setting Restore terminals at start, `terminal.restoreTerminals`, does.
-  The person can turn it off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't turn it off for them.
-  Off, the window has the runtime open none of the terminals the last run left open and reopens no tabs for the terminals it still has, at activation and when the runtime starts again.
-- While a provider is in place, the runtime starting again opens no terminals or tabs either, whatever the setting says, so none comes back during the session.
+- While a provider is in place, the last run's terminals are left alone, at the window's start and when the runtime starts again, whatever the setting Restore terminals at start, `terminal.restoreTerminals`, says: they are neither opened nor forgotten.
+  Without one at that moment, the setting decides: on, they come back; off, they are gone for good, and in the bottom dock the window also reopens no tabs for the terminals the runtime still has.
+  In a window that shows its terminals as documents, the rules under [Terminals as documents](#terminals-as-documents) hold, and a terminal that another window hands over opens its tab in either case.
+- The person turns the setting on and off on Settings' Terminal page; Noldova Desktop doesn't yet let an app set a module setting's default, so an app can't do it for them.
 - A window takes one provider: a second throws `NewTerminalProvidedException` until the first one's `unregister` runs.
 - Without a provider, New Terminal opens a terminal in a tab, as before.
 

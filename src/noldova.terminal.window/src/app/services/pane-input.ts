@@ -24,9 +24,12 @@ export class PaneInput {
 
   public follow(attachment: TerminalAttachment): void {
     this.suggestion.setShell(attachment.shellKind);
-    this.suggestion.setCommands(attachment.commands);
     this.coloring.resumeFinder();
     this.coloring.setShell(attachment.shellKind);
+  }
+
+  public expectCommands(): (commands: readonly string[] | null) => void {
+    return this.suggestion.expectCommands();
   }
 
   public remember(command: string): void {

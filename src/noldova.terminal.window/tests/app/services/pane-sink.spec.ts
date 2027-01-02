@@ -74,7 +74,7 @@ describe("PaneSink", () => {
   it("draws an attach first, then takes over its shell and commands, and starts the line once the screen is parsed", async () => {
     const start: TerminalInputStart = new TerminalInputStart(0, 2);
     const attachment: TerminalAttachment = new TerminalAttachment("s1", "$ ", String.empty, 2, new TerminalSize(80, 24), "bash", null, null, null,
-      new TerminalLineRange(0, 0), start, [], TerminalShellKind.Bash);
+      new TerminalLineRange(0, 0), start, ["ls"], TerminalShellKind.Bash);
     vi.spyOn(harness.pager, "drawAsync").mockImplementation(async t => {
       harness.calls.push(`draw ${t.snapshot}`);
     });
@@ -85,21 +85,28 @@ describe("PaneSink", () => {
       harness.calls.push(`start ${t?.column}`);
     });
 
-    await harness.sink.drawAsync(attachment, true, "late");
+    await harness.sink.drawAsync(attachment, true, "late", t => harness.calls.push(`take ${t.join()}`));
     expect(harness.pager.drawAsync).toHaveBeenCalledWith(attachment, true, "late");
     const drawn: readonly string[] = [...harness.calls];
-    await vi.waitFor(() => expect(harness.calls).toHaveLength(5), { timeout: SpecWait.milliseconds });
+    await vi.waitFor(() => expect(harness.calls).toHaveLength(6), { timeout: SpecWait.milliseconds });
 
-    expect([drawn, harness.calls.slice(3)]).toEqual([["hold", "draw $ ", `follow ${TerminalShellKind.Bash}`], ["start 2", "release"]]);
+    expect([drawn, harness.calls.slice(4)]).toEqual([["hold", "draw $ ", `follow ${TerminalShellKind.Bash}`, "take ls"], ["start 2", "release"]]);
   });
 
   it("lets the pane take its size again when an attach can't be drawn", async () => {
     vi.spyOn(harness.pager, "drawAsync").mockRejectedValue(new Error("lost"));
 
     await expect(harness.sink.drawAsync(new TerminalAttachment("s1", "$ ", String.empty, 2, new TerminalSize(80, 24), "bash", null, null, null,
-      new TerminalLineRange(0, 0), null, [], TerminalShellKind.Bash), false, String.empty)).rejects.toThrow("lost");
+      new TerminalLineRange(0, 0), null, [], TerminalShellKind.Bash), false, String.empty, t => harness.calls.push(`take ${t.join()}`))).rejects.toThrow("lost");
 
     expect(harness.calls).toEqual(["hold", "release"]);
+  });
+
+  it("asks the pane's input for what takes an attach's commands over", () => {
+    const take = (): void => undefined;
+    vi.spyOn(harness.input, "expectCommands").mockReturnValue(take);
+
+    expect(harness.sink.expectCommands()).toBe(take);
   });
 
   it("passes output, stored lines, commands and marks on, a mark with whether the live screen shows", () => {
