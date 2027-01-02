@@ -10,7 +10,7 @@ import "@noldova/context.core";
 
 import { FailureCode } from "@noldova/desktop.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { EndedBy, TerminalExit, TerminalInputStart, TerminalLine, TerminalLineRange, TerminalNames, TerminalPaneReference, TerminalSize, TerminalTextRun, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, TerminalInputEdge, TerminalInputMark, type TerminalLinePage } from "@noldova/terminal.protocol";
+import { EndedBy, Resources as ProtocolResources, TerminalExit, TerminalInputParams, TerminalInputStart, TerminalLine, TerminalLineRange, TerminalNames, TerminalPaneReference, TerminalSize, TerminalTextRun, TerminalVisibilityParams, WindowsPty, type TerminalAttachment, TerminalInputEdge, TerminalInputMark, type TerminalLinePage } from "@noldova/terminal.protocol";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ITerminalSink } from "../../../src/app/interfaces/i-terminal-sink.ts";
@@ -393,6 +393,39 @@ describe("TerminalConnection", () => {
     expect(harness.sent(TerminalNames.resizeMethod)).toEqual([{ sessionId: "s1", size: { cols: 120, rows: 40 } }]);
     expect(harness.sent(TerminalNames.visibilityMethod).map(t => TerminalVisibilityParams.fromJson(t).isVisible)).toEqual([true, false]);
     expect(harness.runtime.attachCount).toBe(1);
+  });
+
+  for (const [name, length, parts] of [
+    ["one below the limit", ProtocolResources.maximumInputLength - 1, [ProtocolResources.maximumInputLength - 1]],
+    ["at the limit", ProtocolResources.maximumInputLength, [ProtocolResources.maximumInputLength]],
+    ["one above the limit", ProtocolResources.maximumInputLength + 1, [ProtocolResources.maximumInputLength, 1]],
+    ["at twice the limit", 2 * ProtocolResources.maximumInputLength, [ProtocolResources.maximumInputLength, ProtocolResources.maximumInputLength]]
+  ] as const)
+    it(`sends input ${name} in as few parts as it takes, in order and before the keys after it`, async () => {
+      const harness: ConnectionHarness = createHarness();
+      await harness.openAsync();
+      const text: string = `first${"x".repeat(length - 9)}last`;
+
+      harness.connection.input(text);
+      harness.connection.input("\r");
+
+      const sent: readonly TerminalInputParams[] = harness.sent(TerminalNames.inputMethod).map(t => TerminalInputParams.fromJson(t));
+      expect(sent.map(t => [t.data.length, t.hasMore])).toEqual([...parts.map((t, i) => [t, i < parts.length - 1]), [1, false]]);
+      expect(sent.map(t => t.data).join(String.empty) === `${text}\r`).toBe(true);
+    });
+
+  it("ends a part before a character of two units that would be split, and splits nothing else", async () => {
+    const harness: ConnectionHarness = createHarness();
+    await harness.openAsync();
+    const limit: number = ProtocolResources.maximumInputLength;
+    const text: string = `${"x".repeat(limit - 1)}\u{1f600}${"y".repeat(limit - 2)}\u{1f600}z`;
+
+    harness.connection.input(text);
+
+    const sent: readonly TerminalInputParams[] = harness.sent(TerminalNames.inputMethod).map(t => TerminalInputParams.fromJson(t));
+    expect(sent.map(t => t.data.length)).toEqual([limit - 1, limit, 3]);
+    expect(sent.some(t => /\p{Surrogate}/u.test(t.data))).toBe(false);
+    expect(sent.map(t => t.data).join(String.empty) === text).toBe(true);
   });
 
   it("sends keys and a paste typed while a new pane draws its first attach at once, in order, before the keys after it", async () => {

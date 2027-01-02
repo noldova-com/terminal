@@ -194,6 +194,12 @@ export class PaneHost<T> {
       this.textarea.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
   }
 
+  public paste(text: string): void {
+    const data: DataTransfer = new DataTransfer();
+    data.setData("text/plain", text);
+    this.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+  }
+
   public pressAll(keys: readonly KeyboardEventInit[]): readonly ReachedKey[] {
     const recorder: KeyRecorder = new KeyRecorder();
     document.addEventListener("keydown", recorder);

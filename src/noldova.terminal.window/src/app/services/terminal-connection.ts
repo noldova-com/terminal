@@ -14,6 +14,7 @@ import { TerminalAckParams, TerminalAttachment, TerminalCommandAdded, TerminalCw
 
 import { Resources } from "../../resources.ts";
 import type { ITerminalSink } from "../interfaces/i-terminal-sink.ts";
+import { InputParts } from "./input-parts.ts";
 import { TerminalRuntimeClient } from "./terminal-runtime-client.ts";
 
 export class TerminalConnection {
@@ -78,8 +79,11 @@ export class TerminalConnection {
   }
 
   public input(data: string): void {
-    if (!this.hasClosed && !this.isGone() && data.length > 0)
-      this.send(TerminalNames.inputMethod, new TerminalInputParams(this.sessionId, data).toJson());
+    if (this.hasClosed || this.isGone())
+      return;
+    const parts: readonly string[] = InputParts.split(data);
+    for (const [index, part] of parts.entries())
+      this.send(TerminalNames.inputMethod, new TerminalInputParams(this.sessionId, part, index < parts.length - 1).toJson());
   }
 
   public resize(size: TerminalSize): void {

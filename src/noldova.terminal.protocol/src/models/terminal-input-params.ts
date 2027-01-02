@@ -15,24 +15,27 @@ import { ProtocolReader } from "../services/protocol.reader.ts";
 export class TerminalInputParams {
   public readonly sessionId: string;
   public readonly data: string;
+  public readonly hasMore: boolean;
 
-  public constructor(sessionId: string, data: string) {
+  public constructor(sessionId: string, data: string, hasMore: boolean = false) {
     ArgumentValidator.requireIdentifier(Resources.sessionIdField, sessionId);
     ArgumentValidator.requireMaximumLength(Resources.dataField, data, Resources.maximumInputLength);
 
     this.sessionId = sessionId;
     this.data = data;
+    this.hasMore = hasMore;
   }
 
   public static fromJson(value: unknown): TerminalInputParams {
     const reader: ProtocolReader = ProtocolReader.fromValue(value);
-    reader.allowOnly([Resources.sessionIdField, Resources.dataField]);
+    reader.allowOnly([Resources.sessionIdField, Resources.dataField, Resources.hasMoreField]);
     return reader.create(() => new TerminalInputParams(
       reader.readNonBlankString(Resources.sessionIdField, Resources.maximumIdentifierLength),
-      reader.readString(Resources.dataField, Resources.maximumInputLength)));
+      reader.readString(Resources.dataField, Resources.maximumInputLength),
+      reader.readOptionalBoolean(Resources.hasMoreField)));
   }
 
   public toJson(): JsonObject {
-    return { sessionId: this.sessionId, data: this.data };
+    return { sessionId: this.sessionId, data: this.data, ...this.hasMore ? { hasMore: true } : {} };
   }
 }

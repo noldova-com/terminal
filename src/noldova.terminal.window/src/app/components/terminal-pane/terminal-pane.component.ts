@@ -115,6 +115,7 @@ export class TerminalPaneComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly buttonVariant: typeof ButtonVariant = ButtonVariant;
   protected readonly ended: WritableSignal<EndedPane | null> = signal<EndedPane | null>(null);
+  protected readonly isPasteTooLong: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly linkTarget: WritableSignal<string | null> = signal<string | null>(null);
 
   public readonly sessionId: InputSignal<string> = input.required<string>();
@@ -168,6 +169,11 @@ export class TerminalPaneComponent {
     const style: CSSStyleDeclaration = getComputedStyle(screen);
     return this.host.clientHeight - screen.clientHeight + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom) +
       rows * untracked(this.height);
+  }
+
+  protected dismissPasteNote(): void {
+    this.isPasteTooLong.set(false);
+    this.focus();
   }
 
   private async createAsync(): Promise<void> {
@@ -519,9 +525,15 @@ export class TerminalPaneComponent {
   private paste(pager: TerminalPager, event: ClipboardEvent): void {
     event.preventDefault();
     event.stopPropagation();
-    const text: string = event.clipboardData?.getData(Resources.plainTextType) ?? String.empty;
-    if (text !== String.empty)
-      pager.paste(PasteFilter.clean(text));
+    const text: string = PasteFilter.clean(event.clipboardData?.getData(Resources.plainTextType) ?? String.empty);
+    if (text === String.empty)
+      return;
+    const isTooLong: boolean = text.length > ProtocolResources.maximumPasteLength - Resources.pasteMarkersLength;
+    this.isPasteTooLong.set(isTooLong);
+    if (isTooLong)
+      this.announcer.announce(Resources.pasteTooLong).catch(this.report);
+    else
+      pager.paste(text);
   }
 
   private openLink(event: MouseEvent, url: string): void {

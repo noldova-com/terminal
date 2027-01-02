@@ -121,6 +121,10 @@ export class Resources {
   public static readonly newTerminalProvided: string = "This window already has a New Terminal provider; unregister it before providing another.";
   public static readonly startAgain: string = "Start again";
   public static readonly restart: string = "Restart";
+  public static readonly dismiss: string = "Dismiss";
+  public static readonly pasteTooLong: string = "This text is too long to paste. The limit is 16 million characters.";
+  public static readonly pasteMarkersLength: number = 12;
+  public static readonly splitCharacter: RegExp = /^[\ud800-\udbff][\udc00-\udfff]$/;
   public static readonly ended: string = "The shell exited without an exit code.";
   public static readonly closed: string = "The terminal was closed.";
   public static readonly fontFamily: string = "\"Noldova Mono\", ui-monospace, \"Cascadia Mono\", Consolas, monospace";
