@@ -1432,6 +1432,11 @@ export declare class Resources {
   public static readonly keepsAliveField: string;
 
   /**
+   * The name of a message's `hasMore` field.
+   */
+  public static readonly hasMoreField: string;
+
+  /**
    * The name of the `terminal.write` method.
    */
   public static readonly writeMethod: string;
