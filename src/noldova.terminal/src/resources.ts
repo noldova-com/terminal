@@ -127,6 +127,8 @@ export class Resources {
   public static readonly yesNoAnswersPattern: RegExp = new RegExp(`^${Resources.blank}${Resources.yesNoInBrackets}`, "iu");
   /** The same answers while they are still arriving. */
   public static readonly yesNoAnswersStartPattern: RegExp = new RegExp(`^${Resources.blank}(?:[[(]${Resources.blank}(?:y(?:\\u0000?e(?:\\u0000?s?)?)?${Resources.blank}(?:/${Resources.blank}(?:n(?:\\u0000?o?)?${Resources.blank})?)?)?)?$`, "iu");
+  /** A question up to the question mark after its first word for a secret. */
+  public static readonly secretQuestionStartPattern: RegExp = new RegExp(`^[^]*?(?:${Resources.secretWordPattern.source})[^?？]*[?？]`, "iu");
   /** A colon or a question mark as the last thing printed, unless it follows the answers yes and no. */
   public static readonly fullScreenPromptEndPattern: RegExp = new RegExp(`(?<![[(]${Resources.yesNo}[\\])]${Resources.blank})[:：៖?？]${Resources.blank}$`, "iu");
   /** A star or dot some programs draw for each typed character. */
@@ -140,6 +142,12 @@ export class Resources {
   public static readonly maximumPlainSecretWordLength: number = 10;
   public static readonly plainPromptEndPattern: RegExp = /:\s*$/u;
   public static readonly maximumSecretPromptLength: number = 1_024;
+  /** What can end a prompt, looked for before the row's words are. */
+  public static readonly promptEndCharacters: RegExp = /[:：៖?？]/u;
+  public static readonly drawnRowTrimLength: number = 2 * Resources.maximumSecretPromptLength;
+  public static readonly maximumDrawnRows: number = 64;
+  /** The longest text a column keeps, a character with its accents. */
+  public static readonly maximumCellLength: number = 16;
   public static readonly agentColumns: number = 120;
   public static readonly agentRows: number = 30;
   public static readonly integrationWaitMilliseconds: number = 10_000;
@@ -174,6 +182,7 @@ export class Resources {
   public static readonly enterKey: string = "\r";
   public static readonly abortKey: string = "\u0007";
   public static readonly tabKey: string = "\t";
+  public static readonly tabWidth: number = 8;
   public static readonly pasteStart: string = "\u001b[200~";
   public static readonly pasteEnd: string = "\u001b[201~";
   public static readonly pasteLineBreaks: RegExp = /\r?\n/gu;
@@ -1476,6 +1485,21 @@ exit 0
   public static readonly columnSequencePattern: RegExp = /^(?:[\d:;]*[CGHI`afu]|\?(?:[\d:;]*[:;])?0*1048(?:[:;][\d:;]*)?l)$/u;
   public static readonly placingEscapeFinals: string = "DEM8c";
   public static readonly restoreCursorFinal: string = "8";
+  public static readonly saveCursorFinal: string = "7";
+  public static readonly nextLineFinal: string = "E";
+  public static readonly backspace: string = "\b";
+  /** The controls that take the cursor to another row, a vertical tab and a form feed. */
+  public static readonly rowControls: string = "\v\f";
+  /** The parameters and the final of a control sequence that moves the cursor, or changes or moves rows. */
+  public static readonly drawingSequencePattern: RegExp = /^(?:[\d:;]*[@A-ILMPSTXZ`adefrsu]|\??[\d:;]*[JK]|\?[\d:;]*[hl])$/u;
+  public static readonly privateParameterStart: string = "?";
+  public static readonly sequenceParameterSeparators: RegExp = /[:;]/u;
+  public static readonly originMode: number = 6;
+  public static readonly saveCursorMode: number = 1048;
+  /** What takes no column of its own: accents, vowel signs, joiners, and the vowel and the end of a Korean syllable. */
+  public static readonly joiningCharacters: RegExp = /^[\p{M}\p{Cf}\u1160-\u11ff]$/u;
+  /** What takes two columns. */
+  public static readonly wideCharacters: RegExp = /^[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\ua960-\ua97f\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1f64f}\u{1f900}-\u{1f9ff}\u{20000}-\u{3fffd}]$/u;
   public static readonly placingControlPattern: RegExp = /[\u0008\u000b\u000c]/u;
   /** Cancel, substitute and the string terminator. */
   public static readonly escapeStripperCancels: readonly number[] = [0x18, 0x1a, 0x9c];

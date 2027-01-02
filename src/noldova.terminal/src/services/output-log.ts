@@ -13,12 +13,15 @@ import { Registration } from "@noldova/desktop.runtime";
 import { Resources } from "../resources.ts";
 import type { StrippedPiece } from "../models/stripped-piece.ts";
 import { OutputChunk } from "../tools/models/output-chunk.ts";
+import { DrawnPrompts } from "./drawn-prompts.ts";
 import { EscapeStripper } from "./escape-stripper.ts";
 import { PlainPromptWatch } from "./plain-prompt-watch.ts";
 import { PromptWatch } from "./prompt-watch.ts";
 
 export class OutputLog {
-  private readonly stripper: EscapeStripper = new EscapeStripper();
+  /** Prompts whose row was drawn over or out of order, read as the terminal shows them. */
+  private readonly drawings: DrawnPrompts = new DrawnPrompts();
+  private readonly stripper: EscapeStripper = new EscapeStripper(this.drawings);
   private readonly limit: number;
   private readonly listeners: Set<(text: string) => void> = new Set<(text: string) => void>();
   private text: string = String.empty;
@@ -39,7 +42,7 @@ export class OutputLog {
 
   /** Whether the program asks for a secret. */
   public get isAwaitingSecret(): boolean {
-    return this.plain.isAsking || this.plainRow.isAsking || this.prompts.some(t => t.isAsking);
+    return this.plain.isAsking || this.plainRow.isAsking || this.drawings.isAsking || this.prompts.some(t => t.isAsking);
   }
 
   /** The program that asked is over, also when it left its line open. */
@@ -97,6 +100,7 @@ export class OutputLog {
   private resetPrompts(): void {
     this.plain.reset();
     this.plainRow.reset();
+    this.drawings.reset();
     for (const prompt of this.prompts)
       prompt.reset();
   }
