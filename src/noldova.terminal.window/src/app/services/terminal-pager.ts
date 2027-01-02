@@ -14,10 +14,12 @@ import { Terminal, type IBuffer, type IBufferLine, type IMarker, type IModes } f
 import { Resources } from "../../resources.ts";
 import { DrawnPage } from "../models/drawn-page.ts";
 import { LinePlace } from "../models/line-place.ts";
+import type { SelectedRows } from "../models/selected-rows.ts";
 import { StoredLinePlace } from "../models/stored-line-place.ts";
 import { StoredLinesWindow } from "../models/stored-lines-window.ts";
 import type { LineText } from "../types/line-text.ts";
 import type { CommandColoring } from "./command-coloring.ts";
+import { PaneSelection } from "./pane-selection.ts";
 import type { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalLineEncoder } from "./terminal-line-encoder.ts";
 
@@ -27,6 +29,7 @@ export class TerminalPager {
   private readonly log: (message: string) => void;
   private readonly pages: number;
   private readonly coloring: CommandColoring | null;
+  private readonly selection: PaneSelection;
   private readonly window: StoredLinesWindow;
   private drawnPages: readonly DrawnPage[] = [];
   private drawPagesAsync: ((attachment: TerminalAttachment, missed: string) => Promise<void>) | null = null;
@@ -50,13 +53,15 @@ export class TerminalPager {
   public readonly connection: TerminalConnection;
 
   public constructor(terminal: Terminal, connection: TerminalConnection, onReset: (size: TerminalSize) => void,
-    log: (message: string) => void, pages: number, coloring: CommandColoring | null = null) {
+    log: (message: string) => void, pages: number, coloring: CommandColoring | null = null,
+    selection: PaneSelection = new PaneSelection(terminal)) {
     this.terminal = terminal;
     this.connection = connection;
     this.onReset = onReset;
     this.log = log;
     this.pages = pages;
     this.coloring = coloring;
+    this.selection = selection;
     this.window = new StoredLinesWindow(pages, new TerminalLineRange(0, 0));
     terminal.buffer.onBufferChange(t => {
       if (t.type !== Resources.alternateBuffer && Object.isUndefined(this.top) && !connection.isClosed)
@@ -125,6 +130,9 @@ export class TerminalPager {
   public scroll(viewportY: number): void {
     if (!this.isLoaded || this.isRebuilding || this.terminal.buffer.active.type === Resources.alternateBuffer)
       return;
+    // Drawing the terminal anew would end the person's drag, so the lines wait for its end.
+    if (this.selection.isDragged)
+      return;
     // Lines it shows may have been dropped since, which the note at the top then says.
     if (viewportY === 0 && (this.window.hasOlder || this.isAttached && this.top?.isDisposed === true || this.drawnPages.some(t => t.page.start < this.window.first)))
       void this.extendAsync(() => this.extendUpAsync());
@@ -158,6 +166,8 @@ export class TerminalPager {
     }
     this.isLoaded = false;
     await this.writeAsync(String.empty);
+    const selected: SelectedRows | null = this.selection.read();
+    const end: number = this.cursorRow();
     this.window.reset(attachment.stored);
     this.onReset(attachment.size);
     this.coloring?.clear();
@@ -166,8 +176,10 @@ export class TerminalPager {
     this.forgetPages();
     this.markSeam(null, attachment.stored.end);
     this.terminal.write(attachment.snapshot + attachment.pending, () => {
-      if (!this.connection.isClosed)
-        this.markTop();
+      if (this.connection.isClosed)
+        return;
+      this.markTop();
+      this.selection.restore(selected, this.cursorRow() - end);
     });
     this.isAttached = true;
     this.isLoaded = true;
@@ -238,6 +250,7 @@ export class TerminalPager {
       if (this.window.hasOlder && count < this.pages)
         await this.loadOlderAsync();
     }
+    await this.whileDraggedAsync();
     await this.rebuildAsync(attachment);
   }
 
@@ -340,6 +353,7 @@ export class TerminalPager {
 
   /** Draws an older page above the pages that started at `first`, and tells whether the person went to the bottom of the pages instead. */
   private async drawOlderAsync(page: TerminalLinePage, first: number): Promise<boolean> {
+    await this.whileDraggedAsync();
     // What was printed before is drawn first, and what is printed from here on waits, so nothing of it can get between the pages.
     const paused: (() => void)[] = [];
     this.paused = paused;
@@ -385,6 +399,7 @@ export class TerminalPager {
   private async appendAsync(): Promise<boolean> {
     if (this.window.hasNewer)
       await this.loadNewerAsync(Math.min(this.window.last + Resources.storedPageLines, this.window.stored.end));
+    await this.whileDraggedAsync();
     if (this.hasLeftBottom())
       return false;
     this.window.dropOldest();
@@ -398,6 +413,7 @@ export class TerminalPager {
       });
     let isDrawn: boolean = false;
     await this.refreshAsync(async attachment => {
+      await this.whileDraggedAsync();
       if (this.hasLeftBottom()) {
         this.window.follow(attachment.stored);
         return;
@@ -434,6 +450,8 @@ export class TerminalPager {
     // The runtime's screen holds rows above the ones that show, so its first line can be that far up.
     const last: readonly string[] = place instanceof LinePlace && !Object.isNull(attachment)
       ? this.lastLines((attachment.snapshot + attachment.pending).split(Resources.lineFeed).length + this.terminal.rows) : [];
+    const selected: SelectedRows | null = this.selection.read();
+    const { viewportY }: IBuffer = this.terminal.buffer.active;
     if (Object.isNull(attachment)) {
       const modes: string = this.keyModes();
       this.terminal.reset();
@@ -462,7 +480,9 @@ export class TerminalPager {
     this.markTop();
     const bottom: number = this.terminal.buffer.active.baseY;
     const isBack: boolean = this.isReturning && this.isAttached;
-    this.terminal.scrollToLine(Object.isNull(place) || isBack ? bottom : Math.min(Math.max(0, place instanceof LinePlace ? this.rowFromEnd(place, screen.line, last) : this.rowInPages(place)), bottom));
+    const top: number = Object.isNull(place) ? bottom : place instanceof LinePlace ? this.rowFromEnd(place, screen.line, last) : this.rowInPages(place);
+    this.terminal.scrollToLine(isBack ? bottom : Math.min(Math.max(0, top), bottom));
+    this.selection.restore(selected, top - viewportY);
     this.markSeam(screen, this.window.last);
     this.isReturning = this.isReturning && !this.isAttached;
   }
@@ -624,7 +644,11 @@ export class TerminalPager {
       return;
     const { viewportY, baseY }: IBuffer = this.terminal.buffer.active;
     const read: IMarker | undefined = viewportY < baseY ? this.terminal.registerMarker(viewportY - this.cursorRow()) : undefined;
+    const selected: SelectedRows | null = this.selection.read();
+    const row: IMarker | undefined = Object.isNull(selected) ? undefined : this.terminal.registerMarker(selected.row - this.cursorRow());
     this.terminal.resize(size.columns, size.rows);
+    this.selection.restore(selected, (row?.line ?? 0) - (selected?.row ?? 0));
+    row?.dispose();
     this.terminal.scrollToLine(read?.line ?? this.terminal.buffer.active.baseY);
     read?.dispose();
   }
@@ -701,6 +725,14 @@ export class TerminalPager {
       if (!this.connection.isClosed)
         resolve();
     }));
+  }
+
+  /** Goes on once the person's drag ended, which drawing the terminal anew would end. */
+  private async whileDraggedAsync(): Promise<void> {
+    if (!this.selection.isDragged)
+      return;
+    await this.selection.whileDraggedAsync();
+    await this.whileOpenAsync();
   }
 
   /** Goes on only while the connection is open: once it closed, the terminal belongs to another one, so what waits here ends. */

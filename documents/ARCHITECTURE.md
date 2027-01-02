@@ -227,6 +227,8 @@ The runtime takes that name from `@noldova/desktop.protocol`, never a copy of it
   The runtime sends the output it still gathers before it takes the new screen, and the pane first writes what came up to that screen, so both end at the same place.
   The connection holds the output that arrives while the pane draws, and writes only what follows the new screen, so no line is lost or doubled.
   Typing and resizes still reach the shell meanwhile, and an attach that comes meanwhile, as when the runtime starts again, draws its screen after this one.
+  Each of these drawings resets xterm, which clears the selection and ends a drag: the pager selects the same text again where it is now (`PaneSelection`), and draws nothing while the person drags, but once the drag ended.
+  Selected text whose lines are gone can still be copied until the next key or click in the pane, so Ctrl+C on Windows copies it rather than interrupting the program.
   Above the first stored line, it says in dim italics how many older lines were dropped.
 - A pane keeps up to 50,000 stored lines, 100 such pages, each drawn above the live screen, which stays attached and takes typing and output as before.
   The cap is for memory: xterm keeps 3 32-bit numbers per cell, about 1.4 KB for a line of 120 columns, so 50,000 lines take about 70 MB in the window, and each page up redraws every line the pane holds, about 0.7 seconds at 50,000 lines on a developer's PC.

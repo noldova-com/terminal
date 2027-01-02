@@ -227,6 +227,9 @@ export class Resources {
   public static readonly reducedMotionQuery: string = "(prefers-reduced-motion: reduce)";
   public static readonly forcedColorsQuery: string = "(forced-colors: active)";
   public static readonly keyDownEvent: string = "keydown";
+  public static readonly mouseDownEvent: "mousedown" = "mousedown";
+  public static readonly mouseUpEvent: "mouseup" = "mouseup";
+  public static readonly mouseMoveEvent: "mousemove" = "mousemove";
   public static readonly suggestionKeys: readonly string[] = ["ArrowRight", "End"];
   public static readonly plainInput: RegExp = /^[^\u0000-\u001f\u007f]+$/u;
   public static readonly inputQuietMilliseconds: number = 100;

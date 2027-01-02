@@ -91,6 +91,15 @@ function createPane(isShown: boolean = false, runtime: FakeRuntime = new FakeRun
   return new PaneHost(TerminalPaneComponent, isShown, { sessionId: "s1" }, runtime, providers);
 }
 
+/** A shown pane then draws its rows as elements, whose text a spec can read. */
+function refuseWebGl(): void {
+  const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+    .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
+      return kind === "webgl2" ? null : getContext.call(this, kind, options);
+    });
+}
+
 async function refontAsync(host: PaneHost<TerminalPaneComponent>, family: string): Promise<void> {
   document.documentElement.style.setProperty("--nol-font-mono", family);
   await vi.waitFor(() => expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontFamily).toBe(family), { timeout: SpecWait.milliseconds });
@@ -253,11 +262,7 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("draws with the DOM renderer and logs why when WebGL can't load", async () => {
-    const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
-        return kind === "webgl2" ? null : getContext.call(this, kind, options);
-      });
+    refuseWebGl();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "still drawn";
 
@@ -587,6 +592,38 @@ describe("TerminalPaneComponent", () => {
     expect(host.runtime.context.logs.some(t => t.includes("copy me"))).toBe(false);
     expect(writeText).not.toHaveBeenCalled();
     expect(host.inputs).toEqual([]);
+  });
+
+  it("copies selected text whose lines are gone with the next Ctrl+C on Windows, which interrupts only after that, or after another key", async () => {
+    const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+    onTestFinished(() => platform.mockRestore());
+    refuseWebGl();
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "copy me";
+    await host.attachedAsync();
+    const interrupt: KeyboardEventInit = { key: "c", code: "KeyC", keyCode: 67, ctrlKey: true };
+    const loseAsync = async (shown: string, next: string): Promise<void> => {
+      await vi.waitFor(() => expect(host.text).toContain(shown), { timeout: SpecWait.milliseconds });
+      host.pointAt("mousedown", 2, 1, { detail: 3, button: 0 });
+      host.pointAt("mouseup", 2, 1, { detail: 3, button: 0 });
+      host.runtime.snapshot = next;
+      TerminalConnection.reattachAll();
+      await vi.waitFor(() => expect(host.text).toContain(next), { timeout: SpecWait.milliseconds });
+    };
+
+    await loseAsync("copy me", "other text");
+    host.press({ key: "Control", code: "ControlLeft", keyCode: 17, ctrlKey: true });
+    host.press(interrupt);
+    await vi.waitFor(() => expect(host.clipboard.texts).toEqual(["copy me"]), { timeout: SpecWait.milliseconds });
+    const typed: number = host.inputs.length;
+    host.press(interrupt);
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u0003"]), { timeout: SpecWait.milliseconds });
+    await loseAsync("other text", "third text");
+    host.press({ key: "ArrowUp", code: "ArrowUp", keyCode: 38 });
+    host.press(interrupt);
+
+    await vi.waitFor(() => expect(host.inputs).toEqual(["\u0003", "\u001b[A", "\u0003"]), { timeout: SpecWait.milliseconds });
+    expect([typed, host.clipboard.texts]).toEqual([0, ["copy me"]]);
   });
 
   it("gives the window's Copy the terminal's selection while the pane is open, and takes it back once the pane closes", async () => {

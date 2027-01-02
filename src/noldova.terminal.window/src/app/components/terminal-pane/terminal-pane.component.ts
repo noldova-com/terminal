@@ -66,6 +66,7 @@ import { SessionSizing } from "../../services/session-sizing.ts";
 import { SizedPane } from "../../services/sized-pane.ts";
 import { TerminalConnection } from "../../services/terminal-connection.ts";
 import { TerminalFocus } from "../../services/terminal-focus.ts";
+import { PaneSelection } from "../../services/pane-selection.ts";
 import { TerminalPager } from "../../services/terminal-pager.ts";
 import { TerminalThemeReader } from "../../services/terminal-theme-reader.ts";
 import { UrlLinkProvider } from "../../services/url-link-provider.ts";
@@ -216,7 +217,8 @@ export class TerminalPaneComponent {
       this.environmentInjector);
     completions.enable(this.isCompleting);
     this.completions = completions;
-    terminal.attachCustomKeyEventHandler(t => this.routeKey(terminal, t, suggestion, completions, text => pager.type(text)));
+    const selection: PaneSelection = new PaneSelection(terminal);
+    terminal.attachCustomKeyEventHandler(t => this.routeKey(terminal, t, selection, suggestion, completions, text => pager.type(text)));
     const renderer: RendererSwitch = new RendererSwitch(terminal, t => this.context.log(t));
     const scrollbar: PaneScrollbar = new PaneScrollbar(terminal, this.scrollbar().nativeElement);
 
@@ -230,7 +232,7 @@ export class TerminalPaneComponent {
     terminal.onRender(() => this.measure(terminal, drawnScreens));
     terminal.onWriteParsed(() => this.measure(terminal, drawnScreens));
     const paneInput: PaneInput = new PaneInput(suggestion, coloring);
-    let pager: TerminalPager = this.connect(terminal, fitter, sessionId, paneInput, coloring, completions);
+    let pager: TerminalPager = this.connect(terminal, fitter, sessionId, paneInput, coloring, completions, selection);
     let leave: () => void = SessionSizing.join(sessionId, sized);
     const claim = (): void => SessionSizing.claim(sessionId, sized);
     this.host.addEventListener(Resources.focusInEvent, claim);
@@ -244,7 +246,8 @@ export class TerminalPaneComponent {
     const paste = (event: ClipboardEvent): void => this.paste(pager, event);
     this.host.addEventListener(Resources.pasteEvent, paste, { capture: true });
     const removeSelection: () => void = this.context.registerSelectionSource(this.host,
-      { hasSelection: () => terminal.hasSelection(), readSelection: () => terminal.getSelection() });
+      { hasSelection: () => selection.isThere, readSelection: () => selection.text });
+    const stopFollowing: () => void = selection.follow(this.host, () => pager.scroll(terminal.buffer.active.viewportY));
     const resizes: ResizeObserver = new ResizeObserver(() => {
       scrollbar.sync();
       this.measure(terminal, drawnScreens);
@@ -284,6 +287,7 @@ export class TerminalPaneComponent {
       () => palette.removeEventListener(Resources.changeEvent, recolor),
       () => this.host.removeEventListener(Resources.pasteEvent, paste, { capture: true }),
       removeSelection,
+      stopFollowing,
       () => suggestion.dispose(),
       () => coloring.dispose(),
       () => completions.dispose(),
@@ -305,7 +309,7 @@ export class TerminalPaneComponent {
       untracked(() => {
         pager.connection.close();
         leave();
-        pager = this.connect(terminal, fitter, next, paneInput, coloring, completions);
+        pager = this.connect(terminal, fitter, next, paneInput, coloring, completions, selection);
         leave = SessionSizing.join(next, sized);
       });
     }, { injector: this.injector });
@@ -365,7 +369,7 @@ export class TerminalPaneComponent {
   }
 
   private connect(terminal: Terminal, fitter: PaneFitter, sessionId: string, paneInput: PaneInput, coloring: CommandColoring,
-    completions: CompletionList): TerminalPager {
+    completions: CompletionList, selection: PaneSelection): TerminalPager {
     paneInput.end();
     fitter.releaseAll();
     coloring.setFinder(async names => TerminalMissingCommands.fromJson(
@@ -376,7 +380,7 @@ export class TerminalPaneComponent {
       () => this.run(terminal, connection), () => fitter.hold());
     const connection: TerminalConnection = new TerminalConnection(this.context, sessionId, crypto.randomUUID(), sink);
     const pager: TerminalPager = new TerminalPager(terminal, connection, size => this.reset(terminal, fitter, size),
-      this.context.log.bind(this.context), Resources.storedPages, coloring);
+      this.context.log.bind(this.context), Resources.storedPages, coloring, selection);
     this.ended.set(null);
     connection.openAsync().catch(this.report);
     connection.setVisible(untracked(this.shown));
@@ -476,8 +480,12 @@ export class TerminalPaneComponent {
       fitter.request();
   }
 
-  private routeKey(terminal: Terminal, event: KeyboardEvent, suggestion: CommandSuggestion, completions: CompletionList,
-    type: (text: string) => void): boolean {
+  private routeKey(terminal: Terminal, event: KeyboardEvent, selection: PaneSelection, suggestion: CommandSuggestion,
+    completions: CompletionList, type: (text: string) => void): boolean {
+    const hasSelection: boolean = selection.isThere;
+    const isCopying: boolean = event.type === Resources.keyDownEvent && this.keys.isCopy(event, hasSelection);
+    if (event.type === Resources.keyDownEvent && !isCopying && !Resources.modifierKeys.includes(event.key))
+      selection.forget();
     if (completions.take(event))
       return false;
     const rest: string | null = suggestion.take(event);
@@ -486,13 +494,13 @@ export class TerminalPaneComponent {
       type(rest);
       return false;
     }
-    const hasSelection: boolean = terminal.hasSelection();
-    if (event.type !== Resources.keyDownEvent || !this.keys.isCopy(event, hasSelection))
+    if (!isCopying)
       return this.keys.isForShell(event, hasSelection, this.context.findWindowCommand(event),
         untracked(this.isDockMaximized) && terminal.buffer.active.type !== Resources.alternateBuffer);
     event.preventDefault();
     if (hasSelection)
-      void this.copyAsync(terminal.getSelection());
+      void this.copyAsync(selection.text);
+    selection.forget();
     return false;
   }
 
