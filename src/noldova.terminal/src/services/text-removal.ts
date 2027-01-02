@@ -20,7 +20,7 @@ export type RemovalReason = "Held" | "Cleared" | "Closed" | "Off" | "TooLong";
  * `removals` names at that moment.
  */
 export class TextRemoval {
-  /** Removes whole texts: somebody cleared or closed their terminal, or turned keeping off, or they are more than is kept. Nothing of them stays in the log either once that is saved. */
+  /** Removes whole texts: somebody cleared or closed their terminal, or turned keeping off, or they are more than is kept. The log is emptied too once that is saved, or later where another reader prevents it. */
   public static remove(database: ITerminalDatabase, reason: Exclude<RemovalReason, "Held">, textIds: readonly string[]): number {
     let count: number = 0;
     for (const textId of textIds)
