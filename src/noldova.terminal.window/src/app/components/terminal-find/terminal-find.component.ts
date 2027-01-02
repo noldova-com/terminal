@@ -85,6 +85,8 @@ export class TerminalFindComponent {
 
   protected toggleCase(): void {
     this.isCaseSensitive.update(t => !t);
+    // The addon overlooks that only an option changed, and would keep the marks and the count of the last search.
+    this.addon.clearDecorations();
     this.terminal?.clearSelection();
     this.find(true, true);
   }

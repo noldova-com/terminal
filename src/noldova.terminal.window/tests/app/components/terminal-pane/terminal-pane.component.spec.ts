@@ -92,6 +92,15 @@ function createPane(isShown: boolean = false, runtime: FakeRuntime = new FakeRun
   return new PaneHost(TerminalPaneComponent, isShown, { sessionId: "s1" }, runtime, providers);
 }
 
+/** Has a shown pane draw its rows as elements, whose text a test can read. */
+function refuseWebGl(): void {
+  const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext")
+    .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
+      return kind === "webgl2" ? null : getContext.call(this, kind, options);
+    });
+}
+
 async function refontAsync(host: PaneHost<TerminalPaneComponent>, family: string): Promise<void> {
   document.documentElement.style.setProperty("--nol-font-mono", family);
   await vi.waitFor(() => expect(getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontFamily).toBe(family), { timeout: SpecWait.milliseconds });
@@ -254,11 +263,7 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("draws with the DOM renderer and logs why when WebGL can't load", async () => {
-    const getContext: HTMLCanvasElement["getContext"] = HTMLCanvasElement.prototype.getContext;
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockImplementation(function (this: HTMLCanvasElement, kind: string, options?: unknown): RenderingContext | null {
-        return kind === "webgl2" ? null : getContext.call(this, kind, options);
-      });
+    refuseWebGl();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "still drawn";
 
@@ -1755,6 +1760,7 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("opens find in the pane used last, at its end edge, goes to the next match, and gives the focus back once it closes", async () => {
+    refuseWebGl();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "word\r\nword";
     host.runtime.offset = host.runtime.snapshot.length;
@@ -1788,6 +1794,7 @@ describe("TerminalPaneComponent", () => {
   });
 
   it("has the runtime clear its terminal and draws what is left, and logs a clear it refused", async () => {
+    refuseWebGl();
     const host: PaneHost<TerminalPaneComponent> = createPane(true);
     host.runtime.snapshot = "old text\r\n$ ";
     host.runtime.offset = host.runtime.snapshot.length;

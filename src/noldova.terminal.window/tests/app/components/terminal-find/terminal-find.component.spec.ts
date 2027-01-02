@@ -100,12 +100,12 @@ describe("TerminalFindComponent", () => {
     expect(terminal.hasSelection()).toBe(false);
   });
 
-  it("looks for what is selected on one line, and keeps its text when more lines are", async () => {
+  it("looks for what is selected on one line, starts at it, and keeps its text when more lines are", async () => {
     await writeAsync("one two\r\none three");
     terminal.select(0, 0, 3);
 
     fixture.componentInstance.open(terminal);
-    await waitForStateAsync("2 of 2");
+    await waitForStateAsync("1 of 2");
     const first: string = field.value;
     terminal.selectAll();
     fixture.componentInstance.open(terminal);
