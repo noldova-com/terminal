@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 
 import { describe, it } from "vitest";
 
+import { Resources } from "../../src/resources.ts";
 import { Labels } from "../fixtures/labels.fixture.ts";
 
 const SCREENS: readonly string[] = [String.empty, "\u001b[?1049h"];
@@ -160,10 +161,11 @@ describe("DrawnPromptWatch, next to a terminal", () => {
   });
 
   it("knows a prompt drawn over at the end of a line longer than what it keeps, and after more rows than it keeps", () => {
-    const long: string = `${"a ".repeat(3_000)}Passx\bword: `;
+    const length: number = Resources.drawnRowTrimLength;
+    const long: string = `${"a ".repeat(length / 2 + 20)}Passx\bword: `;
     const rows: string = Array.from({ length: 100 }, (_, index) => `\u001b[${index + 1};1Hrow`).join(String.empty);
 
-    assert.deepEqual([Labels.asksAfter([long]), Labels.asksAfter([...long]), Labels.asksAfter([`${rows}${START}\u001b[KPassx\bword: `])], [true, true, true]);
+    assert.deepEqual([Labels.asksAfter([long]), Labels.asksAfter([long.slice(0, length - 20), ...long.slice(length - 20)]), Labels.asksAfter([`${rows}${START}\u001b[KPassx\bword: `])], [true, true, true]);
     assert.deepEqual([`${"a".repeat(3_000)}\r`, `${"a".repeat(3_000)}\u001b[1G`].map(t => Labels.asksAfter([`${t}Passx\bword: `])), [true, true]);
   });
 
