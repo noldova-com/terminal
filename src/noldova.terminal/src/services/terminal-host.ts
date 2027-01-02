@@ -186,6 +186,9 @@ export class TerminalHost {
         const params: TerminalChangeFolderParams = TerminalChangeFolderParams.fromJson(payload);
         return (await this.changeFolderAsync(params, this.takeInput(params.sessionId, client))).toJson();
       }
+      case TerminalNames.clearTextMethod:
+        this.find(TerminalReference.fromJson(payload).sessionId, client).clear();
+        return null;
       case TerminalNames.resizeMethod:
         this.resize(TerminalResizeParams.fromJson(payload), client);
         return null;

@@ -16,14 +16,17 @@ import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import menus from "@noldova/terminal/menus.json" with { type: "json" };
 
+import { TerminalFeature } from "../../../src/app/enums/terminal-feature.ts";
 import { TerminalPanelComponent } from "../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import { TerminalSessionComponent } from "../../../src/app/components/terminal-session/terminal-session.component.ts";
 import { LaunchPartInactiveException } from "../../../src/app/exceptions/launch-part-inactive.exception.ts";
+import type { IPaneActions } from "../../../src/app/interfaces/i-pane-actions.ts";
 import type { ITerminalFocusTarget } from "../../../src/app/interfaces/i-terminal-focus-target.ts";
 import type { ITerminalRestartTarget } from "../../../src/app/interfaces/i-terminal-restart-target.ts";
 import type { LaunchedTerminal } from "../../../src/app/models/launched-terminal.ts";
 import { TerminalEnd } from "../../../src/app/models/terminal-end.ts";
 import { TerminalLaunch } from "../../../src/app/models/terminal-launch.ts";
+import { PaneActions } from "../../../src/app/services/pane-actions.ts";
 import { TerminalConnection } from "../../../src/app/services/terminal-connection.ts";
 import { TerminalFocus } from "../../../src/app/services/terminal-focus.ts";
 import { TerminalLauncher } from "../../../src/app/services/terminal-launcher.ts";
@@ -456,6 +459,40 @@ describe("TerminalWindowPart", () => {
       expect(runtime.context.commands.map(t => [t.name, t.defaultKey?.text ?? null])).toEqual([
         ["terminal.new", key], ["terminal.newWithShell", null], ["terminal.toggle", "Ctrl+Backquote"], ["terminal.restartShell", null]
       ]);
+    });
+
+    it.each([
+      ["MacIntel", true, ["Mod+F", "Mod+G", "Mod+Shift+G", "Mod+Shift+K"]], ["Win32", true, ["Ctrl+Shift+F", null, null, "Ctrl+Shift+K"]],
+      ["Linux x86_64", true, ["Ctrl+Shift+F", null, null, "Ctrl+Shift+K"]], ["MacIntel", false, [null, null, null, null]]
+    ] as const)("gives an app that names Find its commands on %s, with keys only where its terminals are documents: %s", async (platform, areDocuments, keys) => {
+      if (areDocuments)
+        takeBack = TerminalStart.openAsDocuments();
+      const withdraw: () => void = TerminalStart.offer(TerminalFeature.Find);
+      const system: MockInstance<() => string> = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+      const runtime: FakeRuntime = new FakeRuntime();
+      try {
+        await createPart().activateAsync(runtime.context);
+      }
+      finally {
+        system.mockRestore();
+        withdraw();
+      }
+      const commands: readonly CommandContribution[] = runtime.context.commands.slice(4);
+      const ran: string[] = [];
+      const pane: IPaneActions = { isShown: () => true, find: () => ran.push("find"), findNext: t => ran.push(t ? "up" : "down"), clear: () => ran.push("clear") };
+
+      const isEnabled = (): readonly boolean[] => commands.map(t => t.isEnabled({}));
+      const before: readonly boolean[] = isEnabled();
+      for (const command of commands)
+        await command.runAsync({});
+      PaneActions.use(pane);
+      const after: readonly boolean[] = isEnabled();
+      for (const command of commands)
+        await command.runAsync({});
+      PaneActions.leave(pane);
+
+      expect(commands.map(t => [t.name, t.defaultKey?.text ?? null])).toEqual(["terminal.find", "terminal.findNext", "terminal.findPrevious", "terminal.clear"].map((t, index) => [t, keys[index]]));
+      expect([before, after, ran]).toEqual([[false, false, false, false], [true, true, true, true], ["find", "down", "up", "clear"]]);
     });
 
     it("opens a terminal as a document once the window's activation ends with none to reopen", async () => {

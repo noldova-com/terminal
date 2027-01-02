@@ -15,9 +15,12 @@ import { CommandContribution, ContentPadding, DockSide, DocumentContribution, Vi
 import { TerminalName, TerminalNames, TerminalReference, TerminalRunEnded, TerminalSummary } from "@noldova/terminal.protocol";
 
 import { Resources } from "../../resources.ts";
+import { TerminalFeature } from "../enums/terminal-feature.ts";
+import type { IPaneActions } from "../interfaces/i-pane-actions.ts";
 import { TerminalNewArguments } from "../models/terminal-new-arguments.ts";
 import { TerminalTabKey } from "../models/terminal-tab-key.ts";
 import type { TerminalTabRecord } from "../models/terminal-tab-record.ts";
+import { PaneActions } from "./pane-actions.ts";
 import { TerminalConnection } from "./terminal-connection.ts";
 import { TerminalFocus } from "./terminal-focus.ts";
 import { TerminalLaunchEnds } from "./terminal-launch-ends.ts";
@@ -84,6 +87,8 @@ export class TerminalWindowPart implements IWindowPart {
       await TerminalRestartTargets.find(TerminalTabKey.fromArguments(commandArguments))?.restartAsync();
       return null;
     }, undefined, null, t => TerminalRestartTargets.find(TerminalTabKey.fromArguments(t))?.canRestart() ?? false));
+    if (TerminalStart.has(TerminalFeature.Find))
+      TerminalWindowPart.registerFind(context, tabs);
     context.provideMenuGroup(Resources.shellListGroup, () => shells.listRows());
     context.provideSettingOptions(Resources.defaultShellSetting, () => shells.listOptions());
     void shells.loadAsync();
@@ -125,10 +130,28 @@ export class TerminalWindowPart implements IWindowPart {
   }
 
   private static readNewKey(tabs: TerminalTabRecord): string {
+    return TerminalWindowPart.readAppKey(tabs, Resources.newTabKey, Resources.newTabElsewhereKey) ?? Resources.newKey;
+  }
+
+  /** A key only an app whose window is its terminals gives. Outside macOS a plain Ctrl key belongs to the shell, so the key has Shift too. */
+  private static readAppKey(tabs: TerminalTabRecord, onMac: string, elsewhere: string | null): string | null {
     if (!tabs.areDocuments)
-      return Resources.newKey;
-    // Outside macOS a plain Ctrl key belongs to the shell, so the key has Shift too.
-    return navigator.platform.startsWith(Resources.macPlatformPrefix) ? Resources.newTabKey : Resources.newTabElsewhereKey;
+      return null;
+    return navigator.platform.startsWith(Resources.macPlatformPrefix) ? onMac : elsewhere;
+  }
+
+  private static registerFind(context: IWindowPartContext, tabs: TerminalTabRecord): void {
+    const register: (name: string, title: string, icon: string | null, key: string | null, run: (pane: IPaneActions | null) => void) => void =
+      (name, title, icon, key, run) => context.registerCommand(new CommandContribution(name, title, icon, key, async () => {
+        run(PaneActions.last);
+        return null;
+      }, () => !Object.isNull(PaneActions.last)));
+    register(Resources.findCommand, Resources.findTitle, Resources.findIcon,
+      TerminalWindowPart.readAppKey(tabs, Resources.findKey, Resources.findElsewhereKey), t => t?.find());
+    register(Resources.findNextCommand, Resources.findNextTitle, null, TerminalWindowPart.readAppKey(tabs, Resources.findNextKey, null), t => t?.findNext(false));
+    register(Resources.findPreviousCommand, Resources.findPreviousTitle, null, TerminalWindowPart.readAppKey(tabs, Resources.findPreviousKey, null), t => t?.findNext(true));
+    register(Resources.clearCommand, Resources.clearTitle, Resources.clearIcon,
+      TerminalWindowPart.readAppKey(tabs, Resources.clearKey, Resources.clearElsewhereKey), t => t?.clear());
   }
 
   private static registerTabs(context: IWindowPartContext, client: TerminalRuntimeClient, tabs: TerminalTabRecord): void {

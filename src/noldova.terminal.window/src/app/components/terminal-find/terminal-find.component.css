@@ -1,0 +1,35 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  position: absolute;
+  z-index: 13;
+  inset-block-start: var(--nol-space-1);
+  inset-inline-end: calc(var(--nol-scrollbar-size) + var(--nol-space-1));
+  max-inline-size: calc(100% - var(--nol-scrollbar-size) - 2 * var(--nol-space-1));
+}
+
+.nol-terminal-find {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-radius: var(--nol-radius-large);
+  background: var(--nol-raised);
+  box-shadow: var(--nol-shadow-large);
+}
+
+.nol-terminal-find-box {
+  flex: 1 1 18rem;
+  min-inline-size: 6rem;
+}
+
+.nol-terminal-find-state {
+  color: var(--nol-text-muted);
+  white-space: nowrap;
+}

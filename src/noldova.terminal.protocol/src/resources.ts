@@ -164,6 +164,7 @@ export class Resources {
   public static readonly describeMethod: string = "terminal.describe";
   public static readonly writeMethod: string = "terminal.write";
   public static readonly changeFolderMethod: string = "terminal.changeFolder";
+  public static readonly clearTextMethod: string = "terminal.clearText";
   public static readonly outputEvent: string = "terminal.output";
   public static readonly exitedEvent: string = "terminal.exited";
   public static readonly restartedEvent: string = "terminal.restarted";

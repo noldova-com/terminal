@@ -35,7 +35,7 @@ describe("api", () => {
       "EmbeddedRowsRefusedException", "EmbeddedTerminal", "LaunchArgumentRefusedException", "LaunchFolderMissingException", "LaunchPartInactiveException",
       "LaunchRowsRefusedException", "LaunchRowsWithoutTabException", "LaunchTitleRefusedException", "LaunchedTab", "LaunchedTerminal", "NewTerminalProvidedException", "OwnersProvidedException",
       "RunArgumentRefusedException", "RunLinesRefusedException", "RunPartInactiveException", "RunShellKindsMissingException", "StartFolderProvidedException",
-      "TerminalEnd", "TerminalEndedException", "TerminalFolderNotFollowedException", "TerminalFolderRefusedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNew", "TerminalNotActiveException", "TerminalOwners",
+      "TerminalEnd", "TerminalEndedException", "TerminalFeature", "TerminalFolderNotFollowedException", "TerminalFolderRefusedException", "TerminalLaunch", "TerminalLaunchRefusedException", "TerminalLauncher", "TerminalLine", "TerminalListener", "TerminalNew", "TerminalNotActiveException", "TerminalOwners",
       "TerminalRun", "TerminalRunBusy", "TerminalRunEnd", "TerminalRunNotFoundException", "TerminalRunNotTypedException", "TerminalRunOutcome", "TerminalRunOutput",
       "TerminalRunRefusedException", "TerminalRunTarget", "TerminalShellKind", "TerminalStart", "TerminalStartFolder", "TerminalTextRun", "TerminalTextStyle", "TerminalToggle", "TerminalWindowException",
       "TerminalWithoutTabException", "ToggleProvidedException", "windowPart"

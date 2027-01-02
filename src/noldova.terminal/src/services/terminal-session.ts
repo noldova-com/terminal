@@ -458,6 +458,10 @@ export class TerminalSession {
     this.insert(Resources.restartReset + Resources.lineFeed.repeat(this.size.rows) + Resources.cursorHome, true);
   }
 
+  public clear(): void {
+    this.mirror.clear();
+  }
+
   public writeNote(text: string): void {
     this.insert(TerminalSession.toNote(text));
   }

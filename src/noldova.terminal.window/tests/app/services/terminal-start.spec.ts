@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { TerminalFeature } from "../../../src/app/enums/terminal-feature.ts";
 import { TerminalStart } from "../../../src/app/services/terminal-start.ts";
 
 describe("TerminalStart", () => {
@@ -25,5 +26,19 @@ describe("TerminalStart", () => {
     second();
 
     expect([afterFirst, TerminalStart.opensAsDocuments]).toEqual([true, false]);
+  });
+
+  it("has no feature until an app names it, and keeps one while any call that names it stands", () => {
+    const listFeatures: () => readonly TerminalFeature[] = () => Object.values(TerminalFeature).filter(t => TerminalStart.has(t));
+    const before: readonly TerminalFeature[] = listFeatures();
+    const first: () => void = TerminalStart.offer(TerminalFeature.Find, TerminalFeature.Find);
+    const second: () => void = TerminalStart.offer(TerminalFeature.Find);
+
+    first();
+    first();
+    const afterFirst: readonly TerminalFeature[] = listFeatures();
+    second();
+
+    expect([before, afterFirst, listFeatures()]).toEqual([[], ["Find"], []]);
   });
 });

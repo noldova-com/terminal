@@ -58,6 +58,32 @@ export class Resources {
   public static readonly newKey: string = "Ctrl+Shift+Backquote";
   public static readonly newTabKey: string = "Mod+T";
   public static readonly newTabElsewhereKey: string = "Ctrl+Shift+T";
+  public static readonly findCommand: string = "terminal.find";
+  public static readonly findTitle: string = "Find in terminal";
+  public static readonly findIcon: string = "search";
+  public static readonly findKey: string = "Mod+F";
+  public static readonly findElsewhereKey: string = "Ctrl+Shift+F";
+  public static readonly findNextCommand: string = "terminal.findNext";
+  public static readonly findNextTitle: string = "Find next in terminal";
+  public static readonly findNextKey: string = "Mod+G";
+  public static readonly findPreviousCommand: string = "terminal.findPrevious";
+  public static readonly findPreviousTitle: string = "Find previous in terminal";
+  public static readonly findPreviousKey: string = "Mod+Shift+G";
+  public static readonly findCaseLabel: string = "Match upper and lower case";
+  public static readonly findUpLabel: string = "Up to the match above (Enter)";
+  public static readonly findDownLabel: string = "Down to the match below (Shift+Enter)";
+  public static readonly findCloseLabel: string = "Close";
+  public static readonly findNoMatches: string = "No matches";
+  public static readonly findLimit: number = 1_000;
+  public static readonly darkFindMatch: string = "#5c4a12";
+  public static readonly darkFindActive: string = "#a8720a";
+  public static readonly lightFindMatch: string = "#ffe9a8";
+  public static readonly lightFindActive: string = "#ffc14d";
+  public static readonly clearCommand: string = "terminal.clear";
+  public static readonly clearTitle: string = "Clear terminal";
+  public static readonly clearIcon: string = "clear_all";
+  public static readonly clearKey: string = "Mod+Shift+K";
+  public static readonly clearElsewhereKey: string = "Ctrl+Shift+K";
   public static readonly newWithShellCommand: string = "terminal.newWithShell";
   public static readonly newWithShellTitle: string = "New Terminal with Shell";
   public static readonly toggleCommand: string = "terminal.toggle";
@@ -204,9 +230,9 @@ export class Resources {
   public static readonly linkClosers: string = ")]}";
   public static readonly linkPunctuation: string = ".,;:!?";
   public static readonly colorTokenPrefix: string = "--nol-terminal-ansi-";
-  public static readonly darkScheme: string = "dark";
   public static readonly lightCursorAccent: string = "#ffffff";
   public static readonly darkCursorAccent: string = "#000000";
+  public static readonly darkScheme: string = "dark";
   public static readonly darkPaletteQuery: string = "(prefers-color-scheme: dark)";
   public static readonly darkInactiveSelectionOpacity: number = 0.7;
   public static readonly lightInactiveSelectionOpacity: number = 0.65;
@@ -250,6 +276,7 @@ export class Resources {
   public static readonly commandColorsSetting: string = "terminal.commandColors";
   public static readonly windowCommandsSetting: string = "terminal.windowCommands";
   public static readonly escapeKey: string = "Escape";
+  public static readonly enterKey: string = "Enter";
   public static readonly completionListSetting: string = "terminal.completionList";
   public static readonly linkClickSetting: string = "terminal.linkClick";
   public static readonly restoreTerminalsSetting: string = "terminal.restoreTerminals";
@@ -407,6 +434,17 @@ export class Resources {
   public static readonly probePosition: string = "absolute";
   public static readonly probeVisibility: string = "hidden";
   public static readonly opaqueAlpha: number = 1;
+
+  public static formatFindState(index: number, count: number): string {
+    if (count === 0)
+      return Resources.findNoMatches;
+    const total: string = count >= Resources.findLimit ? `${Resources.findLimit.toLocaleString("en-US")}+` : count.toLocaleString("en-US");
+    return index < 0 ? total : `${(index + 1).toLocaleString("en-US")} of ${total}`;
+  }
+
+  public static formatClearFailed(error: unknown): string {
+    return `The terminal couldn't be cleared: ${String(error)}`;
+  }
 
   public static formatCanvasFont(weight: string | number | undefined, size: number, family: string | undefined): string {
     return `${weight} ${size}px ${family}`;

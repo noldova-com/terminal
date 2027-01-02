@@ -38,6 +38,7 @@ export { TerminalRunRefusedException } from "../app/exceptions/terminal-run-refu
 export { NewTerminalProvidedException } from "../app/exceptions/new-terminal-provided.exception.ts";
 export { TerminalWindowException } from "../app/exceptions/terminal-window.exception.ts";
 export { ToggleProvidedException } from "../app/exceptions/toggle-provided.exception.ts";
+export { TerminalFeature } from "../app/enums/terminal-feature.ts";
 export type { ITerminalListener } from "../app/interfaces/i-terminal-listener.ts";
 export type { ITerminalShowOptions } from "../app/interfaces/i-terminal-show-options.ts";
 export type { ITerminalWriteOptions } from "../app/interfaces/i-terminal-write-options.ts";

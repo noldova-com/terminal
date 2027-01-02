@@ -67,6 +67,25 @@ export class TerminalMirror {
     this.terminal.write(data, () => this.listener.onParsed(offset));
   }
 
+  /** Empties the terminal down to the line the cursor is on. A full-screen program keeps its screen, and the lines under it stay too. */
+  public clear(): void {
+    this.terminal.write(String.empty, () => {
+      const buffer: IBuffer = this.terminal.buffer.active;
+      if (this.isDisposed || buffer.type !== Resources.normalBufferType)
+        return;
+      const cursor: number = buffer.baseY + buffer.cursorY;
+      const isInput: boolean = this.inputStart?.isDisposed === false && this.inputStart.line === cursor;
+      this.releaseOldest();
+      this.removedLines += cursor;
+      if (cursor === 0)
+        this.eraseBelowFirstRow();
+      this.terminal.clear();
+      this.forgetStored();
+      this.inputStart?.dispose();
+      this.inputStart = isInput ? this.terminal.registerMarker(0) : undefined;
+    });
+  }
+
   public resize(size: TerminalSize): void {
     this.terminal.write(String.empty, () => this.resizeNow(size));
   }
@@ -336,6 +355,13 @@ export class TerminalMirror {
       this.forgetStored();
     }
     return false;
+  }
+
+  /** `Terminal.clear` does nothing while the cursor is on the first row. Shrinking to that row erases the others. */
+  private eraseBelowFirstRow(): void {
+    const { cols, rows } = this.terminal;
+    this.terminal.resize(cols, 1);
+    this.terminal.resize(cols, rows);
   }
 
   private reset(): boolean {

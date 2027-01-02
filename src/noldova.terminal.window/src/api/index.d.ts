@@ -224,7 +224,60 @@ export declare class TerminalStart {
    * ```
    */
   public static openAsDocuments(): () => void;
+
+  /**
+   * Names features each window that starts from now on has. A window of an app that names none has none of them, and looks and works as
+   * without them. Call it before the window starts, such as in the window app's entry before `WindowApplication.startAsync`.
+   *
+   * @param features The features the app wants; naming one twice, also in another call, changes nothing.
+   * @returns A function that takes this call's names back; calling it again does nothing. A window that already started keeps its features.
+   *
+   * @example
+   * ```ts
+   * import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+   *
+   * TerminalStart.offer(TerminalFeature.Find);
+   * console.log(TerminalStart.has(TerminalFeature.Find));
+   * ```
+   */
+  public static offer(...features: readonly TerminalFeature[]): () => void;
+
+  /**
+   * Whether a window that starts now has a feature.
+   *
+   * @param feature The feature.
+   * @returns Whether a call of {@link offer} that wasn't taken back names it.
+   *
+   * @example
+   * ```ts
+   * import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+   *
+   * console.log(TerminalStart.has(TerminalFeature.Find));
+   * ```
+   */
+  public static has(feature: TerminalFeature): boolean;
 }
+
+/**
+ * A feature of the terminal that a window has only when its app names it with {@link TerminalStart.offer}.
+ *
+ * @example
+ * ```ts
+ * import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+ *
+ * TerminalStart.offer(TerminalFeature.Find);
+ * ```
+ */
+export declare const TerminalFeature: {
+  /**
+   * The commands Find in terminal, with its next and previous match, and Clear terminal, for the pane the person used last. They have keys in a
+   * window that shows its terminals as documents ({@link TerminalStart.openAsDocuments}).
+   */
+  readonly Find: "Find";
+};
+
+/** One of the features {@link TerminalFeature} names. */
+export type TerminalFeature = typeof TerminalFeature[keyof typeof TerminalFeature];
 
 /**
  * The folder an app starts new terminals in. The terminal asks for it each time it opens a terminal without a folder of its own, such as the

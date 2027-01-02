@@ -645,6 +645,30 @@ describe("TerminalPager", () => {
     expect([pageRequests(), runtime.attachCount]).toEqual([[new PageRequest(1300, 100)], 2]);
   });
 
+  it("draws the terminal anew once asked to, also after the load that runs then, and nothing before its first screen", async () => {
+    const newRows: string[] = screenRows.map(t => `new ${t}`);
+    pager.redraw();
+    await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+    const atStart: number = runtime.attachCount;
+
+    runtime.snapshot = "cleared";
+    runtime.stored = new TerminalLineRange(1300, 1300);
+    pager.redraw();
+    await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toEqual(["cleared"]), drawn);
+    const atOnce: number = runtime.attachCount;
+    runtime.holdAttaches();
+    pager.redraw();
+    await vi.waitFor(() => expect(runtime.attachCount).toBe(3), { timeout: SpecWait.milliseconds });
+    pager.redraw();
+    runtime.releaseAttaches();
+    await vi.waitFor(() => expect(runtime.attachCount).toBe(4), { timeout: SpecWait.milliseconds });
+    runtime.snapshot = newRows.join("\r\n");
+    pager.redraw();
+
+    await vi.waitFor(() => expect(PagerBuffer.lines(terminal)).toEqual(newRows), drawn);
+    expect([atStart, atOnce, pager.isLive]).toEqual([1, 2, true]);
+  });
+
   it("joins a line that wraps across two pages", async () => {
     await PagerSteps.startAsync(runtime, pager, terminal, 1300);
     runtime.storedLines[800] = new TerminalLine("stored 800", true, [new TerminalTextRun(10, -1, -1, 0)]);

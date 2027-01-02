@@ -43,4 +43,25 @@ describe("Keys in the app, with the focus in a terminal", () => {
     await expect.poll(async () => await app.readTextAsync(), WAIT).toMatch(/^typed-in-the-new-one\s*$/mu);
     assert.equal(await tabs.last().getAttribute("aria-selected"), "true");
   });
+
+  it("find text and clear the terminal, and none of them reaches the shell", async () => {
+    await app.runAsync("echo word-to-find");
+    await app.terminal.click();
+
+    await app.page.keyboard.press(isMac ? "Meta+f" : "Control+Shift+F");
+    const field: Locator = app.page.getByRole("textbox", { name: "Find in terminal" });
+    await field.waitFor(WAIT);
+    await app.page.keyboard.type("word-to-find");
+    assert.equal(await field.inputValue(), "word-to-find");
+    await app.page.keyboard.press("Escape");
+    await expect.poll(async () => await field.count(), WAIT).toBe(0);
+
+    await app.page.keyboard.press(isMac ? "Meta+Shift+k" : "Control+Shift+K");
+    await expect.poll(async () => await app.readTextAsync(), WAIT).not.toContain("word-to-find");
+    await app.waitForPromptAsync();
+    await app.runAsync("echo still-here");
+
+    const text: string = await app.readTextAsync();
+    assert.ok(text.includes("still-here") && !text.includes("word-to-find"));
+  });
 });
