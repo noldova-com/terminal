@@ -28,10 +28,10 @@ export class SavedTerminals {
     new Migration(Resources.savedTerminalsAddWindowKeyMigration, [Resources.savedTerminalsAddWindowKeyStatement])
   ];
 
-  private readonly database: ITerminalDatabase;
+  private readonly database: Pick<ITerminalDatabase, "readAll" | "run">;
   private readonly log: IModuleLog;
 
-  public constructor(database: ITerminalDatabase, log: IModuleLog) {
+  public constructor(database: Pick<ITerminalDatabase, "readAll" | "run">, log: IModuleLog) {
     this.database = database;
     this.log = log;
   }

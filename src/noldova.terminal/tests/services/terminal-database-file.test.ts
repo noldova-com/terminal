@@ -108,7 +108,7 @@ describe("TerminalDatabaseFile", () => {
       database.close();
   }
 
-  const list = (database: ITerminalDatabase): readonly SavedTerminal[] => new SavedTerminals(database, log).list();
+  const list = (database: Pick<ITerminalDatabase, "readAll" | "run">): readonly SavedTerminal[] => new SavedTerminals(database, log).list();
   const fileOf = (name: string): string => path.join(moduleFolder, "terminals", name);
   const logged = (): readonly string[] => log.callsOf("write").map(([t]) => String(t));
   const setAside = (): readonly string[] => readdirSync(path.join(moduleFolder, "terminals")).filter(t => t.startsWith("set-aside-"));
@@ -244,7 +244,8 @@ describe("TerminalDatabaseFile", () => {
       // The file alone has the terminals the person closed since. With its log it has no tables.
       const names: readonly string[] = ["terminals.sqlite", "terminals.sqlite-wal"];
       const database: DatabaseSync = new DatabaseSync(fileOf("terminals.sqlite"));
-      database.exec("DROP TABLE terminals");
+      database.enableDefensive(false);
+      database.exec("PRAGMA writable_schema = ON; DELETE FROM sqlite_schema");
       const contents: readonly Buffer[] = names.map(t => readFileSync(fileOf(t)));
       database.close();
       const restore = (): void => {
@@ -341,7 +342,7 @@ describe("TerminalDatabaseFile", () => {
     await openAsync();
     close();
     const database: DatabaseSync = new DatabaseSync(fileOf("terminals.sqlite"));
-    database.exec("PRAGMA user_version = 2");
+    database.exec("PRAGMA user_version = 99");
     database.close();
     const before: Buffer = readFileSync(fileOf("terminals.sqlite"));
 
@@ -351,7 +352,7 @@ describe("TerminalDatabaseFile", () => {
     unusable.close();
     assert.deepEqual(readFileSync(fileOf("terminals.sqlite")), before);
     assert.deepEqual(setAside(), []);
-    assert.deepEqual(logged(), ["The terminals' database can't be used, so no terminal is kept for the next run: This version of Noldova Terminal can't use version 2 of the database's tables."]);
+    assert.deepEqual(logged(), ["The terminals' database can't be used, so no terminal is kept for the next run: This version of Noldova Terminal can't use version 99 of the database's tables."]);
   });
 
   it("leaves a file alone that another program holds", async () => {
