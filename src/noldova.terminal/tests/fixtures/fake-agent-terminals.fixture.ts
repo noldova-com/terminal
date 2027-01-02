@@ -29,13 +29,16 @@ export class FakeTerminalPrompt implements ITerminalPrompt {
   public readonly promptOffset: number | null;
   public readonly isAwaitingSecret: boolean;
   public readonly inputCount: number;
+  public readonly inputPeriod: number;
 
-  public constructor(isIdle: boolean, cwd: string | null, promptOffset: number | null = null, isAwaitingSecret: boolean = false, inputCount: number = 0) {
+  public constructor(isIdle: boolean, cwd: string | null, promptOffset: number | null = null, isAwaitingSecret: boolean = false, inputCount: number = 0,
+    inputPeriod: number = 0) {
     this.isIdle = isIdle;
     this.cwd = cwd;
     this.promptOffset = promptOffset;
     this.isAwaitingSecret = isAwaitingSecret;
     this.inputCount = inputCount;
+    this.inputPeriod = inputPeriod;
   }
 
   public equals(other: ITerminalPrompt): boolean {
@@ -43,7 +46,8 @@ export class FakeTerminalPrompt implements ITerminalPrompt {
       other.cwd === this.cwd &&
       other.promptOffset === this.promptOffset &&
       other.isAwaitingSecret === this.isAwaitingSecret &&
-      other.inputCount === this.inputCount;
+      other.inputCount === this.inputCount &&
+      other.inputPeriod === this.inputPeriod;
   }
 }
 
@@ -117,6 +121,7 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
   public interruptOutcome: InterruptOutcome = InterruptOutcome.Sent;
   public onInterrupting: (() => void) | null = null;
   public onClosing: (() => void) | null = null;
+  public onWaitingForInput: (() => void) | null = null;
   public closes: number = 0;
 
   public constructor(id: string, ownerSessionId: string | null, owner: string | null = null) {
@@ -154,6 +159,11 @@ export class FakeAgentTerminal extends FakeOutputSource implements IAgentTermina
     }
     this.interrupts++;
     return this.interruptOutcome;
+  }
+
+  public async waitForInputAsync(): Promise<void> {
+    this.onWaitingForInput?.();
+    await Promise.resolve();
   }
 
   public finishStart(): void {

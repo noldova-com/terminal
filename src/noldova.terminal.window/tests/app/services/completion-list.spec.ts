@@ -689,6 +689,183 @@ describe("CompletionList", () => {
     expect([Object.isNull(listElement()), active(), inputs]).toEqual([false, "--all", []]);
   });
 
+  describe("with the last letters still on their way back from the shell", () => {
+    const LONG: string = `${"x".repeat(34)} cd`;
+    const folders: readonly TerminalCompletionItem[] = ["foam", "folder", "fork"].map(t => new TerminalCompletionItem(t, t, TerminalCompletionKind.Folder));
+
+    beforeEach(() => {
+      answerAsync = async line => new TerminalCompletion(line.lastIndexOf(" ") + 1, folders);
+    });
+
+    async function openAtAsync(row: number, line: string): Promise<void> {
+      await openAsync(5, true, String.empty);
+      await writeAsync(`${"\r\n".repeat(row)}\r$ `);
+      suggestion.startInput();
+      await writeAsync(line);
+    }
+
+    async function askAsync(): Promise<void> {
+      const count: number = asked.length;
+      expect(list.take(key("Tab"))).toBe(true);
+      expect(asked).toHaveLength(count + 1);
+      await answerAsync(String.empty);
+      await Promise.resolve();
+    }
+
+    function placeOf(element: HTMLElement): readonly [number, number] {
+      const screen: DOMRect = host.querySelector(Resources.xtermScreenSelector)?.getBoundingClientRect() ?? new DOMRect();
+      const box: DOMRect = element.getBoundingClientRect();
+      return [Math.round((box.left - screen.left) / (screen.width / terminal.cols) * 10) / 10, Math.round((box.top - screen.top) / (screen.height / terminal.rows) * 10) / 10];
+    }
+
+    it.each([
+      ["the word and the blank before it", 0, "cd", " fo", 5, 1],
+      ["a part of the word", 0, "cd f", "o", 5, 1],
+      ["a wide and a combining character before the word", 0, "cd ", "\u754ce\u0301 fo", 9, 1],
+      ["a word that wraps to the next row", 0, LONG, " fo", 0, 2],
+      ["a wide character that doesn't fit its row", 0, LONG, "\u754c fo", 3, 2],
+      ["a word that wraps on the last row, which scrolls the screen", 4, LONG, " fo", 0, 5]
+    ])("opens at the word once the prompt shows %s, for choices that came before or after it, and inserts the rest of one", async (_name, row, drawn, typed, column, below) => {
+      for (const isEarly of [true, false]) {
+        let release: () => void = () => undefined;
+        const released: Promise<void> = new Promise<void>(resolve => release = resolve);
+        const line: string = drawn + typed;
+        answerAsync = async () => {
+          if (!isEarly)
+            await released;
+          return new TerminalCompletion(line.lastIndexOf(" ") + 1, folders);
+        };
+        await openAtAsync(row, drawn);
+        terminal.input(typed);
+        expect(list.take(key("Tab"))).toBe(true);
+        await writeAsync("\u001b[?25h");
+        const early: HTMLElement | null = listElement();
+        await writeAsync(typed);
+        release();
+        await vi.waitFor(() => expect(ListLabels.of(host)).toEqual(["foam", "folder", "fork"]), { timeout: SpecWait.milliseconds });
+        const place: readonly [number, number] = placeOf(listElement() ?? host);
+        list.take(key("Tab"));
+
+        expect([early, asked.splice(0), inputs.splice(0), listElement()]).toEqual([null, [new CompletionAsk(line, line.length)], [typed, "am"], null]);
+        expect(place).toEqual([column, below]);
+        list.dispose();
+        suggestion.dispose();
+        terminal.dispose();
+      }
+    });
+
+    it("closes when the person scrolls away from the prompt, with the list open or its choices on their way", async () => {
+      await openAtAsync(4, LONG);
+      terminal.input(" fo");
+      await writeAsync(" fo");
+      await listAsync();
+      terminal.scrollLines(-1);
+      const open: HTMLElement | null = listElement();
+      terminal.scrollToBottom();
+      expect(list.take(key("Tab"))).toBe(true);
+      terminal.scrollLines(-1);
+
+      expect([open, list.take(key("Enter"))]).toEqual([null, false]);
+    });
+
+    it("drops the choices on their way when output that scrolls the screen ends the prompt", async () => {
+      answerAsync = () => new Promise<TerminalCompletion>(() => undefined);
+      await openAtAsync(4, "cd fo");
+      expect([list.take(key("Tab")), list.take(key("Enter"))]).toEqual([true, true]);
+
+      await writeAsync("\r\ndone\r\n");
+
+      expect(list.take(key("Enter"))).toBe(false);
+    });
+
+    it("narrows for keys typed before the prompt shows the line the choices are for, and inserts the rest of one for the line with them", async () => {
+      await openAsync(5, true, "cd");
+      terminal.input(" fo");
+      await askAsync();
+
+      terminal.input("l");
+      await writeAsync(" fo");
+      const first: readonly string[] = ListLabels.of(host);
+      await writeAsync("l");
+      const narrowed: readonly string[] = ListLabels.of(host);
+      terminal.input("d");
+      list.take(key("Tab"));
+
+      expect([first, narrowed]).toEqual([["foam", "folder", "fork"], ["folder"]]);
+      expect([asked.length, inputs, listElement()]).toEqual([1, [" fo", "l", "d", "er"], null]);
+    });
+
+    it("inserts nothing for a word a Backspace on its way shortens, however long the shell is quiet after the letters", async () => {
+      await openAsync(5, true, "cd");
+      terminal.input(" fo");
+      await askAsync();
+      vi.useFakeTimers();
+
+      terminal.input("\u007f");
+      await writeFakedAsync(" fo");
+      await vi.advanceTimersByTimeAsync(Resources.inputQuietMilliseconds * 3);
+      const quiet: readonly unknown[] = [listElement(), list.take(key("Tab")), list.take(key("Enter"))];
+      await writeFakedAsync("\b\u001b[K");
+      await vi.advanceTimersByTimeAsync(Resources.inputQuietMilliseconds);
+      const taken: boolean = list.take(key("Tab"));
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(listElement()).not.toBeNull(), { timeout: SpecWait.milliseconds });
+      list.take(key("Tab"));
+
+      expect([quiet, taken]).toEqual([[null, false, false], true]);
+      expect([asked.map(t => t.line), inputs]).toEqual([["cd fo", "cd f"], [" fo", "\u007f", "oam"]]);
+    });
+
+    it.each([
+      ["with them", String.empty, " fo\b\u001b[Ka"],
+      ["after a part of them", " f", "o\b\u001b[Ka"],
+      ["after them", " fo", "\b\u001b[Ka"]
+    ])("asks again for a word corrected before the prompt showed its letters, once the shell draws the correction %s and goes quiet", async (_name, letters, correction) => {
+      await openAsync(5, true, "cd");
+      terminal.input(" fo");
+      await askAsync();
+      vi.useFakeTimers();
+
+      terminal.input("\u007f");
+      terminal.input("a");
+      await writeFakedAsync(`\u001b[?25h${letters}`);
+      await vi.advanceTimersByTimeAsync(Resources.inputQuietMilliseconds * 3);
+      const early: boolean = list.take(key("Tab"));
+      await writeFakedAsync(correction);
+      const drawn: boolean = list.take(key("Tab"));
+      await vi.advanceTimersByTimeAsync(Resources.inputQuietMilliseconds);
+      const quiet: boolean = list.take(key("Tab"));
+      vi.useRealTimers();
+
+      expect([early, drawn, quiet]).toEqual([false, false, true]);
+      expect([asked.map(t => t.line), inputs]).toEqual([["cd fo", "cd fa"], [" fo", "\u007f", "a"]]);
+    });
+
+    it("closes an open list for a Backspace that follows a letter the prompt doesn't show yet", async () => {
+      await openAsync(5, true, "cd fo");
+      await listAsync();
+
+      terminal.input("l");
+      const typed: boolean = Object.isNull(listElement());
+      terminal.input("\u007f");
+
+      expect([typed, listElement()]).toEqual([false, null]);
+    });
+
+    it("drops the waiting choices for a key that is neither text nor a modifier, which goes to the shell, and asks again for Tab", async () => {
+      await openAsync(5, true, "cd");
+      terminal.input(" fo");
+      await askAsync();
+
+      list.take(key("Shift"));
+      await askAsync();
+      const enter: boolean = list.take(key("Enter"));
+      await writeAsync(" fo");
+
+      expect([enter, asked.length, listElement(), inputs]).toEqual([false, 2, null, [" fo"]]);
+    });
+  });
+
   it("drops a reply that comes after the line changed, or after the list closed meanwhile", async () => {
     const releases: (() => void)[] = [];
     answerAsync = line => new Promise<TerminalCompletion>(resolve => releases.push(() => resolve(new TerminalCompletion(line.length - 3, options))));

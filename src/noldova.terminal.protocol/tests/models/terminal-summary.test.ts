@@ -96,6 +96,18 @@ export class TerminalSummaryTests {
   }
 
   @TestMethod
+  public writesAndReadsTheKeyOfTheWindowItBelongsToAndLeavesItOutWithoutOne(): void {
+    const json: object = { sessionId: "s1", shellId: "bash", folder: "/work", title: String.empty, exit: null, isAgentTerminal: false,
+      isPanelTerminal: false, owner: null, opensTab: true, name: null, shellName: null, shellKind: "Other", marksPrompts: false, hasPrompted: false };
+    const summary: TerminalSummary = new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, true, null, null,
+      TerminalShellKind.Other, false, false, "main");
+
+    Expect.same({ ...json, windowKey: "main" }, summary.toJson());
+    Expect.same(["main", null], [TerminalSummary.fromJson(summary.toJson()).windowKey, TerminalSummary.fromJson(json).windowKey]);
+    Expect.throwsMatching(() => new TerminalSummary("s1", "bash", "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other, false, false, " "), { name: "ArgumentException", parameterName: "windowKey" });
+  }
+
+  @TestMethod
   public refusesABlankShellIdOrFolderAndAnUnknownField(): void {
     Assert.throws(() => new TerminalSummary("s1", String.empty, "/work", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other), ArgumentException);
     Assert.throws(() => new TerminalSummary("s1", "bash", " ", String.empty, null, false, false, null, true, null, null, TerminalShellKind.Other), ArgumentException);

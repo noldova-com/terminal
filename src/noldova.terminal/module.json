@@ -6,7 +6,7 @@
   "parts": ["runtime", "window"],
   "pseudoTerminals": true,
   "dependencies": {},
-  "noldovaDesktop": ">=0.0.99 <0.1.0",
+  "noldovaDesktop": ">=0.0.102 <0.1.0",
   "contributes": {
     "methods": [
       "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.sessions", "terminal.attach", "terminal.input", "terminal.resize",
@@ -17,7 +17,7 @@
     "events": [
       "terminal.output", "terminal.exited", "terminal.restarted", "terminal.titleChanged", "terminal.cwdChanged", "terminal.detached",
       "terminal.closed", "terminal.opened", "terminal.launchCommandEnded", "terminal.runOpened", "terminal.runEnded",
-      "terminal.renamed", "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted",
+      "terminal.renamed", "terminal.moved", "terminal.commandAdded", "terminal.commandStarted", "terminal.outputStarted", "terminal.outputPrinted",
       "terminal.commandEnded", "terminal.promptStarted", "terminal.screenChanged"
     ],
     "commands": ["terminal.new", "terminal.newWithShell", "terminal.toggle", "terminal.restartShell"],

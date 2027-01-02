@@ -52,11 +52,19 @@ export class HostedTerminal {
   /** The size its pane had last, also after its shell ended, when the terminal keeps the size it ended at. */
   public paneSize: TerminalSize | null = null;
   public opensTab: boolean = true;
+  /** The key of the window it belongs to, or null when no window opened it. */
+  public windowKey: string | null = null;
   public launcher: RequestClient | null = null;
   public keepsAlive: boolean = false;
+  public isClosing: boolean = false;
   public fitWindow: RequestClient | null = null;
   public deferredShell: DeferredPtyProcess | null = null;
   public startTemporaryFolder: string | null = null;
+  /** The stretch between two changes of the suggestions' setting in which its shell's last prompt began, or null before the first. */
+  public promptStretch: number | null = null;
+  /** The last stretch from which on the shell is known to have read all that was typed before it. */
+  public suggestedStretch: number = 0;
+  public startPath: string | null = null;
   public pendingCommand: AbortController | null = null;
   public launchCommandOffset: number | null = null;
   public readonly runs: Map<string, Promise<MirrorLine>> = new Map<string, Promise<MirrorLine>>();
@@ -172,6 +180,13 @@ export class HostedTerminal {
     this.pendingCommand = null;
     this.pendingInterrupt?.abort();
     this.pendingInterrupt = null;
+  }
+
+  /** Every close begins with this, before it waits for anything: nothing more reaches the shell, nor one that a restart still starts. */
+  public beginClose(): void {
+    this.isClosing = true;
+    this.cancelCommand();
+    this.session.beginClose();
   }
 
   public isReachedBy(connection: number, isApp: boolean): boolean {

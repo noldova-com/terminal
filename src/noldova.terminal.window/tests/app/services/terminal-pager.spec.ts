@@ -128,6 +128,7 @@ describe("TerminalPager", () => {
   const createPager = (pages: number): void => {
     terminal = new Terminal({ cols: 80, rows: 24, scrollback: Resources.scrollback, allowProposedApi: true });
     const connection: TerminalConnection = new TerminalConnection(runtime.context, "s1", "p1", {
+      expectCommands: () => () => undefined,
       drawAsync: (t, isRecovering, missed) => pager.drawAsync(t, isRecovering, missed),
       write: (data, written) => pager.write(data, written),
       markInput: () => undefined,

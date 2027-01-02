@@ -96,6 +96,9 @@ export class Resources {
   public static readonly sizeField: string = "size";
   public static readonly startField: string = "start";
   public static readonly storedField: string = "stored";
+  public static readonly restoresField: string = "restores";
+  public static readonly keepsWindowsField: string = "keepsWindows";
+  public static readonly windowKeyField: string = "windowKey";
   public static readonly storedLimitField: string = "storedLimit";
   public static readonly textField: string = "text";
   public static readonly enterField: string = "enter";
@@ -173,6 +176,7 @@ export class Resources {
   public static readonly launchCommandEndedEvent: string = "terminal.launchCommandEnded";
   public static readonly runEndedEvent: string = "terminal.runEnded";
   public static readonly renamedEvent: string = "terminal.renamed";
+  public static readonly movedEvent: string = "terminal.moved";
   public static readonly commandAddedEvent: string = "terminal.commandAdded";
   public static readonly commandStartedEvent: string = "terminal.commandStarted";
   public static readonly outputStartedEvent: string = "terminal.outputStarted";

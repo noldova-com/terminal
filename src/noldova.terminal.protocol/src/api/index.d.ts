@@ -143,8 +143,8 @@ export declare const TerminalRunBusy: {
   readonly Refuse: "Refuse";
 
   /**
-   * The run waits up to 2 seconds for a command to start, sends it Ctrl+C, waits up to 2 seconds more for the shell to be back at an empty
-   * prompt, then types; it answers {@link TerminalRunOutcome.Busy} when the shell isn't back in time, wire value `"Interrupt"`.
+   * The run waits up to 2 seconds for a command it can interrupt. If it sends Ctrl+C, it waits up to 2 more seconds for an empty prompt. It
+   * types once the terminal is free, and answers {@link TerminalRunOutcome.Busy} when it stays busy, wire value `"Interrupt"`.
    */
   readonly Interrupt: "Interrupt";
 };
@@ -192,8 +192,8 @@ export declare const TerminalRunOutcome: {
   readonly NoShell: "NoShell";
 
   /**
-   * Nothing was typed: the run's given terminal was busy and stayed so, as its {@link TerminalRunBusy} says, or another run into it was
-   * still starting, wire value `"Busy"`.
+   * Nothing was typed: the run's given terminal was busy and stayed so, as its {@link TerminalRunBusy} says, another run into it was still
+   * starting, or the terminal itself was still opening, wire value `"Busy"`.
    */
   readonly Busy: "Busy";
 };
@@ -1661,6 +1661,26 @@ export declare class Resources {
    * The name of the `terminal.renamed` event.
    */
   public static readonly renamedEvent: string;
+
+  /**
+   * The name of the `terminal.moved` event.
+   */
+  public static readonly movedEvent: string;
+
+  /**
+   * The name of a message's `restores` field.
+   */
+  public static readonly restoresField: string;
+
+  /**
+   * The name of a message's `keepsWindows` field.
+   */
+  public static readonly keepsWindowsField: string;
+
+  /**
+   * The name of a message's `windowKey` field.
+   */
+  public static readonly windowKeyField: string;
 
   /**
    * The name of a message's `replaceFrom` field.
@@ -5492,7 +5512,8 @@ export declare class TerminalNames {
   public static readonly openMethod: string;
 
   /**
-   * `"terminal.close"`, which takes a {@link TerminalReference}, ends the terminal's shell and forgets the terminal.
+   * `"terminal.close"`, which takes a {@link TerminalReference}, ends the terminal's shell and forgets the terminal. Where each
+   * window has its own terminals ({@link TerminalRestoreParams.keepsWindows}), it leaves another window's alone.
    */
   public static readonly closeMethod: string;
 
@@ -5542,9 +5563,8 @@ export declare class TerminalNames {
   public static readonly linesMethod: string;
 
   /**
-   * `"terminal.restore"`, which takes a {@link TerminalRestoreParams} and opens
-   * again, once a run, the person's terminals the last run left open, with
-   * their ids; it answers with null.
+   * `"terminal.restore"`, which takes a {@link TerminalRestoreParams} and does, once a run, what its
+   * {@link TerminalRestoreParams.restores} says with the person's terminals the last run left open; it answers with null.
    */
   public static readonly restoreMethod: string;
 
@@ -5580,8 +5600,8 @@ export declare class TerminalNames {
   public static readonly detachedEvent: string;
 
   /**
-   * `"terminal.closeOwner"`, which takes a {@link TerminalOwnerReference}, ends the shells of the terminals tied to that owner and forgets
-   * them.
+   * `"terminal.closeOwner"`, which takes a {@link TerminalOwnerReference} and closes the owner's terminals that the requesting connection can
+   * reach. A request from the app also forgets the owner's saved terminals.
    */
   public static readonly closeOwnerMethod: string;
 
@@ -5706,6 +5726,14 @@ export declare class TerminalNames {
    * reaches the terminal, so each retitles its tab.
    */
   public static readonly renamedEvent: string;
+
+  /**
+   * `"terminal.moved"`, which tells every window that reaches a terminal that it now belongs to another window, since its own was closed
+   * while something may have run in it. It carries a {@link TerminalSummary}, whose `windowKey` names the window that opens the terminal's tab,
+   * or is `null` while no window is left to take it: then it belongs to the first that sends
+   * {@link TerminalNames.restoreMethod} or asks for {@link TerminalNames.sessionsMethod}, and the event comes again with that window's key.
+   */
+  public static readonly movedEvent: string;
 
   /**
    * `"terminal.commandAdded"`, which carries a {@link TerminalCommandAdded} to every window that reaches a terminal of the same shell as the
@@ -6367,10 +6395,10 @@ export declare class TerminalRestartParams {
 }
 
 /**
- * The window part's request that the runtime open again the person's terminals the last run left open.
+ * The window part's request about the person's terminals the last run left open: {@link TerminalRestoreParams.restores} says what becomes of them.
  *
  * @remarks
- * The terminals open at the given size, which each pane fits once it attaches, and keep the output a new terminal would.
+ * Terminals that come back open at the given size, which each pane fits once it attaches, and keep the output a new terminal would.
  * A terminal whose shell is gone starts the window's default shell while the runtime finds it, else the runtime's default.
  *
  * @example
@@ -6397,6 +6425,17 @@ export declare class TerminalRestoreParams {
   public readonly storedLimit: number;
 
   /**
+   * Whether the terminals of the last run open again; `false` forgets them instead, as with the setting Restore terminals at start off, and
+   * `null` leaves them as they are, as for an app that takes New Terminal.
+   */
+  public readonly restores: boolean | null;
+
+  /**
+   * Whether each window shows only the terminals that belong to it, as in an app that opens terminals as documents.
+   */
+  public readonly keepsWindows: boolean;
+
+  /**
    * Creates the request.
    *
    * @param size The size the terminals open at.
@@ -6404,6 +6443,8 @@ export declare class TerminalRestoreParams {
    * units; `null`, the default, leaves it to the runtime's default shell.
    * @param storedLimit The bytes each terminal stores, from {@link Resources.minimumStoredLimit} to {@link Resources.maximumStoredLimit};
    * {@link Resources.defaultStoredLimit} by default.
+   * @param restores Whether the terminals of the last run open again, `true` by default; `false` forgets them, `null` leaves them as they are.
+   * @param keepsWindows Whether each window shows only the terminals that belong to it; `false` by default.
    * @throws {@link ArgumentException} Synchronously, when the shell ID is blank or too long, or the limit isn't a whole number in its bounds.
    *
    * @example
@@ -6421,12 +6462,13 @@ export declare class TerminalRestoreParams {
    * }
    * ```
    */
-  public constructor(size: TerminalSize, shellId?: string | null, storedLimit?: number);
+  public constructor(size: TerminalSize, shellId?: string | null, storedLimit?: number, restores?: boolean | null, keepsWindows?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
-   * @param value The wire form, untrusted: an object with exactly the fields `size`, `shellId` and `storedLimit`.
+   * @param value The wire form, untrusted: an object with the fields `size`, `shellId` and `storedLimit`, and the booleans `restores`, which may
+   * be null, or absent and then reads as `true`, and `keepsWindows`, which may be absent and then reads as `false`.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `size`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.
@@ -6842,10 +6884,11 @@ export declare class TerminalRunResult {
  *
  * @remarks
  * The runtime types them into the owner's newest terminal, reached by the asking connection, that isn't an agent's, runs a shell of one of the
- * kinds, has the shell integration, and is at its prompt with nothing typed after it, no command running and no keys typed within the last
- * second. A run's end comes before the shell draws its next prompt, so when the owner's newest such terminal is still drawing its prompt, from a
- * command's end or a prompt's start until the prompt's end, the runtime waits up to 10 seconds for it, holding it as a run that is starting,
- * and takes it once it is free; the wait ends when the terminal closes, and a terminal still not free after it is passed over.
+ * kinds, has the shell integration, and is at its prompt with nothing typed after it and no command running. Recent typing can keep a
+ * terminal busy for up to a second; a new prompt after a command can make it available immediately. A run's end comes before the shell
+ * draws its next prompt, so when the owner's newest such terminal is still drawing its prompt, from a command's end or a prompt's start
+ * until the prompt's end, the runtime waits up to 10 seconds for it, holding it as a run that is starting, and takes it once it is free;
+ * the wait ends when the terminal closes, and a terminal still not free after it is passed over.
  * While the owner's terminals or the connection's are closing, a run that names none types nothing and answers
  * {@link TerminalRunOutcome.Ended} naming the newest of them. When there is none yet, as while the owner's only terminal is still opening, a
  * run caught by its owner's close waits for the close to end and then runs as usual, in a new terminal, and a run whose own connection is
@@ -6855,8 +6898,8 @@ export declare class TerminalRunResult {
  * kinds, and types them once the shell is ready, as a launch's command; with no shell of the kinds installed, it opens nothing and answers
  * {@link TerminalRunOutcome.NoShell}. They go in as a paste would type them: their line breaks become carriage returns, inside the bracketed
  * paste marks when the shell asked for them, and an Enter follows; blank lines at their start and line breaks at their end are dropped, so
- * the first command stays on the prompt's line. Their typing counts as the person's keys, so a second run within the second opens another
- * terminal, and a terminal another run is still starting in is passed over. The runtime never logs them.
+ * the first command stays on the prompt's line. Their typing counts as the person's keys, and a terminal another run is still starting in is
+ * passed over. The runtime never logs them.
  *
  * With a session ID, the commands go only into that terminal, which must be a person's terminal of the owner, of one of the kinds, that the
  * asking connection reaches; for any other the run types nothing and answers {@link TerminalRunOutcome.Ended} alike, as for a terminal that
@@ -6864,8 +6907,9 @@ export declare class TerminalRunResult {
  * held as a run that is starting, and the wait ends when the terminal closes. A target whose owner's terminals or connection's are closing
  * answers {@link TerminalRunOutcome.Ended} at once and types nothing. While its shell is then busy, running a command or with text on its prompt line, or always for a shell without the
  * integration, which can't be told free, a {@link TerminalRunBusy.Refuse} run types nothing and answers {@link TerminalRunOutcome.Busy}; a
- * {@link TerminalRunBusy.Interrupt} run sends Ctrl+C, waits up to 2 seconds for the shell to be free, then types, else answers `Busy`. A run
- * that comes while another run into that terminal is still starting types nothing and answers `Busy`.
+ * {@link TerminalRunBusy.Interrupt} run waits up to 2 seconds for a command it can interrupt and, if it sends Ctrl+C, up to 2 more seconds
+ * for an empty prompt. It types once the terminal is free, and answers `Busy` when it stays busy. A run that comes while another run into
+ * that terminal is still starting types nothing and answers `Busy`.
  *
  * @example
  * ```ts
@@ -7003,7 +7047,7 @@ export declare class TerminalRunParams {
 }
 
 /**
- * The runtime's answer to `terminal.sessions`: every terminal it runs, which lets a reloaded window find its terminals.
+ * The runtime's answer to `terminal.sessions`: the terminals that the requesting connection can reach.
  *
  * @example
  * ```ts
@@ -7505,6 +7549,12 @@ export declare class TerminalSummary {
   public readonly hasPrompted: boolean;
 
   /**
+   * The key of the window the terminal belongs to, the one it was opened in or moved to, or `null` when no window opened it
+   * or its own closed while something may have run in it and no other has taken it yet.
+   */
+  public readonly windowKey: string | null;
+
+  /**
    * Creates a summary.
    *
    * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
@@ -7521,8 +7571,9 @@ export declare class TerminalSummary {
    * @param shellKind The shell's kind.
    * @param marksPrompts Whether the shell marks its prompts; `false` when left out.
    * @param hasPrompted Whether the shell has marked a prompt since it started; `false` when left out.
-   * @throws {@link ArgumentException} Synchronously, when an ID, the folder, the owner, the name or the shell's name is blank or too long, or
-   * the title is too long.
+   * @param windowKey The key of the window the terminal belongs to, with the same rules as the session ID; `null` when left out.
+   * @throws {@link ArgumentException} Synchronously, when an ID, the folder, the owner, the name, the shell's name or the window's key is blank
+   * or too long, or the title is too long.
    *
    * @example
    * ```ts
@@ -7541,14 +7592,15 @@ export declare class TerminalSummary {
    */
   public constructor(sessionId: string, shellId: string, folder: string, title: string, exit: TerminalExit | null, isAgentTerminal: boolean,
     isPanelTerminal: boolean, owner: string | null, opensTab: boolean, name: string | null, shellName: string | null, shellKind: TerminalShellKind,
-    marksPrompts?: boolean, hasPrompted?: boolean);
+    marksPrompts?: boolean, hasPrompted?: boolean, windowKey?: string | null);
 
   /**
    * Reads a summary from its wire form.
    *
    * @param value The wire form, untrusted: an object with exactly the fields `sessionId`, `shellId`, `folder`, `title`, `exit`, which may
    * be `null`, `isAgentTerminal`, `isPanelTerminal`, `owner`, which may be `null`, `opensTab`, `name` and `shellName`, which may be `null`,
-   * and `shellKind`, and the booleans `marksPrompts` and `hasPrompted`, which may be absent and then read as `false`.
+   * `shellKind`, the booleans `marksPrompts` and `hasPrompted`, which may be absent and then read as `false`, and `windowKey`, which may be
+   * absent or `null`.
    * @returns The summary.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field, or a field of `exit`, is missing,
    * unknown, of the wrong type or breaks its rules; the exception's path names the field.

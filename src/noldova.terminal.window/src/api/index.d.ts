@@ -90,11 +90,12 @@ export { TerminalTextStyle } from "@noldova/terminal.protocol";
  * the panel's, or the default shell it opens the first time it shows. xterm and the pane load with the first panel or tab that shows.
  * Closing a tab ends its terminal, unless an agent's session owns it; activation reopens a tab for each of the person's terminals the runtime
  * still has, but the panel's, so a reload keeps them. Before that it has the runtime open again, once a run, the terminals the last run left
- * open, so a new start of the app keeps them too. With the setting Restore terminals at start, `terminal.restoreTerminals`, off, it does
- * neither, at activation or when the runtime starts again. While an app provides New Terminal ({@link TerminalNew}), `terminal.new` without a folder,
- * shell, tab group or owner calls the app instead, and a runtime that starts again restores nothing, whatever the setting says.
- * After the runtime starts again, the part has it open the last run's terminals again first, and every pane attaches again from a snapshot;
- * a pane whose terminal is gone keeps its last screen with a Restart action.
+ * open, so a new start of the app keeps them too. With the setting Restore terminals at start, `terminal.restoreTerminals`, off, the runtime
+ * forgets the last run's terminals instead, and a reload reopens no tab for those that run, unless the app opens terminals as documents
+ * ({@link TerminalStart}). When the runtime starts again, the part has it open or forget them first, and every pane attaches again from a
+ * snapshot; a pane whose terminal is gone keeps its last screen with a Restart action. While an app provides New Terminal
+ * ({@link TerminalNew}), `terminal.new` without a folder, shell, tab group or owner calls the app instead, and the last run's terminals are
+ * left alone, neither opened nor forgotten, at activation and when the runtime starts again, whatever the setting says.
  * @example
  * ```ts
  * import type { IWindowPartContext } from "@noldova/desktop.window";
@@ -188,10 +189,17 @@ export declare class StartFolderProvidedException extends TerminalWindowExceptio
  * title, glyph, tab row, rename and Restart a dock tab has, and closing one ends its terminal as closing a dock tab does. New Terminal's key
  * is then Cmd+T on macOS and Ctrl+Shift+T elsewhere; a terminal opened from a terminal document's tab row stands right after it, and
  * `terminal.new`'s `tabGroup` has no effect. Toggle Terminal shows the terminal used last or gives the focus back, and hides nothing. Once the
- * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, or all of them with the setting Restore
- * terminals at start off, opens the reopened terminals the layout didn't hold, and, when no terminal has a tab, opens one with the default shell
- * in the app's {@link TerminalStartFolder}, unless the app already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the
- * window without one, which the module's log says.
+ * window's first activation ends, it forgets the saved layout's terminal tabs whose terminals are gone, opens the reopened terminals the layout
+ * didn't hold, and, when no terminal has a tab, opens one with the default shell in the app's {@link TerminalStartFolder}, unless the app
+ * already takes New Terminal ({@link TerminalNew}); a terminal that can't open leaves the window without one, which the module's log says.
+ *
+ * While no app takes New Terminal ({@link TerminalNew}), a new start brings the last run's terminals back, or forgets them with the setting
+ * Restore terminals at start off; a reload keeps those that run either way. A window that starts while an app takes New Terminal leaves the last
+ * run's terminals alone, whatever the setting says: it neither opens nor forgets them. Each window has its own terminals, those a person opened
+ * in a tab without an owner, and only that window ends or restarts them. The panel's terminal shows in every window, and an owner's in each
+ * window that shows that owner ({@link TerminalOwners}). Closing a window while another stays open ends its terminals, but one in which something
+ * may still run goes on in another window: of those whose terminal part has reached the runtime, the one that reached it last, or, while there is
+ * none, the next that reaches it. That window opens its tab, also while an app takes New Terminal.
  *
  * A window keeps what was asked when its part activated: taking the request back changes only the next activation.
  */
@@ -396,9 +404,10 @@ export declare class NewTerminalProvidedException extends TerminalWindowExceptio
  * While an app provides it, New Terminal run without arguments, by its key, the View menu or command search, calls the app and opens no
  * terminal in a tab; the shell menu's default row and a `terminal.new` with an empty object do the same. A `terminal.new` whose arguments
  * give a folder, shell, tab group or owner, `terminal.newWithShell`, + and Toggle Terminal still open a terminal in a tab. A provider that
- * throws or whose promise fails opens nothing, which the providing app's log says. While a provider is in place, the window part opens none of
- * the last run's terminals again when the runtime starts again; the setting `terminal.restoreTerminals` keeps them out at the window's start.
- * Without a provider, New Terminal opens a terminal in a new tab.
+ * throws or whose promise fails opens nothing, which the providing app's log says. While a provider is in place, the window part
+ * leaves the last run's terminals alone, at the window's start and when the runtime starts again, whatever the setting
+ * `terminal.restoreTerminals` says: it neither opens nor forgets them. A terminal that another window hands over still opens its tab
+ * ({@link TerminalStart}). Without a provider, New Terminal opens a terminal in a new tab, and the setting decides.
  */
 export declare class TerminalNew {
   /**
@@ -606,8 +615,8 @@ export declare class TerminalOwners {
   public showAsync(owner: string | null): Promise<void>;
 
   /**
-   * Ends every terminal of the owner, in every window, as closing its tab does, and forgets them for the next run; each window closes their
-   * tabs.
+   * Closes the owner's terminals that the calling connection can reach, as closing their tabs does; each window that shows one closes its tab.
+   * A request from the app also forgets the owner's saved terminals.
    *
    * @param owner The owner.
    * @returns A promise that resolves once the runtime has ended them; it rejects with an `ArgumentException` when the owner is blank or too
@@ -630,9 +639,10 @@ export declare class TerminalOwners {
    *
    * @remarks
    * The runtime types them into the owner's newest terminal that is free: a person's terminal, not an agent's, whose shell is running, has the
-   * shell integration, is of one of the kinds, is in the run's folder, and is at its prompt with nothing typed after it and no keys within the
-   * last second. A terminal is in the folder when the folder its shell last reported is, or its start folder while it reported no absolute
-   * one, and none for a Git Bash report outside the drives, both as the file system resolves them within a second or else as written,
+   * shell integration, is of one of the kinds, is in the run's folder, and is at its prompt with nothing typed after it. Recent typing can
+   * keep a terminal busy for up to a second; a new prompt after a command can make it available immediately. A terminal is in the folder
+   * when the folder its shell last reported is, or its start folder while it reported no absolute one, and none for a Git Bash report
+   * outside the drives, both as the file system resolves them within a second or else as written,
    * whatever a trailing separator and, on Windows, case and slashes; a folder that no longer exists counts as the home folder, and a run
    * with no folder takes any terminal. A run's end
    * comes before the shell draws its next prompt, so when the owner's newest such terminal is still drawing its prompt, the runtime waits up to
@@ -693,7 +703,8 @@ export declare class TerminalOwners {
    * as `Ended` at once and types nothing. While the target's shell is then busy, running a command or with text on its prompt line, or
    * always for a shell without the shell integration, which can't be told free, a run whose target says `Refuse` types nothing and fails as
    * `Busy`; one that says `Interrupt` waits up to two seconds for a command to start, sends it Ctrl+C, waits up to two seconds more for the
-   * shell to be back at an empty prompt, then types, else fails as `Busy`; a line that doesn't start gets no Ctrl+C. A run that comes while another run into the target is still starting types nothing and fails as `Busy` too.
+   * shell to be back at an empty prompt, then types, else fails as `Busy`; a line that doesn't start gets no Ctrl+C. A run that comes while another run into the target is still starting types nothing and fails as `Busy` too,
+   * and so does a run into a target that was still opening when the run came, as while the window's tabs are brought back.
    *
    * With `shown`, no tab opens or takes the focus for the run's terminal, whether the run picks a free one, opens a new one or is given a
    * target, and none opens later as the owner shows, since the app shows the terminal in its own pane; the terminal stays in the window's list
@@ -714,7 +725,7 @@ export declare class TerminalOwners {
    * {@link TerminalOwners.runAsync} rejects with it, or for `sessionId` or `whenBusy` when the target's own fields are refused.
    * @throws {@link TerminalRunNotTypedException} As the promise's rejection, when the runtime picked, opened or was given a terminal but didn't
    * type the commands, with
-   * the reason `Busy` for a busy target, and `Ended` for a target that isn't a person's terminal of the owner, of one of the kinds, that the
+   * the reason `Busy` for a busy target or one still opening, and `Ended` for a target that isn't a person's terminal of the owner, of one of the kinds, that the
    * window reaches; the promise rejects with what the runtime rejects with when it fails the run otherwise.
    *
    * @example
@@ -1052,7 +1063,8 @@ export declare class TerminalRunNotTypedException extends TerminalWindowExceptio
   /**
    * Why nothing was typed: `Input` when the person typed in the terminal after the run picked it, or its prompt line held text, `Tab` when the
    * commands hold a tab and the shell hasn't turned bracketed paste on, so it would take the tab as completion, or `Ended` when the terminal
-   * ended, closed or restarted first, or `Busy` when a run's target was busy and stayed so, or another run into it was still starting; for a
+   * ended, closed or restarted first, or `Busy` when a run's target was busy and stayed so, another run into it was still starting, or the target
+   * itself was still opening; for a
    * move, `Busy` while a command ran or the prompt was still drawing and `Input` while the prompt line held typed text. Never `Typed`.
    */
   public readonly reason: TerminalRunOutcome;
@@ -1210,9 +1222,9 @@ export declare class TerminalRunTarget {
   public readonly sessionId: string;
 
   /**
-   * What the run does while the terminal's shell is busy: `Refuse` types nothing, and `Interrupt` sends Ctrl+C to a command that starts within
-   * two seconds and types once the shell is back at an empty prompt within two seconds more; either fails the run as `Busy` when it types
-   * nothing.
+   * What the run does while the terminal's shell is busy. `Refuse` types nothing. `Interrupt` waits up to two seconds for a command it can
+   * interrupt and, if it sends Ctrl+C, up to two more seconds for an empty prompt, and types once the terminal is free. Either fails the run
+   * as `Busy` when the terminal stays busy.
    */
   public readonly whenBusy: TerminalRunBusy;
 

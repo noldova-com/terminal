@@ -51,10 +51,10 @@ export class TerminalWindowPart implements IWindowPart {
         this.stopServing = TerminalPart.serve(context);
     });
     const shells: TerminalShellMenu = new TerminalShellMenu(context);
+    let reopening: Promise<void> = Promise.resolve();
     this.rejoinAsync = async () => {
       await TerminalWindowPart.showOwnerAsync(context, client);
-      if (TerminalWindowPart.restoresTerminals(context))
-        await TerminalWindowPart.restoreAsync(context, client);
+      await TerminalWindowPart.restoreAsync(context, client, tabs.areDocuments);
       await client.nameTabsAsync();
     };
     context.registerView(new ViewContribution(Resources.panelView, Resources.panelTitle, Resources.panelIcon, DockSide.Bottom, false,
@@ -99,9 +99,12 @@ export class TerminalWindowPart implements IWindowPart {
       t => void TerminalWindowPart.openOwnedAsync(client, t).catch((error: unknown) => context.log(Resources.formatOwnedOpenFailed(error))));
     context.onEvent(TerminalNames.runOpenedEvent, t => TerminalRunNotices.notice(TerminalReference.fromJson(t).sessionId));
     context.onEvent(TerminalNames.runEndedEvent, t => TerminalRunEnds.end(TerminalRunEnded.fromJson(t)));
+    context.onEvent(TerminalNames.movedEvent,
+      t => void TerminalWindowPart.openMovedAsync(context, client, tabs, reopening, t).catch((error: unknown) => context.log(Resources.formatMovedOpenFailed(error))));
     context.onEvent(TerminalNames.renamedEvent,
       t => void client.retitleAsync(TerminalName.fromJson(t)).catch((error: unknown) => context.log(Resources.formatRetitleFailed(error))));
-    await Promise.all([serving, TerminalWindowPart.reopenAsync(context, client, shells, tabs)]);
+    reopening = TerminalWindowPart.reopenAsync(context, client, shells, tabs);
+    await Promise.all([serving, reopening]);
   }
 
   public async reconnectAsync(): Promise<boolean> {
@@ -184,21 +187,39 @@ export class TerminalWindowPart implements IWindowPart {
       await client.openTabsAsync([summary.sessionId], null, () => owner === TerminalOwners.shown, false);
   }
 
+  /** Opens the tab of a terminal whose own window was closed while a program ran in it, when this window is the one it goes on in. */
+  private static async openMovedAsync(context: IWindowPartContext, client: TerminalRuntimeClient, tabs: TerminalTabRecord, reopening: Promise<void>,
+    payload: JsonValue): Promise<void> {
+    const moved: TerminalSummary = TerminalSummary.fromJson(payload);
+    if (moved.windowKey === context.windowKey)
+      await tabs.trackAsync(TerminalWindowPart.openMovedOnceAsync(context, client, tabs, reopening, moved.sessionId));
+  }
+
+  /** The window's start may open the terminal's tab too, and the saved layout would drop one opened before it, so this waits for both. */
+  private static async openMovedOnceAsync(context: IWindowPartContext, client: TerminalRuntimeClient, tabs: TerminalTabRecord, reopening: Promise<void>,
+    sessionId: string): Promise<void> {
+    await reopening;
+    if (!Object.isNull(await context.listOpenDocumentsAsync(Resources.sessionDocument)))
+      await client.openTabsAsync([sessionId], null, t => !tabs.has(t) && !tabs.hasClosed(t), false);
+  }
+
   private static async reopenAsync(context: IWindowPartContext, client: TerminalRuntimeClient, shells: TerminalShellMenu,
     tabs: TerminalTabRecord): Promise<void> {
     // An app that takes New Terminal opens its own first terminal.
     const opensFirst: boolean = !TerminalNew.isProvided;
     let reopened: readonly string[] | null = null;
-    if (TerminalWindowPart.restoresTerminals(context)) {
-      await TerminalWindowPart.restoreAsync(context, client);
-      try {
-        reopened = await client.listTabTerminalsAsync(TerminalOwners.shown);
-        await client.openTabsAsync(reopened);
-      }
-      catch (error) {
-        context.log(Resources.formatReopenFailed(error));
-        return;
-      }
+    await TerminalWindowPart.restoreAsync(context, client, tabs.areDocuments);
+    if (!TerminalNew.isProvided) {
+      // The terminals that run are still there after a reload, also when the last run's don't come back.
+      if (tabs.areDocuments || TerminalWindowPart.restoresTerminals(context))
+        try {
+          reopened = await client.listTabTerminalsAsync(TerminalOwners.shown);
+          await client.openTabsAsync(reopened);
+        }
+        catch (error) {
+          context.log(Resources.formatReopenFailed(error));
+          return;
+        }
     }
     if (tabs.areDocuments)
       void TerminalWindowPart.settleDocumentsAsync(context, client, shells, tabs, reopened, opensFirst);
@@ -237,7 +258,7 @@ export class TerminalWindowPart implements IWindowPart {
   }
 
   private static restoresTerminals(context: IWindowPartContext): boolean {
-    return context.readSetting(Resources.restoreTerminalsSetting) !== false && !TerminalNew.isProvided;
+    return context.readSetting(Resources.restoreTerminalsSetting) !== false;
   }
 
   private static async startWindowAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
@@ -259,9 +280,12 @@ export class TerminalWindowPart implements IWindowPart {
     }
   }
 
-  private static async restoreAsync(context: IWindowPartContext, client: TerminalRuntimeClient): Promise<void> {
+  /** An app that takes New Terminal has the last run's terminals left alone, but the runtime still hears that each window shows its own. */
+  private static async restoreAsync(context: IWindowPartContext, client: TerminalRuntimeClient, areDocuments: boolean): Promise<void> {
+    if (TerminalNew.isProvided && !areDocuments)
+      return;
     try {
-      await client.restoreAsync();
+      await client.restoreAsync(TerminalNew.isProvided ? null : TerminalWindowPart.restoresTerminals(context));
     }
     catch (error) {
       context.log(Resources.formatRestoreFailed(error));
