@@ -19,6 +19,8 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
   public ends: number = 0;
   public isEndable: boolean = true;
   public isEndForced: boolean = false;
+  public isLasting: boolean = false;
+  public onEnded: (() => void) | null = null;
   public isKeepingInput: boolean = false;
   public foregroundProcessGroup: number | null = null;
   public isForegroundShellCopy: boolean = false;
@@ -63,6 +65,8 @@ export class FakePtyProcess extends FakePtyHandle implements IPtyProcess {
     this.ends++;
     if (!this.hasExited && this.isEndable)
       this.exit(0, 1);
+    if (this.hasExited)
+      this.onEnded?.();
     return Promise.resolve(this.hasExited);
   }
 }

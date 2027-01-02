@@ -114,6 +114,8 @@ describe("TerminalDatabaseFile", () => {
   const setAside = (): readonly string[] => readdirSync(path.join(moduleFolder, "terminals")).filter(t => t.startsWith("set-aside-"));
 
   it("takes over the terminals of the module's database once, in their order, and leaves that one as it is", async () => {
+    const inModule = (): readonly unknown[] => module.readAll("SELECT * FROM terminals");
+    const before: readonly unknown[] = inModule();
     const first: TerminalDatabase = await openAsync();
     assert.deepEqual(list(first), earlier);
     new SavedTerminals(first, log).forget("s2");
@@ -122,7 +124,7 @@ describe("TerminalDatabaseFile", () => {
     const second: TerminalDatabase = await openAsync();
 
     assert.deepEqual(list(second), [earlier[1]]);
-    assert.deepEqual(list(module), earlier);
+    assert.deepEqual([before.length, inModule()], [earlier.length, before]);
     assert.deepEqual(module.statements, []);
     assert.deepEqual(logged(), []);
   });

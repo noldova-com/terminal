@@ -9,29 +9,32 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 
-import type { Migration } from "@noldova/desktop.runtime";
-import { FakeModuleDatabase, FakeModuleLog } from "@noldova/desktop.runtime/testing";
+import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { TerminalSize } from "@noldova/terminal.protocol";
-import { describe, it } from "vitest";
+import { afterEach, describe, it } from "vitest";
 
 import { SavedTerminal } from "../../src/models/saved-terminal.ts";
 import { SavedTerminals } from "../../src/services/saved-terminals.ts";
+import { MemoryModuleDatabase } from "../fixtures/memory-module-database.fixture.ts";
+import { MemoryTerminalDatabase } from "../fixtures/memory-terminal-database.fixture.ts";
 
-function databaseOf(migrations: readonly Migration[]): FakeModuleDatabase {
-  const connection: DatabaseSync = new DatabaseSync(":memory:");
-  for (const statement of migrations.flatMap(t => t.statements))
-    connection.exec(statement);
-  const database: FakeModuleDatabase = new FakeModuleDatabase();
-  database.answer("readAll", (statement, ...values) => connection.prepare(statement).all(...values));
-  database.answer("run", (statement, ...values) => connection.prepare(statement).run(...values));
+const databases: Disposable[] = [];
+
+function databaseOf(): MemoryTerminalDatabase {
+  const database: MemoryTerminalDatabase = new MemoryTerminalDatabase();
+  databases.push(database);
   return database;
 }
 
+afterEach(() => {
+  for (const database of databases.splice(0))
+    database[Symbol.dispose]();
+});
+
 describe("SavedTerminals", () => {
   it("lists the terminals it keeps in the order they were first kept, each in its last folder", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false));
     saved.save(new SavedTerminal("s2", "zsh", "/home/a", true));
     saved.save(new SavedTerminal("s3", "bash", "/tmp", false));
@@ -46,7 +49,7 @@ describe("SavedTerminals", () => {
   });
 
   it("keeps each terminal's owner, and forgets every terminal of an owner", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false, "example.chat/42"));
     saved.save(new SavedTerminal("s2", "bash", "/work", false));
     saved.save(new SavedTerminal("s3", "bash", "/work", false, "example.chat/7"));
@@ -63,7 +66,8 @@ describe("SavedTerminals", () => {
   it("gives the terminals an earlier version kept no owner, a tab, no name, no size and no window", () => {
     const [create, ...later] = SavedTerminals.migrations;
     assert.ok(!Object.isUndefined(create));
-    const database: FakeModuleDatabase = databaseOf([create]);
+    const database: MemoryModuleDatabase = new MemoryModuleDatabase([create]);
+    databases.push(database);
     database.run("INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, position) VALUES ('s1', 'bash', '/work', 0, 1)");
 
     for (const statement of later.flatMap(t => t.statements))
@@ -71,11 +75,12 @@ describe("SavedTerminals", () => {
 
     assert.deepEqual(SavedTerminals.migrations.map(t => t.id), ["create-terminals", "add-terminal-owner", "add-terminal-opens-tab", "add-terminal-name",
       "add-terminal-folder-reported", "add-terminal-size", "add-terminal-window-key"]);
-    assert.deepEqual(new SavedTerminals(database, new FakeModuleLog()).list(), [new SavedTerminal("s1", "bash", "/work", false, null, true, null)]);
+    assert.deepEqual(database.readAll("SELECT owner, opens_tab, name, is_folder_reported, columns, rows, window_key FROM terminals").map(t => ({ ...t })),
+      [{ owner: null, opens_tab: 1, name: null, is_folder_reported: 0, columns: null, rows: null, window_key: null }]);
   });
 
   it("keeps whether a folder was reported through a later save, and takes it away with a move that chose one", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "cmd", "C:\\work", false));
     saved.save(new SavedTerminal("s2", "cmd", "C:\\work", false, null, true, null, true));
     saved.moveTo("s1", "C:\\other", true);
@@ -86,7 +91,7 @@ describe("SavedTerminals", () => {
   });
 
   it("keeps each terminal's name through a later save, takes it away, and names no terminal it doesn't keep", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false));
     saved.save(new SavedTerminal("s2", "bash", "/work", false));
     saved.rename("s1", "Server");
@@ -100,7 +105,7 @@ describe("SavedTerminals", () => {
   });
 
   it("keeps the window each terminal belongs to, moves it to another, and leaves it without one", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     for (const sessionId of ["s1", "s2", "s3"])
       saved.save(new SavedTerminal(sessionId, "bash", "/work", false, null, true, null, false, null, "main"));
 
@@ -112,7 +117,7 @@ describe("SavedTerminals", () => {
   });
 
   it("keeps whether a window opens each terminal's tab", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false, "example.chat/42", false));
     saved.save(new SavedTerminal("s2", "bash", "/work", false, "example.chat/42"));
     saved.save(new SavedTerminal("s2", "bash", "/work", false, "example.chat/42", false));
@@ -121,7 +126,7 @@ describe("SavedTerminals", () => {
   });
 
   it("puts a terminal kept after another was forgotten last", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false));
     saved.save(new SavedTerminal("s2", "bash", "/work", false));
     saved.forget("s2");
@@ -133,7 +138,7 @@ describe("SavedTerminals", () => {
 
   it.each([[0, 36], [173, 0], [100_000, 36], [173, 100_000], [80, null]])(
     "takes a size of %s by %s, which no terminal can have, as none, and keeps the other terminals' sizes", (columns, rows) => {
-      const database: FakeModuleDatabase = databaseOf(SavedTerminals.migrations);
+      const database: MemoryTerminalDatabase = databaseOf();
       const saved: SavedTerminals = new SavedTerminals(database, new FakeModuleLog());
       saved.save(new SavedTerminal("s1", "bash", "/work", false));
       saved.save(new SavedTerminal("s2", "bash", "/work", false));
@@ -145,7 +150,7 @@ describe("SavedTerminals", () => {
     });
 
   it("keeps each terminal's last size through a later save", () => {
-    const saved: SavedTerminals = new SavedTerminals(databaseOf(SavedTerminals.migrations), new FakeModuleLog());
+    const saved: SavedTerminals = new SavedTerminals(databaseOf(), new FakeModuleLog());
     saved.save(new SavedTerminal("s1", "bash", "/work", false));
     saved.save(new SavedTerminal("s2", "bash", "/work", false));
 
@@ -157,7 +162,7 @@ describe("SavedTerminals", () => {
   });
 
   it("logs each write it can't make instead of throwing it", () => {
-    const database: FakeModuleDatabase = databaseOf(SavedTerminals.migrations);
+    const database: MemoryTerminalDatabase = databaseOf();
     const log: FakeModuleLog = new FakeModuleLog();
     const saved: SavedTerminals = new SavedTerminals(database, log);
     database.run("DROP TABLE terminals");
@@ -183,14 +188,24 @@ describe("SavedTerminals", () => {
   });
 
   it("logs what the database threw when it isn't an error", () => {
-    const database: FakeModuleDatabase = databaseOf(SavedTerminals.migrations);
+    const database: MemoryTerminalDatabase = databaseOf();
     const log: FakeModuleLog = new FakeModuleLog();
-    database.answer("run", () => {
+    database.onStep = () => {
       throw "The database is locked.";
-    });
+    };
 
     new SavedTerminals(database, log).forget("s1");
 
     assert.deepEqual(log.callsOf("write").map(t => t[0]), ["Terminal s1 could not be kept for the next run: The database is locked."]);
+  });
+
+  it("gives up to where each terminal was cleared, and the shell it showed last", () => {
+    const database: MemoryTerminalDatabase = databaseOf();
+    const saved: SavedTerminals = new SavedTerminals(database, new FakeModuleLog());
+    saved.save(new SavedTerminal("s1", "bash", "/work", false));
+    saved.save(new SavedTerminal("s2", "bash", "/work", false));
+    database.run("UPDATE terminals SET cleared_number = 3, cleared_count = 2, shown_shell = 'a' WHERE session_id = 's1'");
+
+    assert.deepEqual(saved.list().map(({ clearedUpTo, shownShell }) => [clearedUpTo.number, clearedUpTo.count, shownShell]), [[3, 2, "a"], [0, 0, null]]);
   });
 });

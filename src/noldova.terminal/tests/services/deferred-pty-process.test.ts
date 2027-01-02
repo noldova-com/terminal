@@ -246,16 +246,17 @@ describe("DeferredPtyProcess", () => {
     assert.equal(await deferred.endAsync(), true);
   });
 
-  it("was ended by force only when its started shell was", async () => {
+  it("was ended by force, and lives on without the app, only when its started shell was and does", async () => {
     const starter: Starter = new Starter();
     const deferred: DeferredPtyProcess = starter.create();
     starter.process.isEndForced = true;
+    starter.process.isLasting = true;
 
-    const before: boolean = deferred.isEndForced;
+    const before: readonly boolean[] = [deferred.isEndForced, deferred.isLasting];
     deferred.start();
     await starter.startedAsync();
 
-    assert.deepEqual([before, deferred.isEndForced], [false, true]);
+    assert.deepEqual([...before, deferred.isEndForced, deferred.isLasting], [false, false, true, true]);
     assert.equal(await deferred.endAsync(), true);
   });
 

@@ -12,6 +12,7 @@ import { type IModuleLog, Migration } from "@noldova/desktop.runtime";
 import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.protocol";
 
 import type { ITerminalDatabase } from "../interfaces/i-terminal-database.ts";
+import { ClearPlace } from "../models/clear-place.ts";
 import { SavedTerminal } from "../models/saved-terminal.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
@@ -46,7 +47,9 @@ export class SavedTerminals {
         Object.isNull(t[Resources.savedTerminalsNameColumn]) ? null : String(t[Resources.savedTerminalsNameColumn]),
         Number(t[Resources.savedTerminalsIsFolderReportedColumn]) === 1,
         SavedTerminals.readSize(t[Resources.savedTerminalsColumnsColumn], t[Resources.savedTerminalsRowsColumn]),
-        Object.isNull(t[Resources.savedTerminalsWindowKeyColumn]) ? null : String(t[Resources.savedTerminalsWindowKeyColumn])));
+        Object.isNull(t[Resources.savedTerminalsWindowKeyColumn]) ? null : String(t[Resources.savedTerminalsWindowKeyColumn]),
+        new ClearPlace(Number(t[Resources.savedTerminalsClearedNumberColumn]), Number(t[Resources.savedTerminalsClearedCountColumn])),
+        Object.isNull(t[Resources.savedTerminalsShownShellColumn]) ? null : String(t[Resources.savedTerminalsShownShellColumn])));
   }
 
   public save(terminal: SavedTerminal): void {

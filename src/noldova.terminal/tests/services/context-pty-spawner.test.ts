@@ -11,10 +11,17 @@ import "@noldova/context.core";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 
+import {
+  AttachedPseudoTerminal, LastingPseudoTerminalHost, LastingPseudoTerminalRecord, LastingPseudoTerminals, PseudoTerminal, PseudoTerminalExit, PseudoTerminalHostChangedException,
+  PseudoTerminalNotFoundException, type PseudoTerminalRequest
+} from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, it } from "vitest";
 
 import type { IPtyProcess } from "../../src/interfaces/i-pty-process.ts";
+import type { AttachedPty } from "../../src/models/attached-pty.ts";
 import { ContextPtySpawner } from "../../src/services/context-pty-spawner.ts";
+import { FakePtyHandle } from "../fixtures/fake-pty-handle.fixture.ts";
+import { FakeRuntimePartContext } from "../fixtures/fake-runtime-part-context.fixture.ts";
 import { SupervisedTerminals } from "../fixtures/supervised-terminals.fixture.ts";
 
 const CURSOR_QUERY: string = "\u001b[6n";
@@ -27,6 +34,10 @@ class SpawnedProcess {
       process.onData(t => output += t);
       process.onExit(() => resolve(output));
     });
+  }
+
+  public static terminalOf(handle: FakePtyHandle): PseudoTerminal {
+    return new PseudoTerminal(handle, "/bin/bash", new Date(), () => Promise.resolve(true));
   }
 
   public static readEnvironment(): Record<string, string> {
@@ -113,5 +124,115 @@ describe("ContextPtySpawner", () => {
 
     assert.match(result, /below/u);
     assert.equal(isAsked, process.platform === "win32");
+  });
+});
+
+describe("ContextPtySpawner with lasting terminals", () => {
+  const listOf = (host: string, key: string): LastingPseudoTerminals =>
+    new LastingPseudoTerminals(new LastingPseudoTerminalHost(host, 1), [new LastingPseudoTerminalRecord(key, "/bin/bash", 7, new Date(), 132, 40, null)], false);
+
+  it("starts a shell as a lasting one under its key, with the node-pty the module loads, and an ordinary one without a key", async () => {
+    const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    const requests: PseudoTerminalRequest[] = [];
+    context.answer("startPseudoTerminalAsync", t => {
+      requests.push(t);
+      return Promise.resolve(SpawnedProcess.terminalOf(new FakePtyHandle()));
+    });
+    const spawner: ContextPtySpawner = new ContextPtySpawner(context);
+
+    await spawner.spawnAsync("/bin/bash", ["-i"], "/work", 80, 24, {}, false, "s1");
+    await spawner.spawnAsync("/bin/bash", ["-i"], "/work", 80, 24, {}, false);
+
+    assert.deepEqual(requests.map(t => t.lasting?.key ?? null), ["s1", null]);
+    assert.match(requests[0]?.lasting?.libraryUrl ?? "", /^file:.*node-pty/u);
+  });
+
+  it("attaches a lasting shell with what it kept on its screen ahead of what it prints next, and says when that was cut short", async () => {
+    const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    const handle: FakePtyHandle = new FakePtyHandle();
+    context.answer("attachPseudoTerminalAsync", t => Promise.resolve(new AttachedPseudoTerminal(SpawnedProcess.terminalOf(handle), `kept ${t}`, true)));
+    context.answer("readLastingPseudoTerminalsAsync", () => Promise.resolve(listOf("h1", "s1")));
+    const output: string[] = [];
+
+    const attached: AttachedPty | null = await new ContextPtySpawner(context).attachAsync("s1", "h1");
+    assert.ok(!Object.isNull(attached));
+    handle.emitData("next");
+    attached.process.onData(t => output.push(t));
+    await new Promise<void>(resolve => queueMicrotask(resolve));
+
+    assert.deepEqual([output, attached.isTruncated, attached.size?.columns, attached.size?.rows], [["kept s1", "next"], true, 132, 40]);
+  });
+
+  it("throws away what it's told to of a replay before anything reads it", async () => {
+    const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    context.answer("attachPseudoTerminalAsync", () => Promise.resolve(new AttachedPseudoTerminal(SpawnedProcess.terminalOf(new FakePtyHandle()), "secret next", true)));
+    context.answer("readLastingPseudoTerminalsAsync", () => Promise.resolve(listOf("h1", "s1")));
+    const output: string[] = [];
+
+    const attached: AttachedPty | null = await new ContextPtySpawner(context).attachAsync("s1", "h1", (replay, isTruncated) => replay === "secret next" && isTruncated ? 7 : 0);
+    attached?.process.onData(t => output.push(t));
+    await new Promise<void>(resolve => queueMicrotask(resolve));
+
+    assert.deepEqual([output, attached?.replay, attached?.replayLength, attached?.discarded], [["next"], "next", 4, "secret "]);
+  });
+
+  it("lists the lasting shells with what runs in them and whether others may run", async () => {
+    const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    context.answer("readLastingPseudoTerminalsAsync", () => Promise.resolve(new LastingPseudoTerminals(new LastingPseudoTerminalHost("h1", 1), [
+      new LastingPseudoTerminalRecord("s1", "/bin/bash", 7, new Date(), 132, 40, null),
+      new LastingPseudoTerminalRecord("s2", "/bin/zsh", 8, new Date(), 132, 40, new PseudoTerminalExit(0, null))], true)));
+
+    assert.deepEqual(await new ContextPtySpawner(context).listLastingAsync(),
+      { hostId: "h1", shells: [{ key: "s1", program: "/bin/bash", hasExited: false }, { key: "s2", program: "/bin/zsh", hasExited: true }], mayOthersRun: true });
+    context.answer("readLastingPseudoTerminalsAsync", () => Promise.resolve(new LastingPseudoTerminals(null, [], false)));
+    assert.deepEqual(await new ContextPtySpawner(context).listLastingAsync(), { hostId: null, shells: [], mayOthersRun: false });
+  });
+
+  it("attaches and forgets a shell only in the terminal host that is meant, says nothing of it when another one answers, and passes on any other failure", async () => {
+    const context: FakeRuntimePartContext = new FakeRuntimePartContext();
+    const calls: string[] = [];
+    let host: LastingPseudoTerminals = listOf("h1", "other");
+    const answerAsync = (key: string, hostId?: string | null): Promise<never> => {
+      calls.push(`${key} in ${hostId}`);
+      return Promise.reject(key === "gone" ? new PseudoTerminalNotFoundException(key) : new Error("no answer"));
+    };
+    context.answer("readLastingPseudoTerminalsAsync", () => Promise.resolve(host));
+    context.answer("attachPseudoTerminalAsync", answerAsync);
+    context.answer("forgetPseudoTerminalAsync", answerAsync);
+    const spawner: ContextPtySpawner = new ContextPtySpawner(context);
+
+    assert.equal(await spawner.attachAsync("s1", "h1"), null);
+    assert.equal(await spawner.forgetAsync("s1", "h1"), true);
+    host = listOf("h1", "gone");
+    assert.equal(await spawner.attachAsync("gone", "h1"), null);
+    assert.equal(await spawner.forgetAsync("gone", "h1"), true);
+    assert.deepEqual(calls.splice(0), ["gone in h1", "gone in h1"]);
+
+    // The other one can have a shell of that name or none: both say nothing.
+    for (const other of [listOf("h2", "s1"), listOf("h2", "other"), new LastingPseudoTerminals(null, [], false)]) {
+      host = other;
+      await assert.rejects(spawner.attachAsync("s1", "h1"), PseudoTerminalHostChangedException);
+      await assert.rejects(spawner.forgetAsync("s1", "h1"), PseudoTerminalHostChangedException);
+      await assert.rejects(spawner.forgetAsync("s1", "h1", true), PseudoTerminalHostChangedException);
+    }
+    assert.deepEqual(calls.splice(0), []);
+    // Whoever means no certain host asks the one there is.
+    assert.equal(await spawner.forgetAsync("s1", null), true);
+    host = listOf("h1", "s1");
+    await assert.rejects(spawner.attachAsync("s1", "h1"), /no answer/u);
+    await assert.rejects(spawner.forgetAsync("s1", null), /no answer/u);
+    assert.deepEqual(calls.splice(0), ["s1 in h1", "s1 in h1"]);
+
+    assert.equal(await spawner.forgetAsync("s1", "h1", true), false);
+    host = new LastingPseudoTerminals(new LastingPseudoTerminalHost("h1", 1), [new LastingPseudoTerminalRecord("s1", "/bin/bash", 7, new Date(), 132, 40, new PseudoTerminalExit(0, null))], false);
+    assert.equal(await spawner.attachAsync("s1", "h1", () => 0, true), null);
+    // It can end between the list and the attaching, which Desktop tells at once.
+    host = listOf("h1", "s1");
+    const { terminal }: AttachedPseudoTerminal = new AttachedPseudoTerminal(SpawnedProcess.terminalOf(new FakePtyHandle()), "", false);
+    Object.defineProperty(terminal, "hasExited", { value: true });
+    context.answer("attachPseudoTerminalAsync", () => Promise.resolve(new AttachedPseudoTerminal(terminal, "", false)));
+    assert.equal(await spawner.attachAsync("s1", "h1", () => 0, true), null);
+    assert.ok(!Object.isNull(await spawner.attachAsync("s1", "h1")));
+    assert.deepEqual(calls, []);
   });
 });

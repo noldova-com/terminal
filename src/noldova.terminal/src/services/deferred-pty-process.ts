@@ -53,6 +53,10 @@ export class DeferredPtyProcess implements IPtyProcess {
     return this.process?.isEndForced ?? false;
   }
 
+  public get isLasting(): boolean {
+    return this.process?.isLasting ?? false;
+  }
+
   public get isKeepingInput(): boolean {
     return !Object.isNull(this.typeEarly) && !this.hasFailed;
   }
