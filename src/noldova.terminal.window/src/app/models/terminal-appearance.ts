@@ -20,4 +20,9 @@ export class TerminalAppearance {
     this.fontSize = fontSize;
     this.scrollbarSize = scrollbarSize;
   }
+
+  /** Whether the theme's colors are these. A terminal given a theme again, even an equal one, forgets the colors its programs set. */
+  public hasTheme(theme: ITheme | undefined): boolean {
+    return JSON.stringify(theme) === JSON.stringify(this.theme);
+  }
 }

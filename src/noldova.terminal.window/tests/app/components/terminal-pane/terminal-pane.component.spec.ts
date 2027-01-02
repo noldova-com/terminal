@@ -1435,6 +1435,29 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(size()).toBe("12px"), { timeout: SpecWait.milliseconds });
   });
 
+  it("keeps a color a program set when only the font size changes, and takes the theme's once the theme changes", async () => {
+    const root: CSSStyleDeclaration = document.documentElement.style;
+    onTestFinished(() => void root.removeProperty("--nol-terminal-ansi-yellow"));
+    root.setProperty("--nol-terminal-ansi-yellow", "#806000");
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.startAsync();
+    const size = (): string => getComputedStyle(host.element.querySelector(".xterm-rows") ?? host.element).fontSize;
+    const color = (): string => getComputedStyle(host.element.querySelector(".xterm-bg-3") ?? host.element).backgroundColor;
+    const drawn: string = "\u001b[43mcolor\u001b[0m ";
+    host.runtime.output("s1", 0, drawn);
+    await vi.waitFor(() => expect(color()).toBe("rgb(128, 96, 0)"), { timeout: SpecWait.milliseconds });
+    host.runtime.output("s1", drawn.length, "\u001b]4;3;#12ab34\u0007");
+    await vi.waitFor(() => expect(color()).toBe("rgb(18, 171, 52)"), { timeout: SpecWait.milliseconds });
+
+    host.runtime.context.changeSetting(Resources.fontSizeSetting, 19);
+    await vi.waitFor(() => expect(size()).toBe("19px"), { timeout: SpecWait.milliseconds });
+    const kept: string = color();
+    root.setProperty("--nol-terminal-ansi-yellow", "#604000");
+
+    await vi.waitFor(() => expect(color()).toBe("rgb(96, 64, 0)"), { timeout: SpecWait.milliseconds });
+    expect(kept).toBe("rgb(18, 171, 52)");
+  });
+
   it("draws at its default 12 pixels when the Font size setting isn't a number", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     host.runtime.context.settings.set(Resources.fontSizeSetting, 17);
