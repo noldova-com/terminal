@@ -128,6 +128,23 @@ TerminalStart.openAsDocuments();
 - The function `openAsDocuments` returns takes the request back for the next activation; a window that already started keeps its documents.
 - An app that never asks keeps its terminals in the bottom dock and opens none at start, as before.
 
+### Features an app names
+
+Some features show only in an app that asks for them, so an app that takes a new version looks and works as before.
+The window app's entry names them before the window starts:
+
+```ts
+import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+
+TerminalStart.offer(TerminalFeature.Find);
+```
+
+- `Find` adds the commands Find in terminal, `terminal.find`, Find next and Find previous in terminal, `terminal.findNext` and `terminal.findPrevious`, and Clear terminal, `terminal.clear`.
+  In a window that shows its terminals as documents they have keys: Cmd+F, Cmd+G, Cmd+Shift+G and Cmd+Shift+K on macOS, and Ctrl+Shift+F and Ctrl+Shift+K for find and clear elsewhere.
+- Find searches the lines loaded in the window, not older ones that load once the person scrolls up, so "No matches" can be said of a terminal that holds the text further up.
+- Clear terminal empties the terminal down to the line the cursor is on, also of the lines stored for scrolling up. It can't be taken back.
+- The function `offer` returns takes its names back for the next activation; a window that already started keeps its features.
+
 ## Terminals tied to the app's own things
 
 An app can tie a terminal to something of its own, such as a chat, with an owner: a string of 1 to 256 characters it chooses, starting with its module's id, such as `example.chat/42`.

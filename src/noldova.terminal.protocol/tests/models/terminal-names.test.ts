@@ -21,13 +21,13 @@ export class TerminalNamesTests {
       TerminalNames.detachMethod, TerminalNames.linesMethod, TerminalNames.restoreMethod, TerminalNames.closeOwnerMethod, TerminalNames.launchMethod,
       TerminalNames.runMethod, TerminalNames.runOutputMethod, TerminalNames.windowStartedMethod, TerminalNames.showOwnerMethod,
       TerminalNames.renameMethod, TerminalNames.completeMethod, TerminalNames.findCommandsMethod, TerminalNames.describeMethod, TerminalNames.writeMethod,
-      TerminalNames.changeFolderMethod
+      TerminalNames.changeFolderMethod, TerminalNames.clearTextMethod
     ]);
     Expect.same([
       "terminal.shells", "terminal.open", "terminal.close", "terminal.restart", "terminal.sessions", "terminal.attach", "terminal.input",
       "terminal.resize", "terminal.ack", "terminal.visibility", "terminal.detach", "terminal.lines", "terminal.restore", "terminal.closeOwner",
       "terminal.launch", "terminal.run", "terminal.runOutput", "terminal.windowStarted", "terminal.showOwner", "terminal.rename",
-      "terminal.complete", "terminal.findCommands", "terminal.describe", "terminal.write", "terminal.changeFolder"
+      "terminal.complete", "terminal.findCommands", "terminal.describe", "terminal.write", "terminal.changeFolder", "terminal.clearText"
     ], TerminalNames.methods);
   }
 

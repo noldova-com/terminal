@@ -1437,6 +1437,11 @@ export declare class Resources {
   public static readonly changeFolderMethod: string;
 
   /**
+   * The name of the `terminal.clearText` method.
+   */
+  public static readonly clearTextMethod: string;
+
+  /**
    * The name of a message's `folder` field.
    */
   public static readonly folderField: string;
@@ -5690,6 +5695,13 @@ export declare class TerminalNames {
    * asking connection doesn't reach, or one that ends first, is refused as missing.
    */
   public static readonly changeFolderMethod: string;
+
+  /**
+   * `"terminal.clearText"`, which takes a {@link TerminalReference} and empties the terminal down to the line its cursor is on, with the lines
+   * stored from before; while a full-screen program runs it changes nothing. It answers `null` at once: a pane attaches again to draw the
+   * terminal as it is then. A terminal the asking connection doesn't reach is refused as missing.
+   */
+  public static readonly clearTextMethod: string;
 
   /**
    * `"terminal.closed"`, which carries the {@link TerminalReference} of a terminal with an owner that closed, by

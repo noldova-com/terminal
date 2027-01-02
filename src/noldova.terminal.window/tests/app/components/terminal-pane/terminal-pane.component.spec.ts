@@ -25,6 +25,7 @@ import { cdp } from "vitest/browser";
 import { TerminalPaneComponent } from "../../../../src/app/components/terminal-pane/terminal-pane.component.ts";
 import { CommandColoring } from "../../../../src/app/services/command-coloring.ts";
 import { CommandSuggestion } from "../../../../src/app/services/command-suggestion.ts";
+import { PaneActions } from "../../../../src/app/services/pane-actions.ts";
 import { PaneSelection } from "../../../../src/app/services/pane-selection.ts";
 import { SessionSizing } from "../../../../src/app/services/session-sizing.ts";
 import { TerminalFocus } from "../../../../src/app/services/terminal-focus.ts";
@@ -1839,6 +1840,64 @@ describe("TerminalPaneComponent", () => {
     const strip: HTMLElement = PaneHost.find(host.element, ".nol-terminal-pane-ended", HTMLElement);
     expect(document.querySelector(".cdk-live-announcer-element")?.textContent).toBe("The shell exited with code 2.");
     expect([strip.getAttribute("role"), strip.getAttribute("aria-live"), strip.closest("[aria-live]")]).toEqual([null, null, null]);
+  });
+
+  it("opens find in the pane used last, goes to the next match, and gives the focus back once it closes", async () => {
+    refuseWebGl();
+    const before: boolean = Object.isNull(PaneActions.last);
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "word\r\nword";
+    host.runtime.offset = host.runtime.snapshot.length;
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("word"), { timeout: SpecWait.milliseconds });
+    host.textarea.focus();
+
+    PaneActions.last?.findNext(false);
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Find in terminal"), { timeout: SpecWait.milliseconds });
+    const find: HTMLElement = PaneHost.find(host.element, "nol-terminal-find", HTMLElement);
+    const field: HTMLInputElement = PaneHost.find(find, "input", HTMLInputElement);
+    const state = (): string | undefined => find.querySelector("[role=status]")?.textContent;
+    field.value = "word";
+    field.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(state()).toBe("2 of 2"), { timeout: SpecWait.milliseconds });
+    PaneActions.last?.findNext(true);
+    await vi.waitFor(() => expect(state()).toBe("1 of 2"), { timeout: SpecWait.milliseconds });
+    PaneActions.last?.find();
+    await vi.waitFor(() => expect(state()).toBe("2 of 2"), { timeout: SpecWait.milliseconds });
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(host.element.querySelector("nol-terminal-find")).toBeNull(), { timeout: SpecWait.milliseconds });
+
+    expect([before, document.activeElement]).toEqual([true, host.textarea]);
+    host.fixture.destroy();
+    expect(PaneActions.last).toBeNull();
+  });
+
+  it("has the runtime clear its terminal, draws what is left and lets go of a selection in it, and logs a clear it refused", async () => {
+    refuseWebGl();
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
+    host.runtime.snapshot = "old text\r\n$ ";
+    host.runtime.offset = host.runtime.snapshot.length;
+    await host.attachedAsync();
+    await vi.waitFor(() => expect(host.text).toContain("old text"), { timeout: SpecWait.milliseconds });
+    host.textarea.focus();
+    host.runtime.context.handlers.set(TerminalNames.clearTextMethod, () => Promise.reject(new Error("no connection")));
+
+    PaneActions.last?.clear();
+    await vi.waitFor(() => expect(host.runtime.context.logs).toContain("The terminal couldn't be cleared: Error: no connection"), { timeout: SpecWait.milliseconds });
+    const refused: string = host.text;
+    const source: ISelectionSource | undefined = host.runtime.context.selectionSources.get(host.element);
+    host.pointAt("mousedown", 2, 1, { detail: 3, button: 0 });
+    host.pointAt("mouseup", 2, 1, { detail: 3, button: 0 });
+    const selected: string | undefined = source?.readSelection();
+    host.runtime.context.handlers.set(TerminalNames.clearTextMethod, async () => {
+      host.runtime.snapshot = "$ ";
+      return null;
+    });
+    PaneActions.last?.clear();
+
+    await vi.waitFor(() => expect(host.text).not.toContain("old text"), { timeout: SpecWait.milliseconds });
+    expect([refused.includes("old text"), host.text.trimEnd(), selected, source?.hasSelection()]).toEqual([true, "$", "old text", false]);
+    expect(host.runtime.context.sent(TerminalNames.clearTextMethod)).toEqual([{ sessionId: "s1" }, { sessionId: "s1" }]);
   });
 
   it("hands a failure while it creates its terminal to the window's error handler", async () => {

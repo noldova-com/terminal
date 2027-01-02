@@ -47,6 +47,18 @@ export { TerminalStartFolder } from "@noldova/terminal.window";
 export { TerminalStart } from "@noldova/terminal.window";
 
 /**
+ * The features an app gets only when it names them, from `@noldova/terminal.window`.
+ *
+ * @example
+ * ```ts
+ * import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
+ *
+ * TerminalStart.offer(TerminalFeature.Find);
+ * ```
+ */
+export { TerminalFeature } from "@noldova/terminal.window";
+
+/**
  * The base of every exception the window part throws, from `@noldova/terminal.window`.
  *
  * @example

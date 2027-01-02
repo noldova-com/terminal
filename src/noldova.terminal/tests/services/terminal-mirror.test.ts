@@ -220,6 +220,49 @@ describe("TerminalMirror", () => {
     await recorder.history.closeAsync();
   });
 
+  it("empties down to the cursor's line with the lines stored from before, and goes on numbering from there", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(20, 3);
+    await MirrorSteps.writeAsync(mirror, `${"old-row\r\n".repeat(1200)}$ `);
+    mirror.startInput();
+    await MirrorSteps.writeAsync(mirror, "make");
+    const before: MirrorLine = await mirror.anchorAsync(null);
+    const stored: number = recorder.history.stored.end;
+
+    mirror.clear();
+    const snapshot: MirrorSnapshot = await mirror.snapshotAsync();
+    const after: MirrorLine = await mirror.anchorAsync(null);
+    const typed: string | null = await mirror.endInput();
+    const next: MirrorSnapshot = await MirrorSteps.writeAsync(mirror, "\r\nnew");
+
+    assert.ok(stored > 0);
+    assert.deepEqual([recorder.history.stored.start, recorder.history.stored.end], [stored, stored]);
+    assert.deepEqual([snapshot.snapshot, snapshot.input, typed, next.snapshot], ["$ make", new TerminalInputStart(0, 2, null), "make", "$ make\r\nnew"]);
+    assert.deepEqual([before.number, after.number], [1200, 1200]);
+    mirror.dispose();
+    await recorder.history.closeAsync();
+  });
+
+  it("empties the rows below the cursor on the first row too, and a screen of one line, but no full-screen program's", async () => {
+    const recorder: MirrorRecorder = new MirrorRecorder();
+    const mirror: TerminalMirror = recorder.create(20, 3);
+    await MirrorSteps.writeAsync(mirror, "one\r\ntwo\r\nthree\u001b[H");
+
+    mirror.clear();
+    const first: MirrorSnapshot = await mirror.snapshotAsync();
+    mirror.clear();
+    const again: MirrorSnapshot = await mirror.snapshotAsync();
+    await MirrorSteps.writeAsync(mirror, "\r\nkept\u001b[?1049hprogram");
+    mirror.clear();
+    const program: MirrorSnapshot = await mirror.snapshotAsync();
+    mirror.clear();
+    mirror.dispose();
+
+    assert.deepEqual([first.snapshot.replace("\u001b[3D", String.empty), again.snapshot.replace("\u001b[3D", String.empty)], ["one", "one"]);
+    assert.ok(program.snapshot.includes("kept") && program.snapshot.includes("program"));
+    await recorder.history.closeAsync();
+  });
+
   it("stores nothing of the alternate screen", async () => {
     const recorder: MirrorRecorder = new MirrorRecorder();
     const mirror: TerminalMirror = recorder.create(20, 3);

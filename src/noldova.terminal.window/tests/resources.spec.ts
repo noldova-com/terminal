@@ -27,6 +27,11 @@ describe("Resources", () => {
     expect([Resources.storedLinesCap, Resources.storedPageLines, Resources.storedPages]).toEqual([50_000, 500, 100]);
   });
 
+  it("says which match is shown of how many, as far as they are counted", () => {
+    expect([Resources.formatFindState(0, 0), Resources.formatFindState(0, 1), Resources.formatFindState(-1, 999), Resources.formatFindState(-1, 1_000), Resources.formatFindState(2, 1_000)])
+      .toEqual(["No matches", "1 of 1", "999", "1,000+", "3 of 1,000+"]);
+  });
+
   it("names a font for the font loader", () => {
     expect(Resources.formatFont(13, "\"Noldova Mono\", monospace")).toBe("13px \"Noldova Mono\", monospace");
   });

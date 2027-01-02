@@ -17,6 +17,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { TerminalPanelComponent } from "../../../../src/app/components/terminal-panel/terminal-panel.component.ts";
 import type { TerminalAppearance } from "../../../../src/app/models/terminal-appearance.ts";
+import { PaneActions } from "../../../../src/app/services/pane-actions.ts";
 import { TerminalThemeReader } from "../../../../src/app/services/terminal-theme-reader.ts";
 import { Resources } from "../../../../src/resources.ts";
 import { Contrast } from "../../../../tests/fixtures/contrast.fixture.ts";
@@ -375,6 +376,41 @@ describe("TerminalPanelComponent in the kit's look", () => {
     const wrappedText: DOMRect = (stripElement.querySelector<HTMLElement>(".nol-terminal-pane-ended-text") ?? stripElement).getBoundingClientRect();
     const wrappedButton: DOMRect = (stripElement.querySelector<HTMLElement>("button") ?? stripElement).getBoundingClientRect();
     expect([Math.round(wrappedButton.top - wrappedText.bottom), Math.round(wrappedButton.left - wrappedStrip.left)]).toEqual([12, 12]);
+  });
+
+  it.each(AppearanceFixture.modes)("shows find in the pane's top end corner, beside the scrollbar, and marks what it found, in %s mode", async mode => {
+    await KitStylesheetFixture.ensureAsync();
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host = shown;
+    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
+    await shown.attachedAsync();
+    shown.runtime.output("mine", 0, output);
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1))
+      .toEqual({ sessionId: "mine", paneId: expect.any(String), offset: output.length }), { timeout: DrawnWait.milliseconds });
+    shown.textarea.focus();
+
+    PaneActions.last?.find();
+    await vi.waitFor(() => expect(shown.element.querySelector("nol-terminal-find")).not.toBeNull(), { timeout: DrawnWait.milliseconds });
+    const find: HTMLElement = PaneHost.find(shown.element, "nol-terminal-find", HTMLElement);
+    const field: HTMLInputElement = PaneHost.find(find, "input", HTMLInputElement);
+    field.value = "work";
+    field.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => expect(find.querySelector("[role=status]")?.textContent).toBe("3 of 3"), { timeout: DrawnWait.milliseconds });
+    await PanelSquares.framesAsync();
+    await page.screenshot({ element: shown.element, path: `${screenshots}/terminal-panel-find-${mode.toLowerCase()}.png` });
+
+    const pane: DOMRect = PaneHost.find(shown.element, "nol-terminal-pane", HTMLElement).getBoundingClientRect();
+    const scrollbar: DOMRect = scrollbarOf(shown).getBoundingClientRect();
+    const box: DOMRect = find.getBoundingClientRect();
+    expect([Math.round(scrollbar.left - box.right), Math.round(box.top - pane.top)]).toEqual([4, 4]);
+    expect(box.left).toBeGreaterThan(pane.left);
+    expect([...find.querySelectorAll("button")].map(t => inside(t.getBoundingClientRect(), box))).toEqual([true, true, true, true]);
+
+    shown.element.style.inlineSize = "240px";
+    await PanelSquares.framesAsync();
+    const narrow: DOMRect = find.getBoundingClientRect();
+    expect([narrow.left >= shown.element.getBoundingClientRect().left, narrow.right <= shown.element.getBoundingClientRect().right]).toEqual([true, true]);
   });
 
   it.each(AppearanceFixture.modes)("keeps its scrollbar at the kit's size and look at the pane's end edge from top to bottom, its thumb travelling all of it, running and ended, and fits the shell inside the text's inset, in %s mode", async mode => {

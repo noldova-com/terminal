@@ -7,11 +7,12 @@
  */
 
 import { WindowApplication } from "@noldova/desktop.window/build";
-import { TerminalStart } from "@noldova/terminal/window";
+import { TerminalFeature, TerminalStart } from "@noldova/terminal/window";
 
 import { gallery } from "../../../_build/generated/gallery";
 import { productAbout, productName } from "../../../_build/generated/product";
 import { moduleMenus, windowPartSources } from "../../../_build/generated/window-parts";
 
 TerminalStart.openAsDocuments();
+TerminalStart.offer(...Object.values(TerminalFeature));
 await WindowApplication.startAsync({ productName, about: productAbout, windowParts: windowPartSources, menus: moduleMenus, gallery });

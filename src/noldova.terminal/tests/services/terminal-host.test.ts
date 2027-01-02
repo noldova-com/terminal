@@ -1598,6 +1598,19 @@ describe("TerminalHost", () => {
     await assert.rejects(fixture.host.handleAsync("terminal.unknown", null, APP), UnknownMethodException);
   });
 
+  it("clears a terminal for the app, and refuses one it doesn't have", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    fixture.process.emitData("old text\r\n$ ");
+
+    const answer: JsonValue = await fixture.host.handleAsync("terminal.clearText", { sessionId }, APP);
+    const attachment: TerminalAttachment = TerminalAttachment.fromJson(await fixture.host.handleAsync("terminal.attach", { sessionId, paneId: "p1" }, APP));
+
+    assert.deepEqual([answer, attachment.snapshot], [null, "$ "]);
+    await assert.rejects(fixture.host.handleAsync("terminal.clearText", { sessionId: "s9" }, APP), SessionNotFoundException);
+    await fixture.endAllAsync();
+  });
+
   it("refuses a session it does not have", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
 

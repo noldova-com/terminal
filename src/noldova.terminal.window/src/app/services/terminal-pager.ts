@@ -41,6 +41,8 @@ export class TerminalPager {
   private isAttached: boolean = true;
   private isRebuilding: boolean = false;
   private isReturning: boolean = false;
+  /** The runtime's text changed while the terminal was drawn anew, so it has to be drawn again. */
+  private isOutdated: boolean = false;
   /** The normal screen's first row; it's gone once the terminal had more lines than it keeps, and undefined while only the alternate screen was drawn. */
   private top: IMarker | undefined = undefined;
   /** The first row the runtime's screen was drawn at below stored pages, or null when it was drawn alone, from the top. */
@@ -144,6 +146,16 @@ export class TerminalPager {
       void this.extendAsync(() => this.extendDownAsync());
   }
 
+  /** Draws the terminal anew as the runtime has it now. */
+  public redraw(): void {
+    if (this.isRebuilding)
+      this.isOutdated = true;
+    else if (this.isLoaded) {
+      this.isReturning = true;
+      void this.extendAsync(() => this.comeBackAsync(), true);
+    }
+  }
+
   /** Runs one drawing after another, so that none writes into the terminal another one reset. */
   private queueAsync<T>(draw: () => Promise<T>): Promise<T> {
     const drawing: Promise<T> = this.drawing.then(draw);
@@ -203,6 +215,11 @@ export class TerminalPager {
       if (!Object.isNull(this.followed))
         this.window.follow(this.followed);
       this.followed = null;
+    }
+    if (this.isOutdated) {
+      this.isOutdated = false;
+      this.redraw();
+      return;
     }
     if (this.isAttached) {
       this.isReturning = false;

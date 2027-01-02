@@ -34,6 +34,7 @@ export class TerminalNames {
   public static readonly describeMethod: string = Resources.describeMethod;
   public static readonly writeMethod: string = Resources.writeMethod;
   public static readonly changeFolderMethod: string = Resources.changeFolderMethod;
+  public static readonly clearTextMethod: string = Resources.clearTextMethod;
   public static readonly outputEvent: string = Resources.outputEvent;
   public static readonly exitedEvent: string = Resources.exitedEvent;
   public static readonly restartedEvent: string = Resources.restartedEvent;
@@ -80,7 +81,8 @@ export class TerminalNames {
     TerminalNames.findCommandsMethod,
     TerminalNames.describeMethod,
     TerminalNames.writeMethod,
-    TerminalNames.changeFolderMethod
+    TerminalNames.changeFolderMethod,
+    TerminalNames.clearTextMethod
   ];
   public static readonly events: readonly string[] = [
     TerminalNames.outputEvent,

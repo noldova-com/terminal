@@ -41,6 +41,7 @@ import {
   TerminalFindCommandsParams,
   TerminalMissingCommands,
   TerminalNames,
+  TerminalReference,
   TerminalSize
 } from "@noldova/terminal.protocol";
 import { ButtonComponent, ButtonVariant, ClipboardWriter, LinkOpenEvent, type LinkGesture } from "@noldova/ui.components.angular";
@@ -48,6 +49,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type IBuffer } from "@xterm/xterm";
 
 import { Resources } from "../../../resources.ts";
+import type { IPaneActions } from "../../interfaces/i-pane-actions.ts";
 import { EndedPane } from "../../models/ended-pane.ts";
 import type { TerminalAppearance } from "../../models/terminal-appearance.ts";
 import { CommandColoring } from "../../services/command-coloring.ts";
@@ -56,6 +58,7 @@ import { CompletionList } from "../../services/completion-list.ts";
 import { DecorationList } from "../../services/decoration-list.ts";
 import { KeyRouter } from "../../services/key-router.ts";
 import { LinkPolicy } from "../../services/link-policy.ts";
+import { PaneActions } from "../../services/pane-actions.ts";
 import { PaneFitter } from "../../services/pane-fitter.ts";
 import { PaneInput } from "../../services/pane-input.ts";
 import { PaneScrollbar } from "../../services/pane-scrollbar.ts";
@@ -70,13 +73,14 @@ import { PaneSelection } from "../../services/pane-selection.ts";
 import { TerminalPager } from "../../services/terminal-pager.ts";
 import { TerminalThemeReader } from "../../services/terminal-theme-reader.ts";
 import { UrlLinkProvider } from "../../services/url-link-provider.ts";
+import { TerminalFindComponent } from "../terminal-find/terminal-find.component.ts";
 
 @Component({
   selector: "nol-terminal-pane",
   templateUrl: "./terminal-pane.component.html",
   styleUrls: ["../../../../../../node_modules/@xterm/xterm/css/xterm.css", "./terminal-pane.component.css"],
   encapsulation: ViewEncapsulation.None,
-  imports: [ButtonComponent, KeepsCtrlKeysDirective],
+  imports: [ButtonComponent, KeepsCtrlKeysDirective, TerminalFindComponent],
   host: { "[attr.title]": "linkTarget()" }
 })
 export class TerminalPaneComponent {
@@ -95,6 +99,7 @@ export class TerminalPaneComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly screen: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("screen");
   private readonly scrollbar: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("scrollbar");
+  private readonly findBar: Signal<TerminalFindComponent | undefined> = viewChild(TerminalFindComponent);
   private readonly isMac: boolean = navigator.platform.startsWith(Resources.macPlatformPrefix);
   private readonly keys: KeyRouter = new KeyRouter(this.isMac, navigator.platform.startsWith(Resources.windowsPlatformPrefix));
   private readonly cleanups: (() => void)[] = [];
@@ -104,6 +109,7 @@ export class TerminalPaneComponent {
   private terminal: Terminal | undefined = undefined;
   private fontSize: number = Resources.defaultFontSize;
   private restyleTerminal: (() => void) | undefined = undefined;
+  private redrawCleared: (() => void) | undefined = undefined;
   private isSuggesting: boolean = true;
   private suggestion: CommandSuggestion | undefined = undefined;
   private isColoring: boolean = false;
@@ -115,6 +121,7 @@ export class TerminalPaneComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly buttonVariant: typeof ButtonVariant = ButtonVariant;
   protected readonly ended: WritableSignal<EndedPane | null> = signal<EndedPane | null>(null);
+  protected readonly isFinding: WritableSignal<boolean> = signal<boolean>(false);
   protected readonly linkTarget: WritableSignal<string | null> = signal<string | null>(null);
 
   public readonly sessionId: InputSignal<string> = input.required<string>();
@@ -168,6 +175,30 @@ export class TerminalPaneComponent {
     const style: CSSStyleDeclaration = getComputedStyle(screen);
     return this.host.clientHeight - screen.clientHeight + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom) +
       rows * untracked(this.height);
+  }
+
+  protected closeFind(): void {
+    this.isFinding.set(false);
+    this.terminal?.focus();
+  }
+
+  private openFind(terminal: Terminal): void {
+    this.isFinding.set(true);
+    afterNextRender(() => this.findBar()?.open(terminal), { injector: this.injector });
+  }
+
+  private findNext(terminal: Terminal, isBackward: boolean): void {
+    const bar: TerminalFindComponent | undefined = this.findBar();
+    if (Object.isUndefined(bar))
+      this.openFind(terminal);
+    else
+      bar.find(isBackward);
+  }
+
+  private clear(): void {
+    this.context.requestAsync(TerminalNames.clearTextMethod, new TerminalReference(untracked(this.sessionId)).toJson()).then(
+      () => this.redrawCleared?.(),
+      (error: unknown) => this.context.log(Resources.formatClearFailed(error)));
   }
 
   private async createAsync(): Promise<void> {
@@ -234,7 +265,16 @@ export class TerminalPaneComponent {
     const paneInput: PaneInput = new PaneInput(suggestion, coloring);
     let pager: TerminalPager = this.connect(terminal, fitter, sessionId, paneInput, coloring, completions, selection);
     let leave: () => void = SessionSizing.join(sessionId, sized);
-    const claim = (): void => SessionSizing.claim(sessionId, sized);
+    this.redrawCleared = () => {
+      selection.clear();
+      pager.redraw();
+    };
+    const actions: IPaneActions = { isShown: () => untracked(this.shown), find: () => this.openFind(terminal), findNext: t => this.findNext(terminal, t), clear: () => this.clear() };
+    this.cleanups.push(() => PaneActions.leave(actions));
+    const claim = (): void => {
+      PaneActions.use(actions);
+      SessionSizing.claim(sessionId, sized);
+    };
     this.host.addEventListener(Resources.focusInEvent, claim);
     terminal.onData(t => {
       if (!Resources.colorReport.test(t) || SessionSizing.isSizing(sessionId, sized))
@@ -295,6 +335,7 @@ export class TerminalPaneComponent {
       () => {
         this.terminal = undefined;
         this.restyleTerminal = undefined;
+        this.redrawCleared = undefined;
         this.suggestion = undefined;
         this.coloring = undefined;
         this.completions = undefined;
