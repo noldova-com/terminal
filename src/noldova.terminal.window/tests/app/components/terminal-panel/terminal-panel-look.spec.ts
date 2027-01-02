@@ -8,7 +8,7 @@
 
 import "@noldova/context.core";
 
-import { TerminalNames, TerminalResizeParams, type TerminalSize } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, TerminalNames, TerminalResizeParams, type TerminalSize } from "@noldova/terminal.protocol";
 import { DefaultTheme, ThemeMode, type Theme } from "@noldova/ui.components.angular";
 import { AppearanceFixture, KitStylesheetFixture } from "@noldova/ui.components.angular/testing";
 import { Terminal, type IDisposable } from "@xterm/xterm";
@@ -308,6 +308,40 @@ describe("TerminalPanelComponent in the kit's look", () => {
     surface?.remove();
     surface = null;
     AppearanceFixture.reset();
+  });
+
+  it.each(AppearanceFixture.modes)("says under the terminal that a text is too long to paste, in the look of an ended shell's strip, in %s mode", async mode => {
+    await KitStylesheetFixture.ensureAsync();
+    AppearanceFixture.apply(DefaultTheme.theme, mode);
+    const shown: PaneHost<TerminalPanelComponent> = new PaneHost(TerminalPanelComponent, true);
+    host = shown;
+    shown.runtime.addSession("mine", "bash", "/work", null, false, true);
+    await shown.attachedAsync();
+    shown.runtime.output("mine", 0, output);
+    await vi.waitFor(() => expect(shown.runtime.context.sent(TerminalNames.ackMethod).at(-1))
+      .toEqual({ sessionId: "mine", paneId: expect.any(String), offset: output.length }), { timeout: DrawnWait.milliseconds });
+    const data: DataTransfer = new DataTransfer();
+    data.setData("text/plain", "x".repeat(ProtocolResources.maximumPasteLength));
+
+    shown.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    await shown.settleAsync();
+    const stripElement: HTMLElement = PaneHost.find(shown.element, ".nol-terminal-pane-paste-note", HTMLElement);
+    await vi.waitFor(() => expect(shown.screen.getBoundingClientRect().bottom).toBeLessThanOrEqual(stripElement.getBoundingClientRect().top),
+      { timeout: DrawnWait.milliseconds });
+    await PanelSquares.framesAsync();
+    await page.screenshot({ element: shown.element, path: `${screenshots}/terminal-panel-paste-too-long-${mode.toLowerCase()}.png` });
+
+    const panel: DOMRect = shown.element.getBoundingClientRect();
+    const strip: DOMRect = stripElement.getBoundingClientRect();
+    const text: DOMRect = PaneHost.find(stripElement, "span", HTMLElement).getBoundingClientRect();
+    const buttonElement: HTMLElement = PaneHost.find(stripElement, "button", HTMLElement);
+    const button: DOMRect = buttonElement.getBoundingClientRect();
+    expect([stripElement.querySelector("span")?.textContent, buttonElement.textContent.trim()])
+      .toEqual(["This text is too long to paste. The limit is 16 million characters.", "Dismiss"]);
+    expect([Math.round(strip.left - panel.left), Math.round(panel.right - strip.right), Math.round(panel.bottom - strip.bottom)]).toEqual([0, 0, 0]);
+    expect([Math.round(text.left - strip.left), Math.round(strip.right - button.right)]).toEqual([12, 12]);
+    expect(Math.abs(text.top + text.bottom - button.top - button.bottom)).toBeLessThan(2);
+    expect([getComputedStyle(stripElement).borderTopColor, getComputedStyle(buttonElement).color]).toEqual([borders[mode], resolve("var(--nol-text)")]);
   });
 
   it.each(AppearanceFixture.modes)("draws a running and an ended shell on the window's background, painting none of its own, in %s mode, inset 6 by 10 pixels with lines 1.3 apart", async mode => {

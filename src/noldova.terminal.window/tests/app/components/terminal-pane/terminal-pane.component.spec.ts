@@ -706,7 +706,7 @@ describe("TerminalPaneComponent", () => {
     await host.settleAsync();
 
     const [pane, screen, strip] = placed;
-    expect(text).toBe("This text is too long to paste into a terminal: it has more than 16 million characters. Nothing was pasted.");
+    expect(text).toBe("This text is too long to paste. The limit is 16 million characters.");
     expect([isDismissed, isBack, inputs, findNote()]).toEqual([true, true, [], null]);
     expect(document.activeElement).toBe(host.textarea);
     expect([strip?.left, strip?.right, strip?.bottom]).toEqual([pane?.left, pane?.right, pane?.bottom]);
