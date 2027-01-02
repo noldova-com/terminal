@@ -684,7 +684,7 @@ describe("TerminalPaneComponent", () => {
     });
 
   it("says in the pane that a text is too long to paste and sends nothing of it, until it is dismissed or a shorter one is pasted", async () => {
-    const host: PaneHost<TerminalPaneComponent> = createPane();
+    const host: PaneHost<TerminalPaneComponent> = createPane(true);
     await host.attachedAsync();
     PaneHost.fill(host.element);
     const longest: number = ProtocolResources.maximumPasteLength - "\u001b[200~\u001b[201~".length;
