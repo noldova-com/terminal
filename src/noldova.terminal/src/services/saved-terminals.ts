@@ -8,14 +8,16 @@
 
 import "@noldova/context.core";
 
-import { type IModuleDatabase, type IModuleLog, Migration } from "@noldova/desktop.runtime";
+import { type IModuleLog, Migration } from "@noldova/desktop.runtime";
 import { Resources as ProtocolResources, TerminalSize } from "@noldova/terminal.protocol";
 
+import type { ITerminalDatabase } from "../interfaces/i-terminal-database.ts";
 import { SavedTerminal } from "../models/saved-terminal.ts";
 import { Resources } from "../resources.ts";
 import { FailureText } from "./failure-text.ts";
 
 export class SavedTerminals {
+  /** The steps of the module's database, in which earlier versions kept the terminals. */
   public static readonly migrations: readonly Migration[] = [
     new Migration(Resources.savedTerminalsCreateTerminalsMigration, [Resources.savedTerminalsCreateTerminalsStatement]),
     new Migration(Resources.savedTerminalsAddOwnerMigration, [Resources.savedTerminalsAddOwnerStatement]),
@@ -26,10 +28,10 @@ export class SavedTerminals {
     new Migration(Resources.savedTerminalsAddWindowKeyMigration, [Resources.savedTerminalsAddWindowKeyStatement])
   ];
 
-  private readonly database: IModuleDatabase;
+  private readonly database: ITerminalDatabase;
   private readonly log: IModuleLog;
 
-  public constructor(database: IModuleDatabase, log: IModuleLog) {
+  public constructor(database: ITerminalDatabase, log: IModuleLog) {
     this.database = database;
     this.log = log;
   }

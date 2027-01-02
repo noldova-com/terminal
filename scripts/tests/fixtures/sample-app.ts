@@ -16,10 +16,13 @@ const data: string = process.argv.find(t => t.startsWith("--data-dir="))?.slice(
 const mode: string = readFileSync("mode.txt", "utf8");
 
 writeFileSync("data.txt", data);
-mkdirSync(path.join(data, "modules", "terminal"), { recursive: true });
-const database: DatabaseSync = new DatabaseSync(path.join(data, "modules", "terminal", "terminal.sqlite"));
-database.exec(`create table terminals (opens_tab integer); ${mode === "exits" ? "" : "insert into terminals values (1);"}`);
-database.close();
+mkdirSync(path.join(data, "modules", "terminal", "terminals"), { recursive: true });
+// The module's own database keeps its table, which stays empty.
+for (const [file, tabs] of [["terminal.sqlite", 0], [path.join("terminals", "terminals.sqlite"), mode === "exits" ? 0 : 1]] as const) {
+  const database: DatabaseSync = new DatabaseSync(path.join(data, "modules", "terminal", file));
+  database.exec(`create table terminals (opens_tab integer); ${tabs === 0 ? "" : "insert into terminals values (1);"}`);
+  database.close();
+}
 mkdirSync(path.join(data, "discovery"));
 writeFileSync(path.join(data, "discovery", "runtime.json"), JSON.stringify({ processId: process.pid, executablePath: process.execPath }));
 writeFileSync("app.txt", String(process.pid));

@@ -14,6 +14,7 @@ import { mkdtempSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import type { JsonValue } from "@noldova/context.json";
 import { QualifiedName, SettingChange, SettingKey } from "@noldova/desktop.protocol";
@@ -138,6 +139,17 @@ export class FakeRuntimePartContext extends DesktopRuntimePartContext {
   /** Made only once something asks for it, so a test that never does leaves none behind. */
   public override get moduleFolder(): string {
     return this.ownFolder ??= mkdtempSync(path.join(tmpdir(), "noldova-terminal-module-"));
+  }
+
+  /** The ids in the terminals' own database, which the part may have open. */
+  public listKeptTerminals(): readonly string[] {
+    const database: DatabaseSync = new DatabaseSync(path.join(this.moduleFolder, "terminals", "terminals.sqlite"), { readOnly: true });
+    try {
+      return database.prepare("SELECT session_id FROM terminals ORDER BY position").all().map(t => String(t["session_id"]));
+    }
+    finally {
+      database.close();
+    }
   }
 
   public async closeClientAsync(connection: number, window: number | null): Promise<void> {

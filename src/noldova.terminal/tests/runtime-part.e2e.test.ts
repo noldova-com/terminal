@@ -881,7 +881,7 @@ describe("the runtime part with real shells", () => {
 
     assert.equal(isRunningAfterWindow, true);
     await vi.waitFor(() => assert.equal(ProcessState.isRunning(pid), false, `Shell process ${pid} is still running.`), { timeout: WAIT_MS, interval: POLL_MS });
-    assert.deepEqual(fixture.context.database.readAll("SELECT session_id FROM terminals").map(t => t["session_id"]), [sessionId]);
+    assert.deepEqual(fixture.context.listKeptTerminals(), [sessionId]);
     await fixture.part.deactivateAsync();
   });
 

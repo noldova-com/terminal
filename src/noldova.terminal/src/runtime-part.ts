@@ -32,6 +32,7 @@ import { FileSystemReader } from "./services/file-system.reader.ts";
 import { FolderAccess } from "./services/folder-access.ts";
 import { LatestEnvironment } from "./services/latest-environment.ts";
 import { LineProcessStarter } from "./services/line-process-starter.ts";
+import { LocalFiles } from "./services/local-files.ts";
 import { MacEnvironment } from "./services/mac-environment.ts";
 import { PrivateFolder } from "./services/private-folder.ts";
 import { ProcessSignaller } from "./services/process-signaller.ts";
@@ -40,6 +41,8 @@ import { ShellEnvironment } from "./services/shell-environment.ts";
 import { ShellIntegration } from "./services/shell-integration.ts";
 import { ShellLocator } from "./services/shell-locator.ts";
 import { SystemRequirements } from "./services/system-requirements.ts";
+import type { TerminalDatabase } from "./services/terminal-database.ts";
+import { TerminalDatabaseFile } from "./services/terminal-database-file.ts";
 import { TerminalHistoryFolder } from "./services/terminal-history-folder.ts";
 import { TerminalHost } from "./services/terminal-host.ts";
 import { TerminalOwnerService } from "./services/terminal-owner.service.ts";
@@ -50,6 +53,7 @@ export class RuntimePart implements IRuntimePart {
   private terminals: AgentTerminals | null = null;
   private tools: TerminalTools | null = null;
   private environment: IEnvironmentSource | null = null;
+  private database: TerminalDatabase | null = null;
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
     const shortfall: SystemShortfall | null = SystemRequirements.findShortfall(process.platform, release(), process.report.getReport());
@@ -72,6 +76,7 @@ export class RuntimePart implements IRuntimePart {
     environment.start();
     const historyFolder: TerminalHistoryFolder = new TerminalHistoryFolder(writer, reader, signaller, tmpdir(), process.pid, context.log, access);
     historyFolder.start();
+    const database: TerminalDatabase = await new TerminalDatabaseFile(context.moduleFolder, context.database, new LocalFiles(process.platform), context.log).openAsync();
     try {
       const events: TerminalEvents = new TerminalEvents(
         context.declareEvent(TerminalNames.outputEvent),
@@ -106,7 +111,7 @@ export class RuntimePart implements IRuntimePart {
         homedir(),
         context.log,
         events,
-        new SavedTerminals(context.database, context.log),
+        new SavedTerminals(database, context.log),
         new CompletionSource(reader, runner, process.platform, homedir(), context.log, drives),
         new CommandDescriber(runner, context.log),
         context,
@@ -122,8 +127,10 @@ export class RuntimePart implements IRuntimePart {
       this.terminals = terminals;
       this.tools = tools;
       this.environment = environment;
+      this.database = database;
     }
     catch (error: unknown) {
+      database.close();
       environment.end();
       await historyFolder.removeAsync();
       throw error;
@@ -133,15 +140,19 @@ export class RuntimePart implements IRuntimePart {
   public async deactivateAsync(): Promise<void> {
     const terminals: AgentTerminals | null = this.terminals;
     const environment: IEnvironmentSource | null = this.environment;
+    const database: TerminalDatabase | null = this.database;
     this.tools?.dispose();
     this.tools = null;
     this.terminals = null;
     this.environment = null;
+    this.database = null;
     try {
       await terminals?.endAllAsync();
     }
     finally {
       environment?.end();
+      // Last, since the end of the terminals writes their sizes.
+      database?.close();
     }
   }
 }

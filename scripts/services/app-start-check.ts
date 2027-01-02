@@ -79,7 +79,7 @@ export class AppStartCheck {
   }
 
   private async waitForTabsAsync(app: StartedProgram, data: string): Promise<number> {
-    const file: string = path.join(AppStartCheck.usedFolder(data), ...AppResources.moduleDatabase);
+    const file: string = path.join(AppStartCheck.usedFolder(data), ...AppResources.terminalDatabase);
     const deadline: number = Date.now() + AppResources.tabLimit;
     while (Date.now() < deadline && !app.hasEnded) {
       const tabs: number = existsSync(file) ? AppStartCheck.countTabs(file) : 0;
