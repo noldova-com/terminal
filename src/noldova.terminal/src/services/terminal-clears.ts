@@ -69,10 +69,8 @@ export class TerminalClears {
       if (this.failed.delete(terminalId))
         this.onFailedChanged(terminalId, false);
     }
-    if (hasWritten) {
-      this.database.emptyLog();
+    if (hasWritten)
       this.onWritten();
-    }
     return result;
   }
 

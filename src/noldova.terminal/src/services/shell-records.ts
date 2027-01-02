@@ -77,7 +77,7 @@ export class ShellRecords {
   public begin(terminalId: string, before: ShellRecord | null = null, hostId: string | null = null, isRemote: boolean = false): ShellRecord | null {
     const id: string = randomUUID();
     return this.writeWhole(id, () => {
-      if (!Object.isNull(before) && !this.giveUp(before, hostId))
+      if (!Object.isNull(before) && !this.giveUp(before, terminalId, hostId))
         throw ShellRecords.undone;
       this.insert(id, terminalId, null, randomUUID(), ShellState.Over, null, randomUUID(), before?.isRemote ?? isRemote);
       return this.find(id);
@@ -90,12 +90,15 @@ export class ShellRecords {
       nonce, marks, this.run, record.id));
   }
 
-  /** The next shell of its terminal comes. What it printed stands above that one and keeps its place, also when it's ended only later. */
-  private giveUp(record: ShellRecord, hostId: string | null): boolean {
+  /**
+   * The next shell of the terminal comes. What this one printed stands above that one and keeps its place, also when it's ended only later. Where another terminal has it by
+   * now, it stays as it is. False when it couldn't be let go of.
+   */
+  private giveUp(record: ShellRecord, terminalId: string, hostId: string | null): boolean {
     const row = this.database.read("SELECT state, terminal_id FROM shells WHERE id = ?", record.id);
-    if (Object.isUndefined(row) || row["state"] === ShellState.Over)
+    if (Object.isUndefined(row) || row["terminal_id"] !== terminalId || row["state"] === ShellState.Over)
       return !Object.isUndefined(row);
-    this.clears.apply(String(row["terminal_id"]));
+    this.clears.apply(terminalId);
     const id: string = randomUUID();
     this.database.run("INSERT INTO shells (id, terminal_id, host_key, clear_count, text_id, state, is_remote, marks, position) SELECT ?, terminal_id, ?, clear_count, text_id, 'Over', is_remote, marks, " +
       "position FROM shells WHERE id = ?", id, id, record.id);
@@ -159,7 +162,7 @@ export class ShellRecords {
 
   /**
    * Forgets a terminal in one write, or nothing at all: its row, and the records of its shells that are over. The person closed the shell it shows with it: `shown`, or
-   * without one what its row says. Without `isByPerson` only its window went: then it stays while another shell of it may still run. Gives the records that went, and
+   * without one what its row says; one that another terminal has by now stays as it is. Without `isByPerson` only its window went: then it stays while another shell of it may still run. Gives the records that went, and
    * the shown one if it's marked as closed; null when it couldn't be written.
    */
   public forgetTerminal(terminalId: string, shown: ShellRecord | null, hostId: string | null, isByPerson: boolean): ForgottenTerminal | null {
@@ -167,7 +170,7 @@ export class ShellRecords {
       this.clears.apply(terminalId);
       const row = this.database.read("SELECT shown_shell FROM terminals WHERE session_id = ?", terminalId);
       const shownId: string | null = shown?.id ?? (isByPerson && Object.isString(row?.["shown_shell"]) ? row["shown_shell"] : null);
-      const isClosed: boolean = !Object.isNull(shownId) && !Object.isUndefined(this.database.read(`SELECT 1 FROM shells WHERE id = ? AND state <> 'Over' AND ${ShellRecords.mayWrite}`, shownId, hostId, this.run));
+      const isClosed: boolean = !Object.isNull(shownId) && !Object.isUndefined(this.database.read(`SELECT 1 FROM shells WHERE id = ? AND terminal_id = ? AND state <> 'Over' AND ${ShellRecords.mayWrite}`, shownId, terminalId, hostId, this.run));
       if (isClosed) {
         this.dropTextOf(shownId!, "Closed");
         this.database.run(`UPDATE shells SET ${ShellRecords.closing} WHERE id = ?`, randomUUID(), shownId);
@@ -204,11 +207,6 @@ export class ShellRecords {
   /** What is saved of this shell goes, for a reason that is part of the same write. */
   private dropTextOf(id: string, reason: Extract<RemovalReason, "Closed" | "Cleared">): void {
     TextRemoval.remove(this.database, reason, this.database.readAll("SELECT text_id FROM shells WHERE id = ?", id).map(t => String(t["text_id"])));
-  }
-
-  /** What deleted rows held still stands in the log beside the file until it's emptied. */
-  public emptyLog(): void {
-    this.database.emptyLog();
   }
 
   /** What `action` reads is all from one moment. */

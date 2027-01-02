@@ -8,7 +8,9 @@
 
 import "@noldova/context.core";
 
+import { TerminalException } from "../exceptions/terminal.exception.ts";
 import type { ITerminalDatabase } from "../interfaces/i-terminal-database.ts";
+import { Resources } from "../resources.ts";
 
 /** Why a saved text may go. The database knows these names too. */
 export type RemovalReason = "Held" | "Cleared" | "Closed" | "Off" | "TooLong";
@@ -18,7 +20,7 @@ export type RemovalReason = "Held" | "Cleared" | "Closed" | "Off" | "TooLong";
  * `removals` names at that moment.
  */
 export class TextRemoval {
-  /** Removes whole texts: somebody cleared or closed their terminal, or turned keeping off, or they are more than is kept. */
+  /** Removes whole texts: somebody cleared or closed their terminal, or turned keeping off, or they are more than is kept. Nothing of them stays in the log either once that is saved. */
   public static remove(database: ITerminalDatabase, reason: Exclude<RemovalReason, "Held">, textIds: readonly string[]): number {
     let count: number = 0;
     for (const textId of textIds)
@@ -26,6 +28,8 @@ export class TextRemoval {
         for (const table of ["lines", "screens"])
           count += Number(database.run(`DELETE FROM ${table} WHERE text_id = ?`, textId).changes);
       });
+    if (textIds.length > 0)
+      database.emptyLog();
     return count;
   }
 
@@ -39,8 +43,10 @@ export class TextRemoval {
     TextRemoval.allow(database, "TooLong", textId, lastLine, false, () => void database.run("DELETE FROM lines WHERE text_id = ? AND id <= ?", textId, lastLine));
   }
 
-  /** `lastLine` is null for all lines. */
+  /** `lastLine` is null for all lines. Only in a transaction, which takes the permission back when `action` fails. */
   private static allow(database: ITerminalDatabase, reason: RemovalReason, textId: string, lastLine: number | null, hasScreen: boolean, action: () => void): void {
+    if (!database.isTransaction)
+      throw new TerminalException(Resources.textRemovalWithoutTransaction);
     database.run("INSERT INTO removals (text_id, reason, last_line, has_screen) VALUES (?, ?, ?, ?)", textId, reason, lastLine, hasScreen ? 1 : 0);
     action();
     database.run("DELETE FROM removals WHERE text_id = ?", textId);

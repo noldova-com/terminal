@@ -27,6 +27,14 @@ class TextsFixture {
     }
   }
 
+  /** Removes in a write of its own. */
+  public remove(action: () => void): void {
+    this.database.transaction(() => {
+      action();
+      return null;
+    });
+  }
+
   public addShell(id: string): void {
     this.database.run("INSERT INTO shells (id, terminal_id, host_key, clear_count, text_id, state, position) VALUES (?, ?, ?, 0, ?, 'Living', 1)", id, id, id, id);
   }
@@ -75,17 +83,35 @@ describe("TextRemoval", () => {
 
     // The lines up to one place, and not the next one.
     fixture.database.run("INSERT INTO lines (text_id, bytes, records) VALUES (?, 1, 'newer line')", a);
-    TextRemoval.shorten(fixture.database, a, first - 1);
+    fixture.remove(() => TextRemoval.shorten(fixture.database, a, first - 1));
     assert.deepEqual([wordsOf(), fixture.content.includes("newer line")], [[true, true, true, true], true]);
-    TextRemoval.shorten(fixture.database, a, first);
+    fixture.remove(() => TextRemoval.shorten(fixture.database, a, first));
     assert.deepEqual([wordsOf(), fixture.content.includes("newer line")], [[false, true, true, true], true]);
 
     // The screen alone, then all of a text.
-    TextRemoval.replace(fixture.database, a, () => void fixture.database.run("UPDATE screens SET records = 'next screen' WHERE text_id = ?", a));
+    fixture.remove(() => TextRemoval.replace(fixture.database, a, () => void fixture.database.run("UPDATE screens SET records = 'next screen' WHERE text_id = ?", a)));
     assert.deepEqual([wordsOf(), fixture.content.includes("newer line"), fixture.content.includes("next screen")], [[false, false, true, true], true, true]);
-    TextRemoval.remove(fixture.database, "Cleared", [b]);
+    fixture.remove(() => TextRemoval.remove(fixture.database, "Cleared", [b]));
     assert.deepEqual(wordsOf(), [false, false, false, false]);
     assert.deepEqual(fixture.database.readAll("SELECT * FROM removals"), []);
+  });
+
+  it("removes nothing outside a transaction, and leaves no permission behind when a replacement fails", () => {
+    const fixture: TextsFixture = new TextsFixture();
+    const a: string = "a";
+    const { content } = fixture;
+    const error: Error = new Error("no");
+    const fail = (): never => {
+      fixture.database.run("UPDATE screens SET records = 'next screen' WHERE text_id = ?", a);
+      throw error;
+    };
+
+    for (const remove of [() => TextRemoval.replace(fixture.database, a, fail), () => TextRemoval.shorten(fixture.database, a, 9), () => void TextRemoval.remove(fixture.database, "Closed", [a])])
+      assert.throws(remove, /only inside a transaction/u);
+    assert.throws(() => fixture.remove(() => TextRemoval.replace(fixture.database, a, fail)), error);
+
+    assert.deepEqual([fixture.content, fixture.database.readAll("SELECT * FROM removals")], [content, []]);
+    assert.throws(() => fixture.database.run("DELETE FROM screens WHERE text_id = ?", a), /saved text may not be removed here/u);
   });
 
   it("refuses to let a save take lines with leave for the screen only, or for fewer lines", () => {

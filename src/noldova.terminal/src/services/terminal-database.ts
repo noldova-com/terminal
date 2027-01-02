@@ -117,6 +117,10 @@ export class TerminalDatabase implements ITerminalDatabase {
     return this.prepare(statement).run(...values);
   }
 
+  public get isTransaction(): boolean {
+    return this.requireOpen().isTransaction;
+  }
+
   /** Everything `action` writes, or nothing. */
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
     const connection: DatabaseSync = this.requireOpen();
@@ -140,7 +144,7 @@ export class TerminalDatabase implements ITerminalDatabase {
   public emptyLog(): void {
     this.hasLog = true;
     try {
-      this.hasLog = this.requireOpen().isTransaction || Number(this.read("PRAGMA wal_checkpoint(TRUNCATE)")?.["busy"]) !== 0;
+      this.hasLog = this.isTransaction || Number(this.read("PRAGMA wal_checkpoint(TRUNCATE)")?.["busy"]) !== 0;
     }
     catch {
       // Tried again after the next transaction.

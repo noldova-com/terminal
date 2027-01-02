@@ -33,25 +33,62 @@ describe("TerminalDatabase", () => {
 
   const hasWord = (): boolean => readdirSync(folder).some(t => readFileSync(path.join(folder, t)).includes(word));
 
-  it("brings the tables of the first version to the newest ones, and keeps the terminals", () => {
+  /** A file as the first version wrote it, with one terminal. */
+  const makeFirst = (): void => {
     const first: DatabaseSync = new DatabaseSync(file);
     for (const statement of TerminalTables.steps[0]!)
       first.exec(statement);
     first.exec("INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, position) VALUES ('s1', 'zsh', '/work', 0, 1); PRAGMA user_version = 1");
     first.close();
-
+  };
+  const schemaQuery: string = "SELECT type, name, sql FROM sqlite_schema ORDER BY name";
+  /** The version, the terminals and the tables that a start finds in the file. */
+  const reopen = (): readonly [unknown, readonly unknown[], readonly unknown[]] => {
     const database: TerminalDatabase = TerminalDatabase.open(file);
-    const row = database.read("SELECT session_id, cleared_number, cleared_count, shown_shell FROM terminals");
-    const upgraded: readonly unknown[] = database.readAll("SELECT type, name, sql FROM sqlite_schema ORDER BY name");
-    database.close();
+    try {
+      return [database.read("PRAGMA user_version")?.["user_version"],
+        database.readAll("SELECT session_id, folder, cleared_number, cleared_count, shown_shell FROM terminals").map(t => ({ ...t })), database.readAll(schemaQuery)];
+    }
+    finally {
+      database.close();
+    }
+  };
+  const upgradedRow = { session_id: "s1", folder: "/work", cleared_number: 0, cleared_count: 0, shown_shell: null } as const;
+
+  it("brings the tables of the first version to the newest ones, and keeps the terminals", () => {
+    makeFirst();
+
+    const [upgraded, again] = [reopen(), reopen()];
     rmSync(file);
     TerminalDatabase.create(file, []);
-    const made: TerminalDatabase = TerminalDatabase.open(file);
+    const [, , made] = reopen();
 
-    assert.deepEqual({ ...row }, { session_id: "s1", cleared_number: 0, cleared_count: 0, shown_shell: null });
-    assert.deepEqual(upgraded, made.readAll("SELECT type, name, sql FROM sqlite_schema ORDER BY name"));
-    assert.equal(made.read("PRAGMA user_version")?.["user_version"], TerminalTables.steps.length);
-    made.close();
+    for (const found of [upgraded, again])
+      assert.deepEqual(found, [TerminalTables.steps.length, [upgradedRow], made]);
+  });
+
+  it("leaves a file of the first version as it was when its tables can't be changed, and changes them at the next start", () => {
+    makeFirst();
+    const inFile = <T>(action: (connection: DatabaseSync) => T): T => {
+      const connection: DatabaseSync = new DatabaseSync(file);
+      try {
+        return action(connection);
+      }
+      finally {
+        connection.close();
+      }
+    };
+    // Fails in the middle of the step, after some of its tables are made.
+    inFile(t => t.exec("CREATE TABLE screens (id INTEGER)"));
+    const readAll = (): readonly unknown[] => inFile(t => [t.prepare("PRAGMA user_version").get(), t.prepare(schemaQuery).all(), t.prepare("SELECT * FROM terminals").all()]);
+    const before: readonly unknown[] = readAll();
+
+    assert.throws(() => TerminalDatabase.open(file), /table screens already exists/u);
+    assert.deepEqual(readAll(), before);
+    inFile(t => t.exec("DROP TABLE screens"));
+
+    const [version, rows] = reopen();
+    assert.deepEqual([version, rows], [TerminalTables.steps.length, [upgradedRow]]);
   });
 
   it("writes everything of a transaction or nothing, also where SQLite ended it itself", () => {

@@ -9,6 +9,9 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { afterEach, describe, it } from "vitest";
@@ -17,6 +20,7 @@ import { ClearPlace } from "../../src/models/clear-place.ts";
 import type { ShellRecord } from "../../src/models/shell-record.ts";
 import { ShellRecords } from "../../src/services/shell-records.ts";
 import { TerminalClears } from "../../src/services/terminal-clears.ts";
+import { TerminalDatabase } from "../../src/services/terminal-database.ts";
 import { MemoryTerminalDatabase } from "../fixtures/memory-terminal-database.fixture.ts";
 
 const databases: MemoryTerminalDatabase[] = [];
@@ -377,6 +381,65 @@ describe("ShellRecords", () => {
     assert.deepEqual([store.texts, store.clears.placeOf("t1")], [[text], null]);
   });
 
+  it("leaves a shell alone that moved to another terminal when its old terminal is forgotten or starts its next shell", () => {
+    const store: Store = new Store();
+    const old: ShellRecord = store.living("h1");
+    const moved: ShellRecord = store.records.place(old, "h1", "t2", "all")!;
+    store.addText(moved.id);
+    const text: string | null = store.textOf(moved.id);
+
+    const next: ShellRecord = store.records.begin("t1", old, "h1")!;
+    assert.deepEqual([next.terminalId, store.shownOf("t1"), store.states], ["t1", next.id, ["Living", "Over"]]);
+    const forgotten = store.records.forgetTerminal("t1", old, "h1", true)!;
+
+    assert.deepEqual([forgotten.removed.map(t => t.id), forgotten.closed], [[next.id], null]);
+    assert.deepEqual([store.of(moved.id), store.textOf(moved.id), store.texts, store.shownOf("t2")], [moved, text, [text], moved.id]);
+  });
+
+  it.each([
+    ["clear", (records, shell) => records.clear(shell, "h1", "mark")],
+    ["clear without a record", records => records.clearTerminal("t1")],
+    ["close", (records, shell) => records.close(shell, "h1")],
+    ["move after a clear that waited", (records, shell) => records.place(shell, "h1", "t2", "mark"), true],
+    ["forget", (records, shell) => records.forgetTerminal("t1", shell, "h1", true)],
+    ["sweep", (records, shell, database) => {
+      records.end(shell, "h1");
+      database.run("DELETE FROM terminals WHERE session_id = 't1'");
+      return records.sweep();
+    }]
+  ] as const satisfies readonly (readonly [string, (records: ShellRecords, shell: ShellRecord, database: TerminalDatabase) => unknown, boolean?])[])("leaves nothing of a removed text in the file or the log beside it, without a call of its own for that: %s", (_, remove, isCleared: boolean = false) => {
+    const word: string = "a word nobody else has";
+    const folder: string = mkdtempSync(path.join(tmpdir(), "terminal-shell-records-"));
+    const file: string = path.join(folder, "terminals.sqlite");
+    TerminalDatabase.create(file, []);
+    const database: TerminalDatabase = TerminalDatabase.open(file);
+    try {
+      const clears: TerminalClears = new TerminalClears(database, () => undefined);
+      const records: ShellRecords = new ShellRecords(database, clears, new FakeModuleLog());
+      const hasWord = (): boolean => readdirSync(folder).some(t => readFileSync(path.join(folder, t)).includes(word));
+      for (const id of ["t1", "t2"])
+        database.run("INSERT INTO terminals (session_id, shell_id, folder, is_panel_terminal, position) VALUES (?, 'zsh', '/work', 0, 1)", id);
+      const shell: ShellRecord = records.adopt("t1", "h1", "key", "all")!;
+      database.run("INSERT INTO lines (text_id, bytes, records) SELECT text_id, 1, ? FROM shells", word);
+      database.run("INSERT INTO screens (text_id, revision, saved_at, is_closed, is_running, records) SELECT text_id, 1, 1, 0, 0, ? FROM shells", word);
+      if (isCleared) {
+        // As another program holds the file while the terminal is cleared.
+        database.run("CREATE TEMP TRIGGER no_clear BEFORE UPDATE ON main.terminals BEGIN SELECT RAISE(ABORT, 'no'); END");
+        clears.clear("t1", new ClearPlace(shell.place.number, 1));
+        database.run("DROP TRIGGER no_clear");
+      }
+      assert.deepEqual([hasWord(), clears.isWaiting("t1")], [true, isCleared]);
+
+      assert.ok(remove(records, shell, database));
+
+      assert.equal(hasWord(), false);
+    }
+    finally {
+      database.close();
+      rmSync(folder, { recursive: true });
+    }
+  });
+
   it("closes the shell that it's told a terminal shows, and nothing of one that another host has", () => {
     const store: Store = new Store();
     const [shown, later]: readonly [ShellRecord, ShellRecord] = [store.living("h1"), store.living("h1")];
@@ -407,7 +470,6 @@ describe("ShellRecords", () => {
     store.database.run("UPDATE terminals SET cleared_number = 1, cleared_count = 1 WHERE session_id = 't1'");
 
     const swept: readonly ShellRecord[] = store.records.sweep();
-    store.records.emptyLog();
 
     assert.deepEqual([swept.map(t => t.id), store.texts, store.database.emptied], [[cleared!.id, gone!.id], [text], 1]);
     assert.deepEqual(store.records.sweep(), []);

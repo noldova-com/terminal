@@ -1563,6 +1563,7 @@ exit 0
   public static readonly terminalDatabaseNewFile: string = "terminals.new.sqlite";
   public static readonly terminalDatabaseSetAsidePrefix: string = "set-aside-";
   public static readonly databaseNotUsable: string = "The terminals' database can't be used in this run.";
+  public static readonly textRemovalWithoutTransaction: string = "Saved text may be removed only inside a transaction.";
   public static readonly databaseWithoutTables: string = "it has no tables";
   /** What SQLite answers when it finds no damage. */
   public static readonly databaseCheckPassed: string = "ok";

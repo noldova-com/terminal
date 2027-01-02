@@ -14,8 +14,9 @@ import { TerminalDatabase } from "../../src/services/terminal-database.ts";
 /** The terminals' own database in memory. `onStep` runs before each statement and before each commit, and can let it fail. */
 export class MemoryTerminalDatabase implements ITerminalDatabase, Disposable {
   public onStep: (statement: string) => void;
-  /** How often the log was to be emptied. */
+  /** How many saved transactions emptied the log. */
   public emptied: number = 0;
+  private isLogLeft: boolean = false;
   private readonly database: TerminalDatabase;
 
   public constructor(onStep: (statement: string) => void = () => undefined) {
@@ -42,15 +43,23 @@ export class MemoryTerminalDatabase implements ITerminalDatabase, Disposable {
   }
 
   public transaction<T>(action: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
-    return this.database.transaction<unknown>(() => {
-      const result: T = action();
+    this.isLogLeft = false;
+    const result: T = this.database.transaction<unknown>(() => {
+      const made: T = action();
       this.onStep("COMMIT");
-      return result;
+      return made;
     }) as T;
+    if (this.isLogLeft)
+      this.emptied++;
+    return result;
+  }
+
+  public get isTransaction(): boolean {
+    return this.database.isTransaction;
   }
 
   public emptyLog(): void {
-    this.emptied++;
+    this.isLogLeft = true;
     this.database.emptyLog();
   }
 
