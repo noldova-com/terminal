@@ -24,7 +24,12 @@ export class ShellInput {
 
   /** Whether its shell still runs and takes what the request types. */
   public get isOpen(): boolean {
-    return !this.terminal.session.hasExited && this.terminal.session.takesInputOf(this.period);
+    return !this.terminal.session.hasExited && this.isCurrent;
+  }
+
+  /** Whether the terminal still has the shell it was taken for, also one that ended by itself. */
+  public get isCurrent(): boolean {
+    return this.terminal.session.takesInputOf(this.period);
   }
 
   public write(data: string, isKey: boolean = true, isPerson: boolean = false): void {

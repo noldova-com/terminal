@@ -505,6 +505,10 @@ export class Resources {
     return Object.isUndefined(line) ? `A command is running in ${terminal}.` : `${line} is running in ${terminal}.`;
   }
 
+  public static formatInputTooLong(sessionId: string): string {
+    return `The terminal ${sessionId} got a longer text in parts than a paste may be, so nothing of it was typed.`;
+  }
+
   public static formatDescribeFailed(count: number, message: string): string {
     return `The lookup of ${count} ${count === 1 ? "command's description" : "commands' descriptions"} gave up, so they show none: ${message}`;
   }

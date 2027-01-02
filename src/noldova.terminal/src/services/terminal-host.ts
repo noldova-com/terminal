@@ -29,6 +29,7 @@ import { UnsupportedSystemException } from "../exceptions/unsupported-system.exc
 import type { IFileSystemReader } from "../interfaces/i-file-system-reader.ts";
 import type { IPtyProcess } from "../interfaces/i-pty-process.ts";
 import type { IPtySpawner } from "../interfaces/i-pty-spawner.ts";
+import type { BegunInput } from "../models/begun-input.ts";
 import { HostedTerminal } from "../models/hosted-terminal.ts";
 import type { MirrorLine } from "../models/mirror-line.ts";
 import type { RequestClient } from "../models/request-client.ts";
@@ -43,6 +44,7 @@ import type { TerminalHistoryPaths } from "../models/terminal-history-paths.ts";
 import { TerminalOpening } from "../models/terminal-opening.ts";
 import { WaitingRun } from "../models/waiting-run.ts";
 import { Resources } from "../resources.ts";
+import { BegunInputs } from "./begun-inputs.ts";
 import type { CommandDescriber } from "./command-describer.ts";
 import { CommandHistory } from "./command-history.ts";
 import type { CommandPromptFolder } from "./command-prompt-folder.ts";
@@ -95,6 +97,7 @@ export class TerminalHost {
   private readonly opens: Map<Promise<unknown>, TerminalOpening> = new Map<Promise<unknown>, TerminalOpening>();
   private readonly launches: Map<Promise<unknown>, RequestClient> = new Map<Promise<unknown>, RequestClient>();
   private readonly agentSessionOwners: Map<string, string> = new Map<string, string>();
+  private readonly begunInputs: BegunInputs = new BegunInputs();
   private readonly audience: TerminalAudience = new TerminalAudience();
   private readonly panelOpenings: Map<number, Promise<TerminalReference>> = new Map<number, Promise<TerminalReference>>();
   private hasEnded: boolean = false;
@@ -338,6 +341,7 @@ export class TerminalHost {
   /** Takes a closed connection or window; `forgottenKey` is the key of a window that doesn't come back, since others stay open. */
   public async closeConnectionAsync(connection: number, window: number | null, forgottenKey: string | null = null): Promise<void> {
     const wasApp: boolean = this.audience.forget(connection, window);
+    this.begunInputs.forget(connection, window);
     this.detachLeftPanes(t => t.connection === connection && (Object.isNull(window) || t.window === window));
     this.startUnshownShells();
     if (!Object.isNull(window)) {
@@ -1407,15 +1411,24 @@ export class TerminalHost {
   }
 
   private input(params: TerminalInputParams, client: RequestClient): void {
-    const input: ShellInput = this.takeInput(params.sessionId, client);
+    const begun: BegunInput | null = this.begunInputs.take(params.sessionId, client, params.data, params.hasMore, () => this.takeInput(params.sessionId, client));
+    if (Object.isNull(begun))
+      return;
+    const { input, data } = begun;
+    if (!input.isCurrent)
+      return;
+    if (Object.isNull(data)) {
+      this.log.write(Resources.formatInputTooLong(params.sessionId));
+      return;
+    }
     const { terminal } = input;
-    const isReply: boolean = Resources.terminalReplies.test(params.data);
-    terminal.recordInput(isReply, params.data);
+    const isReply: boolean = Resources.terminalReplies.test(data);
+    terminal.recordInput(isReply, data);
     if (!isReply) {
       terminal.keyCount++;
       terminal.hasPersonInput = true;
     }
-    input.write(params.data, !isReply, !isReply);
+    input.write(data, !isReply, !isReply);
   }
 
   private async writeAsync(params: TerminalWriteParams, input: ShellInput): Promise<void> {

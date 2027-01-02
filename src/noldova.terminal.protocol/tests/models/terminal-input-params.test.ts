@@ -25,6 +25,13 @@ export class TerminalInputParamsTests {
   }
 
   @TestMethod
+  public saysThatItsTextGoesOnOnlyWhenItDoes(): void {
+    Expect.same({ sessionId: "s1", data: "a", hasMore: true }, new TerminalInputParams("s1", "a", true).toJson());
+    Expect.same([true, false, false], [{ hasMore: true }, { hasMore: false }, {}].map(t => TerminalInputParams.fromJson({ sessionId: "s1", data: "a", ...t }).hasMore));
+    Expect.throwsMatching(() => TerminalInputParams.fromJson({ sessionId: "s1", data: "a", hasMore: 1 }), { name: "JsonException", path: "$.hasMore" });
+  }
+
+  @TestMethod
   public refusesMoreThan1MiBOfInput(): void {
     const data: string = "a".repeat(1_048_577);
 

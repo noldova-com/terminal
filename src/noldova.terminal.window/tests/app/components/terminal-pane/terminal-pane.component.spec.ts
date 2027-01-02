@@ -661,6 +661,60 @@ describe("TerminalPaneComponent", () => {
     await vi.waitFor(() => expect(host.text).toContain("ready"), { timeout: SpecWait.milliseconds });
   });
 
+  function pasteInto(host: PaneHost<TerminalPaneComponent>, text: string): void {
+    const data: DataTransfer = new DataTransfer();
+    data.setData("text/plain", text);
+    host.textarea.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+  }
+
+  for (const [name, modes, start, end] of [["bracketed", "\u001b[?2004h", "\u001b[200~", "\u001b[201~"], ["plain", String.empty, String.empty, String.empty]] as const)
+    it(`sends a ${name} paste of more than one request in parts, its start and end once around all of it, and the key after it last`, async () => {
+      const host: PaneHost<TerminalPaneComponent> = createPane();
+      host.runtime.snapshot = `${modes}ready`;
+      await host.attachedAsync();
+      await vi.waitFor(() => expect(host.text).toContain("ready"), { timeout: SpecWait.milliseconds });
+      const text: string = "x".repeat(ProtocolResources.maximumInputLength + 1);
+
+      pasteInto(host, text);
+      host.press({ key: "Enter", code: "Enter", keyCode: 13 });
+
+      await vi.waitFor(() => expect(host.inputs.length).toBe(3), { timeout: SpecWait.milliseconds });
+      expect(host.inputs.join(String.empty) === `${start}${text}${end}\r`).toBe(true);
+      expect(host.inputs.at(-1)).toBe("\r");
+    });
+
+  it("says in the pane that a text is too long to paste and sends nothing of it, until it is dismissed or a shorter one is pasted", async () => {
+    const host: PaneHost<TerminalPaneComponent> = createPane();
+    await host.attachedAsync();
+    PaneHost.fill(host.element);
+    const longest: number = ProtocolResources.maximumPasteLength - "\u001b[200~\u001b[201~".length;
+    const findNote = (): HTMLElement | null => host.element.querySelector<HTMLElement>(".nol-terminal-pane-paste-note");
+
+    pasteInto(host, "x".repeat(longest + 1));
+    await host.settleAsync();
+    const note: HTMLElement | null = findNote();
+    const placed: readonly DOMRect[] = [host.element, host.screen, note].map(t => t?.getBoundingClientRect() ?? new DOMRect());
+    const text: string | undefined = note?.querySelector("span")?.textContent ?? undefined;
+    note?.querySelector("button")?.click();
+    await host.settleAsync();
+    const isDismissed: boolean = Object.isNull(findNote());
+    pasteInto(host, "x".repeat(longest + 1));
+    await host.settleAsync();
+    const isBack: boolean = !Object.isNull(findNote());
+    const inputs: readonly string[] = host.inputs;
+    pasteInto(host, "x".repeat(longest));
+    await host.settleAsync();
+
+    const [pane, screen, strip] = placed;
+    expect(text).toBe("This text is too long to paste into a terminal: it has more than 16 million characters. Nothing was pasted.");
+    expect([isDismissed, isBack, inputs, findNote()]).toEqual([true, true, [], null]);
+    expect(document.activeElement).toBe(host.textarea);
+    expect([strip?.left, strip?.right, strip?.bottom]).toEqual([pane?.left, pane?.right, pane?.bottom]);
+    expect(strip?.height).toBeGreaterThan(0);
+    expect(screen?.top).toBeLessThan(strip?.top ?? 0);
+    expect(host.inputs.reduce((length, t) => length + t.length, 0)).toBe(longest);
+  });
+
   it("leaves status and attribute queries to the runtime", async () => {
     const host: PaneHost<TerminalPaneComponent> = createPane();
     await host.attachedAsync();

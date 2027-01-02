@@ -1479,6 +1479,59 @@ describe("TerminalHost", () => {
     await fixture.endAllAsync();
   });
 
+  it("types an input that came in parts as one, once its last part is there, so the lines of a long paste aren't taken for entered ones", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const sendAsync = (data: string, hasMore: boolean, client: RequestClient = APP): Promise<JsonValue> =>
+      fixture.host.handleAsync("terminal.input", { sessionId, data, ...hasMore ? { hasMore } : {} }, client);
+
+    await sendAsync("\u001b[200~one\r", true);
+    await sendAsync("two\u0003\r", true);
+    await sendAsync("a", false, new RequestClient(1, 2, true));
+    const before: readonly string[] = [...fixture.process.writes];
+    await sendAsync("three\r\u001b[201~", false);
+    const hasEnteredLine: boolean | undefined = fixture.host.findTerminal(sessionId)?.session.commands.hasEnteredLine;
+    await sendAsync("\r", false);
+
+    assert.deepEqual([before, hasEnteredLine, fixture.process.writes], [["a"], false, ["a", "\u001b[200~one\rtwo\u0003\rthree\r\u001b[201~", "\r"]]);
+    assert.equal(fixture.host.findTerminal(sessionId)?.session.commands.hasEnteredLine, true);
+    await fixture.endAllAsync();
+  });
+
+  it("types nothing of an input in parts whose shell was restarted before its last part came", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const old: FakePtyProcess = fixture.process;
+    await fixture.host.handleAsync("terminal.input", { sessionId, data: "one\r", hasMore: true }, APP);
+    await fixture.host.handleAsync("terminal.restart", { sessionId, size: SIZE }, APP);
+
+    await fixture.host.handleAsync("terminal.input", { sessionId, data: "two\r" }, APP);
+    await fixture.host.handleAsync("terminal.input", { sessionId, data: "ls\r" }, APP);
+
+    assert.deepEqual([old.writes, fixture.process.writes], [[], ["ls\r"]]);
+    await fixture.endAllAsync();
+  });
+
+  it("types an input in parts up to the longest paste, and nothing but a line in the log for a longer one", async () => {
+    const fixture: HostFixture = await HostFixture.createAsync();
+    const sessionId: string = await fixture.openAsync();
+    const part: string = "x".repeat(ProtocolResources.maximumInputLength);
+    const count: number = ProtocolResources.maximumPasteLength / part.length;
+    const sendAsync = (data: string, hasMore: boolean): Promise<JsonValue> => fixture.host.handleAsync("terminal.input", { sessionId, data, hasMore }, APP);
+
+    for (let i = 1; i <= count; i++)
+      await sendAsync(part, i < count);
+    for (let i = 1; i <= count; i++)
+      await sendAsync(part, true);
+    await sendAsync("y", true);
+    await sendAsync("z", false);
+    await sendAsync("\r", false);
+
+    assert.deepEqual(fixture.process.writes.map(t => t.length), [ProtocolResources.maximumPasteLength, 1]);
+    assert.deepEqual(fixture.log.messages.filter(t => t.includes("longer text")), [`The terminal ${sessionId} got a longer text in parts than a paste may be, so nothing of it was typed.`]);
+    await fixture.endAllAsync();
+  });
+
   it("types into the old shell again when it lives on after a restart that failed", async () => {
     const fixture: HostFixture = await HostFixture.createAsync();
     fixture.spawner.isEndable = false;

@@ -9,7 +9,7 @@
 import "@noldova/context.core";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, PermissionDecision, type PseudoTerminalRequest, RequestContext, ToolResult, type ToolSession } from "@noldova/desktop.runtime";
-import { RuntimeTerminalOwners, TerminalAttachment, TerminalCommandEnded, TerminalExited, TerminalLaunched, TerminalOutput, TerminalReference, TerminalRunEnded, TerminalRunOutput, TerminalRunResult, TerminalSessions, TerminalShells, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
+import { Resources as ProtocolResources, RuntimeTerminalOwners, TerminalAttachment, TerminalCommandEnded, TerminalExited, TerminalLaunched, TerminalOutput, TerminalReference, TerminalRunEnded, TerminalRunOutput, TerminalRunResult, TerminalSessions, TerminalShells, TerminalSize, TerminalSummary } from "@noldova/terminal.protocol";
 import type { IBuffer, Terminal as XtermTerminal } from "@xterm/headless";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, type TestContext, vi } from "vitest";
 
@@ -294,6 +294,20 @@ class RuntimeFixture {
     return this.chunks.get(sessionId) ?? [];
   }
 }
+
+/** Reads raw input up to an exclamation mark, then says how much it was and its checksum. */
+const READ_PASTE: string = `import { createHash } from "node:crypto";
+const parts = [];
+process.stdin.setRawMode(true);
+process.stdin.on("data", t => {
+  parts.push(t);
+  if (!t.includes("!"))
+    return;
+  const all = Buffer.concat(parts);
+  process.stdout.write("read-" + all.length + "-" + createHash("sha256").update(all).digest("hex") + "\\r\\n", () => process.exit(0));
+});
+process.stdout.write("reading-" + "now\\r\\n");
+`;
 
 function largeOutputCommand(bytes: number): string {
   return IS_WINDOWS
@@ -782,6 +796,30 @@ describe("the runtime part with real shells", () => {
     assert.ok(note >= 0 && note < attachment.snapshot.lastIndexOf(afterResize), "The output after the note is not above the output after the resize.");
     await fixture.part.deactivateAsync();
   });
+
+  for (const [name, start, end] of [["bracketed", "\u001b[200~", "\u001b[201~"], ["plain", String.empty, String.empty]] as const)
+    it(`gives a program a ${name} paste of more than one request whole and in order, and the key after it last`, async () => {
+      const fixture: RuntimeFixture = new RuntimeFixture(true);
+      await fixture.part.activateAsync(fixture.context);
+      const script: string = join(folder, "read-paste.mjs");
+      await writeFile(script, READ_PASTE);
+      const sessionId: string = await fixture.openAsync(folder);
+      const lines: string = Array.from({ length: 60_000 }, (_, i) => `line ${i} \u00e9`).join("\r");
+      const text: string = `${start}${lines}${end}`;
+      const limit: number = ProtocolResources.maximumInputLength;
+      assert.ok(text.length < limit, "The padding below fills it up.");
+      const paste: string = `${start}${lines}${"x".repeat(limit + 1 - text.length)}${end}`;
+
+      await fixture.typeAsync(sessionId, `${IS_WINDOWS ? "& " : String.empty}"${process.execPath}" "${script}"\r`);
+      await fixture.waitForTextAsync(sessionId, "reading-now");
+      await fixture.callAsync("terminal.input", { sessionId, data: paste.slice(0, limit), hasMore: true });
+      await fixture.typeAsync(sessionId, paste.slice(limit));
+      await fixture.typeAsync(sessionId, "!");
+
+      await fixture.waitForTextAsync(sessionId, `read-${Buffer.byteLength(`${paste}!`)}-${createHash("sha256").update(`${paste}!`).digest("hex")}`);
+      await fixture.callAsync("terminal.close", { sessionId });
+      await fixture.part.deactivateAsync();
+    });
 
   it("closes a shell whose output a silent pane holds paused, before the pane stalls", async () => {
     const fixture: RuntimeFixture = new RuntimeFixture();

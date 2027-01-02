@@ -9,6 +9,7 @@
 import { TerminalRunOutcome } from "./enums/terminal-run-outcome.ts";
 
 export class Resources {
+  public static readonly hasMoreField: string = "hasMore";
   public static readonly rootPath: string = "$";
   public static readonly valueSubject: string = "The value";
   public static readonly minimumColumns: number = 1;
@@ -17,6 +18,7 @@ export class Resources {
   public static readonly maximumRows: number = 1_000;
   public static readonly maximumIdentifierLength: number = 200;
   public static readonly maximumInputLength: number = 1_048_576;
+  public static readonly maximumPasteLength: number = 16_777_216;
   public static readonly maximumOutputLength: number = 1_048_576;
   public static readonly maximumSnapshotLength: number = 16_777_216;
   public static readonly maximumPathLength: number = 4_096;

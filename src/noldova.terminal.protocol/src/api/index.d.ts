@@ -477,6 +477,11 @@ export declare class Resources {
   public static readonly maximumInputLength: number;
 
   /**
+   * The longest paste, its bracketed paste markers included, that goes into a terminal in several {@link TerminalInputParams}, `16777216`.
+   */
+  public static readonly maximumPasteLength: number;
+
+  /**
    * The longest output one {@link TerminalOutput} carries, and the longest pending tail of a {@link TerminalAttachment}, `1048576`.
    */
   public static readonly maximumOutputLength: number;
@@ -4570,6 +4575,9 @@ export declare class TerminalExited {
 /**
  * The window part's request that the runtime write text to a terminal's shell, as typing does.
  *
+ * A paste longer than one request goes in several, each but the last with {@link TerminalInputParams.hasMore}. The runtime types them as one
+ * text, and only once the last one came.
+ *
  * @example
  * ```ts
  * import { TerminalInputParams, TerminalNames } from "@noldova/terminal.protocol";
@@ -4589,10 +4597,17 @@ export declare class TerminalInputParams {
   public readonly data: string;
 
   /**
+   * Whether the text goes on in the same client's next request for the terminal.
+   */
+  public readonly hasMore: boolean;
+
+  /**
    * Creates the request.
    *
    * @param sessionId The terminal's session ID: not blank, at most {@link Resources.maximumIdentifierLength} UTF-16 code units.
    * @param data The text to write: at most {@link Resources.maximumInputLength} UTF-16 code units, and may be empty.
+   * @param hasMore Whether the text goes on in the next request; `false` by default. All of it together is at most
+   * {@link Resources.maximumPasteLength} UTF-16 code units, else the runtime types nothing of it.
    * @throws {@link ArgumentException} Synchronously, when the session ID is blank or too long, or the text is too long.
    *
    * @example
@@ -4609,12 +4624,12 @@ export declare class TerminalInputParams {
    * }
    * ```
    */
-  public constructor(sessionId: string, data: string);
+  public constructor(sessionId: string, data: string, hasMore?: boolean);
 
   /**
    * Reads the request from its wire form.
    *
-   * @param value The wire form, untrusted: an object with exactly the fields `sessionId` and `data`.
+   * @param value The wire form, untrusted: an object with the fields `sessionId` and `data`, and `hasMore` when the text goes on.
    * @returns The request.
    * @throws {@link JsonException} Synchronously, when the value isn't an object, or a field is missing, unknown, of the wrong type or
    * breaks the constructor's rules; the exception's path names the field.
