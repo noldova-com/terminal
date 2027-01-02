@@ -24,6 +24,22 @@ export class Labels {
     return log.isAwaitingSecret;
   }
 
+  /** Whether the text still asks once the program that printed it is over. */
+  public static asksOnceOver(text: string): boolean {
+    const log: OutputLog = new OutputLog();
+    log.append(text);
+    log.endSecret();
+    return log.isAwaitingSecret;
+  }
+
+  /** Whether the text still asks once another program prints. */
+  public static asksOnceRestarted(text: string): boolean {
+    const log: OutputLog = new OutputLog();
+    log.append(text);
+    log.restart();
+    return log.isAwaitingSecret;
+  }
+
   /** What the terminal shows in the cursor's row, up to the cursor. */
   public static async showAsync(data: string): Promise<string> {
     return (await Labels.showEachAsync([data]))[0] ?? String.empty;
