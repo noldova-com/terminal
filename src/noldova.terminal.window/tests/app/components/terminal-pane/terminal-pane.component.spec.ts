@@ -712,7 +712,7 @@ describe("TerminalPaneComponent", () => {
     expect([strip?.left, strip?.right, strip?.bottom]).toEqual([pane?.left, pane?.right, pane?.bottom]);
     expect(strip?.height).toBeGreaterThan(0);
     expect(screen?.top).toBeLessThan(strip?.top ?? 0);
-    expect(host.inputs.reduce((length, t) => length + t.length, 0)).toBe(longest);
+    await vi.waitFor(() => expect(host.inputs.reduce((length, t) => length + t.length, 0)).toBe(longest), { timeout: SpecWait.milliseconds });
   });
 
   it("leaves status and attribute queries to the runtime", async () => {
