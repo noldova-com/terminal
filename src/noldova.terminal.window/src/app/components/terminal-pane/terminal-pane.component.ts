@@ -470,7 +470,8 @@ export class TerminalPaneComponent {
     const appearance: TerminalAppearance = this.readAppearance();
     this.background = TerminalThemeReader.readBackground(this.host, this.isTranslucent);
     terminal.options.allowTransparency = this.isTranslucent;
-    terminal.options.theme = appearance.theme;
+    if (!appearance.hasTheme(terminal.options.theme))
+      terminal.options.theme = appearance.theme;
     terminal.options.fontFamily = appearance.fontFamily;
     terminal.options.fontSize = appearance.fontSize;
     terminal.options.overviewRuler = { width: appearance.scrollbarSize };

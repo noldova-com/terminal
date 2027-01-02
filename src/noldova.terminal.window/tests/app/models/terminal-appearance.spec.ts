@@ -19,4 +19,11 @@ describe("TerminalAppearance", () => {
     expect(appearance.theme).toBe(theme);
     expect([appearance.fontFamily, appearance.fontSize, appearance.scrollbarSize]).toEqual(["monospace", 13, 10]);
   });
+
+  it("knows an equal theme, and not one with another color or none", () => {
+    const appearance: TerminalAppearance = new TerminalAppearance({ background: "#101010", foreground: "#f0f0f0" }, "monospace", 13, 10);
+
+    expect([{ background: "#101010", foreground: "#f0f0f0" }, { background: "#101010", foreground: "#f0f0f1" }, { background: "#101010" }, undefined].map(t => appearance.hasTheme(t)))
+      .toEqual([true, false, false, false]);
+  });
 });
