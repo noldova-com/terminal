@@ -32,9 +32,8 @@ export class OpenTerminalResources {
   public static readonly echoTimeout: number = 30_000;
   public static readonly requestTimeout: number = 30_000;
   public static readonly dataPrefix: string = "noldova-terminal-installed-";
-  public static readonly insertStatement: string = "INSERT";
-  public static readonly deleteStatement: string = "DELETE";
-  public static readonly statementSeparator: string = " ";
+  public static readonly databaseFile: string = "terminals/terminals.sqlite";
+  public static readonly keptQuery: string = "SELECT session_id FROM terminals";
   public static readonly enter: string = "\r";
   public static readonly outputTail: number = 1_000;
   public static readonly noShell: string = "The installed runtime part found no shell.";
@@ -60,8 +59,8 @@ export class OpenTerminalResources {
     return `The runtime part logged: ${messages.join(" | ")}`;
   }
 
-  public static formatStatements(statements: readonly string[]): string {
-    return `The runtime part did not keep the terminal and forget it on close; it ran: ${statements.join(", ")}`;
+  public static formatKept(whileOpen: number, afterClose: number): string {
+    return `The runtime part did not keep the terminal and forget it on close; it kept ${whileOpen} while it was open and ${afterClose} after that.`;
   }
 
   public static formatTools(names: readonly string[], active: number): string {

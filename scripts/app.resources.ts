@@ -52,7 +52,7 @@ export class AppResources {
   public static readonly buildTool: readonly string[] = ["node_modules", "@noldova", "desktop.build", "services", "build-command-line.js"];
   public static readonly statusArguments: readonly string[] = ["desktop-tools", "status", "--json"];
   public static readonly quitArguments: readonly string[] = ["desktop-tools", "quit", "--json", "--timeout", "30"];
-  public static readonly moduleDatabase: readonly string[] = ["modules", "terminal", "terminal.sqlite"];
+  public static readonly terminalDatabase: readonly string[] = ["modules", "terminal", "terminals", "terminals.sqlite"];
   public static readonly tabCountQuery: string = "select count(*) as tabs from terminals where opens_tab = 1";
   public static readonly tabCountColumn: string = "tabs";
   public static readonly startLimit: number = 120_000;

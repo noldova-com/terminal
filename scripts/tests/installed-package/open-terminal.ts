@@ -12,6 +12,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { PassThrough } from "node:stream";
 
 import type { JsonValue } from "@noldova/context.json";
@@ -107,7 +108,11 @@ class InstalledTerminal {
       deadline.addEventListener("abort", () => this.echoed.reject(new InstalledPartFailedException(OpenTerminalResources.formatEchoMissing(this.output))), { once: true });
       await this.callAsync(OpenTerminalResources.inputMethod, { sessionId, data: `${OpenTerminalResources.command}${OpenTerminalResources.enter}` });
       await this.echoed.promise;
+      const whileOpen: number = InstalledTerminal.countKept(context);
       await this.callAsync(OpenTerminalResources.closeMethod, { sessionId });
+      const afterClose: number = InstalledTerminal.countKept(context);
+      if (whileOpen !== 1 || afterClose !== 0)
+        throw new InstalledPartFailedException(OpenTerminalResources.formatKept(whileOpen, afterClose));
       console.log(OpenTerminalResources.formatOpened(shellId));
     }
     finally {
@@ -116,15 +121,20 @@ class InstalledTerminal {
     InstalledTerminal.checkAfterwards(context);
   }
 
+  private static countKept(context: FakeRuntimePartContext): number {
+    const database: DatabaseSync = new DatabaseSync(path.join(context.moduleFolder, OpenTerminalResources.databaseFile), { readOnly: true });
+    try {
+      return database.prepare(OpenTerminalResources.keptQuery).all().length;
+    }
+    finally {
+      database.close();
+    }
+  }
+
   private static checkAfterwards(context: FakeRuntimePartContext): void {
     const logged: readonly string[] = context.log.callsOf("write").map(t => String(t[0]));
     if (logged.length > 0)
       throw new InstalledPartFailedException(OpenTerminalResources.formatLogged(logged));
-    const statements: readonly string[] = context.database
-      .callsOf("run")
-      .map(t => String(t[0]).split(OpenTerminalResources.statementSeparator)[0] ?? String.empty);
-    if (statements[0] !== OpenTerminalResources.insertStatement || statements.at(-1) !== OpenTerminalResources.deleteStatement)
-      throw new InstalledPartFailedException(OpenTerminalResources.formatStatements(statements));
     const tools: readonly string[] = context.tools.callsOf("register").map(t => String(InstalledTerminal.field(t[0], OpenTerminalResources.nameField)));
     const active: number = context.tools.activeCallsOf("register").length;
     if (tools.length === 0 || active > 0)

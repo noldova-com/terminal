@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { EscapeStripperState } from "../enums/escape-stripper-state.ts";
 import { StrippedPiece } from "../models/stripped-piece.ts";
 import { Resources } from "../resources.ts";
+import type { DrawnPrompts } from "./drawn-prompts.ts";
 
 export class EscapeStripper {
   private state: EscapeStripperState = EscapeStripperState.Ground;
@@ -19,6 +20,12 @@ export class EscapeStripper {
   private isPlacedSince: boolean = false;
   private parameters: string = String.empty;
   private isAlternate: boolean = false;
+  private readonly drawings: DrawnPrompts | null;
+
+  /** `drawings` hears of all that is drawn, in its order. */
+  public constructor(drawings: DrawnPrompts | null = null) {
+    this.drawings = drawings;
+  }
 
   /** Forgets what the last program left unfinished. */
   public reset(): void {
@@ -32,6 +39,7 @@ export class EscapeStripper {
   /** Takes the terminal to be on its normal screen until a program switches again. */
   public leaveAlternateScreen(): void {
     this.isAlternate = false;
+    this.drawings?.show(false);
   }
 
   public strip(data: string): string {
@@ -50,12 +58,14 @@ export class EscapeStripper {
         if (end > index) {
           text += this.readReturn(data.charAt(index)) + data.slice(index, end);
           this.hasCarriageReturn = false;
+          this.drawings?.current.print(data.slice(index, end));
           index = end;
           continue;
         }
         const silentEnd: number = EscapeStripper.findSilentEnd(data, index);
         if (silentEnd > index) {
           const silent: string = data.slice(index, silentEnd);
+          this.drawings?.current.readControls(silent);
           if (silent.includes(Resources.carriageReturn)) {
             this.hasCarriageReturn = true;
             this.isPlacedSince = false;
@@ -74,6 +84,7 @@ export class EscapeStripper {
         pieces.push(new StrippedPiece(text, lineStart, wasAlternate));
         // The cursor goes back to where it was on the other screen.
         this.isPlacedSince = true;
+        this.drawings?.show(this.isAlternate);
         text = String.empty;
         lineStart = 0;
       }
@@ -106,6 +117,7 @@ export class EscapeStripper {
       if (character === Resources.fullResetFinal)
         this.isAlternate = false;
       this.isPlacedSince ||= character === Resources.restoreCursorFinal;
+      this.drawings?.current.readEscape(character);
       return Resources.placingEscapeFinals.includes(character) ? Resources.placementMark : String.empty;
     }
     if (code > Resources.escapeStripperLastIntermediate)
@@ -116,6 +128,7 @@ export class EscapeStripper {
   private readControlSequence(character: string, code: number): string {
     if (code >= Resources.escapeStripperFirstControlSequenceFinal && code <= Resources.escapeStripperLastControlSequenceFinal) {
       this.state = EscapeStripperState.Ground;
+      this.drawings?.current.readSequence(this.parameters, character);
       this.switchScreen(character);
       this.isPlacedSince ||= Resources.columnSequencePattern.test(this.parameters + character);
       return Resources.placingSequencePattern.test(this.parameters + character) ? Resources.placementMark : String.empty;
@@ -153,6 +166,7 @@ export class EscapeStripper {
       return String.empty;
     }
     this.hasCarriageReturn = false;
+    this.drawings?.current.endLine();
     return Resources.lineFeed;
   }
 
