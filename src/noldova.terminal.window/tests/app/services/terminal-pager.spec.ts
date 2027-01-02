@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import { CommandColors } from "../../../src/app/models/command-colors.ts";
 import { CommandColoring } from "../../../src/app/services/command-coloring.ts";
+import { PaneSelection } from "../../../src/app/services/pane-selection.ts";
 import { TerminalConnection } from "../../../src/app/services/terminal-connection.ts";
 import { TerminalPager } from "../../../src/app/services/terminal-pager.ts";
 import { Resources } from "../../../src/resources.ts";
@@ -112,6 +113,7 @@ describe("TerminalPager", () => {
   let terminal: Terminal;
   let pager: TerminalPager;
   let coloring: CommandColoring;
+  let selection: PaneSelection;
   let resetFailure: Error | null;
 
   const pageRequests = (): PageRequest[] =>
@@ -140,6 +142,7 @@ describe("TerminalPager", () => {
     });
     resetFailure = null;
     coloring = new CommandColoring(terminal, t => runtime.context.log(t));
+    selection = new PaneSelection(terminal);
     pager = new TerminalPager(terminal, connection, size => {
       const failure: Error | null = resetFailure;
       resetFailure = null;
@@ -147,7 +150,7 @@ describe("TerminalPager", () => {
         throw failure;
       terminal.reset();
       terminal.resize(size.columns, size.rows);
-    }, t => runtime.context.log(t), pages, coloring);
+    }, t => runtime.context.log(t), pages, coloring, selection);
     terminal.onScroll(t => pager.scroll(t));
     terminal.onData(t => pager.type(t));
   };
@@ -212,6 +215,142 @@ describe("TerminalPager", () => {
     coloring.setColors(colors);
 
     expect([before, countColored()]).toEqual([1, 0]);
+  });
+
+  describe("with selected text", () => {
+    /** xterm selects only in a terminal that is on the page. */
+    const showTerminal = (): HTMLElement => {
+      const host: HTMLElement = document.createElement("div");
+      document.body.append(host);
+      onTestFinished(() => host.remove());
+      terminal.open(host);
+      return host;
+    };
+    const readSelected = (): readonly [string, number | undefined] => [terminal.getSelection(), terminal.getSelectionPosition()?.start.y];
+
+    it("keeps it as older lines come above it, as the live screen is left behind, and as newer lines come below it", async () => {
+      showTerminal();
+      await PagerSteps.startAsync(runtime, pager, terminal, 7000);
+      terminal.select(1, 2, 2 * 80 + 2);
+      const seen: (readonly [string, number | undefined])[] = [readSelected()];
+
+      await PagerSteps.scrollToTopAsync(terminal, 530);
+      seen.push(readSelected());
+      for (let page: number = 2; page <= 12; page++)
+        await PagerSteps.scrollToTopAsync(terminal, 500 * page + 30);
+      seen.push(readSelected());
+      terminal.select(0, 5, 80 + 11);
+      const old: string = terminal.getSelection();
+      await PagerSteps.leaveBehindAsync(terminal, pager);
+      seen.push(readSelected());
+      terminal.scrollToLine(terminal.buffer.active.baseY);
+      await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(6030), drawn);
+      seen.push(readSelected());
+
+      expect(old.replaceAll("\r\n", "\n")).toBe("stored 1005\nstored 1006");
+      expect(seen.map(([text, row]) => [text.replaceAll("\r\n", "\n"), row])).toEqual([
+        ["ow 3\nrow 4\nrow", 2], ["ow 3\nrow 4\nrow", 502], ["ow 3\nrow 4\nrow", 6002], ["stored 1005\nstored 1006", 505], ["stored 1005\nstored 1006", 5]]);
+    });
+
+    it("keeps its text to copy when its lines are gone, until it is let go", async () => {
+      showTerminal();
+      await PagerSteps.startAsync(runtime, pager, terminal, 6500);
+      for (let page: number = 1; page <= 12; page++)
+        await PagerSteps.scrollToTopAsync(terminal, 500 * page + 30);
+      terminal.select(0, 6001, 5);
+
+      await PagerSteps.leaveBehindAsync(terminal, pager);
+      const lost: readonly [boolean, boolean, string] = [terminal.hasSelection(), selection.isThere, selection.text];
+      selection.forget();
+
+      expect([lost, selection.isThere, selection.text]).toEqual([[false, true, "row 2"], false, String.empty]);
+    });
+
+    const inputs: readonly (readonly [string, () => void, boolean])[] = [
+      ["typed text", () => pager.type("x"), false], ["a paste", () => pager.paste("x"), false], ["a terminal's report", () => pager.type("\u001b[1;1R"), true]
+    ];
+    it.each(inputs)("selects it again after %s while the lines are drawn only when the person didn't type", async (_name, send, expected) => {
+      showTerminal();
+      await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+      terminal.select(0, 2, 5);
+      const restore = selection.restore.bind(selection);
+      const during = vi.spyOn(selection, "restore").mockImplementationOnce((selected, shift) => {
+        send();
+        restore(selected, shift);
+      });
+
+      TerminalConnection.reattachAll();
+      await vi.waitFor(() => expect(during).toHaveBeenCalled(), { timeout: SpecWait.milliseconds });
+
+      expect(selection.isThere).toBe(expected);
+    });
+
+    it("keeps it when the terminal attaches again, and when the runtime's screen has another width", async () => {
+      showTerminal();
+      await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+      terminal.select(0, 2, 80 + 5);
+      const before: string = terminal.getSelection();
+
+      TerminalConnection.reattachAll();
+      await vi.waitFor(() => expect(runtime.attachCount).toBe(2), { timeout: SpecWait.milliseconds });
+      await PagerBuffer.parsedAsync(terminal);
+      await PagerBuffer.parsedAsync(terminal);
+      const attached: string = terminal.getSelection();
+      runtime.size = new TerminalSize(60, 24);
+      await PagerSteps.scrollToTopAsync(terminal, 530);
+
+      expect([attached, terminal.getSelection(), terminal.cols]).toEqual([before, before, 60]);
+    });
+
+    it("loads no lines during a drag, but as it ends", async () => {
+      const stop: () => void = selection.follow(showTerminal(), () => pager.scroll(terminal.buffer.active.viewportY));
+      onTestFinished(stop);
+      await PagerSteps.startAsync(runtime, pager, terminal, 1300);
+
+      terminal.element?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+      terminal.scrollToLine(0);
+      await PagerBuffer.parsedAsync(terminal);
+      const during: number = pageRequests().length;
+      window.dispatchEvent(new MouseEvent("mouseup"));
+
+      await vi.waitFor(() => expect(PagerBuffer.lines(terminal).length).toBe(530), drawn);
+      expect(during).toBe(0);
+    });
+
+    const reads: readonly (readonly [string, boolean, () => void, readonly [string, string, number]])[] = [
+      ["older lines above the live screen", false, () => terminal.scrollToLine(0), ["stored 6500", "row 30", 530]],
+      ["older lines without the live screen", true, () => terminal.scrollToLine(0), ["stored 0", "stored 5999", 6000]],
+      ["the live screen below the pages", true, () => terminal.scrollToLine(terminal.buffer.active.baseY), ["stored 1000", "row 30", 6030]]
+    ];
+    it.each(reads)("draws %s only once a drag that began while they were read has ended", async (_name, isBehind, scroll, expected) => {
+      const stop: () => void = selection.follow(showTerminal(), () => undefined);
+      onTestFinished(stop);
+      await PagerSteps.startAsync(runtime, pager, terminal, 7000);
+      if (isBehind) {
+        for (let page: number = 1; page <= 12; page++)
+          await PagerSteps.scrollToTopAsync(terminal, 500 * page + 30);
+        await PagerSteps.leaveBehindAsync(terminal, pager);
+        terminal.scrollToLine(100);
+        await PagerBuffer.parsedAsync(terminal);
+      }
+      const read = (): readonly [string | undefined, string | undefined, number] => [PagerBuffer.lines(terminal)[0], PagerBuffer.lines(terminal).at(-1), PagerBuffer.lines(terminal).length];
+      const before: ReturnType<typeof read> = read();
+      const count: number = pageRequests().length;
+      const wait = vi.spyOn(selection, "whileDraggedAsync");
+      runtime.holdLines();
+      scroll();
+      await vi.waitFor(() => expect(pageRequests().length).toBe(count + 1), { timeout: SpecWait.milliseconds });
+
+      terminal.element?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+      runtime.releaseLines();
+      await vi.waitFor(() => expect(wait).toHaveBeenCalled(), { timeout: SpecWait.milliseconds });
+      await PagerBuffer.parsedAsync(terminal);
+      const during: ReturnType<typeof read> = read();
+      window.dispatchEvent(new MouseEvent("mouseup"));
+
+      await vi.waitFor(() => expect(read()).toEqual(expected), drawn);
+      expect(during).toEqual(before);
+    });
   });
 
   it("says how many older lines were dropped once the scroll reaches the first stored line", async () => {
